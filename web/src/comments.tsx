@@ -1,15 +1,25 @@
-import { useState } from 'react';
-import { api } from './api.ts';
-import { Button, cx, fmtDate, useAsync } from './ui.tsx';
+import { useEffect, useRef, useState } from 'react';
+import { api, ApiError } from './api.ts';
+import type { CommentRow } from './api.ts';
+import { Button, Confirm, cx, fmtDate, useAsync } from './ui.tsx';
 
 export function Comments({ entityId }: { entityId: string }) {
   const list = useAsync(() => api.comments(entityId), [entityId]);
   const [text, setText] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<CommentRow | null>(null);
+  // The message is under the list; bring it into view when the button pressed was far above it.
+  const alert = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (err) alert.current?.scrollIntoView({ block: 'nearest' }); }, [err]);
   const n = list.data?.length ?? 0;
   async function add() {
     if (!text.trim()) return;
     setBusy(true); setErr('');
     try { await api.addComment(entityId, text); setText(''); list.reload(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+  }
+  async function remove(id: string) {
+    setAsking(null); setErr(''); // close first, so a second tap cannot delete twice
+    try { await api.removeComment(id); list.reload(); }
+    catch (x) { setErr(`Could not delete the comment. ${x instanceof ApiError ? `${x.message} ` : ''}Press Delete to try again.`); }
   }
   return (
     <details className="rounded-lg border border-line p-3" open={n > 0}>
@@ -17,9 +27,9 @@ export function Comments({ entityId }: { entityId: string }) {
       <ul className="mt-3 space-y-2">
         {(list.data ?? []).map((c) => (
           <li key={c.id} className={cx('rounded-lg px-3 py-2 text-sm', c.author === 'You' ? 'bg-sunken' : 'bg-ai-soft')}>
-            <div className="mb-0.5 flex items-center justify-between gap-2 text-xs text-muted">
+            <div className="mb-0.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
               <span className="font-medium">{c.author}</span>
-              <span>{fmtDate(c.at)} <button type="button" className="ml-2 underline" aria-label="Delete comment" onClick={async () => { await api.removeComment(c.id); list.reload(); }}>delete</button></span>
+              <span className="flex items-center gap-2">{fmtDate(c.at)} <Button type="button" variant="ghost" aria-label="Delete comment" onClick={() => setAsking(c)}>Delete</Button></span>
             </div>
             <p className="whitespace-pre-wrap">{c.body}</p>
           </li>))}
@@ -27,9 +37,13 @@ export function Comments({ entityId }: { entityId: string }) {
       </ul>
       <div className="mt-3 space-y-2">
         <textarea aria-label="New comment" placeholder="Add a comment…" className="min-h-[60px]" value={text} onChange={(e) => setText(e.target.value)} />
-        {err && <div role="alert" className="text-sm text-bad">{err}</div>}
+        {err && <div ref={alert} role="alert" className="text-sm text-bad">{err}</div>}
         <Button type="button" disabled={busy || !text.trim()} onClick={add}>Add comment</Button>
       </div>
+      {asking && (
+        <Confirm danger title="Delete this comment?" body="It is removed for good and cannot be brought back." confirmLabel="Delete comment"
+          onConfirm={() => remove(asking.id)} onCancel={() => setAsking(null)} />
+      )}
     </details>
   );
 }

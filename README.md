@@ -44,7 +44,7 @@ Every component has a **Design** tab for sketching its screens from the omarchy-
 ## QA: issues and comments
 
 - **Issues** (sidebar, with an open count; also a tab on every component): report what is wrong, how to see it, what you expected, how bad it is, and a **suggested fix**. Each issue points at a component and optionally a feature. Use **Report an issue** on a component or feature page and the place is filled in for you.
-- **Comments** on any item, with the author shown (You or Claude Code).
+- **Comments** on any item, with the author shown (You or Claude Code). **Delete** asks first, because a deleted comment cannot be brought back.
 - **Claude can read them on request.** Claude Code tools: `kaiju_list_issues` (filter by open / needs retest / closed, severity, component, with "include everything inside"), `kaiju_get_issue`, and `kaiju_issues_brief`, a ready-to-act-on Markdown work list. In the app, **Copy as Markdown for Claude Code** gives you the same list to paste yourself.
 - **Claude can report and suggest.** It can add issues it finds and fill an empty *Suggested fix*, always labelled *AI suggestion* and never overwriting your text. With a *manager* token it can comment, set *In progress* and *Fixed (needs retest)* with the commit as its reason.
 - **Only you sign off:** *Verified* and *Won't fix* need you, or an *admin* or *full* token you created for exactly that.
@@ -145,7 +145,7 @@ A connection made by hand in one folder wins over the pasted command in that fol
 | **Admin** | Almost the same as you | Everything you can do in the app: approve one or *Approve selected*, *Verified* / *Won't fix*, confirm relationships, create briefs, settings and the AI key, import export files, delete whole projects, empty the trash | Change your password; create, see or revoke tokens |
 | **Full** | The same as you, including the keys | Everything, including changing your password and creating or revoking tokens | Revoke the token it is using (do that in Settings) |
 
-**Admin and full are powerful.** Only give them to a tool you trust completely, on a computer you control. The app asks you to confirm before it creates one. If a token is lost or something looks wrong: **Settings → Claude Code access → Revoke**. It stops working immediately.
+**Admin and full are powerful.** Only give them to a tool you trust completely, on a computer you control. The app asks you to confirm before it creates one. If a token is lost or something looks wrong: **Settings → Claude Code access → Revoke**. It asks first; once you confirm, the token stops working immediately and cannot be switched on again. If revoking does not work, the same place says why.
 
 **What a token can and cannot do** (enforced by the server in one place, not by trust):
 

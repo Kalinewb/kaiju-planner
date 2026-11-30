@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { KINDS, DOC_SECTIONS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
-import { api } from './api.ts';
+import { api, ApiError } from './api.ts';
+import type { TokenInfo } from './api.ts';
 import { deleteForGood } from './purge-confirm.ts';
 import type { Question } from './purge-confirm.ts';
 import { Button, Card, Confirm, Drawer, Empty, PageHeader, StatusBadge, fmtDate, useAsync } from './ui.tsx';
@@ -76,6 +77,15 @@ function TokenSettings() {
   const [name, setName] = useState('Claude Code'); const [scope, setScope] = useState('drafts'); const [fresh, setFresh] = useState<{ id: string; token: string } | null>(null); const [err, setErr] = useState('');
   const [understood, setUnderstood] = useState(false);
   const strong = scope === 'admin' || scope === 'full';
+  const [revoking, setRevoking] = useState<TokenInfo | null>(null);
+  // The message is above the list of tokens; bring it into view when the button pressed was far below it.
+  const alert = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (err) alert.current?.scrollIntoView({ block: 'nearest' }); }, [err]);
+  async function revoke({ id, name }: TokenInfo) {
+    setRevoking(null); setErr(''); // close first, so a second tap cannot send it twice
+    try { await api.revokeToken(id); if (fresh?.id === id) setFresh(null); t.reload(); }
+    catch (x) { setErr(`Could not revoke '${name}'. ${x instanceof ApiError ? `${x.message} ` : ''}Press Revoke to try again.`); }
+  }
   return (
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Claude Code access (import and manage from your computer)</h2>
       <p className="mb-3 text-sm text-muted">Lets Claude Code on your computer read your projects and <strong>add drafts</strong>, for example to import projects you already have. A drafts-only token cannot change statuses, comment or delete; a manager token can. Only an admin or full token can approve or change settings, and you should rarely need one. Everything it adds is unapproved and labelled as written by Claude. It never overwrites text you wrote. To connect, create a token: you get one command to paste on the computer with Claude Code.</p>
@@ -98,13 +108,18 @@ function TokenSettings() {
           <p className="mb-2">Everything it does is shown in the Change History with this token's name. If something looks wrong, come back here and press <strong>Revoke</strong> next to it: it stops working at once. Changing your password does <strong>not</strong> switch tokens off, so if you change it because something leaked, revoke the tokens here too.</p>
           <label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} /> I understand and I trust the tool I am giving this to</label>
         </div>)}
-      {err && <div role="alert" className="mb-2 text-bad">{err}</div>}
+      {err && <div ref={alert} role="alert" className="mb-2 break-words text-bad">{err}</div>}
       {fresh && <ConnectClaude key={fresh.id} tokenId={fresh.id} token={fresh.token} onConnected={t.reload} onDone={() => setFresh(null)} />}
       {t.data && t.data.length > 0 && (
         <ul className="divide-y divide-line text-sm">{t.data.map((x) => (
           <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><strong>{x.name}</strong> <span className={x.scope === 'admin' || x.scope === 'full' ? 'rounded bg-bad-soft px-1.5 text-xs text-bad' : x.scope === 'manager' ? 'rounded bg-warn-soft px-1.5 text-xs text-warn' : 'rounded bg-sunken px-1.5 text-xs text-muted'}>{x.scope === 'full' ? 'full: everything, including password and tokens' : x.scope === 'admin' ? 'admin: can approve, change settings and delete projects' : x.scope === 'manager' ? 'can change status, comment and delete' : 'drafts only'}</span> <span className="text-muted">created {fmtDate(x.created_at)} · {x.last_used ? `last used ${fmtDate(x.last_used)}` : 'never used'}</span></span>
-            <Button variant="danger" onClick={async () => { await api.revokeToken(x.id); if (fresh?.id === x.id) setFresh(null); t.reload(); }}>Revoke</Button></li>))}</ul>)}
+            <Button variant="danger" onClick={() => setRevoking(x)}>Revoke</Button></li>))}</ul>)}
       {t.data?.length === 0 && !fresh && <p className="text-sm text-muted">No tokens yet.</p>}
+      {revoking && (
+        <Confirm danger title="Revoke this token?" confirmLabel="Revoke"
+          body={<p className="break-words">Anything using '{revoking.name}' stops working at once. To connect it again you will need a new token.</p>}
+          onConfirm={() => revoke(revoking)} onCancel={() => setRevoking(null)} />
+      )}
     </Card>
   );
 }

@@ -74,8 +74,9 @@ export function Confirm({ title, body, confirmLabel, danger, onConfirm, onCancel
         <h2 className="text-lg font-semibold">{title}</h2>
         <div className="mt-2 text-muted">{body}</div>
         <div className="mt-5 flex justify-end gap-2">
-          <Button onClick={onCancel}>Cancel</Button>
-          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} autoFocus>{confirmLabel}</Button>
+          {/* type="button": a question can sit inside a form, and answering it must not also save that form. */}
+          <Button type="button" onClick={onCancel}>Cancel</Button>
+          <Button type="button" variant={danger ? 'danger' : 'primary'} onClick={onConfirm} autoFocus>{confirmLabel}</Button>
         </div>
       </div>
     </div>
