@@ -28,6 +28,9 @@ export const attribution = new AsyncLocalStorage<Attribution>();
 
 const J = (v: unknown) => JSON.stringify(v);
 
+/** What a trash entry holds. `chat` is only there for projects, and not for ones deleted before it was kept. */
+interface TrashPayload { entities: Row[]; comments: Row[]; revisions: Row[]; links: Row[]; affected: { id: string; key: string; value: string }[]; chat?: Row[] }
+
 type Row = Record<string, any>;
 function toEntity(r: Row): Entity {
   return {
@@ -269,7 +272,7 @@ export class Store {
     if (refs.length && !force)
       throw new HttpError(409, 'Other records point to this one.', { references: refs });
     const raw = (table: string, where: string, ...args: string[]) => this.db.prepare(`SELECT * FROM ${table} WHERE ${where}`).all(...args) as Row[];
-    const payload: Record<string, unknown> = { entities: [] as Row[], comments: [], revisions: [], links: [], affected: [] as { id: string; key: string; value: string }[] };
+    const payload: TrashPayload = { entities: [], comments: [], revisions: [], links: [], affected: [] };
     const trashId = randomUUID();
     const tx = this.db;
     tx.exec('BEGIN');
@@ -280,6 +283,7 @@ export class Store {
         payload.comments = raw('comments', 'project_id = ?', id);
         payload.links = raw('links', 'project_id = ?', id);
         payload.revisions = ids.flatMap((x) => raw('revisions', 'entity_id = ?', x));
+        payload.chat = raw('ai_messages', 'project_id = ? ORDER BY at, rowid', id);
         for (const x of ids) tx.prepare('DELETE FROM revisions WHERE entity_id = ?').run(x);
         tx.prepare('DELETE FROM entities WHERE project_id = ?').run(id);
         tx.prepare('DELETE FROM links WHERE project_id = ?').run(id);
@@ -293,7 +297,7 @@ export class Store {
         for (const ref of refs) {
           const o = this.get(ref.id);
           const f = KINDS[o.kind].fields.find((x) => x.label === ref.field)!;
-          (payload.affected as { id: string; key: string; value: string }[]).push({ id: o.id, key: f.key, value: id });
+          payload.affected.push({ id: o.id, key: f.key, value: id });
           const data = { ...o.data, [f.key]: '' };
           tx.prepare('UPDATE entities SET data=?, updated_at=? WHERE id=?').run(J(data), now(), o.id);
         }
@@ -318,12 +322,12 @@ export class Store {
     return rows.filter((r) => !r.restored_at);
   }
 
-  /** Puts a deleted record back with its comments, revisions, relationships and the references that pointed at it. */
+  /** Puts a deleted record back with its comments, revisions, relationships, the references that pointed at it and, for a project, its assistant chat. */
   restore(trashId: string, actor = 'You'): Entity {
     const t = this.db.prepare('SELECT * FROM trash WHERE id = ?').get(trashId) as Row | undefined;
     if (!t) throw new HttpError(404, 'That item is not in the trash.');
     if (t.restored_at) throw new HttpError(409, 'That item was already restored.');
-    const payload = JSON.parse(t.payload) as { entities: Row[]; comments: Row[]; revisions: Row[]; links: Row[]; affected: { id: string; key: string; value: string }[] };
+    const payload = JSON.parse(t.payload) as TrashPayload;
     if (this.db.prepare('SELECT 1 FROM entities WHERE id = ?').get(t.entity_id)) throw new HttpError(409, 'Something with that id exists again. Nothing was changed.');
     if (t.kind !== 'project' && t.project_id && !this.db.prepare("SELECT 1 FROM entities WHERE id = ? AND kind = 'project'").get(t.project_id))
       throw new HttpError(409, 'Its project was deleted too. Restore the project first.');
@@ -340,6 +344,7 @@ export class Store {
       for (const c of payload.comments) this.db.prepare('INSERT INTO comments (id,entity_id,project_id,author,body,at) VALUES (?,?,?,?,?,?)').run(c.id, c.entity_id, c.project_id, c.author, c.body, c.at);
       for (const v of payload.revisions) this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(v.id, v.entity_id, v.approved_at, v.data);
       for (const l of payload.links) if (exists(l.from_id) && exists(l.to_id)) this.db.prepare('INSERT OR IGNORE INTO links (id,project_id,from_id,to_id,type,confirmed,source,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(l.id, l.project_id, l.from_id, l.to_id, l.type, l.confirmed, l.source, l.note, l.created_at);
+      for (const m of payload.chat ?? []) this.db.prepare('INSERT INTO ai_messages (id,project_id,role,content,at) VALUES (?,?,?,?,?)').run(m.id, m.project_id, m.role, m.content, m.at);
       for (const a of payload.affected) {
         const row = this.db.prepare('SELECT data FROM entities WHERE id = ?').get(a.id) as { data: string } | undefined;
         if (!row) continue;
