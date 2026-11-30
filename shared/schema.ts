@@ -282,7 +282,7 @@ export const LINK_TYPES: Record<string, string> = {
 export type Category = 'user' | 'approved' | 'ai' | 'clarify' | 'undecided';
 export const CATEGORY_LABEL: Record<Category, string> = {
   user: 'You wrote this',
-  approved: 'You approved this',
+  approved: 'Approved',
   ai: 'AI suggestion',
   clarify: 'Needs clarification',
   undecided: 'Not decided',

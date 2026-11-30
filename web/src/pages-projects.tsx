@@ -4,7 +4,7 @@ import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { Summary } from './api.ts';
-import { Button, Card, Empty, LoadState, PageHeader, Progress, StatusBadge, fmtDate, useAsync } from './ui.tsx';
+import { Button, Card, Empty, LoadState, PageHeader, Progress, StatusBadge, cx, fmtDate, useAsync } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { StatusControl } from './status.tsx';
@@ -24,8 +24,8 @@ function ProjectCard({ p, s }: { p: Entity; s: Summary }) {
         <div className="flex items-start justify-between gap-2"><h2 className="font-semibold">{p.title}</h2><StatusBadge status={p.status} /></div>
         <p className="mt-1 line-clamp-2 text-muted">{p.data.description || 'No description yet.'}</p>
         <div className="mt-3"><Progress value={s.progress} /><div className="mt-1 text-xs text-muted">{s.progress}% of tasks (or features) completed</div></div>
-        <div className="mt-3 grid grid-cols-4 gap-2">
-          <Stat label="Features" value={s.features} /><Stat label="Need your OK" value={s.featuresAwaitingApproval ?? 0} /><Stat label="Done" value={s.featuresCompleted} /><Stat label="Open issues" value={s.issuesOpen ?? 0} />
+        <div className={cx('mt-3 grid gap-2', s.featuresAwaitingApproval > 0 ? 'grid-cols-4' : 'grid-cols-3')}>
+          <Stat label="Features" value={s.features} />{s.featuresAwaitingApproval > 0 && <Stat label="Need your OK" value={s.featuresAwaitingApproval} />}<Stat label="Done" value={s.featuresCompleted} /><Stat label="Open issues" value={s.issuesOpen ?? 0} />
         </div>
       </Card>
     </Link>
@@ -44,8 +44,8 @@ export function Overview() {
           {(() => {
             const waiting = ov.data.reduce((n, x) => n + x.summary.featuresAwaitingApproval, 0); const building = ov.data.reduce((n, x) => n + x.summary.featuresInDevelopment, 0);
             return (
-              <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-                <Card><Stat label="Features waiting for your OK" value={waiting} hint={waiting ? 'Approve them in each project\'s Needs you' : undefined} /></Card>
+              <div className={cx('mb-6 grid gap-3', waiting > 0 ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3')}>
+                {waiting > 0 && <Card><Stat label="Features waiting for your OK" value={waiting} hint="Approve them in each project's Needs you" /></Card>}
                 <Card><Stat label="Features being built or tested" value={building} hint={!building && waiting ? 'Nothing can be marked as being built until you approve it' : undefined} /></Card>
                 <Card><Stat label="Features done" value={ov.data.reduce((n, x) => n + x.summary.featuresCompleted, 0)} /></Card>
                 <Card><Stat label="Open issues" value={ov.data.reduce((n, x) => n + x.summary.issuesOpen, 0)} /></Card>

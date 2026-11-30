@@ -104,7 +104,9 @@ export function NeedsYou() {
   const a = att.data;
   return (
     <>
-      <PageHeader title="Needs you" help="Everything waiting for your call. Approve what is right, say No to what you do not want (features are kept as Rejected, the rest goes to the Trash, both can be undone). Tick several to do them at once. Fixes waiting for your retest are listed last." />
+      <PageHeader title="Needs you" help={a.drafts.length > 0
+        ? 'Everything waiting for your call. Approve what is right, say No to what you do not want (features are kept as Rejected, the rest goes to the Trash, both can be undone). Tick several to do them at once. Fixes waiting for your retest are listed last.'
+        : 'Everything waiting for your call. Open decisions and questions come first. Fixes waiting for your retest are listed last.'} />
       {msg && <div role="status" className="mb-3 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{msg}</div>}
       {err && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
 
@@ -119,55 +121,58 @@ export function NeedsYou() {
             </li>))}</ul>
         </Card>)}
 
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">Drafts to approve <span className="text-muted">({a.drafts.length})</span></h2>
-        {/* On a phone each control takes the full row. A long component path is cut inside its drop-down, never wider than the page. */}
-        <div className="flex w-full min-w-0 flex-wrap gap-2 sm:w-auto">
-          <input aria-label="Search drafts" placeholder="Search…" className="sm:!w-40" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select aria-label="Type" className="max-w-full sm:!w-auto" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}><option value="">All types</option>{KIND_ORDER.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select>
-          <select aria-label="Component" className="max-w-full sm:!w-auto" value={compFilter} onChange={(e) => setCompFilter(e.target.value)}><option value="">Everywhere</option>{P.map((p) => ({ id: p.id, label: where(p.id) })).sort((x, y) => x.label.localeCompare(y.label)).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
-        </div>
-      </div>
-      {groups.length === 0 ? <Empty>{a.drafts.length ? 'No drafts match.' : 'Nothing is waiting for approval.'}</Empty> : groups.map((g) => (
-        <Card key={g.kind} className="mb-4 !p-0">
-          <div className="flex flex-wrap items-center gap-x-2 border-b border-line px-4 py-2">
-            <label className="-my-1 -ml-2 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-sunken">
-              <input type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={g.hidden ? `Select the ${g.shown.length} shown in ${KIND_LABEL[g.kind]}` : `Select all ${KIND_LABEL[g.kind]}`} checked={allPicked(picked, g.shown)} onChange={() => setPicked((s) => toggleShown(s, g.shown))} />
-              <span className="font-medium">{KIND_LABEL[g.kind]}</span><span className="text-xs text-muted">{g.items.length}</span></label>
-            {g.hidden > 0 && <span className="text-xs text-muted">Showing {g.shown.length}. This box selects only those.</span>}
+      {a.drafts.length > 0 && (
+        <>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Drafts to approve <span className="text-muted">({a.drafts.length})</span></h2>
+            {/* On a phone each control takes the full row. A long component path is cut inside its drop-down, never wider than the page. */}
+            <div className="flex w-full min-w-0 flex-wrap gap-2 sm:w-auto">
+              <input aria-label="Search drafts" placeholder="Search…" className="sm:!w-40" value={q} onChange={(e) => setQ(e.target.value)} />
+              <select aria-label="Type" className="max-w-full sm:!w-auto" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}><option value="">All types</option>{KIND_ORDER.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select>
+              <select aria-label="Component" className="max-w-full sm:!w-auto" value={compFilter} onChange={(e) => setCompFilter(e.target.value)}><option value="">Everywhere</option>{P.map((p) => ({ id: p.id, label: where(p.id) })).sort((x, y) => x.label.localeCompare(y.label)).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
+            </div>
           </div>
-          <ul className="divide-y divide-line">{g.shown.map((d) => (
-            <li key={d.id} className={cx('px-4 py-1.5', picked.has(d.id) && 'bg-accent-soft/50')}>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="-my-1 -ml-2 flex cursor-pointer items-center self-stretch rounded-lg px-2 hover:bg-sunken" title="Select">
-                  <input id={`pick-${d.id}`} type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={`Select ${d.title}`} checked={picked.has(d.id)} onChange={() => toggle(d.id)} /></label>
-                <button className="min-w-0 flex-1 text-left" onClick={() => expand(d.id)} aria-expanded={open.has(d.id)}>
-                  <span className="font-medium">{d.title || 'Untitled'}</span>
-                  <span className="ml-2 text-xs text-muted">{where(d.part_id) || ''}{where(d.part_id) ? ' · ' : ''}{d.why}</span>
-                </button>
-                <StatusBadge status={d.status} />
-                <Button className="!px-2 !py-1 text-xs" onClick={() => approveOne(d)} aria-label={`Approve ${d.title}`}>✓ Approve</Button>
-                {d.kind !== 'project' && <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => reject([d])} aria-label={`Say no to ${d.title}`} title={d.kind === 'feature' ? 'Mark it Rejected (kept so you remember). Undo is offered.' : 'Move it to the Trash. Undo is offered.'}>✕ No</Button>}
-                <Link className="tap-link px-1 text-xs text-accent" to={pathOf(d)}>Open</Link>
+          {groups.length === 0 ? <Empty>No drafts match.</Empty> : groups.map((g) => (
+            <Card key={g.kind} className="mb-4 !p-0">
+              <div className="flex flex-wrap items-center gap-x-2 border-b border-line px-4 py-2">
+                <label className="-my-1 -ml-2 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-sunken">
+                  <input type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={g.hidden ? `Select the ${g.shown.length} shown in ${KIND_LABEL[g.kind]}` : `Select all ${KIND_LABEL[g.kind]}`} checked={allPicked(picked, g.shown)} onChange={() => setPicked((s) => toggleShown(s, g.shown))} />
+                  <span className="font-medium">{KIND_LABEL[g.kind]}</span><span className="text-xs text-muted">{g.items.length}</span></label>
+                {g.hidden > 0 && <span className="text-xs text-muted">Showing {g.shown.length}. This box selects only those.</span>}
               </div>
-              {open.has(d.id) && (
-                <dl className={cx('mt-2 space-y-1 rounded-lg bg-sunken p-3 text-sm')}>
-                  {Object.entries(details[d.id] ?? {}).filter(([k, v]) => v && k !== 'origin' && k !== 'name').map(([k, v]) => (
-                    <div key={k}><dt className="inline text-muted">{KINDS[d.kind]?.fields.find((f) => f.key === k)?.label ?? k}: </dt><dd className="inline whitespace-pre-wrap">{k.endsWith('_id') ? where(v) || v : v}</dd></div>))}
-                  {details[d.id] && Object.values(details[d.id]).every((v) => !v) && <div className="text-muted">No details yet.</div>}
-                  {!details[d.id] && <div className="text-muted">Loading…</div>}
-                </dl>)}
-            </li>))}</ul>
-          {g.hidden > 0 && (
-            <div className="border-t border-line p-2">
-              <Button variant="ghost" className="min-h-11 w-full" aria-label={`Show more (${g.hidden} hidden) in ${KIND_LABEL[g.kind]}`} onClick={() => showMore(g.kind, g.items[g.shown.length].id)}>Show more ({g.hidden} hidden)</Button>
-            </div>)}
-        </Card>))}
+              <ul className="divide-y divide-line">{g.shown.map((d) => (
+                <li key={d.id} className={cx('px-4 py-1.5', picked.has(d.id) && 'bg-accent-soft/50')}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="-my-1 -ml-2 flex cursor-pointer items-center self-stretch rounded-lg px-2 hover:bg-sunken" title="Select">
+                      <input id={`pick-${d.id}`} type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={`Select ${d.title}`} checked={picked.has(d.id)} onChange={() => toggle(d.id)} /></label>
+                    <button className="min-w-0 flex-1 text-left" onClick={() => expand(d.id)} aria-expanded={open.has(d.id)}>
+                      <span className="font-medium">{d.title || 'Untitled'}</span>
+                      <span className="ml-2 text-xs text-muted">{where(d.part_id) || ''}{where(d.part_id) ? ' · ' : ''}{d.why}</span>
+                    </button>
+                    <StatusBadge status={d.status} />
+                    <Button className="!px-2 !py-1 text-xs" onClick={() => approveOne(d)} aria-label={`Approve ${d.title}`}>✓ Approve</Button>
+                    {d.kind !== 'project' && <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => reject([d])} aria-label={`Say no to ${d.title}`} title={d.kind === 'feature' ? 'Mark it Rejected (kept so you remember). Undo is offered.' : 'Move it to the Trash. Undo is offered.'}>✕ No</Button>}
+                    <Link className="tap-link px-1 text-xs text-accent" to={pathOf(d)}>Open</Link>
+                  </div>
+                  {open.has(d.id) && (
+                    <dl className={cx('mt-2 space-y-1 rounded-lg bg-sunken p-3 text-sm')}>
+                      {Object.entries(details[d.id] ?? {}).filter(([k, v]) => v && k !== 'origin' && k !== 'name').map(([k, v]) => (
+                        <div key={k}><dt className="inline text-muted">{KINDS[d.kind]?.fields.find((f) => f.key === k)?.label ?? k}: </dt><dd className="inline whitespace-pre-wrap">{k.endsWith('_id') ? where(v) || v : v}</dd></div>))}
+                      {details[d.id] && Object.values(details[d.id]).every((v) => !v) && <div className="text-muted">No details yet.</div>}
+                      {!details[d.id] && <div className="text-muted">Loading…</div>}
+                    </dl>)}
+                </li>))}</ul>
+              {g.hidden > 0 && (
+                <div className="border-t border-line p-2">
+                  <Button variant="ghost" className="min-h-11 w-full" aria-label={`Show more (${g.hidden} hidden) in ${KIND_LABEL[g.kind]}`} onClick={() => showMore(g.kind, g.items[g.shown.length].id)}>Show more ({g.hidden} hidden)</Button>
+                </div>)}
+            </Card>))}
 
-      <div className="sticky bottom-3 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
-        <span role="status" className="text-sm text-muted">{selected.items.length} selected{selected.hidden ? `, including ${selected.hidden} not shown in the list right now` : ''}.{selected.items.length ? '' : ' Nothing is ticked by default.'}</span>
-        <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={!rejectable.items.length} onClick={() => setAskReject(true)}>Say no to selected</Button><Button variant="primary" disabled={!selected.items.length} onClick={() => setAsk(true)}>Approve selected</Button></div>
-      </div>
+          <div className="sticky bottom-3 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
+            <span role="status" className="text-sm text-muted">{selected.items.length} selected{selected.hidden ? `, including ${selected.hidden} not shown in the list right now` : ''}.{selected.items.length ? '' : ' Nothing is ticked by default.'}</span>
+            <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={!rejectable.items.length} onClick={() => setAskReject(true)}>Say no to selected</Button><Button variant="primary" disabled={!selected.items.length} onClick={() => setAsk(true)}>Approve selected</Button></div>
+          </div>
+        </>)}
       <RetestList items={a.retest} to={pathOf} where={where} />
       {ask && <Confirm title={`Approve ${selected.items.length} item${selected.items.length === 1 ? '' : 's'}?`} confirmLabel={`Yes, approve ${selected.items.length}`}
         body={<>{selected.hidden > 0 && <p className="mb-2 font-medium text-fg">{hiddenWarning(selected.hidden)}</p>}Approving means you confirm their text is correct. Only approved text is given to Claude Code as instructions. Decisions without a chosen solution are skipped. You can still edit later; approved versions are kept in the history.</>}
