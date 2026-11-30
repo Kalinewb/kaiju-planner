@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LINK_TYPES, PHASE_STATUSES, TASK_STATUSES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
@@ -66,6 +66,13 @@ export function Kanban() {
   );
 }
 
+/** What went wrong. It scrolls into sight, because the button that failed can be far down the page on a phone. */
+function PageError({ text, className }: { text: string; className: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.scrollIntoView({ block: 'center' }); }, [text]);
+  return <div ref={box} role="alert" className={className}>{text}</div>;
+}
+
 export function Roadmap() {
   const { project } = useProject();
   const scope = useScope();
@@ -90,13 +97,30 @@ export function Roadmap() {
     await fetch('/api/reorder', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids }) });
     phases.reload();
   }
+  // After a failure the list is read again: the change may have reached the planner although its answer did not reach us.
+  async function confirmFeature(linkId: string) {
+    setErr('');
+    try { await api.confirmLink(linkId); } catch { setErr('Could not confirm it. Check your connection and try again.'); }
+    links.reload();
+  }
+  async function takeOut(linkId: string) {
+    setErr('');
+    try { const r = await api.removeLink(linkId); offerUndo('Feature taken out of this phase.', r.trash_id, 'Feature put back in this phase.'); }
+    catch { setErr('Could not take the feature out of this phase. Check your connection and try again.'); }
+    links.reload();
+  }
+  async function completePhase({ p, to }: { p: Entity; to: string }) {
+    setErr('');
+    try { await api.setStatus(p.id, to, true); } catch { setErr(`Could not mark "${p.title}" as completed. Check your connection and try again.`); }
+    setAskPhase(null); phases.reload();
+  }
   const planned = new Set((links.data ?? []).filter((l) => l.type === 'phase_feature').map((l) => l.from_id));
   const candidates = (feats.data ?? []).filter((f) => f.status !== 'Rejected' && !planned.has(f.id) && (!scope.ids || scope.ids.has(f.data.part_id)));
   if (!phases.data || !feats.data || !tasks.data || !links.data || !allParts.data || !docs.data) return <LoadState error={phases.error ?? feats.error ?? tasks.error ?? links.error ?? allParts.error ?? docs.error} onRetry={() => { for (const x of [phases, feats, tasks, links, allParts, docs]) x.reload(); }} />;
   return (
     <>
       <PageHeader title="Roadmap" help="Your phases, in the order you choose. Dates appear only if you enter them." actions={<Button variant="primary" onClick={() => setEdit('new')}>Add phase</Button>} />
-      {err && <div role="alert" className="mb-3 text-bad">{err}</div>}
+      {err && <PageError className="mb-3 text-bad" text={err} />}
       {list.length === 0 && (scope.ids && projectWide
         ? <Empty>Nothing from this component is on the roadmap yet. The project has {projectWide} phase{projectWide === 1 ? '' : 's'} on its <Link className="text-accent underline" to={`${scope.projectBase}/roadmap`}>whole-project roadmap</Link>: add this component's features to one there, or add a phase just for this component.</Empty>
         : <Empty>No phases yet. Create your own, for example "Foundation" or "First version". They are not preset.</Empty>)}
@@ -129,7 +153,7 @@ export function Roadmap() {
               <ul className="mt-3 space-y-1">{fs.map(({ l, f }) => (
                 <li key={l.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-1.5 ${l.confirmed ? 'bg-sunken' : 'border border-dashed border-ai bg-ai-soft'}`}>
                   <span className="min-w-0 break-words"><Link className="tap-link hover:text-accent" to={`${scope.base}/features/${f!.id}`}>{f!.title}</Link>{!l.confirmed && <span className="ml-2 text-xs text-ai">suggested by {l.source === 'ai' ? 'Claude' : 'someone'}, not confirmed</span>}</span>
-                  <span className="ml-auto flex flex-wrap items-center justify-end gap-1"><span className="text-xs text-muted">{tasks.data?.filter((t) => t.data.feature_id === f!.id).length ?? 0} tasks</span><StatusBadge status={f!.status} />{!l.confirmed && <Button onClick={async () => { await api.confirmLink(l.id); links.reload(); }}>Confirm</Button>}<Button variant="ghost" aria-label={`Remove ${f!.title} from phase`} onClick={async () => { await api.removeLink(l.id); links.reload(); }}>✕</Button></span>
+                  <span className="ml-auto flex flex-wrap items-center justify-end gap-1"><span className="text-xs text-muted">{tasks.data?.filter((t) => t.data.feature_id === f!.id).length ?? 0} tasks</span><StatusBadge status={f!.status} />{!l.confirmed && <Button onClick={() => confirmFeature(l.id)}>Confirm</Button>}<Button variant="ghost" aria-label={`Remove ${f!.title} from phase`} onClick={() => takeOut(l.id)}>✕</Button></span>
                 </li>))}</ul>
               {pTasks.length > 0 && (
                 <div className="mt-3"><div className="mb-1 text-xs font-semibold uppercase text-muted">Tasks in this phase</div>
@@ -145,7 +169,7 @@ export function Roadmap() {
             </Card>);
         })}
       </div>
-      {askPhase && <Confirm title="Mark phase as completed?" confirmLabel="Yes, completed" body={`Please confirm that "${askPhase.p.title}" is really finished.`} onConfirm={async () => { await api.setStatus(askPhase.p.id, askPhase.to, true); setAskPhase(null); phases.reload(); }} onCancel={() => setAskPhase(null)} />}
+      {askPhase && <Confirm title="Mark phase as completed?" confirmLabel="Yes, completed" body={`Please confirm that "${askPhase.p.title}" is really finished.`} onConfirm={() => completePhase(askPhase)} onCancel={() => setAskPhase(null)} />}
       {edit && (
         <Drawer title={edit === 'new' ? 'New phase' : edit.title || 'Phase'} onClose={() => setEdit(null)}>
           <EntityEditor kind="phase" entity={edit === 'new' ? undefined : edit} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} options={{ part: allParts.data ?? [] }} projectId={project.id} onSaved={() => { setEdit(null); reload(); }} onDeleted={() => { setEdit(null); reload(); }} />
@@ -176,6 +200,17 @@ export function Dependencies() {
   const part = tf ? (parts.data ?? []).find((p) => p.id === tf.data.part_id) : undefined;
   const samePart = tf && part ? F.filter((f) => f.id !== tf.id && f.data.part_id === part.id) : [];
   const unrelated = samePart.filter((f) => !mine.some((l) => l.from_id === f.id || l.to_id === f.id));
+  async function confirmRelation(id: string) {
+    setErr('');
+    try { await api.confirmLink(id); } catch { setErr('Could not confirm it. Check your connection and try again.'); }
+    links.reload();
+  }
+  async function removeRelation(id: string) {
+    setErr('');
+    try { const r = await api.removeLink(id); offerUndo('Relationship moved to the trash.', r.trash_id, 'Relationship restored.'); }
+    catch { setErr('Could not remove it. Check your connection and try again.'); }
+    links.reload();
+  }
   if (!links.data || !feats.data || !parts.data || !tasks.data || !decisions.data) return <LoadState error={links.error ?? feats.error ?? parts.error ?? tasks.error ?? decisions.error} onRetry={() => { for (const x of [links, feats, parts, tasks, decisions]) x.reload(); }} />;
   return (
     <>
@@ -189,7 +224,7 @@ export function Dependencies() {
             <select aria-label="Relationship" value={type} onChange={(e) => setType(e.target.value)}><option value="depends_on">needs</option><option value="related">is related to</option></select>
             <select aria-label="Second feature" value={to} onChange={(e) => setTo(e.target.value)}><option value="">Choose a feature…</option>{F.filter((f) => f.id !== from).map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="!w-auto" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I am sure about this (confirmed). Otherwise it is saved as a possible relationship.</label>
-            {err && <div role="alert" className="text-bad">{err}</div>}
+            {err && <PageError className="text-bad" text={err} />}
             <Button variant="primary" disabled={!from || !to}>Add</Button>
           </form>
         </Card>
@@ -236,8 +271,8 @@ export function Dependencies() {
             <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className={cx(!l.confirmed && 'italic text-muted')}>{sentence(l)}</span>
               <span className="flex items-center gap-2"><span className={cx('rounded px-1.5 py-0.5 text-xs', l.confirmed ? 'bg-ok-soft text-ok' : l.source === 'ai' ? 'bg-ai-soft text-ai' : 'bg-warn-soft text-warn')}>{l.confirmed ? 'Confirmed' : l.source === 'ai' ? 'AI suggestion' : 'Possible'}</span>
-                {!l.confirmed && <Button onClick={async () => { await api.confirmLink(l.id); links.reload(); }}>Confirm</Button>}
-                <Button variant="ghost" onClick={async () => { const r = await api.removeLink(l.id); links.reload(); offerUndo('Relationship moved to the trash.', r.trash_id, 'Relationship restored.'); }}>Remove</Button></span>
+                {!l.confirmed && <Button onClick={() => confirmRelation(l.id)}>Confirm</Button>}
+                <Button variant="ghost" onClick={() => removeRelation(l.id)}>Remove</Button></span>
             </li>))}</ul>)}
       </Card>
     </>

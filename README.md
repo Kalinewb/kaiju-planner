@@ -59,6 +59,8 @@ Every delete takes a **snapshot** first (the item, everything inside it, comment
 
 Removing a single **comment** or **relationship** (*Remove* on the Dependencies page) also puts it in the Trash, named in plain words, for example *"Looks good" by you on "Login"* marked *Comment*, or *"Search" needs "Login"* marked *Relationship*, with *Undo* right after. It comes back only to the item it belonged to: if that item (or, for a relationship, either end) is in the Trash too, the Trash says so; restore that first. Comments and relationships removed before this was added were not kept, so they cannot be restored.
 
+On the **Roadmap**, **✕** beside a feature takes it out of that phase (the feature itself stays). *Undo* puts it back, and so does *Restore* on the Trash page. If confirming or removing a relationship, or marking a phase as completed, does not work (for example on a weak phone connection), the page says what failed: check your connection, then try again.
+
 Deleting a project also keeps its **Planning Assistant** chat: restore the project and the conversation is back. Emptying the trash removes it for good. Projects deleted before this was added come back without their chat.
 
 ## Adding things fast, QA and Looks
