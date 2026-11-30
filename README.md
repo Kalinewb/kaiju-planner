@@ -73,6 +73,16 @@ Every delete takes a **snapshot** first (the item, everything inside it, comment
 
 If your connection drops or the planner is restarting (for example during an update), the app says **Can't reach your planner** or **Your planner did not answer properly**. Wait a moment, check your connection, then try again. If you were saving something, check that it is there before saving it a second time.
 
+## Install it as an app
+
+Open your planner in the browser, then:
+
+- **iPhone or iPad (Safari):** tap **Share**, then **Add to Home Screen**.
+- **Android (Chrome):** open the **⋮** menu and tap **Install app** (or **Add to Home screen**).
+- **Computer (Chrome or Edge):** click the install icon at the right end of the address bar, then **Install**.
+
+Kaiju then opens in its own window with its own icon. It still needs your planner for your projects: without a connection the app opens, and your work appears again once the planner can be reached. After an update, the app shows the new version the next time you open it. Phones only offer to install, and the app only opens offline, when you use your planner over HTTPS (see [Using it on the internet](#using-it-on-the-internet-https--nginx)).
+
 ## The Claude assistant (optional)
 
 Turn it on in **Settings** with your own Anthropic API key (console.anthropic.com, billed by use, separate from a Claude subscription).

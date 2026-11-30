@@ -94,6 +94,8 @@ export function createApp(o: AppOptions) {
     c.header('Referrer-Policy', 'same-origin');
     c.header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'");
     if (c.req.path.startsWith('/api/')) c.header('Cache-Control', 'no-store');
+    // The browser must check these on every load, so a new deploy replaces the installed app's files.
+    else if (c.req.path === '/sw.js' || c.req.path === '/manifest.webmanifest') c.header('Cache-Control', 'no-cache');
   });
 
   app.onError((err, c) => {

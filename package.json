@@ -11,7 +11,7 @@
   "scripts": {
     "dev:server": "node --watch server/index.ts",
     "dev:web": "vite",
-    "build": "vite build",
+    "build": "vite build --configLoader runner",
     "start": "node server/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/",
