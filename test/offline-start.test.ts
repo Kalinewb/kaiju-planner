@@ -74,6 +74,23 @@ test('connection: a refusal or a server error is still a connection, and a 401 s
   }
 });
 
+test('connection: a reply that did not come from the planner is not a connection', async () => {
+  const replies: [number, string][] = [
+    ...[502, 503, 504, 520, 522, 524].flatMap((s): [number, string][] => [[s, ''], [s, '{"message":"upstream down"}']]),
+    [200, ''], [200, '<html>Wi-Fi sign-in</html>'],
+  ];
+  for (const [status, body] of replies) {
+    for (const call of [() => api.authStatus(), () => api.upload(new Blob(['x']), 'a.png')]) {
+      connection.report(true);
+      answer(status, body);
+      await call().catch(() => {});
+      assert.equal(connection.lost(), true, `${status} "${body}" raises the warning`);
+      await call().catch(() => {});
+      assert.equal(connection.lost(), true, `${status} "${body}" leaves the warning up`);
+    }
+  }
+});
+
 test('connection: keeps asking only while lost, and stops when told', async () => {
   let asked = 0, up = false;
   const stop = retryWhileLost(async () => { asked++; if (up) connection.report(true); else throw new Error('down'); }, 2);

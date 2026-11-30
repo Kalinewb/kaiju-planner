@@ -23,11 +23,11 @@ async function send(url: string, init: RequestInit): Promise<{ res: Response; js
   let res: Response, text: string;
   try { res = await fetch(url, init); text = await res.text(); } catch { connection.report(false); throw new ApiError(0, { error: OFFLINE }); }
   let json: any;
-  try { json = text ? JSON.parse(text) : null; } catch {
-    connection.report(res.status < 502); // 502 and up with a page instead of data: a proxy that cannot reach the planner
-    throw new ApiError(res.status, { error: BAD_ANSWER });
-  }
-  connection.report(true);
+  try { json = text ? JSON.parse(text) : null; } catch { json = undefined; }
+  // The planner always answers in JSON, and from 502 up it names its error. Anything else there (an empty gateway
+  // error, a proxy's page), or a "success" without data (a Wi-Fi sign-in page), came from something in between.
+  connection.report(res.status >= 502 ? typeof json?.error === 'string' : !res.ok || !!json);
+  if (json === undefined) throw new ApiError(res.status, { error: BAD_ANSWER });
   return { res, json };
 }
 
