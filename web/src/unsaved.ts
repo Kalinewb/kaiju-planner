@@ -28,15 +28,28 @@ export function hasChanges(saved: Values, now: Values, defaults: Values = {}): b
   return Object.keys({ ...saved, ...now }).some((k) => (saved[k] ?? defaults[k] ?? '') !== (now[k] ?? defaults[k] ?? ''));
 }
 
-/** The words of the question. */
-export const QUESTION = {
+export interface Words { title: string; body: string; stay: string; leave: string }
+
+/** The words of the question asked before leaving. */
+export const QUESTION: Words = {
   title: 'Discard unsaved changes?',
-  body: 'What you typed has not been saved. To keep it, choose “Keep editing”, then press Save, Create or Add comment.',
+  body: 'What you typed has not been saved. To keep it, choose “Keep editing”. If you typed a comment, press “Add comment” first. Then press “Save” or “Create” for any other changes.',
   stay: 'Keep editing',
   leave: 'Discard changes',
 };
 
-export interface Question { leave: () => void; stay: () => void }
+/** Saving or approving a record redraws or closes its form, and a comment that was typed but not added goes with it. */
+export function commentQuestion(action: 'save' | 'approve'): Words {
+  const doing = action === 'save' ? 'Saving' : 'Approving';
+  return {
+    title: 'Your comment is not added yet',
+    body: `${doing} does not add your comment. To keep it, choose “Keep editing”, press “Add comment”, then ${action} again.`,
+    stay: 'Keep editing',
+    leave: `Discard comment and ${action}`,
+  };
+}
+
+export interface Question { words: Words; leave: () => void; stay: () => void }
 
 export function createUnsaved() {
   const forms = new Set<Form>();
@@ -44,7 +57,8 @@ export function createUnsaved() {
   let question: Question | null = null;
   const show = (q: Question | null) => { question = q; subs.forEach((f) => f()); };
   /** Shows the question. Exactly one of the two runs, once it is answered. */
-  const ask = (leave: () => void, stay: () => void = () => {}) => show({
+  const ask = (leave: () => void, stay: () => void = () => {}, words = QUESTION) => show({
+    words,
     leave: () => { show(null); leave(); },
     stay: () => { show(null); stay(); },
   });
@@ -54,6 +68,8 @@ export function createUnsaved() {
     ask,
     /** Runs `go` at once if nothing would be lost; otherwise only if the person chooses to discard. */
     leave(leaving: Leaving, go: () => void) { if (mustAsk(forms, leaving)) ask(go); else go(); },
+    /** Runs `go` (save, or ask to approve) at once, unless that would lose a typed comment: then only if the person says so. */
+    keepComment(typed: boolean, action: 'save' | 'approve', go: () => void) { if (typed) ask(go, undefined, commentQuestion(action)); else go(); },
     /** Closes the side panels holding changes that are being discarded: some pages would keep them open on the next address. */
     closeEdited() { for (const panel of new Set([...forms].filter((f) => f.dirty).map((f) => f.panel))) panel?.close(); },
     /** For leaving on purpose after the person has already answered, so the browser does not ask again. */

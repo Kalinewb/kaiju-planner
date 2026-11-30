@@ -141,7 +141,7 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
   }
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); save(); }} className="space-y-4">
+    <form onSubmit={(e) => { e.preventDefault(); unsaved.keepComment(commentTyped, 'save', () => save()); }} className="space-y-4">
       {entity?.approved && unapproved && (
         <div className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
           You have changes that are not approved yet. The approved version ({fmtDate(entity.approved_at)}) is unchanged until you approve these edits.
@@ -161,7 +161,7 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <Button variant="primary" type="submit" disabled={busy || !(data[def.titleField] ?? '').trim()}>{entity ? 'Save' : 'Create'}</Button>
-        {def.approvable && entity && <Button type="button" disabled={busy || (!!entity.approved && !unapproved && !dirty)} onClick={() => setAskApprove(true)}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>}
+        {def.approvable && entity && <Button type="button" disabled={busy || (!!entity.approved && !unapproved && !dirty)} onClick={() => unsaved.keepComment(commentTyped, 'approve', () => setAskApprove(true))}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>}
         {extraActions}
         {entity && <Button type="button" variant="danger" className="ml-auto" onClick={() => setAskDelete({ references: [] })}>Delete</Button>}
       </div>
