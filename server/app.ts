@@ -28,7 +28,13 @@ export interface AppOptions {
   fetchImpl?: FetchLike;        // how the server talks to Claude (replaced in tests)
   filesDir?: string;            // where uploaded screenshots are kept
   safetyCopy?: () => string; // writes a never-overwriting copy of the database, returns its path
+  version?: string;             // app version shown by /api/health
+  commit?: string;              // the code commit that is running, shown by /api/health
+  deployStatusPath?: string;    // last-result.json written by kaiju-autoupdate
 }
+
+const HASH = /^[0-9a-f]{7,40}$/;
+const hashOrNull = (v: unknown) => (typeof v === 'string' && HASH.test(v) ? v : null);
 
 const COOKIE = 'kaiju_session';
 
@@ -66,6 +72,15 @@ export function createApp(o: AppOptions) {
     if (err instanceof HttpError) return c.json({ error: err.message, ...(err.extra as object | undefined) }, err.status as 400);
     console.error(err);
     return c.json({ error: 'Something went wrong on the server.' }, 500);
+  });
+
+  // ---------- public status (no login; nothing but version, commit hashes and ok/failed) ----------
+  app.get('/api/health', (c) => c.json({ ok: true, version: o.version ?? 'unknown', commit: o.commit ?? 'unknown' }));
+  app.get('/api/deploy-status', (c) => {
+    let r: Record<string, unknown> = {};
+    try { if (o.deployStatusPath) r = JSON.parse(readFileSync(o.deployStatusPath, 'utf8')); } catch { /* none yet */ }
+    const result = r.result === 'ok' || r.result === 'failed' ? r.result : 'none';
+    return c.json({ result, commit: hashOrNull(r.commit), previous: hashOrNull(r.previous), running: o.commit ?? 'unknown' });
   });
 
   // Block cross-site writes
