@@ -1,7 +1,0 @@
-[Unit]
-Description=Kaiju Planner automatic update check
-After=network-online.target
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/bin/kaiju-autoupdate check

@@ -57,11 +57,17 @@ function update_script() {
     exit
   fi
 
+  # One update at a time: the same lock deploy/remote-update.sh takes (held until this script exits).
+  exec 9>/run/kaiju-planner-update.lock
+  if ! flock -n 9; then
+    msg_error "Another update is running right now. Wait a minute and try again."
+    exit
+  fi
+
   cd /opt/kaiju-planner || exit
   msg_info "Checking for updates"
   $STD git fetch --depth 1 origin main
   if [[ "$(git rev-parse HEAD)" == "$(git rev-parse FETCH_HEAD)" ]]; then
-    [[ -f /opt/kaiju-planner/deploy/kaiju-autoupdate.sh ]] && bash /opt/kaiju-planner/deploy/kaiju-autoupdate.sh install >/dev/null
     msg_ok "${APP} is already up to date"
     exit
   fi
@@ -90,12 +96,6 @@ function update_script() {
   msg_info "Starting ${APP}"
   systemctl start kaiju-planner
   msg_ok "Started ${APP}"
-
-  # Make sure the automatic-update command exists. It is installed switched OFF and an existing setting is kept.
-  if [[ -f /opt/kaiju-planner/deploy/kaiju-autoupdate.sh ]]; then
-    bash /opt/kaiju-planner/deploy/kaiju-autoupdate.sh install >/dev/null
-    msg_ok "Automatic updates are optional: run kaiju-autoupdate enable in this container to turn them on"
-  fi
   msg_ok "Updated successfully!"
   exit
 }

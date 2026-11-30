@@ -71,17 +71,6 @@ EOT
 chmod 755 /usr/local/bin/kaiju-set-password
 msg_ok "Configured"
 
-# Automatic updates: the command and its timer are always installed, but stay OFF unless asked for.
-# Install with KAIJU_AUTOUPDATE=yes to switch them on now, or run `kaiju-autoupdate enable` in the container later.
-msg_info "Installing the automatic update command (off unless you ask)"
-bash /opt/kaiju-planner/deploy/kaiju-autoupdate.sh install >/dev/null
-if [[ "${KAIJU_AUTOUPDATE:-}" =~ ^(1|yes|true|on)$ ]]; then
-  $STD kaiju-autoupdate enable
-  msg_ok "Automatic updates are on"
-else
-  msg_ok "Automatic updates are off (turn on with: kaiju-autoupdate enable)"
-fi
-
 msg_info "Creating Service"
 cat <<EOT >/etc/systemd/system/kaiju-planner.service
 [Unit]

@@ -139,47 +139,31 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/Kalinewb/kaiju-planner/m
 
 On an existing container it detects the install and updates. Before updating it saves a copy of your database in `/var/lib/kaiju-planner/pre-update-copies/` (never overwriting an earlier copy).
 
-### Automatic updates
+### Deploying from the build loop (over SSH)
 
-Kaiju Planner can keep itself up to date, so you never have to open the container. It is **off** unless you turn it on.
+The build loop on the laptop can push a tested version to the container itself. Nothing runs on a timer inside the container; the laptop starts each deploy.
 
-**Turn it on** (type this in the container console):
+Through the Proxmox host (the container is not reached directly; `<ctid>` is the container number):
 
 ```bash
-kaiju-autoupdate enable
+ssh root@<host> pct exec <ctid> -- bash -s -- <full-40-character-commit> < deploy/remote-update.sh
 ```
 
-Or switch it on while installing: `KAIJU_AUTOUPDATE=yes bash -c "$(curl -fsSL https://raw.githubusercontent.com/Kalinewb/kaiju-planner/main/ct/kaijuplanner.sh)"`. If the command is not found on an older container, run the normal update above once, then `kaiju-autoupdate enable`.
+(With direct SSH access to the container it is `ssh root@<container-ip> bash -s -- <commit> < deploy/remote-update.sh`; the script does not care how it is delivered.) The build loop also takes a Proxmox snapshot before each deploy.
 
-**What it does.** Every 5 minutes the container looks at the `deploy` branch on GitHub. That branch only moves when a change has passed all the checks. When it has moved, the container:
+It takes one update lock (a manual update waits or is refused, and the other way round), saves a copy of your data in `/var/lib/kaiju-planner/pre-update-copies/`, installs the commit, starts the app and waits up to a minute for `http://127.0.0.1:3210/api/health` to report that commit. It only moves **forward**: the running version must be an ancestor of the commit you ask for.
 
-1. saves a copy of your data in `/var/lib/kaiju-planner/pre-update-copies/`,
-2. installs the new version and starts it,
-3. waits up to a minute for the app to answer (`/api/health`).
+If the new version does not come up it goes back to the previous one by itself. Your data is kept as it is: the database only ever gains new fields, so the previous version can use it, and anything written meanwhile is kept. Only if the previous version cannot start on the updated database, the saved copy is put back, and what was written since the update started is saved beside it as `kaiju-written-after-failed-update-<time>.db`.
 
-If the app does not answer, it **goes back to the previous version by itself** and will never try that same broken version again. It tries again when a newer version appears.
+The last line it prints is one result, for example `{"result":"deployed","commit":"...","previous":"...","message":"..."}`. `result` is `deployed`, `rolled_back`, `refused` or `failed`; the exit code is 0 only for `deployed`. `/api/health` (no login) shows the running version and commit.
 
-**What happens to your data on a go-back.** Your data is kept as it is. The app's database only ever gains new fields, so the previous version can use it, and anything you wrote while the new version ran is kept. Only if the previous version cannot read the updated database either, the saved copy is put back, and everything written since the update started is saved next to it in a file named `kaiju-written-after-failed-update-<time>.db` (the log says so). Nothing is deleted.
+**See the last result later:** `ssh root@<host> pct exec <ctid> -- sh -c 'cat /var/lib/kaiju-deploy/last-result.json; tail -n 20 /var/lib/kaiju-deploy/deploy.log'`. These files belong to root, outside the app's data.
 
-**Check on it:**
+**Go back to an earlier deploy:** `ssh root@<host> pct exec <ctid> -- bash -s -- --rollback-to <commit> < deploy/remote-update.sh`. This is the only way the script goes backwards, and only to a commit it deployed before (listed in `/var/lib/kaiju-deploy/deployed`).
 
-```bash
-kaiju-autoupdate status     # on or off, running version, last problem
-kaiju-autoupdate check      # look for an update right now
-```
-
-The same information without logging in: `http://<container-ip>:3210/api/health` (version and commit that is running) and `/api/deploy-status` (only `ok` or `failed` plus commit hashes of the last automatic update). The full log is `/var/lib/kaiju-planner/autoupdate/autoupdate.log`.
-
-**Turn it off:**
+**Go back by hand** (any commit, in the container console, `<commit>` replaced):
 
 ```bash
-kaiju-autoupdate disable
-```
-
-**Go back by hand.** Find an earlier version with `git -C /opt/kaiju-planner log --oneline -5`, then, in the container, with `<commit>` replaced by it:
-
-```bash
-kaiju-autoupdate disable
 systemctl stop kaiju-planner
 git -C /opt/kaiju-planner fetch --depth 50 origin
 git -C /opt/kaiju-planner reset --hard <commit>
@@ -187,9 +171,9 @@ cd /opt/kaiju-planner && npm ci && npm run build && npm prune --omit=dev
 systemctl start kaiju-planner
 ```
 
-Only if you also need your data from before an update, copy a file from `/var/lib/kaiju-planner/pre-update-copies/` over `/var/lib/kaiju-planner/kaiju.db` while the service is stopped (this loses what you wrote since that copy), then `chown kaiju:kaiju` the file.
+Only if you also need your data from before an update, copy a file from `/var/lib/kaiju-planner/pre-update-copies/` over `/var/lib/kaiju-planner/kaiju.db` while the app is stopped (this loses what you wrote since that copy), then `chown kaiju:kaiju` it.
 
-Updating by hand with the command above still works at any time; it follows `main`, while automatic updates follow `deploy`.
+**Last resort: a Proxmox snapshot.** On the Proxmox host, `pct listsnapshot <ctid>` shows the snapshots and `pct rollback <ctid> <name>` puts the whole container back to that moment. This also loses everything written after the snapshot.
 
 ## Using it on the internet (HTTPS + Nginx)
 
