@@ -50,16 +50,17 @@ test('tab title: a blank name reads as Untitled', () => {
 });
 
 test('tab title: every address in the app has a title of its own', () => {
-  const paths = [...src('App.tsx').matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1]).filter((p) => !['*', 'p/:pid', 'n/:nid'].includes(p));
-  assert.ok(paths.length > 20, 'App.tsx routes were not found');
-  for (const path of paths) {
-    const here = path.replace(':fid', F);
-    const outside = ['projects', 'projects/new', 'settings', 'trash'].includes(path);
-    for (const address of outside ? [`/${here}`] : [`${P}/${here}`, `${N}/${here}`]) {
-      const title = pageTitle(address, names);
-      assert.notEqual(title.replace(/( · (My app|Sync))* · Kaiju Planner$|^Kaiju Planner$/, ''), '', `no page name for ${path}`);
-      assert.doesNotMatch(title, /[0-9a-f]{8}-|:fid/);
-    }
+  // The routes written before the project's own are the pages outside a project.
+  const [before, after] = src('App.tsx').split('<Route path="p/:pid"');
+  const routes = (text: string) => [...text.matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1]).filter((p) => !['*', 'n/:nid'].includes(p));
+  const outside = routes(before); const inside = routes(after);
+  assert.ok(outside.length >= 4 && inside.length > 20, 'App.tsx routes were not found');
+  const addresses = [...outside.map((p) => `/${p}`), ...inside.flatMap((p) => [`${P}/${p}`, `${N}/${p}`])];
+  for (const address of addresses.map((a) => a.replace(':fid', F))) {
+    const title = pageTitle(address, names);
+    // Without a name of its own, a title would start with the component, the project or the app.
+    assert.ok(!['My app', 'Sync', 'Kaiju Planner'].includes(title.split(' · ')[0]), `no page name for ${address}: ${title}`);
+    assert.doesNotMatch(title, /[0-9a-f]{8}-|:fid/);
   }
 });
 
