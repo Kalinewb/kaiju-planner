@@ -197,10 +197,15 @@ test('a full token cannot revoke the token it is using; it can revoke others; yo
 });
 
 test('a full token changing the password: no login cookie, you are logged out, wrong guesses are rate-limited', async () => {
-  const s1 = await setup(); const full = await s1.mkToken('full');
+  const s1 = await setup(); const full = await s1.mkToken('full'); const other = await s1.mkToken('full', 'other agent');
   for (let i = 0; i < 5; i++) assert.equal((await full.as('POST', '/api/auth/change-password', { current: 'wrong guess!!', next: 'another long password' })).status, 401);
   assert.equal((await full.as('POST', '/api/auth/change-password', { current: PW, next: 'another long password' })).status, 429);
   assert.ok(s1.auth.check(PW)); // unchanged
+  // the lockout belongs to that token: it can still work, and other tokens from the same address are not locked out
+  assert.equal((await full.as('GET', '/api/whoami')).status, 200);
+  assert.equal((await other.as('GET', '/api/whoami')).status, 200);
+  assert.equal((await other.as('POST', '/api/auth/change-password', { current: PW, next: 'another long password' })).status, 200);
+  assert.equal((await full.as('GET', '/api/whoami')).status, 200); // tokens survive a password change
   const s2 = await setup(); const f2 = await s2.mkToken('full');
   const r = await f2.as('POST', '/api/auth/change-password', { current: PW, next: 'another long password' });
   assert.equal(r.status, 200); assert.equal(r.cookie, null);
@@ -230,4 +235,67 @@ test('older databases gain the history "via" column and keep their tokens\' powe
   const h = new Store(db).history(null) as any[];
   assert.equal(h[0].summary, 'old row'); assert.equal(h[0].via, null);
   assert.equal((db.prepare('SELECT scope FROM api_tokens').get() as any).scope, 'drafts');
+});
+
+test('import with a token: cannot reach into existing projects or speak as you; your own import is unchanged', async () => {
+  for (const scope of ['admin', 'full']) {
+    const { store, owner, mkToken } = await setup();
+    const tok = await mkToken(scope, 'Importer');
+    const victim = store.create({ kind: 'project', data: { name: 'Mine' } }).id;
+    const vf = store.create({ kind: 'feature', project_id: victim, data: { name: 'My feature' } }).id;
+    const ownerRowsBefore = store.history(victim, 1000).length;
+    const at = new Date().toISOString();
+    const file = {
+      format: 'kaiju-planner-export', version: 1,
+      entities: [
+        { id: 'np', kind: 'project', project_id: null, status: 'Defining', title: 'New', data: { name: 'New' }, prov: { name: 'user' }, flags: {}, approved: { name: 'New' }, approved_at: at, created_at: at, updated_at: at },
+        { id: 'nf', kind: 'feature', project_id: 'np', status: 'Approved', title: 'F', data: { name: 'F', description: 'owner words?', original_input: 'fake' }, prov: { description: 'user' }, flags: {}, approved: { name: 'F' }, approved_at: at, created_at: at, updated_at: at },
+        { id: 'smuggled', kind: 'feature', project_id: victim, status: 'Proposed', title: 'Smuggled', data: { name: 'Smuggled' }, prov: {}, flags: {}, approved: null, created_at: at, updated_at: at },
+      ],
+      revisions: [{ entity_id: vf, approved_at: at, data: { name: 'forged' } }],
+      links: [{ project_id: victim, from_id: vf, to_id: vf, type: 'related', confirmed: true, source: 'user', created_at: at }],
+      comments: [{ entity_id: vf, project_id: victim, author: 'You', body: 'forged in your project', at }, { entity_id: 'nf', project_id: 'np', author: 'You', body: 'claims to be you', at }],
+      history: [
+        { project_id: victim, entity_id: vf, kind: 'feature', action: 'created', summary: 'forged', actor: 'You', at, via: null },
+        { project_id: 'np', entity_id: vf, kind: 'feature', action: 'approved', summary: 'You approved feature "F"', actor: 'You', at, via: null },
+      ],
+    };
+    const r = await tok.as('POST', '/api/import', file);
+    assert.equal(r.status, 200, r.text); assert.equal(r.json.imported, 2); assert.equal(r.json.skipped, 4); // the smuggled feature, link, comment and history row (revisions are never taken from a token import)
+    // nothing reached the existing project
+    assert.equal(store.list({ project_id: victim }).length, 1);
+    assert.equal(store.comments(vf).length, 0); assert.equal(store.revisions(vf).length, 0); assert.equal(store.links(victim).length, 0);
+    assert.equal(store.history(victim, 1000).length, ownerRowsBefore);
+    // what did arrive speaks for the token, not for you
+    const np = r.json.projects[0];
+    const hist = store.history(np, 1000) as any[];
+    assert.ok(hist.length >= 2);
+    assert.ok(hist.every((h) => h.actor !== 'You' && h.via === `Importer (${scope} token)`), JSON.stringify(hist.map((h) => [h.actor, h.via])));
+    assert.ok(hist.every((h) => h.entity_id !== vf)); // a history row cannot point at your record
+    const nf = store.list({ project_id: np, kind: 'feature' })[0];
+    assert.equal(nf.approved, null); assert.equal(nf.prov.description, 'ai'); assert.equal(nf.data.original_input, '');
+    assert.equal(store.get(np).approved, null);
+    assert.ok(store.comments(nf.id).every((c) => c.author === 'Claude Code (Importer)'));
+    // the same file imported by you keeps its authors and approvals, and still cannot reach into your project
+    const o = (await owner('POST', '/api/import', file)).json;
+    const of = store.list({ project_id: o.projects[0], kind: 'feature' })[0];
+    assert.ok(of.approved); assert.equal(store.comments(of.id)[0].author, 'You');
+    assert.equal(store.list({ project_id: victim }).length, 1); assert.equal(store.comments(vf).length, 0);
+  }
+});
+
+test('an owner export still round-trips through import with comments, links, revisions and history', async () => {
+  const { store, owner } = await setup();
+  const f = fixtures(store);
+  store.approve(f.feat); store.update(f.feat, { data: { description: 'v2' } }); store.approve(f.feat);
+  store.confirmLink(f.link);
+  const file = (await owner('GET', `/api/export?project=${f.pid}`)).json;
+  const r = (await owner('POST', '/api/import', file)).json;
+  const np = r.projects[0];
+  assert.equal(r.imported, file.entities.length);
+  const feat = store.list({ project_id: np, kind: 'feature' }).find((e) => e.title === 'Feature')!;
+  assert.ok(feat.approved); assert.equal(store.revisions(feat.id).length, 1);
+  assert.equal(store.links(np).length, 1); assert.equal(store.links(np)[0].confirmed, true);
+  assert.ok(store.comments(store.list({ project_id: np, kind: 'part' }).find((p) => p.title === 'Part')!.id).length >= 1);
+  assert.ok((store.history(np, 1000) as any[]).filter((h) => h.actor === 'You').length >= file.history.length);
 });

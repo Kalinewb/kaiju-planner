@@ -174,9 +174,11 @@ export function createApp(o: AppOptions) {
   app.post('/api/auth/change-password', async (c) => {
     const b = await c.req.json().catch(() => ({}));
     const agent = c.get('agent');
-    if (agent && limiter.retryAfter(clientIp(c))) return c.json({ error: 'Too many wrong passwords. Try again later.' }, 429);
+    // Wrong guesses through a token count against that token only, so one bad agent does not lock out the others.
+    const key = `token:${c.get('tokenId')}`;
+    if (agent && limiter.retryAfter(key)) return c.json({ error: 'Too many wrong passwords from this token. Try again later.' }, 429);
     if (typeof b.current !== 'string' || !auth.check(b.current)) {
-      if (agent) limiter.fail(clientIp(c)); // a full token must not become a way to guess the password
+      if (agent) limiter.fail(key); // a full token must not become a way to guess the password
       return c.json({ error: 'Your current password is wrong.' }, 401);
     }
     if (typeof b.next !== 'string' || b.next.length < MIN_PASSWORD) return c.json({ error: `The new password must be at least ${MIN_PASSWORD} characters.` }, 400);
@@ -407,7 +409,8 @@ export function createApp(o: AppOptions) {
   app.post('/api/import', bodyLimit({ maxSize: 50 * 1024 * 1024 }), async (c) => {
     const file = await c.req.json().catch(() => null);
     const backup = o.safetyCopy ? o.safetyCopy() : null; // always keep what you have before changing anything
-    const r = store.import(file);
+    // With a token, nothing in the file may speak for you: authors, actors and the token are rewritten.
+    const r = store.import(file, c.get('agent') ? { actor: `Claude Code (${c.get('tokenName')})`, via: `${c.get('tokenName')} (${c.get('scope')} token)` } : undefined);
     return c.json({ ...r, safetyCopy: backup });
   });
 
