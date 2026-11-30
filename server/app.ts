@@ -32,7 +32,7 @@ export interface AppOptions {
   limiter?: LoginLimiter;
   fetchImpl?: FetchLike;        // how the server talks to Claude (replaced in tests)
   filesDir?: string;            // where uploaded screenshots are kept
-  safetyCopy?: () => string; // writes a never-overwriting copy of the database, returns its path
+  safetyCopy?: () => string; // copies the database and uploads without overwriting, returns the database copy's path; throws to stop an import
   version?: string;             // app version shown by /api/health
   commit?: string;              // the code commit that is running, shown by /api/health
 }
