@@ -17,6 +17,10 @@ export function Button({ variant = 'default', className, ...p }: ComponentProps<
     className)} />;
 }
 
+export function Logo() {
+  return <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-accent-fg" aria-hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6 18V6l6 7 6-7v12" /></svg></div>;
+}
+
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cx('rounded-xl border border-line bg-panel p-4', className)}>{children}</div>;
 }

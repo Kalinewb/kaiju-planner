@@ -4,7 +4,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api, setUnauthorizedHandler } from './api.ts';
 import { connection, retryWhileLost, startState } from './connection.ts';
 import type { StartState } from './connection.ts';
-import { Button, LoadState, cx, useAsync } from './ui.tsx';
+import { Button, LoadState, Logo, cx, useAsync } from './ui.tsx';
 import { Overview, Projects, NewProject, ProjectDashboard, Definition } from './pages-projects.tsx';
 import { FeaturesPage, FeatureDetail, FeatureWizard } from './features.tsx';
 import { Kanban, Roadmap, Dependencies } from './planning.tsx';
@@ -40,10 +40,6 @@ function Login({ onDone }: { onDone: () => void }) {
       </form>
     </div>
   );
-}
-
-function Logo() {
-  return <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-accent-fg" aria-hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6 18V6l6 7 6-7v12" /></svg></div>;
 }
 
 function Offline({ onRetry }: { onRetry: () => Promise<void> }) {

@@ -83,6 +83,10 @@ If your connection drops or the planner is restarting (for example during an upd
 
 A page that cannot load shows what happened and a **Try again** button; if a project or feature has been deleted, the page says so and links to the **Trash**.
 
+## If a page stops working
+
+If something in the app goes wrong while showing a page, you see **This page stopped working** instead of a blank screen. Press **Reload page**. What you had already saved is still there; if you were typing something that was not saved, you may need to type it again. If the same page keeps failing, press **Still not working? Go to Overview** (or use your browser's Back button) and carry on from there.
+
 ## Install it as an app
 
 Open your planner in the browser, then:
