@@ -51,7 +51,7 @@ Every component has a **Design** tab for sketching its screens from the omarchy-
 
 ## Delete, undo and restore
 
-Every delete takes a **snapshot** first (the item, everything inside it, comments, history and links). An *Undo* toast appears right away, and the **Trash** page lists everything with a *Restore* button. Emptying the trash asks first. Claude Code with a *manager* token can delete too (never projects, a reason is required), and you can restore whatever it removed. An *admin* or *full* token can also delete whole projects and empty the trash, like you.
+Every delete takes a **snapshot** first (the item, everything inside it, comments, history and links). An *Undo* toast appears right away, and the **Trash** page lists everything with a *Restore* button. **Delete for good** (one item) and **Empty trash** (everything) cannot be undone, so both ask first; **Cancel** keeps everything. If a delete does not work, the page says why and what to do next. Claude Code with a *manager* token can delete too (never projects, a reason is required), and you can restore whatever it removed. An *admin* or *full* token can also delete whole projects and empty the trash, like you.
 
 Deleting a project also keeps its **Planning Assistant** chat: restore the project and the conversation is back. Emptying the trash removes it for good. Projects deleted before this was added come back without their chat.
 
