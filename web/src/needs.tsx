@@ -117,10 +117,11 @@ export function NeedsYou() {
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Drafts to approve <span className="text-muted">({a.drafts.length})</span></h2>
-        <div className="flex flex-wrap gap-2">
-          <input aria-label="Search drafts" placeholder="Search…" className="!w-40" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select aria-label="Type" className="!w-auto" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}><option value="">All types</option>{KIND_ORDER.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select>
-          <select aria-label="Component" className="!w-auto" value={compFilter} onChange={(e) => setCompFilter(e.target.value)}><option value="">Everywhere</option>{P.map((p) => ({ id: p.id, label: where(p.id) })).sort((x, y) => x.label.localeCompare(y.label)).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
+        {/* On a phone each control takes the full row. A long component path is cut inside its drop-down, never wider than the page. */}
+        <div className="flex w-full min-w-0 flex-wrap gap-2 sm:w-auto">
+          <input aria-label="Search drafts" placeholder="Search…" className="sm:!w-40" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select aria-label="Type" className="max-w-full sm:!w-auto" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}><option value="">All types</option>{KIND_ORDER.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select>
+          <select aria-label="Component" className="max-w-full sm:!w-auto" value={compFilter} onChange={(e) => setCompFilter(e.target.value)}><option value="">Everywhere</option>{P.map((p) => ({ id: p.id, label: where(p.id) })).sort((x, y) => x.label.localeCompare(y.label)).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
         </div>
       </div>
       {groups.length === 0 ? <Empty>{a.drafts.length ? 'No drafts match.' : 'Nothing is waiting for approval.'}</Empty> : groups.map((g) => (
