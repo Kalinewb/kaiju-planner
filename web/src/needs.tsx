@@ -9,13 +9,17 @@ import type { AttentionItem } from './api.ts';
 import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, cx, useAsync, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { toast } from './toast.tsx';
+import { openUrl } from './item-url.ts';
 
 const KIND_ORDER = ['project', 'part', 'feature', 'decision'];
 const KIND_LABEL: Record<string, string> = { project: 'Project definition', part: 'Components', feature: 'Features', decision: 'Decisions' };
 
-function useEntityPath(pid: string) {
-  return (it: { id: string; kind: string }) =>
-    it.kind === 'issue' ? `/p/${pid}/issues?issue=${it.id}` : it.kind === 'part' ? `/p/${pid}/n/${it.id}` : it.kind === 'feature' ? `/p/${pid}/features/${it.id}` : it.kind === 'decision' ? `/p/${pid}/decisions` : it.kind === 'project' ? `/p/${pid}/definition` : `/p/${pid}`;
+/** Where a row on Needs you leads: to the record itself. */
+export function needsPath(pid: string, it: Pick<AttentionItem, 'id' | 'kind' | 'part_id'>): string {
+  // A screen page that belongs to no component has no page of its own.
+  if (it.kind === 'page' && !it.part_id) return `/p/${pid}`;
+  // test/needs-retest.test.ts reads the issue address from this file.
+  return it.kind === 'issue' ? `/p/${pid}/issues?issue=${it.id}` : openUrl({ id: it.id, kind: it.kind, project_id: pid, data: { part_id: it.part_id } });
 }
 
 /** Fixes nobody has checked yet. Each row opens the issue, where the status is changed. */
@@ -43,7 +47,7 @@ export function NeedsYou() {
   const { project } = useProject();
   const att = useAsync(() => api.attention(project.id), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
-  const pathOf = useEntityPath(project.id);
+  const pathOf = (it: AttentionItem) => needsPath(project.id, it);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [limits, setLimits] = useState<Record<string, number>>({});

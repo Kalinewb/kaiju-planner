@@ -1,7 +1,19 @@
 import type { Entity } from '../../shared/schema.ts';
 
+/** Kinds whose list page can open one record from the address. */
+const OPENS: Record<string, string> = { issue: 'issue', task: 'item', decision: 'item', doc: 'item', debt: 'item' };
+
+/** What an address is worked out from. */
+type Linked = Pick<Entity, 'id' | 'kind' | 'project_id' | 'data'>;
+
+/** The address that opens the record itself where its page can, not only the list it is in. */
+export function openUrl(e: Linked): string {
+  if (e.kind === 'project') return `/p/${e.id}/definition`;
+  return itemUrl(e) + (Object.hasOwn(OPENS, e.kind) ? `?${OPENS[e.kind]}=${e.id}` : '');
+}
+
 /** The page a record is shown on. */
-export function itemUrl(e: Entity): string {
+export function itemUrl(e: Linked): string {
   const pid = e.kind === 'project' ? e.id : e.project_id;
   switch (e.kind) {
     case 'project': return `/p/${pid}`;

@@ -3,7 +3,7 @@ import { LINK_TYPES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { TEAM_REPORT_HISTORY } from '../../shared/teamReport.ts';
 import type { HistoryItem } from './api.ts';
-import { itemUrl } from './item-url.ts';
+import { openUrl } from './item-url.ts';
 
 /** The most entries the server sends at once. */
 export const HISTORY_LIMIT = 200;
@@ -62,18 +62,14 @@ export function dayHeading(at: string, now = new Date()): string {
 
 export const timeOfDay = (at: string) => (valid(at) ? new Date(at).toLocaleTimeString(undefined, { timeStyle: 'short' }) : '');
 
-/** Kinds whose list page can open one record from the address. */
-const OPENS: Record<string, string> = { issue: 'issue', task: 'item', decision: 'item', doc: 'item', debt: 'item' };
-
 /** Where an entry's item is, if it still exists. */
 function itemPath(entityId: string | null, byId: Map<string, Entity>): string | undefined {
   let e = entityId ? byId.get(entityId) : undefined;
   // A brief is shown with the record it was made for.
   if (e?.kind === 'brief') e = byId.get(e.data.source_id ?? '');
   if (!e) return undefined;
-  if (e.kind === 'project') return `/p/${e.id}/definition`;
   if (e.kind === 'page' && !e.data.part_id) return undefined;
-  return itemUrl(e) + (Object.hasOwn(OPENS, e.kind) ? `?${OPENS[e.kind]}=${e.id}` : '');
+  return openUrl(e);
 }
 
 /** One line on screen. `count` is above 1 for a line that stands for several team reports; `at` is the newest. */
