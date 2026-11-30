@@ -8,6 +8,7 @@ import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { QuickAdd } from './quickadd.tsx';
+import { useLinkedItem } from './linked-item.ts';
 import { taskPart } from '../../shared/tree.ts';
 
 export function Kanban() {
@@ -17,6 +18,7 @@ export function Kanban() {
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const [open, setOpen] = useState<Entity | 'new' | null>(null);
+  useLinkedItem(tasks.data, (t) => setOpen((now) => now ?? t));
   const [filter, setFilter] = useState('');
   const [pending, setPending] = useState<{ t: Entity; to: string } | null>(null);
   const [err, setErr] = useState('');

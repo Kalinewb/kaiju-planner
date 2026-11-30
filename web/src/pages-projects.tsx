@@ -11,6 +11,7 @@ import { StatusControl } from './status.tsx';
 import { buildTree, nodeStats } from '../../shared/tree.ts';
 import { TypeBadge } from './ui.tsx';
 import { QuickAdd } from './quickadd.tsx';
+import { historyEntries } from './history-view.ts';
 
 function Stat({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
   return <div><div className="text-xl font-semibold">{value}</div><div className="text-xs text-muted">{label}</div>{hint && <div className="mt-1 text-xs text-warn">{hint}</div>}</div>;
@@ -54,7 +55,7 @@ export function Overview() {
         </>
       )}
       <h2 className="mb-2 mt-8 font-semibold">Recent activity</h2>
-      <Card>{recent.data?.length ? <ul className="divide-y divide-line">{recent.data.slice(0, 10).map((h) => <li key={h.id} className="flex justify-between gap-3 py-1.5"><span>{h.summary}</span><span className="shrink-0 text-xs text-muted">{fmtDate(h.at)}</span></li>)}</ul> : <span className="text-muted">Nothing yet.</span>}</Card>
+      <Card>{recent.data?.length ? <ul className="divide-y divide-line">{historyEntries(recent.data).slice(0, 10).map((h) => <li key={h.id} className="flex justify-between gap-3 py-1.5"><span className="min-w-0 wrap-anywhere">{h.text}</span><span className="shrink-0 text-xs text-muted">{h.count > 1 ? 'latest ' : ''}{fmtDate(h.at)}</span></li>)}</ul> : <span className="text-muted">Nothing yet.</span>}</Card>
     </>
   );
 }

@@ -11,6 +11,8 @@ import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { ConnectClaude } from './connect-claude.tsx';
 import { InstallCard } from './install-card.tsx';
+import { HistoryList } from './history-list.tsx';
+import { useLinkedItem } from './linked-item.ts';
 
 const HELP: Record<string, string> = {
   decision: 'Write down important choices so you can find out later what was decided and why. Nothing is marked decided until you approve it.',
@@ -27,6 +29,7 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const [open, setOpen] = useState<Entity | 'new' | null>(null);
   const [q, setQ] = useState('');
+  useLinkedItem(items.data, (e) => setOpen((now) => now ?? e));
   const list = (items.data ?? []).filter((e) => (!scope.ids || scope.ids.has(e.data.part_id)) && (!q || (e.title + JSON.stringify(e.data)).toLowerCase().includes(q.toLowerCase())));
   const groups = kind === 'doc' ? DOC_SECTIONS.map((s) => ({ name: s, items: list.filter((e) => (e.data.section || 'General') === s) })).filter((g) => g.items.length) : [{ name: '', items: list }];
   const reload = () => { setOpen(null); items.reload(); };
@@ -61,14 +64,14 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
 export function HistoryPage() {
   const { project } = useProject();
   const h = useAsync(() => api.history(project.id), [project.id]);
-  const [f, setF] = useState('');
-  const list = (h.data ?? []).filter((x) => !f || x.action === f);
+  // The project's records, to link each entry to the item it is about while that item exists.
+  const items = useAsync(() => api.list({ project: project.id }), [project.id]);
   return (
     <>
       <PageHeader title="Change History" help="Every important change, who made it, and when. Previous approved versions are kept on each feature page." />
-      <select aria-label="Filter" className="mb-4 max-w-48" value={f} onChange={(e) => setF(e.target.value)}><option value="">Everything</option>{['created', 'edited', 'approved', 'status', 'completed', 'deleted', 'link', 'imported'].map((a) => <option key={a}>{a}</option>)}</select>
-      <Card>{list.length === 0 ? <p className="text-muted">Nothing recorded.</p> : <ul className="divide-y divide-line">{list.map((x) => (
-        <li key={x.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2"><span><span className="mr-2 rounded bg-sunken px-1.5 py-0.5 text-xs text-muted">{x.action}</span>{x.summary}</span><span className="text-xs text-muted">{x.actor}{x.via ? ` (token: ${x.via})` : ''} · {fmtDate(x.at)}</span></li>))}</ul>}</Card>
+      {h.data && items.data
+        ? <HistoryList key={project.id} items={h.data} entities={[project, ...items.data]} />
+        : <LoadState error={h.error ?? items.error} onRetry={() => { h.reload(); items.reload(); }} />}
     </>
   );
 }

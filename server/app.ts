@@ -20,7 +20,7 @@ import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, a
 import type { FetchLike } from './ai.ts';
 import { experimentalSettings, saveExperimentalSettings } from './experimental.ts';
 import { saveTeamReport, latestTeamReport } from './team.ts';
-import { TEAM_REPORT_MAX_BYTES } from '../shared/teamReport.ts';
+import { TEAM_REPORT_MAX_BYTES, TEAM_REPORT_HISTORY } from '../shared/teamReport.ts';
 
 export interface AppOptions {
   store: Store;
@@ -60,7 +60,7 @@ function tokenAction(method: string, path: string): string {
     ['DELETE', /^\/api\/tokens\/[^/]+$/, 'Revoked an access token'],
     ['POST', /^\/api\/ai\/settings$/, 'Changed the Claude assistant settings'],
     ['POST', /^\/api\/experimental$/, 'Changed the experimental settings'],
-    ['POST', /^\/api\/projects\/[^/]+\/team-report$/, 'Received an AI team report'],
+    ['POST', /^\/api\/projects\/[^/]+\/team-report$/, TEAM_REPORT_HISTORY],
     ['POST', /^\/api\/trash\/empty$/, 'Emptied the trash (permanently)'],
     ['DELETE', /^\/api\/trash\/[^/]+$/, 'Permanently deleted one item from the trash'],
     ['POST', /^\/api\/reorder$/, 'Changed the order of items'],
@@ -326,7 +326,8 @@ export function createApp(o: AppOptions) {
   app.get('/api/projects/:id/summary', (c) => c.json(store.summary(c.req.param('id'))));
   app.get('/api/projects/:id/links', (c) => c.json(store.links(c.req.param('id'))));
   app.get('/api/projects/:id/history', (c) => c.json(store.history(c.req.param('id'))));
-  app.get('/api/history', (c) => c.json(store.history(null, 50)));
+  // As many as a project's history: team reports are folded into one line a day on screen and must not push your changes out.
+  app.get('/api/history', (c) => c.json(store.history(null)));
 
   app.post('/api/links', async (c) => {
     const b = await jsonObject(c);

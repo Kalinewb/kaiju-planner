@@ -4,25 +4,7 @@ import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import { cx } from './ui.tsx';
-
-function urlFor(e: Entity): string {
-  const pid = e.kind === 'project' ? e.id : e.project_id;
-  switch (e.kind) {
-    case 'project': return `/p/${pid}`;
-    case 'part': return `/p/${pid}/n/${e.id}`;
-    case 'feature': return `/p/${pid}/features/${e.id}`;
-    case 'task': return `/p/${pid}/tasks`;
-    case 'phase': return `/p/${pid}/roadmap`;
-    case 'decision': return `/p/${pid}/decisions`;
-    case 'doc': return `/p/${pid}/docs`;
-    case 'debt': return `/p/${pid}/debt`;
-    case 'issue': return `/p/${pid}/issues`;
-    case 'page': return `/p/${pid}/n/${e.data.part_id}/design`;
-    case 'qa': return e.data.part_id ? `/p/${pid}/n/${e.data.part_id}/qa` : `/p/${pid}/qa`;
-    case 'shot': return e.data.part_id ? `/p/${pid}/n/${e.data.part_id}/looks` : `/p/${pid}/looks`;
-    default: return `/p/${pid}`;
-  }
-}
+import { itemUrl } from './item-url.ts';
 
 /** Ctrl+K search across every project and record type. */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -37,7 +19,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     return () => clearTimeout(t);
   }, [q, open]);
   if (!open) return null;
-  const go = (e: Entity) => { onClose(); nav(urlFor(e)); };
+  const go = (e: Entity) => { onClose(); nav(itemUrl(e)); };
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh]" onClick={onClose} role="dialog" aria-modal="true" aria-label="Search">
       <div className="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" onClick={(e) => e.stopPropagation()}>

@@ -58,3 +58,6 @@ export function validateTeamReport(raw: unknown): TeamReport {
     needs_you: list(raw.needs_you, 50, ['text', 'at']),
   };
 }
+
+/** The history line the server writes for each report it receives. The app folds these into one line a day. */
+export const TEAM_REPORT_HISTORY = 'Received an AI team report';
