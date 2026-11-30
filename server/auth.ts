@@ -67,10 +67,11 @@ export class LoginLimiter {
     const e = this.m.get(key);
     return e && e.until > this.now() ? Math.ceil((e.until - this.now()) / 1000) : 0;
   }
-  fail(key: string) {
+  /** "free" is how many wrong tries are allowed before the lockout starts (5 unless a caller wants it looser). */
+  fail(key: string, free = 5) {
     const e = this.m.get(key) ?? { fails: 0, until: 0 };
     e.fails++;
-    if (e.fails >= 5) e.until = this.now() + Math.min(60, 2 ** (e.fails - 5)) * 60_000;
+    if (e.fails >= free) e.until = this.now() + Math.min(60, 2 ** (e.fails - free)) * 60_000;
     this.m.set(key, e);
   }
   ok(key: string) { this.m.delete(key); }

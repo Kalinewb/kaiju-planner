@@ -31,6 +31,8 @@ export interface AppOptions {
 }
 
 const COOKIE = 'kaiju_session';
+const tokenPwKey = (id: string) => `pw-token:${id}`; // wrong current passwords sent with one token
+const ipPwKey = (ip: string) => `pw-ip:${ip}`;       // ... and from one address, whatever the token
 
 /** Fields an agent wrote are labelled as Claude's text. */
 const aiProv = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(data).filter(([k, v]) => typeof v === 'string' && v !== '' && k !== 'origin').map(([k]) => [k, 'ai' as const]));
@@ -174,11 +176,14 @@ export function createApp(o: AppOptions) {
   app.post('/api/auth/change-password', async (c) => {
     const b = await c.req.json().catch(() => ({}));
     const agent = c.get('agent');
-    // Wrong guesses through a token count against that token only, so one bad agent does not lock out the others.
-    const key = `token:${c.get('tokenId')}`;
-    if (agent && limiter.retryAfter(key)) return c.json({ error: 'Too many wrong passwords from this token. Try again later.' }, 429);
+    // Wrong guesses through a token count against that token (5 free tries) AND the address it comes from (15, looser,
+    // so one bad token does not lock out the others). New tokens therefore do not buy new guesses.
+    if (agent) {
+      const wait = Math.max(limiter.retryAfter(tokenPwKey(c.get('tokenId'))), limiter.retryAfter(ipPwKey(clientIp(c))));
+      if (wait) return c.json({ error: `Too many wrong passwords. Try again in ${Math.ceil(wait / 60)} minute(s).` }, 429);
+    }
     if (typeof b.current !== 'string' || !auth.check(b.current)) {
-      if (agent) limiter.fail(key); // a full token must not become a way to guess the password
+      if (agent) { limiter.fail(tokenPwKey(c.get('tokenId'))); limiter.fail(ipPwKey(clientIp(c)), 15); }
       return c.json({ error: 'Your current password is wrong.' }, 401);
     }
     if (typeof b.next !== 'string' || b.next.length < MIN_PASSWORD) return c.json({ error: `The new password must be at least ${MIN_PASSWORD} characters.` }, 400);
@@ -376,6 +381,11 @@ export function createApp(o: AppOptions) {
   // Access tokens (owner only)
   app.get('/api/tokens', (c) => c.json(tokens.list()));
   app.post('/api/tokens', async (c) => {
+    // A token locked out for guessing the password may not make fresh tokens to keep guessing with.
+    if (c.get('agent')) {
+      const wait = Math.max(limiter.retryAfter(tokenPwKey(c.get('tokenId'))), limiter.retryAfter(ipPwKey(clientIp(c))));
+      if (wait) return c.json({ error: `This token is locked out after wrong passwords, so it cannot create tokens. Try again in ${Math.ceil(wait / 60)} minute(s).` }, 429);
+    }
     const b = await c.req.json().catch(() => ({}));
     try { return c.json(tokens.create(String(b.name ?? ''), String(b.scope ?? 'drafts')), 201); } catch (e) { throw new HttpError(400, (e as Error).message); }
   });

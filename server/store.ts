@@ -522,7 +522,8 @@ export class Store {
    * Imports as NEW projects with fresh ids. Never replaces or merges existing data: every row must belong to a project
    * in the file, and rows that point anywhere else (an existing project or record) are skipped, never attached.
    * With "by" (the request came with an access token) nothing in the file can claim to be yours: every author and
-   * actor is the token, history names it, all text is labelled as AI-written and nothing arrives approved.
+   * actor is the token, all text is labelled as AI-written, nothing arrives approved, statuses start as fresh drafts
+   * and the file's history is not copied (the import itself is recorded under the token).
    */
   import(file: any, by?: { actor: string; via: string }) {
     if (!file || file.format !== 'kaiju-planner-export' || file.version !== 1 || !Array.isArray(file.entities))
@@ -553,8 +554,9 @@ export class Store {
           prov = Object.fromEntries(Object.entries(data).filter(([, v]) => typeof v === 'string' && v !== '').map(([k]) => [k, 'ai']));
           if (e.kind === 'feature') data.original_input = '';
         }
+        const status = by ? def.statuses?.[0] ?? '' : e.status; // a token's import starts as a fresh draft
         this.db.prepare('INSERT INTO entities (id,project_id,kind,status,title,data,prov,flags,approved,approved_at,sort,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(m(e.id)!, e.kind === 'project' ? null : mp(e.project_id)!, e.kind, e.status, e.kind === 'project' ? data.name : e.title, J(data), J(prov), J(e.flags ?? {}), approved ? J(approved) : null, approved ? e.approved_at ?? null : null, e.sort ?? 0, e.created_at, e.updated_at);
+          .run(m(e.id)!, e.kind === 'project' ? null : mp(e.project_id)!, e.kind, status, e.kind === 'project' ? data.name : e.title, J(data), J(prov), J(e.flags ?? {}), approved ? J(approved) : null, approved ? e.approved_at ?? null : null, e.sort ?? 0, e.created_at, e.updated_at);
         n++;
       }
       if (!by) for (const r of file.revisions ?? []) {
@@ -569,10 +571,12 @@ export class Store {
         if (!mp(c.project_id) || !m(c.entity_id)) { skipped++; continue; }
         this.db.prepare('INSERT INTO comments (id,entity_id,project_id,author,body,at) VALUES (?,?,?,?,?,?)').run(randomUUID(), m(c.entity_id)!, mp(c.project_id)!, by ? by.actor : c.author, c.body, c.at);
       }
-      for (const h of file.history ?? []) {
+      // A token's import does not bring the file's history: its wording and authors could not be checked.
+      // The import itself is recorded below, under the token.
+      if (!by) for (const h of file.history ?? []) {
         if (!mp(h.project_id)) { skipped++; continue; }
         // a history row may name something that no longer exists (a deleted record, a relationship); it then points at nothing
-        this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after,via) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), mp(h.project_id)!, m(h.entity_id) ?? null, h.kind, h.action, h.summary, by ? by.actor : h.actor, h.at, h.before ? J(h.before) : null, h.after ? J(h.after) : null, by ? by.via : typeof h.via === 'string' ? h.via : null);
+        this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after,via) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), mp(h.project_id)!, m(h.entity_id) ?? null, h.kind, h.action, h.summary, h.actor, h.at, h.before ? J(h.before) : null, h.after ? J(h.after) : null, typeof h.via === 'string' ? h.via : null);
       }
       this.db.exec('COMMIT');
       const projects = keep.filter((e: any) => e.kind === 'project').map((e: any) => m(e.id)!);

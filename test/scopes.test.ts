@@ -8,6 +8,7 @@ import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, LoginLimiter, tokenMay, scopeNeeded } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
+import { KINDS } from '../shared/schema.ts';
 
 const PW = 'correct horse battery';
 const RANK = { drafts: 0, manager: 1, admin: 2, full: 3 } as const;
@@ -261,7 +262,7 @@ test('import with a token: cannot reach into existing projects or speak as you; 
       ],
     };
     const r = await tok.as('POST', '/api/import', file);
-    assert.equal(r.status, 200, r.text); assert.equal(r.json.imported, 2); assert.equal(r.json.skipped, 4); // the smuggled feature, link, comment and history row (revisions are never taken from a token import)
+    assert.equal(r.status, 200, r.text); assert.equal(r.json.imported, 2); assert.equal(r.json.skipped, 3); // the smuggled feature, link and comment (history and revisions are never taken from a token import)
     // nothing reached the existing project
     assert.equal(store.list({ project_id: victim }).length, 1);
     assert.equal(store.comments(vf).length, 0); assert.equal(store.revisions(vf).length, 0); assert.equal(store.links(victim).length, 0);
@@ -269,17 +270,19 @@ test('import with a token: cannot reach into existing projects or speak as you; 
     // what did arrive speaks for the token, not for you
     const np = r.json.projects[0];
     const hist = store.history(np, 1000) as any[];
-    assert.ok(hist.length >= 2);
+    assert.equal(hist.length, 1); assert.equal(hist[0].summary, 'Project imported from an export file'); // the file's history is not copied
     assert.ok(hist.every((h) => h.actor !== 'You' && h.via === `Importer (${scope} token)`), JSON.stringify(hist.map((h) => [h.actor, h.via])));
     assert.ok(hist.every((h) => h.entity_id !== vf)); // a history row cannot point at your record
     const nf = store.list({ project_id: np, kind: 'feature' })[0];
     assert.equal(nf.approved, null); assert.equal(nf.prov.description, 'ai'); assert.equal(nf.data.original_input, '');
     assert.equal(store.get(np).approved, null);
+    assert.equal(nf.status, KINDS.feature.statuses![0]); assert.equal(store.get(np).status, KINDS.project.statuses![0]); // fresh draft statuses
     assert.ok(store.comments(nf.id).every((c) => c.author === 'Claude Code (Importer)'));
     // the same file imported by you keeps its authors and approvals, and still cannot reach into your project
     const o = (await owner('POST', '/api/import', file)).json;
     const of = store.list({ project_id: o.projects[0], kind: 'feature' })[0];
-    assert.ok(of.approved); assert.equal(store.comments(of.id)[0].author, 'You');
+    assert.ok(of.approved); assert.equal(of.status, 'Approved'); assert.equal(store.comments(of.id)[0].author, 'You');
+    assert.ok((store.history(o.projects[0], 1000) as any[]).some((h) => h.summary === 'You approved feature "F"')); // your history comes along
     assert.equal(store.list({ project_id: victim }).length, 1); assert.equal(store.comments(vf).length, 0);
   }
 });
@@ -298,4 +301,26 @@ test('an owner export still round-trips through import with comments, links, rev
   assert.equal(store.links(np).length, 1); assert.equal(store.links(np)[0].confirmed, true);
   assert.ok(store.comments(store.list({ project_id: np, kind: 'part' }).find((p) => p.title === 'Part')!.id).length >= 1);
   assert.ok((store.history(np, 1000) as any[]).filter((h) => h.actor === 'You').length >= file.history.length);
+});
+
+test('password guessing has no way around the limit: a locked token cannot mint tokens, and the address is limited too', async () => {
+  const { mkToken, auth, call } = await setup();
+  const a = await mkToken('full', 'A');
+  const as = (t: string) => (m: string, p: string, b?: unknown) => call(m, p, b, { authorization: `Bearer ${t}` });
+  // B, C and D are minted by A before it is locked
+  const [b, c, d] = await Promise.all(['B', 'C', 'D'].map(async (n) => as((await a.as('POST', '/api/tokens', { name: n, scope: 'full' })).json.token)));
+  const wrong = { current: 'wrong guess!!', next: 'another long password' };
+  for (let i = 0; i < 5; i++) assert.equal((await a.as('POST', '/api/auth/change-password', wrong)).status, 401);
+  assert.equal((await a.as('POST', '/api/auth/change-password', wrong)).status, 429); // A is locked
+  const mint = await a.as('POST', '/api/tokens', { name: 'E', scope: 'full' });
+  assert.equal(mint.status, 429); assert.match(mint.json.error, /cannot create tokens/); // the exact bypass is closed
+  // B has its own 5 tries, but every wrong try also counts against the address (15 in total)
+  for (let i = 0; i < 5; i++) assert.equal((await b('POST', '/api/auth/change-password', wrong)).status, 401);
+  assert.equal((await b('POST', '/api/auth/change-password', wrong)).status, 429);
+  for (let i = 0; i < 5; i++) assert.equal((await c('POST', '/api/auth/change-password', wrong)).status, 401); // tries 11-15
+  const dTry = await d('POST', '/api/auth/change-password', { current: PW, next: 'another long password' });
+  assert.equal(dTry.status, 429); // D never guessed, but the address is locked now, even with the right password
+  assert.equal((await d('POST', '/api/tokens', { name: 'F' })).status, 429); // and it cannot mint a way out either
+  assert.ok(auth.check(PW));
+  assert.equal((await d('GET', '/api/whoami')).status, 200); // the lock is on password attempts, not on normal work
 });
