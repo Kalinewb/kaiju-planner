@@ -19,8 +19,9 @@ import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
 import { experimentalSettings, saveExperimentalSettings } from './experimental.ts';
-import { saveTeamReport, latestTeamReport } from './team.ts';
+import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage } from './team.ts';
 import { TEAM_REPORT_MAX_BYTES, TEAM_REPORT_HISTORY } from '../shared/teamReport.ts';
+import { LOOP_USAGE_MAX_BYTES } from '../shared/loopUsage.ts';
 
 export interface AppOptions {
   store: Store;
@@ -51,6 +52,9 @@ const ADDRESS_PW_FREE = 15;
 
 /** Fields an agent wrote are labelled as Claude's text. */
 const aiProv = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(data).filter(([k, v]) => typeof v === 'string' && v !== '' && k !== 'origin').map(([k]) => [k, 'ai' as const]));
+
+/** A build loop sends this every few minutes, so a history line for each one would bury everything else. */
+const NO_HISTORY = /^\/api\/projects\/[^/]+\/loop-usage$/;
 
 /** Plain words for a token's change that the store does not describe itself. */
 function tokenAction(method: string, path: string): string {
@@ -198,7 +202,7 @@ export function createApp(o: AppOptions) {
       return attribution.run(ctx, async () => {
         const before = changes();
         await next();
-        if (m !== 'GET' && m !== 'HEAD' && c.res.status < 400 && ctx.logged === 0 && changes() !== before)
+        if (m !== 'GET' && m !== 'HEAD' && c.res.status < 400 && ctx.logged === 0 && !NO_HISTORY.test(path) && changes() !== before)
           store.log(null, null, null, 'token', tokenAction(m, path), 'Claude Code');
       });
     }
@@ -487,6 +491,9 @@ export function createApp(o: AppOptions) {
   const reportLimit = bodyLimit({ maxSize: TEAM_REPORT_MAX_BYTES, onError: (c) => c.json({ error: 'This report is over 1 MB, so it was not saved. Make it shorter, for example with fewer messages, and send it again.' }, 413) });
   app.post('/api/projects/:id/team-report', reportLimit, async (c) => c.json(saveTeamReport(store, c.req.param('id')!, await jsonObject(c))));
   app.get('/api/projects/:id/team', (c) => c.json(latestTeamReport(store, c.req.param('id'))));
+  const usageLimit = bodyLimit({ maxSize: LOOP_USAGE_MAX_BYTES, onError: (c) => c.json({ error: 'These usage figures are over 256 KB, so they were not saved. Send fewer entries and try again.' }, 413) });
+  app.post('/api/projects/:id/loop-usage', usageLimit, async (c) => c.json(saveLoopUsage(store, c.req.param('id')!, await jsonObject(c))));
+  app.get('/api/projects/:id/loop-usage', (c) => c.json(latestLoopUsage(store, c.req.param('id'))));
 
   // ---------- optional Claude assistant (suggestions only) ----------
   const doFetch: FetchLike = o.fetchImpl ?? ((url, init) => fetch(url, init));

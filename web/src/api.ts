@@ -1,5 +1,6 @@
 import type { Entity, Link } from '../../shared/schema.ts';
 import type { TeamReport } from '../../shared/teamReport.ts';
+import type { LoopUsage } from '../../shared/loopUsage.ts';
 import { connection } from './connection.ts';
 
 const OFFLINE = "Can't reach your planner right now. Check your connection, then try again.";
@@ -80,6 +81,7 @@ export const api = {
   removeComment: (id: string) => req('DELETE', `/comments/${id}`),
   revokeToken: (id: string) => req('DELETE', `/tokens/${id}`),
   team: (pid: string) => req<{ received_at: string; report: TeamReport }>('GET', `/projects/${pid}/team`),
+  loopUsage: (pid: string) => req<{ received_at: string; usage: LoopUsage }>('GET', `/projects/${pid}/loop-usage`),
   experimental: () => req<Experimental>('GET', '/experimental'),
   setExperimental: (b: Experimental) => req<Experimental>('POST', '/experimental', b),
   aiStatus: () => req<AiStatus>('GET', '/ai/status'),

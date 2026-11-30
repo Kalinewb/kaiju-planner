@@ -125,6 +125,8 @@ const SETTINGS_AND_SESSIONS = `
 // From e6583e8 on, db.ts ran this right after creating the tables.
 const ADD_SCOPE = "ALTER TABLE api_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'drafts';";
 
+const TEAM_REPORTS = 'CREATE TABLE IF NOT EXISTS team_reports (project_id TEXT PRIMARY KEY, received_at TEXT NOT NULL, body TEXT NOT NULL);';
+
 // ---------- the owner's data, as the old code stored it ----------
 const PASSWORD = 'old planner password';
 const SESSION = 'fixture-session-token';
@@ -183,6 +185,10 @@ const TRASH_AND_FILE_ROWS = `
   INSERT INTO files VALUES ('file1', 'image/png', 68, 'sketch.png', '2026-01-13T10:00:00.000Z');
 `;
 
+const TEAM_REPORT_ROWS = `
+  INSERT INTO team_reports VALUES ('p1', '2026-01-14T10:00:00.000Z', '{"generated_at":"2026-01-14T10:00:00Z"}');
+`;
+
 interface Fixture {
   commit: string; what: string; sql: string[];
   /** Access tokens in this database: the secret, and the power level it must still have afterwards. */
@@ -220,6 +226,11 @@ const FIXTURES: Fixture[] = [
     // From this commit on, db.ts also added history.via. It is added after the rows here because it stays empty for your own changes.
     sql: [CORE, AI_MESSAGES, API_TOKENS, COMMENTS, TRASH_AND_FILES, SETTINGS_AND_SESSIONS, ADD_SCOPE,
       CORE_ROWS, AI_ROWS, SCOPED_TOKEN_ROWS, COMMENT_ROWS, TRASH_AND_FILE_ROWS, 'ALTER TABLE history ADD COLUMN via TEXT;'],
+  },
+  {
+    commit: '11de91c', what: 'with AI team reports, before loop usage', tokens: [laptop, desktop], chat: true, comments: true, trash: true,
+    sql: [CORE, AI_MESSAGES, API_TOKENS, COMMENTS, TRASH_AND_FILES, SETTINGS_AND_SESSIONS, TEAM_REPORTS, ADD_SCOPE,
+      CORE_ROWS, AI_ROWS, SCOPED_TOKEN_ROWS, COMMENT_ROWS, TRASH_AND_FILE_ROWS, 'ALTER TABLE history ADD COLUMN via TEXT;', TEAM_REPORT_ROWS],
   },
 ];
 

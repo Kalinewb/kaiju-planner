@@ -1,10 +1,13 @@
-// The "AI team" page (an experimental setting): what a build loop last reported about itself. Nothing here changes anything.
+// The "AI team" page (an experimental setting): what a build loop last reported about itself and what it has used.
+// Nothing here changes anything.
 // Everything the loop wrote is shown as plain text: no Markdown, no HTML, no links.
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { MESSAGES_PER_PAGE, newestFirst, staleSentence, taskGroups, teamRoles, timeAgo, timeOf, topLine } from '../../shared/teamSummary.ts';
+import { dayTime, money, paceLine, percent, runway, trendWords, usageStale } from '../../shared/usageSummary.ts';
+import type { LoopUsage, UsageAgent, UsageWindow } from '../../shared/loopUsage.ts';
 import type { TeamReport } from '../../shared/teamReport.ts';
 import { api, ApiError } from './api.ts';
 import { Button, Empty, LoadState, PageHeader, cx, fmtDate, useAsync } from './ui.tsx';
@@ -15,6 +18,16 @@ export type TeamView = { state: 'report'; received_at: string; report: TeamRepor
 /** "Switched off" and "nothing sent yet" are ordinary answers with their own screens; every other failure stays a failure. */
 export async function loadTeam(get: () => Promise<{ received_at: string; report: TeamReport }>): Promise<TeamView> {
   try { return { state: 'report', ...await get() }; } catch (e) {
+    const code = e instanceof ApiError ? e.body?.code : undefined;
+    if (code === 'off' || code === 'nothing_yet') return { state: code };
+    throw e;
+  }
+}
+
+export type UsageView = { state: 'usage'; received_at: string; usage: LoopUsage } | { state: 'off' } | { state: 'nothing_yet' };
+
+export async function loadUsage(get: () => Promise<{ received_at: string; usage: LoopUsage }>): Promise<UsageView> {
+  try { return { state: 'usage', ...await get() }; } catch (e) {
     const code = e instanceof ApiError ? e.body?.code : undefined;
     if (code === 'off' || code === 'nothing_yet') return { state: code };
     throw e;
@@ -139,13 +152,135 @@ function Health({ lines }: { lines: TeamReport['scorecard'] }) {
   );
 }
 
-export function TeamReportView({ received_at, report, now }: { received_at: string; report: TeamReport; now: number }) {
+function PlanBar({ title, limit, w, now }: { title: string; limit: string; w?: UsageWindow; now: number }) {
+  const last = w && runway(w, limit, now);
+  const used = Math.round(Math.min(100, Math.max(0, w?.pct ?? 0)));
+  return (
+    <div className="min-w-0 space-y-1 rounded-lg border border-line p-3">
+      <h3 className="font-semibold">{title}</h3>
+      {!w || !last ? <Nothing>Claude has not reported this limit yet.</Nothing> : (
+        <>
+          <p>{w.pct === null ? 'Amount used is not known' : `${percent(w.pct)} used`}</p>
+          {w.pct !== null && (
+            <div className="h-2.5 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-label={`${title} used`} aria-valuenow={used} aria-valuemin={0} aria-valuemax={100}>
+              <div className={cx('h-full rounded-full', last.warn ? 'bg-warn' : 'bg-accent')} style={{ width: `${used}%` }} />
+            </div>)}
+          {w.resets_at && <p className="text-sm text-muted">{`${Date.parse(w.resets_at) > now ? 'Resets' : 'Reset'} ${dayTime(w.resets_at)}`}</p>}
+          <p className={cx('text-sm', last.warn && 'rounded bg-warn-soft px-2 py-1 text-warn')}>{last.text}</p>
+        </>)}
+    </div>
+  );
+}
+
+function HourlyChart({ hours }: { hours: number[] }) {
+  const top = Math.max(0, ...hours);
+  return (
+    <figure>
+      <div role="img" aria-label={`Estimated spend in each hour. Highest ${money(top)}, newest ${money(hours[hours.length - 1])}.`}
+        className={cx('flex h-24 items-end border-b border-line', hours.length <= 48 && 'gap-px')}>
+        {hours.map((usd, i) => <span key={i} className="min-w-0 flex-1 bg-accent" style={{ height: `${top > 0 ? Math.max(0, usd / top) * 100 : 0}%` }} />)}
+      </div>
+      <figcaption className="mt-1 text-sm text-muted">{`Spend in each hour, oldest on the left. Highest hour: ${money(top)}.`}</figcaption>
+    </figure>
+  );
+}
+
+/** A table on wide screens, one card per agent on narrow ones. Both show the same columns. */
+function Agents({ agents }: { agents: UsageAgent[] }) {
+  const columns: [string, (a: UsageAgent) => ReactNode][] = [
+    ['Agent', (a) => <Said text={a.agent || 'Unnamed agent'} className="font-medium" />],
+    ['Model', (a) => <Said text={a.model || 'Not known'} />],
+    ['Runs', (a) => a.runs ?? 'Not known'],
+    ['Average run', (a) => money(a.avg_usd)],
+    ['Share of spend', (a) => percent(a.share_pct)],
+    ['Trend', (a) => { const t = trendWords(a.trend_pct); return <>{t.arrow && <span aria-hidden>{t.arrow} </span>}{t.text}</>; }],
+  ];
+  if (agents.some((a) => a.week_pct_per_run !== null))
+    columns.push(['Weekly limit per run', (a) => (a.week_pct_per_run === null ? 'Not known' : `${a.week_pct_per_run}%`)]);
+  return (
+    <>
+      <ul className="space-y-2 sm:hidden">{agents.map((a, i) => (
+        <li key={i} className="rounded-lg border border-line p-3">
+          <dl>{columns.map(([label, cell]) => (
+            <div key={label} className="flex justify-between gap-3"><dt className="text-muted">{label}</dt><dd className="min-w-0 text-right">{cell(a)}</dd></div>))}</dl>
+        </li>))}</ul>
+      <div className="hidden overflow-x-auto sm:block">
+        <table className="w-full text-left text-sm">
+          <thead><tr>{columns.map(([label]) => <th key={label} scope="col" className="py-1 pr-3 align-bottom font-semibold text-muted">{label}</th>)}</tr></thead>
+          <tbody>{agents.map((a, i) => (
+            <tr key={i} className="border-t border-line">{columns.map(([label, cell]) => <td key={label} className="py-2 pr-3 align-top">{cell(a)}</td>)}</tr>))}</tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function UsageFigures({ received_at, usage, now }: { received_at: string; usage: LoopUsage; now: number }) {
+  const stale = usageStale(received_at, now);
+  const period = usage.hours === null ? 'this period' : `the last ${usage.hours} hours`;
+  const before = usage.prev_total_usd === null ? '' : ` The period before: ${money(usage.prev_total_usd)}.`;
+  return (
+    <div className="space-y-4">
+      <Time at={received_at} now={now} label={`Figures received ${timeAgo(received_at, Math.max(now, timeOf(received_at)))}`} className="text-sm text-muted" />
+      {stale && <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-warn">{stale}</p>}
+      <div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <PlanBar title="5-hour limit" limit="5-hour limit" w={usage.plan.five_hour} now={now} />
+          <PlanBar title="Weekly limit" limit="weekly limit" w={usage.plan.seven_day} now={now} />
+        </div>
+        <p className="mt-1 text-sm text-muted">These percentages are for your whole Claude plan, so your own use counts too.</p>
+      </div>
+      <div className="[overflow-wrap:anywhere]">
+        {usage.pace.name && <p className="font-medium">{`Pace: ${usage.pace.name}`}</p>}
+        <p>{paceLine(usage.pace)}</p>
+      </div>
+      <div className="space-y-2">
+        <h3 className="font-semibold">{`Spend in ${period}`}</h3>
+        <p>{`Total: ${money(usage.total_usd)}. Per hour: ${money(usage.usd_per_hour)}.${before}`}</p>
+        <p className="text-sm text-muted">Dollar figures are estimates at API prices, not a bill.</p>
+        {usage.hourly_usd.length > 0 && <HourlyChart hours={usage.hourly_usd} />}
+        {usage.by_loop.length > 0 && (
+          <ul aria-label="Spend by loop" className="divide-y divide-line">{usage.by_loop.map((l, i) => (
+            <li key={i} className="flex justify-between gap-3 py-1"><Said text={l.loop || 'Unnamed loop'} className="min-w-0" /><span>{money(l.usd)}</span></li>))}</ul>)}
+      </div>
+      <div className="space-y-2">
+        <h3 className="font-semibold">By agent</h3>
+        {usage.runs !== null && <p className="text-sm text-muted">{[
+          `Runs with a recorded cost: ${usage.runs}.`,
+          usage.runs_without_spend ? `Runs without one: ${usage.runs_without_spend}.` : '',
+          usage.runs_with_error ? `Runs that ended in an error: ${usage.runs_with_error}.` : '',
+        ].filter(Boolean).join(' ')}</p>}
+        {usage.agents.length === 0 ? <Nothing>{`No agent runs in ${period}.`}</Nothing> : (
+          <>
+            <Agents agents={usage.agents} />
+            <p className="text-sm text-muted">Trend compares the average cost of a run with the period before.</p>
+          </>)}
+      </div>
+    </div>
+  );
+}
+
+/** Loaded on its own, so the rest of the page works whatever happens here. Nothing is shown while the page is off. */
+export function Usage({ view, error, onRetry, now }: { view: UsageView | null; error: string | null; onRetry: () => void; now: number }) {
+  if (view?.state === 'off') return null;
+  return (
+    <Section title="Usage">
+      {/* Figures already on screen stay there when asking again fails. */}
+      {(error || !view) && <div className="mb-3"><LoadState error={error} onRetry={onRetry} /></div>}
+      {view?.state === 'nothing_yet' && <Nothing>No usage figures yet. When your build loop sends them, they appear here.</Nothing>}
+      {view?.state === 'usage' && <UsageFigures received_at={view.received_at} usage={view.usage} now={now} />}
+    </Section>
+  );
+}
+
+export function TeamReportView({ received_at, report, now, usage }: { received_at: string; report: TeamReport; now: number; usage?: ReactNode }) {
   const stale = staleSentence(received_at, now);
   return (
     <div className="space-y-3">
       <Time at={received_at} now={now} label={topLine(received_at, report, now)} className="font-medium" />
       {stale && <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-warn">{stale}</p>}
       <Questions items={report.needs_you} now={now} />
+      {usage}
       <Team roles={report.roles} now={now} />
       <Tasks tasks={report.tasks} />
       <Messages feed={report.feed} now={now} />
@@ -177,11 +312,12 @@ export function TeamNothingYet() {
 
 function ProjectTeam({ pid }: { pid: string }) {
   const view = useAsync(() => loadTeam(() => api.team(pid)), [pid]);
+  const spend = useAsync(() => loadUsage(() => api.loopUsage(pid)), [pid]);
   const [now, setNow] = useState(() => Date.now());
   const { data, error, reload } = view;
   // Coming back to the page asks for the newest update.
   useEffect(() => {
-    const back = () => { if (document.visibilityState === 'visible') { setNow(Date.now()); reload(); } };
+    const back = () => { if (document.visibilityState === 'visible') { setNow(Date.now()); reload(); spend.reload(); } };
     document.addEventListener('visibilitychange', back); return () => document.removeEventListener('visibilitychange', back);
     // reload only sets state, so the first one keeps working
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -193,6 +329,15 @@ function ProjectTeam({ pid }: { pid: string }) {
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [received, error]);
+  // Usage figures are sent every 10 minutes, so older ones on screen are asked for again.
+  const spent = spend.data?.state === 'usage' ? spend.data.received_at : '';
+  useEffect(() => {
+    const timer = setInterval(() => { const t = Date.now(); setNow(t); if (!spend.error && t - timeOf(spent) > 10 * 60_000) spend.reload(); }, 60_000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spent, spend.error]);
+  // Under the report's questions when there is a report, and on its own otherwise.
+  const usage = data?.state === 'off' ? null : <Usage view={spend.data} error={spend.error} onRetry={spend.reload} now={now} />;
   return (
     <>
       <PageHeader title="AI team" help="What your AI build loop last reported. Nothing on this page changes anything." />
@@ -200,7 +345,9 @@ function ProjectTeam({ pid }: { pid: string }) {
       {(error || !data) && <div className="mb-3"><LoadState error={error} onRetry={reload} /></div>}
       {data?.state === 'off' && <TeamOff />}
       {data?.state === 'nothing_yet' && <TeamNothingYet />}
-      {data?.state === 'report' && <TeamReportView received_at={data.received_at} report={data.report} now={now} />}
+      {data?.state === 'report'
+        ? <TeamReportView received_at={data.received_at} report={data.report} now={now} usage={usage} />
+        : <div className="mt-3">{usage}</div>}
     </>
   );
 }

@@ -164,7 +164,7 @@ export function TeamPageSwitch({ on, busy, onChange }: { on: boolean; busy: bool
   return (
     <label className="flex min-h-11 cursor-pointer items-center gap-3">
       <input type="checkbox" role="switch" className="!h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>AI team page.</strong> For people who run an AI build loop on a project: adds an “AI team” page to each project, showing what each AI helper is doing. Turning it off deletes the last update it received.</span>
+      <span><strong>AI team page.</strong> For people who run an AI build loop on a project: adds an “AI team” page to each project, showing what each AI helper is doing and how much the loop has used. Turning it off deletes the last update it received.</span>
     </label>
   );
 }

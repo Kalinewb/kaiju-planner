@@ -125,6 +125,8 @@ With the switch on, open a project and choose **AI team** in the menu, under **N
 - **Questions from your AI team**, **Team** (one card per helper), **Tasks** by status, **Latest messages** (newest first, 30 at a time), **Today's standup** and **Health**. Tap a heading to fold or open it. **Done**, **Dropped** and the standup start folded.
 - Tap a time such as *6 minutes ago* to see the exact date and time.
 
+**Usage** (under the questions) shows what your build loop has used, if the loop sends it: how much of your Claude plan's 5-hour and weekly limits is used, when each resets and whether it lasts until then, whether the loops are working or waiting, and the spend for the period in total, per hour, per loop and per agent. Dollar figures are estimates at API prices, not a bill, and the plan percentages include your own use of Claude. After 30 minutes without new figures it says how old they are. You change the pace where you run your loops, not here. A loop sends the figures with `POST /api/projects/<project id>/loop-usage` and an **admin** or **full** token (one JSON object of at most 256 KB with `generated_at`). Only the latest is kept, it is not part of **Export** or the trash, and switching **AI team page** off or deleting the project removes it.
+
 The page only shows information: nothing on it changes your project, and you cannot answer questions there. It asks for the newest update when you open it and when you come back to it, and once a minute while the one on screen is more than 2 hours old. Until the first report arrives it says so.
 
 ### Sending the AI team report

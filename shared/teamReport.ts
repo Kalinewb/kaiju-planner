@@ -27,7 +27,7 @@ export interface TeamReport {
 /** The report cannot be used. The message is written for the person who sent it. */
 export class TeamReportError extends Error {}
 
-function text(v: unknown, max = TEXT_MAX): string {
+export function text(v: unknown, max = TEXT_MAX): string {
   if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') return '';
   const s = SECRETS.reduce((t, re) => t.replace(re, '[hidden]'), String(v));
   if (s.length <= max) return s;
@@ -35,10 +35,10 @@ function text(v: unknown, max = TEXT_MAX): string {
   return s.slice(0, max - SHORTENED.length).replace(/[\uD800-\uDBFF]$/, '') + SHORTENED;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** The first `max` entries of a list that are objects. */
-const entries = (v: unknown, max: number) => (Array.isArray(v) ? v : []).filter(isObject).slice(0, max);
+export const entries = (v: unknown, max: number) => (Array.isArray(v) ? v : []).filter(isObject).slice(0, max);
 /** Only the named fields, each as safe text. */
 const pick = <K extends string>(o: Record<string, unknown>, keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, text(o[k])])) as Record<K, string>;
 const list = <K extends string>(v: unknown, max: number, keys: readonly K[]) => entries(v, max).map((o) => pick(o, keys));

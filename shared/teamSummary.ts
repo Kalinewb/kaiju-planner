@@ -22,7 +22,8 @@ const CLOCKS_DIFFER = 5 * MINUTE; // this far ahead is still "just now"; any fur
 const STALE_AFTER = 120 * MINUTE;
 
 const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
-function span(ms: number) {
+/** "6 minutes", "4 hours", "3 days". */
+export function span(ms: number) {
   const minutes = Math.floor(ms / MINUTE), hours = Math.floor(minutes / 60);
   return minutes < 60 ? count(minutes, 'minute') : hours < 48 ? count(hours, 'hour') : count(Math.floor(hours / 24), 'day');
 }
