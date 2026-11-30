@@ -1,7 +1,8 @@
 import { serve } from '@hono/node-server';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, existsSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { openDb } from './db.ts';
 import { Store } from './store.ts';
 import { Auth } from './auth.ts';
@@ -23,9 +24,15 @@ export function safetyCopy(): string {
   return p;
 }
 
+function runningCommit(): string {
+  if (process.env.KAIJU_COMMIT) return process.env.KAIJU_COMMIT;
+  try { return execFileSync('git', ['-c', `safe.directory=${root}`, '-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 5000 }).trim(); } catch { return 'unknown'; }
+}
+const version: string = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version ?? 'unknown';
+
 const store = new Store(db);
 const auth = new Auth(db, Number(process.env.KAIJU_SESSION_DAYS ?? 14));
-const app = createApp({ store, auth, trustedProxies: (process.env.KAIJU_TRUSTED_PROXIES ?? '').split(',').map((x) => x.trim().replace(/^::ffff:/, '')).filter(Boolean), webDir: join(root, 'dist', 'web'), filesDir: join(dataDir, 'files'), safetyCopy });
+const app = createApp({ store, auth, trustedProxies: (process.env.KAIJU_TRUSTED_PROXIES ?? '').split(',').map((x) => x.trim().replace(/^::ffff:/, '')).filter(Boolean), webDir: join(root, 'dist', 'web'), filesDir: join(dataDir, 'files'), safetyCopy, version, commit: runningCommit() });
 
 const port = Number(process.env.PORT ?? 3210);
 const host = process.env.HOST ?? '0.0.0.0';

@@ -57,6 +57,13 @@ function update_script() {
     exit
   fi
 
+  # One update at a time: the same lock deploy/remote-update.sh takes (held until this script exits).
+  exec 9>/run/kaiju-planner-update.lock
+  if ! flock -n 9; then
+    msg_error "Another update is running right now. Wait a minute and try again."
+    exit
+  fi
+
   cd /opt/kaiju-planner || exit
   msg_info "Checking for updates"
   $STD git fetch --depth 1 origin main

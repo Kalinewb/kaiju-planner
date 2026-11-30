@@ -143,6 +143,42 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/Kalinewb/kaiju-planner/m
 
 On an existing container it detects the install and updates. Before updating it saves a copy of your database in `/var/lib/kaiju-planner/pre-update-copies/` (never overwriting an earlier copy).
 
+### Deploying from the build loop (over SSH)
+
+The build loop on the laptop can push a tested version to the container itself. Nothing runs on a timer inside the container; the laptop starts each deploy.
+
+Through the Proxmox host (the container is not reached directly; `<ctid>` is the container number):
+
+```bash
+ssh root@<host> pct exec <ctid> -- bash -s -- <full-40-character-commit> < deploy/remote-update.sh
+```
+
+(With direct SSH access to the container it is `ssh root@<container-ip> bash -s -- <commit> < deploy/remote-update.sh`; the script does not care how it is delivered.) The build loop also takes a Proxmox snapshot before each deploy.
+
+It takes one update lock (a manual update waits or is refused, and the other way round), saves a copy of your data in `/var/lib/kaiju-planner/pre-update-copies/`, installs the commit, starts the app and waits up to a minute for `http://127.0.0.1:3210/api/health` to report that commit. It only moves **forward**: the commit must be on the `next` branch on GitHub, and the running version must be an ancestor of it.
+
+If the new version does not come up it goes back to the previous one by itself. Your data is kept as it is: the database only ever gains new fields, so the previous version can use it, and anything written meanwhile is kept. Only if the previous version cannot start on the updated database, the saved copy is put back, and what was written since the update started is saved beside it as `kaiju-written-after-failed-update-<time>.db`.
+
+The last line it prints is one result, for example `{"result":"deployed","commit":"...","previous":"...","message":"..."}`. `result` is `deployed`, `rolled_back`, `refused` or `failed`; the exit code is 0 only for `deployed`. `/api/health` (no login) shows the running version and commit.
+
+**See the last result later:** `ssh root@<host> pct exec <ctid> -- sh -c 'cat /var/lib/kaiju-deploy/last-result.json; tail -n 20 /var/lib/kaiju-deploy/deploy.log'`. These files belong to root, outside the app's data.
+
+**Go back to an earlier deploy:** `ssh root@<host> pct exec <ctid> -- bash -s -- --rollback-to <commit> < deploy/remote-update.sh`. This is the only way the script goes backwards, and only to a commit it deployed before (listed in `/var/lib/kaiju-deploy/deployed`).
+
+**Go back by hand** (any commit, in the container console, `<commit>` replaced):
+
+```bash
+systemctl stop kaiju-planner
+git -C /opt/kaiju-planner fetch --depth 50 origin
+git -C /opt/kaiju-planner reset --hard <commit>
+cd /opt/kaiju-planner && npm ci && npm run build && npm prune --omit=dev
+systemctl start kaiju-planner
+```
+
+Only if you also need your data from before an update, copy a file from `/var/lib/kaiju-planner/pre-update-copies/` over `/var/lib/kaiju-planner/kaiju.db` while the app is stopped (this loses what you wrote since that copy), then `chown kaiju:kaiju` it.
+
+**Last resort: a Proxmox snapshot.** On the Proxmox host, `pct listsnapshot <ctid>` shows the snapshots and `pct rollback <ctid> <name>` puts the whole container back to that moment. This also loses everything written after the snapshot.
+
 ## Using it on the internet (HTTPS + Nginx)
 
 The app has a password login, but a password is only safe over **HTTPS**. Put it behind your Nginx reverse proxy:

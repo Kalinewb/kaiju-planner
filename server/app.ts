@@ -28,7 +28,10 @@ export interface AppOptions {
   fetchImpl?: FetchLike;        // how the server talks to Claude (replaced in tests)
   filesDir?: string;            // where uploaded screenshots are kept
   safetyCopy?: () => string; // writes a never-overwriting copy of the database, returns its path
+  version?: string;             // app version shown by /api/health
+  commit?: string;              // the code commit that is running, shown by /api/health
 }
+
 
 const COOKIE = 'kaiju_session';
 
@@ -74,6 +77,9 @@ export function createApp(o: AppOptions) {
     console.error(err);
     return c.json({ error: 'Something went wrong on the server.' }, 500);
   });
+
+  // ---------- public status (no login; nothing but version and commit) ----------
+  app.get('/api/health', (c) => c.json({ ok: true, version: o.version ?? 'unknown', commit: o.commit ?? 'unknown' }));
 
   // Block cross-site writes
   app.use('/api/*', async (c, next) => {
