@@ -1,8 +1,12 @@
 import type { Entity, Link } from '../../shared/schema.ts';
 
+const OFFLINE = "Can't reach your planner right now. Check your connection, then try again.";
+const BAD_ANSWER = 'Your planner did not answer properly. Wait a moment, then try again.';
+
+/** The message is shown to people as it is, so it is always plain words. */
 export class ApiError extends Error {
   status: number; body: any;
-  constructor(status: number, body: any) { super(body?.error ?? 'Request failed'); this.status = status; this.body = body; }
+  constructor(status: number, body: any) { super(typeof body?.error === 'string' && body.error ? body.error : BAD_ANSWER); this.status = status; this.body = body; }
 }
 
 let onUnauthorized: () => void = () => {};
@@ -13,14 +17,19 @@ export const mutations = { n: 0, subs: new Set<() => void>() };
 let bumpTimer: ReturnType<typeof setTimeout> | undefined;
 const bump = () => { mutations.n++; clearTimeout(bumpTimer); bumpTimer = setTimeout(() => mutations.subs.forEach((f) => f()), 60); };
 
+/** One request to the server. A dropped connection, or a reply that is not JSON (a proxy's error page), becomes an ApiError. */
+async function send(url: string, init: RequestInit): Promise<{ res: Response; json: any }> {
+  let res: Response, text: string;
+  try { res = await fetch(url, init); text = await res.text(); } catch { throw new ApiError(0, { error: OFFLINE }); }
+  try { return { res, json: text ? JSON.parse(text) : null }; } catch { throw new ApiError(res.status, { error: BAD_ANSWER }); }
+}
+
 async function req<T>(method: string, path: string, body?: unknown, silent = false): Promise<T> {
-  const res = await fetch('/api' + path, {
+  const { res, json } = await send('/api' + path, {
     method, credentials: 'same-origin',
     headers: body === undefined ? undefined : { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const text = await res.text();
-  const json = text ? JSON.parse(text) : null;
   if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized();
   if (!res.ok) throw new ApiError(res.status, json);
   if (method !== 'GET' && !silent && !path.startsWith('/auth/')) bump();
@@ -85,10 +94,11 @@ export const api = {
   purge: (trashId: string) => req('DELETE', `/trash/${trashId}`),
   emptyTrash: () => req('POST', '/trash/empty', {}),
   upload: async (file: File | Blob, name = '') => {
-    const res = await fetch('/api/files', { method: 'POST', credentials: 'same-origin', headers: { 'x-filename': name || (file as File).name || '' }, body: file });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new ApiError(res.status, j);
-    return j as { id: string; url: string };
+    // A header cannot carry every character (macOS puts a narrow space in screenshot names), and fetch throws on those.
+    const filename = (name || (file as File).name || '').replace(/[^\x20-\x7e\xa0-\xff]/g, '_');
+    const { res, json } = await send('/api/files', { method: 'POST', credentials: 'same-origin', headers: { 'x-filename': filename }, body: file });
+    if (!res.ok || !json) throw new ApiError(res.status, json);
+    return json as { id: string; url: string };
   },
   overview: () => req<{ project: Entity; summary: Summary }[]>('GET', '/overview'),
   summary: (pid: string) => req<Summary>('GET', `/projects/${pid}/summary`),

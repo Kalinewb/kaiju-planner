@@ -69,6 +69,10 @@ Every delete takes a **snapshot** first (the item, everything inside it, comment
 - **Calmer forms:** the essential fields first, the rest folded under "More fields". Only exceptions get a label (AI suggestion, approved, unclear). Mark something as unclear with one small link.
 - **Fewer sidebar items:** Overview, My Projects, Trash, Settings. Inside a project: Dashboard, Needs you, Issues, Looks, QA, Structure (with the tree), Project Definition, then *Whole project* and *More* folded away.
 
+## If the planner cannot be reached
+
+If your connection drops or the planner is restarting (for example during an update), the app says **Can't reach your planner** or **Your planner did not answer properly**. Wait a moment, check your connection, then try again. If you were saving something, check that it is there before saving it a second time.
+
 ## The Claude assistant (optional)
 
 Turn it on in **Settings** with your own Anthropic API key (console.anthropic.com, billed by use, separate from a Claude subscription).
