@@ -150,6 +150,23 @@ export function parseElements(json: string | undefined): El[] {
   return cleanConditions(list);
 }
 
+/** Point every "opens" value that holds an old id in the map at the new id. A button row's list keeps its page names and
+ *  empty places. Text that has no such id, or cannot be read as elements, comes back exactly as it was. */
+export function remapPageLinks(json: string, ids: ReadonlyMap<string, string>): string {
+  try {
+    const list: unknown = JSON.parse(json);
+    if (!Array.isArray(list)) return json;
+    let changed = false;
+    for (const el of list) {
+      const opens: unknown = el?.props?.opens;
+      if (typeof opens !== 'string') continue;
+      const next = opens.split(',').map((part) => { const id = part.trim(); const to = id ? ids.get(id) : undefined; return to ? part.replace(id, () => to) : part; }).join(',');
+      if (next !== opens) { el.props.opens = next; changed = true; }
+    }
+    return changed ? JSON.stringify(list) : json;
+  } catch { return json; }
+}
+
 /** A condition may only look at an element that comes earlier on the page, and the operator has to suit that element. */
 export function cleanConditions(all: El[]): El[] {
   return all.map((el, i) => {

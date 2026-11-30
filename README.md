@@ -259,7 +259,7 @@ Do not forward a router port straight to the container. Keep the system up to da
 
 - **Proxmox backups** of the container are the main backup. Use **Snapshot** or **Stop** mode so the database file is copied in a consistent state.
 - **Export** (Settings) saves your projects to a file you can keep or move.
-- **Import** adds the file's projects as *new* projects. It never replaces or merges with existing ones, and it first saves a copy of the database in `pre-import-copies/` (never overwriting an existing copy).
+- **Import** adds the file's projects as *new* projects. It never replaces or merges with existing ones. In the new copy, buttons and rows that open another page still open it. Before importing, it saves a copy of the database in `pre-import-copies/` (never overwriting an existing copy).
 
 ## Develop locally
 

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { KINDS, FEATURE_NEEDS_APPROVAL } from '../shared/schema.ts';
 import type { Entity, Link } from '../shared/schema.ts';
-import { parseElements } from '../shared/uikit.ts';
+import { parseElements, remapPageLinks } from '../shared/uikit.ts';
 import { parseItems } from '../shared/qa.ts';
 
 export class HttpError extends Error {
@@ -553,6 +553,8 @@ export class Store {
         let approved = e.approved ? { ...e.approved } : null;
         if (approved) for (const f of def.fields) if (f.type === 'ref' && approved[f.key]) approved[f.key] = map.get(approved[f.key]) ?? '';
         if (e.kind === 'project' && approved) approved.name = (approved.name || 'Untitled') + suffix;
+        // "When pressed, open page" links sit inside a page's elements, so they need the new ids too.
+        if (e.kind === 'page') for (const d of [data, approved]) if (typeof d?.elements === 'string') d.elements = remapPageLinks(d.elements, map);
         let prov = e.prov ?? {};
         if (by) {
           approved = null;
