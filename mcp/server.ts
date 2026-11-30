@@ -6,8 +6,10 @@
 // That command only keeps a download that starts like line 1 and ends with the last line here: add code above it.
 // No dependencies. Speaks MCP over stdio (one JSON message per line).
 import { createInterface } from 'node:readline';
-import { readFileSync, statSync } from 'node:fs';
-import { basename, extname, resolve } from 'node:path';
+import { readFileSync, statSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { basename, dirname, extname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { createHash } from 'node:crypto';
 
 const BASE = (process.env.KAIJU_URL ?? '').replace(/\/+$/, '');
 const TOKEN = process.env.KAIJU_TOKEN ?? '';
@@ -66,6 +68,35 @@ async function powerLevel(): Promise<string | null> {
     if (POWER_LEVELS.includes(me?.scope)) tokenLevel = me.scope;
   } catch { /* not known: the cautious rules */ }
   return tokenLevel;
+}
+
+// What the check start read, remembered so that every later start can word its instructions for this token's power
+// level without asking the planner. It is kept in the connector's folder in your home folder, under a one-way hash
+// of the planner address and the token (never the token itself). A token keeps its level for life, so it stays true.
+const LEVELS_FILE = join(homedir(), '.kaiju-planner', 'levels.json');
+const LEVELS_KEPT = 20;
+const levelKey = () => createHash('sha256').update(`${BASE}\n${TOKEN}`).digest('hex');
+function readLevels(): Record<string, unknown> {
+  try {
+    const j = JSON.parse(readFileSync(LEVELS_FILE, 'utf8'));
+    return j && typeof j === 'object' && !Array.isArray(j) ? j : {};
+  } catch { return {}; }
+}
+/** The level the check start read for this planner and token, or null (then the cautious rules apply). */
+function rememberedLevel(): string | null {
+  if (!BASE || !TOKEN) return null;
+  const level = readLevels()[levelKey()];
+  return typeof level === 'string' && POWER_LEVELS.includes(level) ? level : null;
+}
+function rememberLevel(level: string) {
+  const tmp = `${LEVELS_FILE}.${process.pid}.tmp`;
+  try {
+    const levels = readLevels(); const key = levelKey();
+    delete levels[key]; levels[key] = level; // newest last; only the newest few are kept
+    mkdirSync(dirname(LEVELS_FILE), { recursive: true, mode: 0o700 });
+    writeFileSync(tmp, JSON.stringify(Object.fromEntries(Object.entries(levels).slice(-LEVELS_KEPT))) + '\n', { mode: 0o600 });
+    renameSync(tmp, LEVELS_FILE);
+  } catch { try { rmSync(tmp, { force: true }); } catch { /* nothing to tidy */ } } // not remembered: later starts stay cautious
 }
 
 const tool = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []) =>
@@ -273,10 +304,13 @@ rl.on('line', async (line) => {
   try {
     // The connect command in Settings sets KAIJU_CHECK for one start, so the planner sees the token being used and can
     // show "Connected". Not on every start: a revoked token would count as a failed attempt each time, and enough of
-    // those lock every token on this address out (the build loops too). So an ordinary start does not know the
-    // token's power level: its instructions are the cautious ones, and kaiju_get_schema gives the rules for the level.
+    // those lock every token on this address out (the build loops too). So the check start reads the token's power
+    // level (5 s at most) and remembers it, and an ordinary start words its instructions from what it remembered.
+    // Nothing read or remembered: the cautious instructions, and kaiju_get_schema gives the rules for the level.
     if (method === 'initialize') {
-      const level = process.env.KAIJU_CHECK === '1' ? await powerLevel() : null;
+      let level: string | null;
+      if (process.env.KAIJU_CHECK === '1') { level = await powerLevel(); if (level) rememberLevel(level); }
+      else level = rememberedLevel();
       send({ jsonrpc: '2.0', id, result: { protocolVersion: params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'kaiju-planner', version: VERSION }, instructions: rulesFor(level) } });
     }
     else if (method === 'ping') send({ jsonrpc: '2.0', id, result: {} });

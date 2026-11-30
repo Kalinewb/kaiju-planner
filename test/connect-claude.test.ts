@@ -15,6 +15,9 @@ import { CONNECTOR_PATH, NODE_NEEDED, connectCommand, guessShell, sendsUnencrypt
 
 const SOURCE = readFileSync('mcp/server.ts', 'utf8');
 const TOKEN = 'kpt_' + 'Ab1-_'.repeat(9);
+// The check start remembers the token's power level in the home folder: give these connectors one of their own.
+process.env.HOME = process.env.USERPROFILE = mkdtempSync(join(tmpdir(), 'kaiju-connect-test-home-'));
+process.on('exit', () => rmSync(process.env.HOME!, { recursive: true, force: true }));
 
 function make(extra: Record<string, unknown> = {}) {
   const db = openDb(':memory:'); const auth = new Auth(db); auth.setPassword('correct horse battery');

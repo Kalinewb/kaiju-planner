@@ -4,6 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { openDb } from '../server/db.ts';
@@ -39,6 +43,13 @@ const TOOLS: Record<string, string[]> = {
 const DELEGATION = /A STANDING DELEGATION from the owner also counts as the owner asking[^\n]*only when the owner gave it explicitly[^\n]*clearly covers those items[^\n]*Never infer one from this token's power level/;
 const CAUTIOUS = /THIS TOKEN's power level is not known yet[^\n]*act as a "drafts" token[^\n]*do not change a status, comment, delete, restore, approve, close an issue/;
 
+/** A home folder of its own, so what the connector remembers never touches yours. */
+function home(t: test.TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), 'kaiju-rules-home-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return { HOME: dir, USERPROFILE: dir, levels: join(dir, '.kaiju-planner', 'levels.json') };
+}
+
 /** Starts the connector with these settings. rpc() waits up to `wait` ms for each answer. */
 function connector(t: test.TestContext, env: Record<string, string>, wait = 5000) {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, KAIJU_CHECK: '', ...env } });
@@ -67,7 +78,8 @@ async function planner(t: test.TestContext, scope: string) {
   const pid = store.create({ kind: 'project', data: { name: 'P' } }).id;
   const issue = store.create({ kind: 'issue', project_id: pid, data: { name: 'Crash on start', problem: 'It crashes.' } }).id;
   const lastUsed = () => (tokens.list() as { last_used: string | null }[])[0].last_used;
-  return { env: { KAIJU_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, KAIJU_TOKEN: token }, pid, issue, lastUsed };
+  const { levels, ...folders } = home(t);
+  return { env: { KAIJU_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, KAIJU_TOKEN: token, ...folders }, pid, issue, lastUsed, levels, token };
 }
 
 function keepsEveryEarlierRule(rules: string) {
@@ -88,6 +100,13 @@ async function wordedFor(t: test.TestContext, scope: string) {
   assert.match(rules, new RegExp(`THIS TOKEN has the "${scope}" power level`));
   assert.doesNotMatch(rules, /not known yet/);
   assert.equal(await connector(t, { ...p.env, KAIJU_CHECK: '1' }).instructions(), rules, 'the check start already knows the level');
+  // The check start remembered the level, so every later start is worded for it and still asks the planner nothing.
+  const remembered = readFileSync(p.levels, 'utf8');
+  assert.ok(!remembered.includes(p.token) && !remembered.includes(p.token.slice(4)), 'the token is never written down');
+  const before = p.lastUsed();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(await connector(t, p.env).instructions(), rules, 'a later start is worded for the level');
+  assert.equal(p.lastUsed(), before, 'a later start still asks the planner nothing');
   const tools = (await plain.rpc('tools/list')).result.tools;
   assert.deepEqual(Object.fromEntries(tools.map((x: any) => [x.name, Object.keys(x.inputSchema.properties)])), TOOLS);
   const one = JSON.parse(await plain.tool('kaiju_get_issue', { id: p.issue })).markdown as string;
@@ -144,7 +163,8 @@ test('MCP rules when the power level cannot be read: the cautious drafts wording
   });
   await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
   t.after(() => { fake.closeAllConnections(); fake.close(); });
-  const env = { KAIJU_URL: `http://127.0.0.1:${(fake.address() as AddressInfo).port}`, KAIJU_TOKEN: 'kpt_' + 'a'.repeat(30) };
+  const { levels, ...folders } = home(t);
+  const env = { KAIJU_URL: `http://127.0.0.1:${(fake.address() as AddressInfo).port}`, KAIJU_TOKEN: 'kpt_' + 'a'.repeat(30), ...folders };
   const cautiousEverywhere = (rules: string) => {
     keepsEveryEarlierRule(rules);
     assert.match(rules, CAUTIOUS);
@@ -156,11 +176,24 @@ test('MCP rules when the power level cannot be read: the cautious drafts wording
   whoami = 'odd';
   cautiousEverywhere(JSON.parse(await c.tool('kaiju_get_schema')).rules);
   // the check start with a planner that cannot be reached, and with one that never answers
-  cautiousEverywhere(await connector(t, { KAIJU_URL: 'http://127.0.0.1:1', KAIJU_TOKEN: env.KAIJU_TOKEN, KAIJU_CHECK: '1' }).instructions());
+  cautiousEverywhere(await connector(t, { ...env, KAIJU_URL: 'http://127.0.0.1:1', KAIJU_CHECK: '1' }).instructions());
   whoami = 'hang';
   const started = Date.now();
   cautiousEverywhere(await connector(t, { ...env, KAIJU_CHECK: '1' }, 9000).instructions());
   assert.ok(Date.now() - started < 8000, 'answers once the 5 second wait is over');
+  assert.ok(!existsSync(levels), 'a check start that learned nothing remembers nothing');
+  // A later start with nothing usable remembered stays cautious: an unreadable file, an unknown level, another token.
+  mkdirSync(join(folders.HOME, '.kaiju-planner'));
+  const key = createHash('sha256').update(`${env.KAIJU_URL}\n${env.KAIJU_TOKEN}`).digest('hex');
+  for (const remembered of ['not json', '["full"]', JSON.stringify({ x: 'full' }), JSON.stringify({ [key]: 'owner' })]) {
+    writeFileSync(levels, remembered);
+    cautiousEverywhere(await connector(t, env).instructions());
+  }
+  writeFileSync(levels, JSON.stringify({ [key]: 'full' }));
+  assert.match(await connector(t, env).instructions(), /THIS TOKEN has the "full" power level/, 'this token\'s own entry is used');
+  // A check start reads afresh: when it cannot, it is cautious, whatever was remembered before.
+  whoami = 'fail';
+  cautiousEverywhere(await connector(t, { ...env, KAIJU_CHECK: '1' }).instructions());
 });
 
 test('MCP rules: an issue brief the owner copies in the app keeps the cautious wording', async () => {
