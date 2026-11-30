@@ -122,7 +122,7 @@ export function Roadmap() {
               <div className="mt-3"><Progress value={progress} /><div className="mt-1 text-xs text-muted">{total ? `${done} of ${total} done (${fs.length} feature${fs.length === 1 ? '' : 's'}, ${pTasks.length} task${pTasks.length === 1 ? '' : 's'})` : 'Nothing planned in this phase yet.'}</div></div>
               <ul className="mt-3 space-y-1">{fs.map(({ l, f }) => (
                 <li key={l.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-1.5 ${l.confirmed ? 'bg-sunken' : 'border border-dashed border-ai bg-ai-soft'}`}>
-                  <span className="min-w-0 break-words"><Link className="hover:text-accent" to={`${scope.base}/features/${f!.id}`}>{f!.title}</Link>{!l.confirmed && <span className="ml-2 text-xs text-ai">suggested by {l.source === 'ai' ? 'Claude' : 'someone'}, not confirmed</span>}</span>
+                  <span className="min-w-0 break-words"><Link className="tap-link hover:text-accent" to={`${scope.base}/features/${f!.id}`}>{f!.title}</Link>{!l.confirmed && <span className="ml-2 text-xs text-ai">suggested by {l.source === 'ai' ? 'Claude' : 'someone'}, not confirmed</span>}</span>
                   <span className="ml-auto flex flex-wrap items-center justify-end gap-1"><span className="text-xs text-muted">{tasks.data?.filter((t) => t.data.feature_id === f!.id).length ?? 0} tasks</span><StatusBadge status={f!.status} />{!l.confirmed && <Button onClick={async () => { await api.confirmLink(l.id); links.reload(); }}>Confirm</Button>}<Button variant="ghost" aria-label={`Remove ${f!.title} from phase`} onClick={async () => { await api.removeLink(l.id); links.reload(); }}>✕</Button></span>
                 </li>))}</ul>
               {pTasks.length > 0 && (
@@ -130,7 +130,7 @@ export function Roadmap() {
                   <ul className="space-y-1">{pTasks.slice(0, 12).map((t) => <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-sunken px-3 py-1 text-sm"><span className="min-w-0 break-words">{t.title}</span><StatusBadge status={t.status} /></li>)}{pTasks.length > 12 && <li className="px-3 text-xs text-muted">+ {pTasks.length - 12} more on the Tasks board</li>}</ul></div>)}
               {pDocs.length > 0 && (
                 <div className="mt-3"><div className="mb-1 text-xs font-semibold uppercase text-muted">Plans and documents</div>
-                  <ul className="space-y-1">{pDocs.map((d) => <li key={d.id} className="break-words"><Link className="text-sm text-accent hover:underline" to={`${scope.base || `/p/${project.id}`}/docs`}>📄 {d.title}</Link></li>)}</ul></div>)}
+                  <ul className="space-y-1">{pDocs.map((d) => <li key={d.id} className="break-words"><Link className="tap-link text-sm text-accent hover:underline" to={`${scope.base || `/p/${project.id}`}/docs`}>📄 {d.title}</Link></li>)}</ul></div>)}
               <form className="mt-3 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const name = (newTask[p.id] ?? '').trim(); if (!name) return; try { await api.create({ kind: 'task', project_id: project.id, data: { name, phase_id: p.id, part_id: scope.nodeId ?? '' } }); setNewTask({ ...newTask, [p.id]: '' }); } catch (x) { setErr((x as Error).message); } }}>
                 <input aria-label={`Add a task to ${p.title}`} placeholder="+ Add a task to this phase…" value={newTask[p.id] ?? ''} onChange={(e) => setNewTask({ ...newTask, [p.id]: e.target.value })} /><Button>Add</Button></form>
               {candidates.length > 0 && (

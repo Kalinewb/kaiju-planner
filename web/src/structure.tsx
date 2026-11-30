@@ -61,10 +61,10 @@ function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, base, dnd }: 
     <div className={cx('flex flex-wrap items-center gap-2 border-b border-line py-2 last:border-0', over && 'bg-accent-soft')} style={{ paddingLeft: n.depth * 22 }}
       draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', p.id); dnd.start(p.id); }}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); dnd.drop(p.id); }}>
-      <button className={cx('h-6 w-6 shrink-0 rounded text-muted hover:bg-sunken', !n.children.length && 'invisible')} onClick={toggle} aria-label={collapsed ? `Expand ${p.title}` : `Collapse ${p.title}`} aria-expanded={!collapsed}>{collapsed ? '▸' : '▾'}</button>
+      <button className={cx('h-6 w-6 shrink-0 rounded text-muted hover:bg-sunken pointer-coarse:min-w-11', !n.children.length && 'invisible')} onClick={toggle} aria-label={collapsed ? `Expand ${p.title}` : `Collapse ${p.title}`} aria-expanded={!collapsed}>{collapsed ? '▸' : '▾'}</button>
       <Dot status={p.status} />
       <TypeBadge type={p.data.type} />
-      <Link to={`${base}/n/${p.id}`} className="font-medium hover:text-accent">{p.title || 'Untitled'}</Link>
+      <Link to={`${base}/n/${p.id}`} className="tap-link font-medium hover:text-accent">{p.title || 'Untitled'}</Link>
       {p.data.version && <span className="rounded bg-sunken px-1.5 py-0.5 text-xs text-muted">v{p.data.version.replace(/^v/i, '')}</span>}
       {p.data.install_state && p.data.install_state !== 'Not set' && <span className="text-xs text-muted">{p.data.install_state}</span>}
       {(p.data.version || p.data.install_state) && age.stale && <span className="text-xs text-warn" title="Version and install info may be out of date">{age.label}</span>}
@@ -97,8 +97,8 @@ function TableView({ parts, features, tasks, base }: { parts: Entity[]; features
           <thead className="bg-sunken text-left text-xs uppercase text-muted"><tr>{['Component', 'Type', 'Status', 'Version', 'Install state', 'Info checked', 'Features', 'Open tasks', 'Drafts', 'Progress'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
           <tbody>{rows.map(({ p, trail, st, drafts, age }) => (
             <tr key={p.id} className="border-t border-line hover:bg-sunken/60">
-              <td className="px-3 py-2"><Link to={`${base}/n/${p.id}`} className="font-medium hover:text-accent">{p.title}</Link>{trail.length > 1 && <div className="text-xs text-muted">{trail.slice(0, -1).map((x) => x.title).join(' › ')}</div>}
-                {p.data.repo && /^https?:\/\//.test(p.data.repo) && <a className="text-xs text-accent" href={p.data.repo} target="_blank" rel="noopener noreferrer">repo ↗</a>}</td>
+              <td className="px-3 py-2"><Link to={`${base}/n/${p.id}`} className="tap-link font-medium hover:text-accent">{p.title}</Link>{trail.length > 1 && <div className="text-xs text-muted">{trail.slice(0, -1).map((x) => x.title).join(' › ')}</div>}
+                {p.data.repo && /^https?:\/\//.test(p.data.repo) && <a className="tap-link text-xs text-accent" href={p.data.repo} target="_blank" rel="noopener noreferrer">repo ↗</a>}</td>
               <td className="px-3 py-2"><TypeBadge type={p.data.type} /></td>
               <td className="px-3 py-2"><span className="inline-flex items-center gap-1.5"><Dot status={p.status} />{p.status}</span></td>
               <td className="px-3 py-2">{p.data.version ? `v${p.data.version.replace(/^v/i, '')}` : <span className="text-muted">·</span>}</td>
@@ -251,7 +251,7 @@ export function NodeLayout() {
   }, [nid, inside, d.P, base]);
 
   if (!d.loaded) return <LoadState error={d.error} onRetry={d.reload} />;
-  if (!node) return <Card><p>This component no longer exists.</p><Link className="text-accent underline" to={`${base}/structure`}>Back to Structure</Link></Card>;
+  if (!node) return <Card><p>This component no longer exists.</p><Link className="tap-link text-accent underline" to={`${base}/structure`}>Back to Structure</Link></Card>;
 
   const trail = pathTo(d.P, node.id);
   const inScope = (partId: string) => scope.ids.has(partId);
@@ -267,8 +267,8 @@ export function NodeLayout() {
   return (
     <ScopeContext.Provider value={scope}>
       <nav aria-label="Where you are" className="mb-2 flex flex-wrap items-center gap-1 text-sm text-muted wrap-anywhere">
-        <Link className="hover:text-accent" to={`${base}/structure`}>{project.title}</Link>
-        {trail.map((p) => <span key={p.id} className="flex items-center gap-1">›{p.id === node.id ? <span className="text-fg">{p.title}</span> : <Link className="hover:text-accent" to={`${base}/n/${p.id}`}>{p.title}</Link>}</span>)}
+        <Link className="tap-link hover:text-accent" to={`${base}/structure`}>{project.title}</Link>
+        {trail.map((p) => <span key={p.id} className="flex items-center gap-1 pointer-coarse:min-w-0">›{p.id === node.id ? <span className="text-fg">{p.title}</span> : <Link className="tap-link hover:text-accent" to={`${base}/n/${p.id}`}>{p.title}</Link>}</span>)}
       </nav>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2"><h1 className="min-w-0 break-words text-xl font-semibold tracking-tight">{node.title}</h1><TypeBadge type={node.data.type} /></div>
@@ -331,7 +331,7 @@ export function NodeOverview() {
           <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Inside {node.title}</h2></div>
           {kids.length === 0 ? <p className="text-sm text-muted">Nothing inside yet.</p> : (
             <ul className="mb-3 divide-y divide-line">{kids.map((k) => { const s = nodeStats(parts, features, tasks, k.id, true); return (
-              <li key={k.id} className="flex flex-wrap items-center gap-2 py-2"><TypeBadge type={k.data.type} /><Link className="font-medium hover:text-accent" to={`${base}/n/${k.id}`}>{k.title}</Link>
+              <li key={k.id} className="flex flex-wrap items-center gap-2 py-2"><TypeBadge type={k.data.type} /><Link className="tap-link font-medium hover:text-accent" to={`${base}/n/${k.id}`}>{k.title}</Link>
                 <span className="text-xs text-muted">{s.features} features · {s.tasksOpen} open tasks</span><div className="ml-auto flex items-center gap-2"><div className="w-20"><Progress value={s.progress} /></div><RemoveChild part={k} onDone={reloadStructure} /></div></li>); })}</ul>)}
           <div className="flex flex-wrap gap-2">{quick.map((t) => <Button key={t} onClick={() => setDrawer({ initial: { parent_id: node.id, type: t } })}>+ {t}</Button>)}<Button variant="ghost" onClick={() => setDrawer({ initial: { parent_id: node.id } })}>+ Other</Button></div>
         </Card>
@@ -340,8 +340,8 @@ export function NodeOverview() {
           {details.length === 0 ? <p className="text-sm text-muted">Not described yet.</p> : <dl className="space-y-2 text-sm">{details.map((f) => <div key={f.key}><dt className="text-xs font-medium uppercase text-muted">{f.label}</dt><dd className="whitespace-pre-wrap">{node.data[f.key]}</dd></div>)}</dl>}
         </Card>
         <Card className="lg:col-span-2">
-          <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Features {inside ? 'in here and inside it' : 'in here'}</h2><Link className="text-sm text-accent" to={`${base}/n/${node.id}/features`}>See all</Link></div>
-          {feats.length === 0 ? <p className="text-sm text-muted">No features yet.</p> : <ul className="divide-y divide-line">{feats.map((f) => <li key={f.id} className="flex items-center justify-between gap-2 py-2"><Link className="hover:text-accent" to={`${base}/n/${node.id}/features/${f.id}`}>{f.title}</Link><StatusBadge status={f.status} /></li>)}</ul>}
+          <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Features {inside ? 'in here and inside it' : 'in here'}</h2><Link className="tap-link text-sm text-accent" to={`${base}/n/${node.id}/features`}>See all</Link></div>
+          {feats.length === 0 ? <p className="text-sm text-muted">No features yet.</p> : <ul className="divide-y divide-line">{feats.map((f) => <li key={f.id} className="flex items-center justify-between gap-2 py-2"><Link className="tap-link hover:text-accent" to={`${base}/n/${node.id}/features/${f.id}`}>{f.title}</Link><StatusBadge status={f.status} /></li>)}</ul>}
         </Card>
       </div>
       {drawer && <ComponentDrawer pid={project.id} parts={parts} target={drawer} onClose={() => setDrawer(null)} onDone={() => { setDrawer(null); reloadStructure(); }} />}
@@ -368,7 +368,7 @@ export function SidebarTree({ pid }: { pid: string }) {
     return (
       <li key={n.part.id}>
         <div className="flex items-center" style={{ paddingLeft: n.depth * 12 }}>
-          <button className={cx('h-7 w-6 shrink-0 rounded text-xs text-muted hover:bg-sunken', !n.children.length && 'invisible')} onClick={() => setClosed((s) => { const x = new Set(s); if (x.has(n.part.id)) x.delete(n.part.id); else x.add(n.part.id); return x; })} aria-label={shut ? `Expand ${n.part.title}` : `Collapse ${n.part.title}`} aria-expanded={!shut}>{shut ? '▸' : '▾'}</button>
+          <button className={cx('h-7 w-6 shrink-0 rounded text-xs text-muted hover:bg-sunken pointer-coarse:min-w-11', !n.children.length && 'invisible')} onClick={() => setClosed((s) => { const x = new Set(s); if (x.has(n.part.id)) x.delete(n.part.id); else x.add(n.part.id); return x; })} aria-label={shut ? `Expand ${n.part.title}` : `Collapse ${n.part.title}`} aria-expanded={!shut}>{shut ? '▸' : '▾'}</button>
           <NavLink to={`/p/${pid}/n/${n.part.id}`} className={({ isActive }) => cx('flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-sm', isActive ? 'bg-accent-soft font-medium text-accent' : 'hover:bg-sunken')} title={`${n.part.data.type || 'Component'}: ${n.part.title}`}><Dot status={n.part.status} /><span className="min-w-0 break-words">{n.part.title}</span></NavLink>
         </div>
         {!shut && n.children.length > 0 && <ul>{n.children.map(render)}</ul>}

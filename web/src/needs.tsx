@@ -109,7 +109,7 @@ export function NeedsYou() {
         <Card className="mb-6 !p-0">
           <ul className="divide-y divide-line">{a.decide.map((d) => (
             <li key={d.id + d.why} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-              <div className="min-w-0"><Link className="font-medium hover:text-accent" to={pathOf(d)}>{d.title || 'Untitled'}</Link>
+              <div className="min-w-0"><Link className="tap-link font-medium hover:text-accent" to={pathOf(d)}>{d.title || 'Untitled'}</Link>
                 <div className="text-xs text-muted">{KINDS[d.kind]?.label ?? d.kind}{where(d.part_id) ? ` · ${where(d.part_id)}` : ''} · {d.why}</div></div>
               <StatusBadge status={d.status} />
             </li>))}</ul>
@@ -144,7 +144,7 @@ export function NeedsYou() {
                 <StatusBadge status={d.status} />
                 <Button className="!px-2 !py-1 text-xs" onClick={() => approveOne(d)} aria-label={`Approve ${d.title}`}>✓ Approve</Button>
                 {d.kind !== 'project' && <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => reject([d])} aria-label={`Say no to ${d.title}`} title={d.kind === 'feature' ? 'Mark it Rejected (kept so you remember). Undo is offered.' : 'Move it to the Trash. Undo is offered.'}>✕ No</Button>}
-                <Link className="px-1 text-xs text-accent" to={pathOf(d)}>Open</Link>
+                <Link className="tap-link px-1 text-xs text-accent" to={pathOf(d)}>Open</Link>
               </div>
               {open.has(d.id) && (
                 <dl className={cx('mt-2 space-y-1 rounded-lg bg-sunken p-3 text-sm')}>

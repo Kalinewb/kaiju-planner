@@ -89,14 +89,17 @@ function Detail({ qa, parts, feats, onChanged }: { qa: Entity; parts: Entity[]; 
             <li key={it.id} className="px-3 py-2">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex shrink-0 overflow-hidden rounded-lg border border-line" role="radiogroup" aria-label={`Result of ${it.text}`}>
-                  {QA_STATES.map((s) => <button key={s} role="radio" aria-checked={it.state === s} title={QA_LABEL[s]} aria-label={QA_LABEL[s]} onClick={() => set(it.id, { state: s })} className={cx('h-8 w-8 text-sm', it.state === s ? TONE[s] + ' font-semibold' : 'text-muted hover:bg-sunken')}>{GLYPH[s]}</button>)}
+                  {QA_STATES.map((s) => <button key={s} role="radio" aria-checked={it.state === s} title={QA_LABEL[s]} aria-label={QA_LABEL[s]} onClick={() => set(it.id, { state: s })} className={cx('h-8 w-8 text-sm pointer-coarse:min-w-11', it.state === s ? TONE[s] + ' font-semibold' : 'text-muted hover:bg-sunken')}>{GLYPH[s]}</button>)}
                 </div>
                 <input aria-label="Check" className="min-w-40 flex-1 !border-transparent !bg-transparent hover:!border-line" value={it.text} onChange={(e) => set(it.id, { text: e.target.value })} />
                 {it.state === 'fail' && <Button onClick={() => reportIssue(it)}>Report issue</Button>}
-                <button className={cx('px-1 text-sm', it.note ? 'text-accent' : 'text-muted')} aria-label="Note" title="Note" onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; })}>💬</button>
-                <button className="px-1 text-muted disabled:opacity-30" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button>
-                <button className="px-1 text-muted disabled:opacity-30" disabled={i === items.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
-                <button className="px-1 text-muted hover:text-bad" aria-label="Remove check" onClick={() => change(items.filter((x) => x.id !== it.id))}>×</button>
+                {/* With a mouse these sit in the row itself. On touch they wrap together onto one line. */}
+                <div className="contents pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:gap-2">
+                  <button className={cx('px-1 text-sm pointer-coarse:min-w-11', it.note ? 'text-accent' : 'text-muted')} aria-label="Note" title="Note" onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; })}>💬</button>
+                  <button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button>
+                  <button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === items.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
+                  <button className="px-1 text-muted hover:text-bad pointer-coarse:min-w-11" aria-label="Remove check" onClick={() => change(items.filter((x) => x.id !== it.id))}>×</button>
+                </div>
               </div>
               {(open.has(it.id) || it.note) && <input aria-label="Note for this check" className="mt-1 text-sm" placeholder="What happened, what you saw…" value={it.note} onChange={(e) => set(it.id, { note: e.target.value })} />}
             </li>))}

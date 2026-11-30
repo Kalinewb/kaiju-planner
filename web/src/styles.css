@@ -45,6 +45,9 @@ textarea { resize: vertical; min-height: 84px; }
   summary, nav a, [role="tablist"] > a { align-content: center; }
   /* A tick box stays small; its label is what you tap. */
   label:has(> input:where([type="checkbox"], [type="radio"])) { min-height: 44px; min-width: 44px; }
+  /* A text link that stands on its own. Links inside a sentence stay as text.
+     break-word keeps table columns as wide as their longest word; max-width lets a very long one wrap. */
+  .tap-link { display: inline-block; align-content: center; min-width: 44px; max-width: 100%; min-height: 44px; overflow-wrap: break-word; }
   /* The design preview is a picture of another app, so it keeps its own sizes. */
   .design-preview :is(button, input, select) { min-height: 0; }
 }

@@ -149,7 +149,7 @@ export function ProjectDashboard() {
       <p className="mb-4 text-sm text-muted">{s.parts} component{s.parts === 1 ? '' : 's'} · {s.features} feature{s.features === 1 ? '' : 's'} ({s.featuresCompleted} completed, {s.featuresInDevelopment} in development, {s.featuresPlanned} approved or planned, {s.featuresIdeas} still ideas) · {s.tasksOpen} open task{s.tasksOpen === 1 ? '' : 's'} · <Link className="text-accent" to={`/p/${project.id}/issues`}>{issuesOpen} open issue{issuesOpen === 1 ? '' : 's'}</Link></p>
       {parts.data && parts.data.length > 0 && (
         <Card className="mb-4">
-          <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Structure</h2><Link className="text-sm text-accent" to={`/p/${project.id}/structure`}>Open full structure</Link></div>
+          <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Structure</h2><Link className="tap-link text-sm text-accent" to={`/p/${project.id}/structure`}>Open full structure</Link></div>
           <div className="grid gap-2 md:grid-cols-2">
             {buildTree(parts.data).map((n) => { const st = nodeStats(parts.data!, feats.data ?? [], tasks.data ?? [], n.part.id, true); return (
               <Link key={n.part.id} to={`/p/${project.id}/n/${n.part.id}`} className="rounded-lg border border-line p-3 hover:border-accent">
@@ -167,9 +167,9 @@ export function ProjectDashboard() {
         <Card><h2 className="mb-2 font-semibold">Needs your attention</h2>
           <p className="mb-2 text-xs text-muted">Taken from your own data. Nothing here is a recommendation.</p>
           <ul className="space-y-1">
-            {attention.inDev.map((f) => <li key={f.id}>In development: <Link className="text-accent" to={`/p/${project.id}/features/${f.id}`}>{f.title}</Link></li>)}
+            {attention.inDev.map((f) => <li key={f.id}>In development: <Link className="tap-link text-accent" to={`/p/${project.id}/features/${f.id}`}>{f.title}</Link></li>)}
             {attention.inProgress.map((t) => <li key={t.id}>Task in progress: {t.title}</li>)}
-            {attention.noTasks.map((f) => <li key={f.id}>Approved, no tasks yet: <Link className="text-accent" to={`/p/${project.id}/features/${f.id}`}>{f.title}</Link></li>)}
+            {attention.noTasks.map((f) => <li key={f.id}>Approved, no tasks yet: <Link className="tap-link text-accent" to={`/p/${project.id}/features/${f.id}`}>{f.title}</Link></li>)}
             {!attention.inDev.length && !attention.inProgress.length && !attention.noTasks.length && <li className="text-muted">Nothing right now.</li>}
           </ul>
         </Card>

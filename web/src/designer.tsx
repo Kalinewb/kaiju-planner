@@ -456,8 +456,8 @@ export function DesignPage() {
                   <button onClick={(ev) => onOutlineClick(e, ev)} aria-pressed={multi.includes(e.id)} className="min-w-0 flex-1 break-words px-2 py-1 text-left text-sm">
                     <span className={cx(!ELEMENT_BY_TYPE[e.type].kit && 'text-warn')}>{ELEMENT_BY_TYPE[e.type].label}</span> <span className="text-muted">{nameOf(e) !== ELEMENT_BY_TYPE[e.type].label ? `· ${nameOf(e)}` : ''}</span>{e.props.if_el ? <span className="ml-1 rounded bg-sunken px-1 text-[10px] text-muted">if</span> : null}{e.props.col ? <span className="ml-1 rounded bg-sunken px-1 text-[10px] text-muted">{e.props.col}</span> : null}
                   </button>
-                  <button className="px-1 text-muted hover:text-fg disabled:opacity-30" disabled={i === 0} onClick={() => moveEl(i, -1)} aria-label={`Move ${nameOf(e)} up`}>↑</button>
-                  <button className="px-1 text-muted hover:text-fg disabled:opacity-30" disabled={i === els.length - 1} onClick={() => moveEl(i, 1)} aria-label={`Move ${nameOf(e)} down`}>↓</button>
+                  <button className="px-1 text-muted hover:text-fg disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === 0} onClick={() => moveEl(i, -1)} aria-label={`Move ${nameOf(e)} up`}>↑</button>
+                  <button className="px-1 text-muted hover:text-fg disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === els.length - 1} onClick={() => moveEl(i, 1)} aria-label={`Move ${nameOf(e)} down`}>↓</button>
                 </li>))}
             </ul>
           </div>
