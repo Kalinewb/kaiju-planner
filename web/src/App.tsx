@@ -18,7 +18,8 @@ import { TeamPage } from './team.tsx';
 import { CommandPalette } from './palette.tsx';
 import { Structure, NodeLayout, NodeOverview, SidebarTree } from './structure.tsx';
 import { ScopeContext } from './scope.tsx';
-import { ToastHost } from './toast.tsx';
+import { ToastHost, toast } from './toast.tsx';
+import { finishLogOut } from './log-out.ts';
 import { LeaveGuard } from './leave-guard.tsx';
 import { unsaved } from './unsaved.ts';
 import { headerTitle, searchShortcut } from './phone-header.ts';
@@ -93,7 +94,12 @@ function useTheme() {
   return { label: t === 'dark' ? '☀ Light mode' : '☾ Dark mode', short: t === 'dark' ? '☀ Light' : '☾ Dark', flip };
 }
 
-const logOut = () => unsaved.leave({ by: 'leaving the app' }, async () => { await api.logout(); unsaved.discardAll(); location.href = '/'; });
+const logOut = () => unsaved.leave({ by: 'leaving the app' }, () => finishLogOut({
+  logout: api.logout,
+  discard: unsaved.discardAll,
+  leave: () => { location.href = '/'; },
+  fail: (message) => { toast(message, { tone: 'bad', ms: 10_000 }); },
+}));
 const quickAdd = () => window.dispatchEvent(new Event('kaiju-quick-add'));
 
 const linkCls = ({ isActive }: { isActive: boolean }) => cx('block rounded-lg px-3 py-1.5 text-sm', isActive ? 'bg-accent-soft font-medium text-accent' : 'text-fg hover:bg-sunken');
