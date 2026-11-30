@@ -39,6 +39,13 @@ const COOKIE = 'kaiju_session';
 const CONNECTOR_FILE = new URL('../mcp/server.ts', import.meta.url);
 const tokenPwKey = (id: string) => `pw-token:${id}`; // wrong current passwords sent with one token
 const ipPwKey = (ip: string) => `pw-ip:${ip}`;       // ... and from one address, whatever the token
+// Wrong current passwords sent with a token: each token has 5 free tries, like login. The address has 15, looser
+// than login's 5 on purpose: several agents (Claude Code sessions, the build loops) usually share one address, and
+// each already has its own 5, so a cap of 5 would let one mistaken agent lock every other agent out of the password.
+// The 15 still holds however many tokens are made: every wrong try from the address counts, fresh tokens included,
+// and past 15 the lockout doubles up to one hour, as login's does.
+const TOKEN_PW_FREE = 5;
+const ADDRESS_PW_FREE = 15;
 
 /** Fields an agent wrote are labelled as Claude's text. */
 const aiProv = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(data).filter(([k, v]) => typeof v === 'string' && v !== '' && k !== 'origin').map(([k]) => [k, 'ai' as const]));
@@ -200,16 +207,21 @@ export function createApp(o: AppOptions) {
   app.post('/api/auth/change-password', async (c) => {
     const b = await c.req.json().catch(() => ({}));
     const agent = c.get('agent');
-    // Wrong guesses through a token count against that token (5 free tries) AND the address it comes from (15, looser,
-    // so one bad token does not lock out the others). New tokens therefore do not buy new guesses.
+    // Wrong guesses through a token count against that token AND the address it comes from (see ADDRESS_PW_FREE).
+    // New tokens therefore do not buy new guesses. A try refused here while locked does not count.
+    const tokenKey = agent ? tokenPwKey(c.get('tokenId')) : '';
+    const addressKey = agent ? ipPwKey(clientIp(c)) : '';
     if (agent) {
-      const wait = Math.max(limiter.retryAfter(tokenPwKey(c.get('tokenId'))), limiter.retryAfter(ipPwKey(clientIp(c))));
+      const wait = Math.max(limiter.retryAfter(tokenKey), limiter.retryAfter(addressKey));
       if (wait) return c.json({ error: `Too many wrong passwords. Try again in ${Math.ceil(wait / 60)} minute(s).` }, 429);
     }
     if (typeof b.current !== 'string' || !auth.check(b.current)) {
-      if (agent) { limiter.fail(tokenPwKey(c.get('tokenId'))); limiter.fail(ipPwKey(clientIp(c)), 15); }
+      if (agent) { limiter.fail(tokenKey, TOKEN_PW_FREE); limiter.fail(addressKey, ADDRESS_PW_FREE, c.get('tokenId')); }
       return c.json({ error: 'Your current password is wrong.' }, 401);
     }
+    // The right current password proves whoever sent it knows it: start this token and this address afresh, as a
+    // right login does. Other tokens keep their own counts.
+    if (agent) { limiter.ok(tokenKey); limiter.ok(addressKey); }
     if (typeof b.next !== 'string' || b.next.length < MIN_PASSWORD) return c.json({ error: `The new password must be at least ${MIN_PASSWORD} characters.` }, 400);
     auth.setPassword(b.next);
     if (agent) return c.json({ ok: true }); // a token gets no login cookie; you log in again with the new password
@@ -410,9 +422,15 @@ export function createApp(o: AppOptions) {
   app.get('/api/tokens', (c) => c.json(tokens.list()));
   app.post('/api/tokens', async (c) => {
     // A token locked out for guessing the password may not make fresh tokens to keep guessing with.
+    // The address lock stops every token here only when several tokens did the guessing (fresh tokens being used to
+    // buy more tries). When one token alone ran the address count up, its own lock is always at least as long, so it
+    // is held already, and the other tokens here may still create tokens. Password tries stay blocked for all of them.
     if (c.get('agent')) {
-      const wait = Math.max(limiter.retryAfter(tokenPwKey(c.get('tokenId'))), limiter.retryAfter(ipPwKey(clientIp(c))));
-      if (wait) return c.json({ error: `This token is locked out after wrong passwords, so it cannot create tokens. Try again in ${Math.ceil(wait / 60)} minute(s).` }, 429);
+      const own = limiter.retryAfter(tokenPwKey(c.get('tokenId')));
+      if (own) return c.json({ error: `This token is locked out after wrong passwords, so it cannot create tokens. Try again in ${Math.ceil(own / 60)} minute(s).` }, 429);
+      const addressKey = ipPwKey(clientIp(c));
+      const shared = limiter.sources(addressKey) > 1 ? limiter.retryAfter(addressKey) : 0;
+      if (shared) return c.json({ error: `Too many wrong passwords came from this address with several tokens, so no token here can create tokens for now. Try again in ${Math.ceil(shared / 60)} minute(s), or create it in the app under Settings → Claude Code access.` }, 429);
     }
     const b = await c.req.json().catch(() => ({}));
     try { return c.json(tokens.create(String(b.name ?? ''), String(b.scope ?? 'drafts')), 201); } catch (e) { throw new HttpError(400, (e as Error).message); }

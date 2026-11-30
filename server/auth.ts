@@ -60,20 +60,26 @@ export function isPrivateIp(ip: string): boolean {
 
 /** Slows down password guessing: 5 free tries, then a lockout that doubles up to one hour. */
 export class LoginLimiter {
-  private m = new Map<string, { fails: number; until: number }>();
+  private m = new Map<string, { fails: number; until: number; sources?: Set<string> }>();
   now: () => number;
   constructor(now: () => number = Date.now) { this.now = now; }
   retryAfter(key: string): number {
     const e = this.m.get(key);
     return e && e.until > this.now() ? Math.ceil((e.until - this.now()) / 1000) : 0;
   }
-  /** "free" is how many wrong tries are allowed before the lockout starts (5 unless a caller wants it looser). */
-  fail(key: string, free = 5) {
+  /**
+   * "free" is how many wrong tries are allowed before the lockout starts (5 unless a caller wants it looser).
+   * "source" names who made the wrong try (a token id), so a shared counter can tell one guesser from several.
+   */
+  fail(key: string, free = 5, source?: string) {
     const e = this.m.get(key) ?? { fails: 0, until: 0 };
     e.fails++;
+    if (source !== undefined) (e.sources ??= new Set()).add(source);
     if (e.fails >= free) e.until = this.now() + Math.min(60, 2 ** (e.fails - free)) * 60_000;
     this.m.set(key, e);
   }
+  /** How many different sources made the wrong tries counted on this key since it was last cleared. */
+  sources(key: string): number { return this.m.get(key)?.sources?.size ?? 0; }
   ok(key: string) { this.m.delete(key); }
 }
 
