@@ -76,7 +76,9 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
 
 ## If the planner cannot be reached
 
-If your connection drops or the planner is restarting (for example during an update), the app says **Can't reach your planner** or **Your planner did not answer properly**. Wait a moment, check your connection, then try again. If you were saving something, check that it is there before saving it a second time.
+If the planner cannot be reached when you open the app, you see **Can't reach your planner** with what to check. Fix the connection, then press **Try again**. You only see the login screen when your planner itself asks you to log in.
+
+If your connection drops or the planner is restarting (for example during an update) while you are using the app, a bar at the top says the connection is lost. It goes away by itself when the connection is back. A message may also say **Can't reach your planner** or **Your planner did not answer properly**: wait a moment, check your connection, then try again. If you were saving something, check that it is there before saving it a second time.
 
 ## Install it as an app
 
@@ -86,7 +88,7 @@ Open your planner in the browser, then:
 - **Android (Chrome):** open the **⋮** menu and tap **Install app** (or **Add to Home screen**).
 - **Computer (Chrome or Edge):** click the install icon at the right end of the address bar, then **Install**.
 
-Kaiju then opens in its own window with its own icon. It still needs your planner for your projects: without a connection the app opens, and your work appears again once the planner can be reached. After an update, the app shows the new version the next time you open it. Phones only offer to install, and the app only opens offline, when you use your planner over HTTPS (see [Using it on the internet](#using-it-on-the-internet-https--nginx)).
+Kaiju then opens in its own window with its own icon. It still needs your planner for your projects: without a connection the app opens and says it can't reach your planner; press **Try again** once you are connected. After an update, the app shows the new version the next time you open it. Phones only offer to install, and the app only opens offline, when you use your planner over HTTPS (see [Using it on the internet](#using-it-on-the-internet-https--nginx)).
 
 ## The Claude assistant (optional)
 

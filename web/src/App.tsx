@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import type { Entity } from '../../shared/schema.ts';
 import { api, setUnauthorizedHandler } from './api.ts';
+import { connection, retryWhileLost, startState } from './connection.ts';
+import type { StartState } from './connection.ts';
 import { Button, cx, useAsync } from './ui.tsx';
 import { Overview, Projects, NewProject, ProjectDashboard, Definition } from './pages-projects.tsx';
 import { FeaturesPage, FeatureDetail, FeatureWizard } from './features.tsx';
@@ -42,6 +44,43 @@ function Login({ onDone }: { onDone: () => void }) {
 
 function Logo() {
   return <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-accent-fg" aria-hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6 18V6l6 7 6-7v12" /></svg></div>;
+}
+
+function Offline({ onRetry }: { onRetry: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false);
+  const retry = async () => { setBusy(true); setFailed(false); await onRetry(); setBusy(false); setFailed(true); };
+  return (
+    <main className="flex min-h-full items-center justify-center p-4">
+      <div className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-sm">
+        <div className="flex items-center gap-3"><Logo /><div className="text-lg font-semibold">Kaiju Planner</div></div>
+        <h1 className="text-xl font-semibold tracking-tight">Can't reach your planner</h1>
+        <p className="text-muted">Your projects can't be shown until this device can connect to it.</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>Check that this device is online.</li>
+          <li>If your planner only works on your home network or a VPN, connect to that first.</li>
+          <li>Check that the computer or server running your planner is on. After an update or restart, wait a minute.</li>
+        </ul>
+        <Button variant="primary" className="min-h-11 w-full" disabled={busy} onClick={retry}>{busy ? 'Trying…' : 'Try again'}</Button>
+        <p role="status" className="text-sm text-muted">{failed && 'Still no connection. Check the points above, then try again.'}</p>
+      </div>
+    </main>
+  );
+}
+
+/** Shown during use while the planner cannot be reached. It stays in view and goes away by itself. */
+function OfflineBanner() {
+  const lost = useSyncExternalStore(connection.subscribe, connection.lost);
+  useEffect(() => {
+    const check = () => { api.authStatus().catch(() => {}); };
+    window.addEventListener('offline', check); window.addEventListener('online', check);
+    const stop = retryWhileLost(() => api.authStatus());
+    return () => { stop(); window.removeEventListener('offline', check); window.removeEventListener('online', check); };
+  }, []);
+  return (
+    <div role="status" className="sticky top-0 z-20">
+      {lost && <p className="border-b border-line bg-warn-soft px-4 py-2 text-sm text-warn">Connection to your planner lost. Changes may not be saved. Check your connection; this message goes away when it is back.</p>}
+    </div>
+  );
 }
 
 /** One shared state, so the button in the top bar and the one in the phone menu always agree. */
@@ -129,6 +168,7 @@ function Shell() {
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <ToastHost />
       <div className="min-w-0 flex-1">
+        <OfflineBanner />
         <header className="flex items-center gap-2 whitespace-nowrap border-b border-line bg-panel px-2 py-1 sm:justify-between sm:px-4 sm:py-2">
           <Button ref={menuButton} variant="ghost" className="shrink-0 max-sm:h-11 max-sm:w-11 md:hidden" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}><span aria-hidden>☰</span><span className="max-sm:hidden">Menu</span></Button>
           {pid
@@ -167,9 +207,11 @@ function ProjectGate() {
 }
 
 export function App() {
-  const [state, setState] = useState<'loading' | 'out' | 'in'>('loading');
-  useEffect(() => { setUnauthorizedHandler(() => setState('out')); api.authStatus().then((s) => setState(s.loggedIn ? 'in' : 'out')).catch(() => setState('out')); }, []);
+  const [state, setState] = useState<'loading' | StartState>('loading');
+  const check = async () => setState(await startState(api.authStatus));
+  useEffect(() => { setUnauthorizedHandler(() => setState('out')); check(); }, []);
   if (state === 'loading') return <p className="p-8 text-muted">Loading…</p>;
+  if (state === 'offline') return <Offline onRetry={check} />;
   if (state === 'out') return <Login onDone={() => setState('in')} />;
   return (
     <Routes>

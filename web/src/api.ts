@@ -1,4 +1,5 @@
 import type { Entity, Link } from '../../shared/schema.ts';
+import { connection } from './connection.ts';
 
 const OFFLINE = "Can't reach your planner right now. Check your connection, then try again.";
 const BAD_ANSWER = 'Your planner did not answer properly. Wait a moment, then try again.';
@@ -20,8 +21,14 @@ const bump = () => { mutations.n++; clearTimeout(bumpTimer); bumpTimer = setTime
 /** One request to the server. A dropped connection, or a reply that is not JSON (a proxy's error page), becomes an ApiError. */
 async function send(url: string, init: RequestInit): Promise<{ res: Response; json: any }> {
   let res: Response, text: string;
-  try { res = await fetch(url, init); text = await res.text(); } catch { throw new ApiError(0, { error: OFFLINE }); }
-  try { return { res, json: text ? JSON.parse(text) : null }; } catch { throw new ApiError(res.status, { error: BAD_ANSWER }); }
+  try { res = await fetch(url, init); text = await res.text(); } catch { connection.report(false); throw new ApiError(0, { error: OFFLINE }); }
+  let json: any;
+  try { json = text ? JSON.parse(text) : null; } catch {
+    connection.report(res.status < 502); // 502 and up with a page instead of data: a proxy that cannot reach the planner
+    throw new ApiError(res.status, { error: BAD_ANSWER });
+  }
+  connection.report(true);
+  return { res, json };
 }
 
 async function req<T>(method: string, path: string, body?: unknown, silent = false): Promise<T> {
