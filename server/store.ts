@@ -5,6 +5,7 @@ import { KINDS, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST, LINK_TYPES } from '../shar
 import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements, remapPageLinks } from '../shared/uikit.ts';
 import { parseItems } from '../shared/qa.ts';
+import { featureProgress } from '../shared/progress.ts';
 
 export class HttpError extends Error {
   status: number;
@@ -567,11 +568,10 @@ export class Store {
     const open: { id: string; kind: string; title: string; field: string; flag: string }[] = [];
     for (const e of all) for (const [field, flag] of Object.entries(e.flags))
       open.push({ id: e.id, kind: e.kind, title: e.title, field: KINDS[e.kind].fields.find((f) => f.key === field)?.label ?? field, flag });
-    const doneFeatures = count(features, 'Completed');
-    const progress = tasks.length ? Math.round((count(tasks, 'Completed') / tasks.length) * 100) : features.length ? Math.round((doneFeatures / features.length) * 100) : 0;
+    const done = featureProgress(features);
     return {
-      features: features.length,
-      featuresCompleted: doneFeatures,
+      features: done.features,
+      featuresCompleted: done.featuresCompleted,
       featuresInDevelopment: count(features, 'In development', 'Testing'),
       featuresPlanned: count(features, 'Approved', 'Planned'),
       featuresIdeas: count(features, 'Idea', 'Proposed', 'Needs clarification', 'Under review'),
@@ -580,7 +580,7 @@ export class Store {
       tasksOpen: tasks.filter((t) => t.status !== 'Completed').length,
       tasksTotal: tasks.length,
       parts: by('part').length,
-      progress,
+      progress: done.progress,
       openQuestions: open,
       recent: this.history(project_id, 8),
     };

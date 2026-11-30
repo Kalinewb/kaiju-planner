@@ -53,7 +53,7 @@ test('roll-up counts include everything inside only when asked', () => {
   const direct = nodeStats(all('part'), all('feature'), all('task'), a.id, false);
   const deep = nodeStats(all('part'), all('feature'), all('task'), a.id, true);
   assert.equal(direct.features, 1); assert.equal(direct.tasks, 0); assert.equal(direct.children, 1);
-  assert.equal(deep.features, 2); assert.equal(deep.tasks, 1); assert.equal(deep.progress, 100);
+  assert.equal(deep.features, 2); assert.equal(deep.tasks, 1); assert.equal(deep.progress, 0); // usability review 2026-11-30 #5: completed tasks do not count; 0 of 2 features are done
 });
 
 test('bulk import builds nested components even when children are listed before parents', () => {

@@ -4,9 +4,10 @@ import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { PART_TYPES } from '../../shared/schema.ts';
 import { buildTree, descendantIds, nodeStats, pathTo } from '../../shared/tree.ts';
+import { NO_FEATURES } from '../../shared/progress.ts';
 import type { TreeNode } from '../../shared/tree.ts';
 import { api, ApiError } from './api.ts';
-import { Button, Card, Confirm, Drawer, Empty, LoadState, PageHeader, Progress, StatusBadge, TypeBadge, cx, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, FeatureBar, LoadState, PageHeader, StatusBadge, TypeBadge, cx, useAsync } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { StatusControl } from './status.tsx';
 import { removeWithUndo } from './undo.ts';
@@ -71,7 +72,7 @@ function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, base, dnd }: 
       {drafts > 0 && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs text-warn" title="Features not approved yet">{drafts} draft{drafts === 1 ? '' : 's'}</span>}
       <span className="text-xs text-muted">{stats.features} feature{stats.features === 1 ? '' : 's'} · {stats.tasksOpen} open task{stats.tasksOpen === 1 ? '' : 's'}</span>
       <div className="ml-auto flex items-center gap-2">
-        <div className="hidden w-24 sm:block"><Progress value={stats.progress} /></div>
+        <div className="hidden w-24 sm:block"><FeatureBar stats={stats} /></div>
         <Button variant="ghost" onClick={onAdd} aria-label={`Add something inside ${p.title}`}>+ Inside</Button>
         <Button variant="ghost" onClick={onEdit} aria-label={`Edit ${p.title}`}>Edit</Button>
       </div>
@@ -106,7 +107,7 @@ function TableView({ parts, features, tasks, base }: { parts: Entity[]; features
               <td className={cx('px-3 py-2', age.stale && 'text-warn')}>{age.label}</td>
               <td className="px-3 py-2">{st.features}</td><td className="px-3 py-2">{st.tasksOpen}</td>
               <td className="px-3 py-2">{drafts || <span className="text-muted">·</span>}</td>
-              <td className="px-3 py-2"><div className="w-20"><Progress value={st.progress} /></div></td>
+              <td className="px-3 py-2"><div className="w-20"><FeatureBar stats={st} /></div></td>
             </tr>))}</tbody>
         </table>
         {rows.length === 0 && <p className="p-4 text-muted">No components match.</p>}
@@ -324,7 +325,7 @@ export function NodeOverview() {
     <>
       <QuickAdd className="mb-4" partId={node.id} />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[['Features', st.features], ['Completed', st.featuresCompleted], ['Open tasks', st.tasksOpen], ['Progress', `${st.progress}%`]].map(([l, v]) => <Card key={l as string}><div className="text-xl font-semibold">{v}</div><div className="text-xs text-muted">{l}</div></Card>)}
+        {[['Features', st.features], ['Completed', st.featuresCompleted], ['Open tasks', st.tasksOpen], ['Progress', st.features ? `${st.progress}%` : NO_FEATURES]].map(([l, v]) => <Card key={l as string}><div className="text-xl font-semibold">{v}</div><div className="text-xs text-muted">{l}</div></Card>)}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -332,7 +333,7 @@ export function NodeOverview() {
           {kids.length === 0 ? <p className="text-sm text-muted">Nothing inside yet.</p> : (
             <ul className="mb-3 divide-y divide-line">{kids.map((k) => { const s = nodeStats(parts, features, tasks, k.id, true); return (
               <li key={k.id} className="flex flex-wrap items-center gap-2 py-2"><TypeBadge type={k.data.type} /><Link className="tap-link font-medium hover:text-accent" to={`${base}/n/${k.id}`}>{k.title}</Link>
-                <span className="text-xs text-muted">{s.features} features · {s.tasksOpen} open tasks</span><div className="ml-auto flex items-center gap-2"><div className="w-20"><Progress value={s.progress} /></div><RemoveChild part={k} onDone={reloadStructure} /></div></li>); })}</ul>)}
+                <span className="text-xs text-muted">{s.features} features · {s.tasksOpen} open tasks</span><div className="ml-auto flex items-center gap-2"><div className="w-20"><FeatureBar stats={s} /></div><RemoveChild part={k} onDone={reloadStructure} /></div></li>); })}</ul>)}
           <div className="flex flex-wrap gap-2">{quick.map((t) => <Button key={t} onClick={() => setDrawer({ initial: { parent_id: node.id, type: t } })}>+ {t}</Button>)}<Button variant="ghost" onClick={() => setDrawer({ initial: { parent_id: node.id } })}>+ Other</Button></div>
         </Card>
         <Card>

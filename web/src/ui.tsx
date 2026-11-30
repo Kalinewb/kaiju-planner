@@ -6,6 +6,8 @@ import type { Form, Panel } from './unsaved.ts';
 import type { ReactNode, ComponentProps } from 'react';
 import { CATEGORY_LABEL } from '../../shared/schema.ts';
 import type { Category } from '../../shared/schema.ts';
+import { NO_FEATURES, progressText } from '../../shared/progress.ts';
+import type { FeatureProgress } from '../../shared/progress.ts';
 
 export const cx = (...a: (string | false | undefined | null)[]) => a.filter(Boolean).join(' ');
 
@@ -72,12 +74,18 @@ export function LoadState({ error, onRetry, children }: { error: string | null; 
   );
 }
 
-export function Progress({ value }: { value: number }) {
+export function Progress({ value, label }: { value: number; label?: string }) {
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-sunken" role="progressbar" aria-label="Progress" aria-valuetext={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
       <div className="h-full rounded-full bg-accent" style={{ width: `${value}%` }} />
     </div>
   );
+}
+
+/** The progress bar of a project or component. With no features it says so instead of showing an empty bar. */
+export function FeatureBar({ stats }: { stats: FeatureProgress }) {
+  if (!stats.features) return <div className="text-xs text-muted">{NO_FEATURES}</div>;
+  return <Progress value={stats.progress} label={progressText(stats.featuresCompleted, stats.features)} />;
 }
 
 export function Explain({ term, children }: { term: string; children: ReactNode }) {

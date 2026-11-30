@@ -1,6 +1,7 @@
 // The structure of a project is a tree of components (plugin > subplugin > addon ...).
 // Everything here is derived from each component's "Lives inside" (parent_id) field.
 import type { Entity } from './schema.ts';
+import { featureProgress } from './progress.ts';
 
 export interface TreeNode { part: Entity; children: TreeNode[]; depth: number }
 
@@ -47,10 +48,8 @@ export interface NodeStats { features: number; featuresCompleted: number; tasks:
 
 export function nodeStats(parts: Entity[], features: Entity[], tasks: Entity[], id: string, includeInside: boolean): NodeStats {
   const ids = new Set(includeInside ? [id, ...descendantIds(parts, id)] : [id]);
-  const fs = features.filter((f) => f.status !== 'Rejected' && ids.has(f.data.part_id));
+  const done = featureProgress(features.filter((f) => ids.has(f.data.part_id)));
   const ts = tasks.filter((t) => ids.has(taskPart(t, features)));
-  const doneT = ts.filter((t) => t.status === 'Completed').length;
-  const doneF = fs.filter((f) => f.status === 'Completed').length;
-  const progress = ts.length ? Math.round((doneT / ts.length) * 100) : fs.length ? Math.round((doneF / fs.length) * 100) : 0;
-  return { features: fs.length, featuresCompleted: doneF, tasks: ts.length, tasksOpen: ts.length - doneT, progress, children: parts.filter((p) => p.data.parent_id === id).length };
+  const tasksOpen = ts.filter((t) => t.status !== 'Completed').length;
+  return { ...done, tasks: ts.length, tasksOpen, children: parts.filter((p) => p.data.parent_id === id).length };
 }

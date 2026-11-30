@@ -20,6 +20,10 @@ Projects and guided project definition · **Structure: a tree of components** (p
 
 **Optional Claude assistant** (off by default, see below). Everything else works without AI.
 
+## Progress
+
+The progress of a project or component is the number of its features marked *Completed* out of all its features that are not *Rejected* (for example "3 of 8 features done"); tasks and issues do not count, so the number of open issues is shown beside it for a project, and "No features yet" appears when there is nothing to count.
+
 ## Structure: plugins, subplugins, addons
 
 A project is a **tree of components**. Each component has a type you choose (Plugin, Subplugin, Addon, Integration, Module, or your own) and can live inside another one, to any depth. Features, tasks, roadmap phases, decisions, docs and debt can each belong to a component.

@@ -4,11 +4,12 @@ import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { Summary } from './api.ts';
-import { Button, Card, Empty, LoadState, PageHeader, Progress, StatusBadge, cx, fmtDate, useAsync } from './ui.tsx';
+import { Button, Card, Empty, FeatureBar, LoadState, PageHeader, StatusBadge, cx, fmtDate, useAsync } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { StatusControl } from './status.tsx';
 import { buildTree, nodeStats } from '../../shared/tree.ts';
+import { progressText } from '../../shared/progress.ts';
 import { TypeBadge } from './ui.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { historyEntries } from './history-view.ts';
@@ -23,9 +24,9 @@ function ProjectCard({ p, s }: { p: Entity; s: Summary }) {
       <Card className="h-full transition-colors hover:border-accent">
         <div className="flex items-start justify-between gap-2"><h2 className="font-semibold">{p.title}</h2><StatusBadge status={p.status} /></div>
         <p className="mt-1 line-clamp-2 text-muted">{p.data.description || 'No description yet.'}</p>
-        <div className="mt-3"><Progress value={s.progress} /><div className="mt-1 text-xs text-muted">{s.progress}% of tasks (or features) completed</div></div>
+        <div className="mt-3">{s.features > 0 && <FeatureBar stats={s} />}<div className="mt-1 text-xs text-muted">{progressText(s.featuresCompleted, s.features)}</div></div>
         <div className={cx('mt-3 grid gap-2', s.featuresAwaitingApproval > 0 ? 'grid-cols-4' : 'grid-cols-3')}>
-          <Stat label="Features" value={s.features} />{s.featuresAwaitingApproval > 0 && <Stat label="Need your OK" value={s.featuresAwaitingApproval} />}<Stat label="Done" value={s.featuresCompleted} /><Stat label="Open issues" value={s.issuesOpen ?? 0} />
+          <Stat label="Features" value={s.features} />{s.featuresAwaitingApproval > 0 && <Stat label="Need your OK" value={s.featuresAwaitingApproval} />}<Stat label="Done" value={s.featuresCompleted} /><Stat label="Open issues" value={s.issuesOpen} />
         </div>
       </Card>
     </Link>
@@ -126,10 +127,9 @@ export function ProjectDashboard() {
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const tasks = useAsync(() => api.list({ project: project.id, kind: 'task' }), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
-  const issuesList = useAsync(() => api.list({ project: project.id, kind: 'issue' }), [project.id]);
-  const issuesOpen = (issuesList.data ?? []).filter((i) => ['Open', 'Confirmed', 'In progress'].includes(i.status)).length;
   const s = sum.data;
-  if (!s) return <LoadState error={sum.error} onRetry={() => { for (const x of [sum, phases, feats, tasks, parts, issuesList]) x.reload(); }} />;
+  if (!s) return <LoadState error={sum.error} onRetry={() => { for (const x of [sum, phases, feats, tasks, parts]) x.reload(); }} />;
+  const issuesOpen = s.issuesOpen;
   const today = new Date().toISOString().slice(0, 10);
   const upcoming = (phases.data ?? []).filter((p) => p.data.end && p.data.end >= today && p.status !== 'Completed');
   const attention = {
@@ -144,9 +144,11 @@ export function ProjectDashboard() {
       {!project.approved && <div className="mb-4 rounded-lg bg-warn-soft px-3 py-2 text-warn">The project definition has not been approved yet. <Link className="underline" to={`/p/${project.id}/definition`}>Review it</Link></div>}
       {project.approved && hasUnapprovedChanges(project) && <div className="mb-4 rounded-lg bg-warn-soft px-3 py-2 text-warn">The project definition has edits you have not approved. <Link className="underline" to={`/p/${project.id}/definition`}>Review them</Link></div>}
       <QuickAdd className="mb-4" />
-      <Card className="mb-4"><div className="mb-1 flex justify-between"><span className="font-medium">Overall progress</span><span>{s.progress}%</span></div><Progress value={s.progress} />
-        <div className="mt-1 text-xs text-muted">{s.tasksTotal ? `Based on ${s.tasksTotal} task(s)` : 'No tasks yet, so this is based on completed features.'}</div></Card>
-      <p className="mb-4 text-sm text-muted">{s.parts} component{s.parts === 1 ? '' : 's'} · {s.features} feature{s.features === 1 ? '' : 's'} ({s.featuresCompleted} completed, {s.featuresInDevelopment} in development, {s.featuresPlanned} approved or planned, {s.featuresIdeas} still ideas) · {s.tasksOpen} open task{s.tasksOpen === 1 ? '' : 's'} · <Link className="text-accent" to={`/p/${project.id}/issues`}>{issuesOpen} open issue{issuesOpen === 1 ? '' : 's'}</Link></p>
+      <Card className="mb-4">
+        <p className="mb-1"><span className="font-medium">{progressText(s.featuresCompleted, s.features)}</span> · <Link className="text-accent" to={`/p/${project.id}/issues`}>{issuesOpen} open issue{issuesOpen === 1 ? '' : 's'}</Link></p>
+        {s.features > 0 && <FeatureBar stats={s} />}
+      </Card>
+      <p className="mb-4 text-sm text-muted">{s.parts} component{s.parts === 1 ? '' : 's'} · {s.features} feature{s.features === 1 ? '' : 's'} ({s.featuresCompleted} completed, {s.featuresInDevelopment} in development, {s.featuresPlanned} approved or planned, {s.featuresIdeas} still ideas) · {s.tasksOpen} open task{s.tasksOpen === 1 ? '' : 's'}</p>
       {parts.data && parts.data.length > 0 && (
         <Card className="mb-4">
           <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Structure</h2><Link className="tap-link text-sm text-accent" to={`/p/${project.id}/structure`}>Open full structure</Link></div>
@@ -155,7 +157,7 @@ export function ProjectDashboard() {
               <Link key={n.part.id} to={`/p/${project.id}/n/${n.part.id}`} className="rounded-lg border border-line p-3 hover:border-accent">
                 <div className="flex items-center gap-2"><TypeBadge type={n.part.data.type} /><span className="font-medium">{n.part.title}</span></div>
                 <div className="mt-1 text-xs text-muted">{st.features} features · {st.tasksOpen} open tasks{n.children.length ? ` · ${n.children.length} inside` : ''}</div>
-                <div className="mt-2"><Progress value={st.progress} /></div>
+                <div className="mt-2"><FeatureBar stats={st} /></div>
               </Link>); })}
           </div>
         </Card>)}
