@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FEATURE_STATUSES, KINDS, LINK_TYPES, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
-import type { Brief } from './api.ts';
+import { briefState, briefSummary, openSavedBrief } from './saved-brief.ts';
+import type { ShownBrief } from './saved-brief.ts';
 import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, fmtDate, useAsync, cx, LoadState } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
@@ -43,7 +44,7 @@ export function FeaturesPage() {
 }
 
 function BriefPanel({ target, projectId }: { target: Entity; projectId: string }) {
-  const [brief, setBrief] = useState<Brief | null>(null);
+  const [brief, setBrief] = useState<ShownBrief | null>(null);
   const [text, setText] = useState('');
   const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const saved = useAsync(() => api.list({ project: projectId, kind: 'brief' }), [projectId, msg]);
@@ -51,7 +52,7 @@ function BriefPanel({ target, projectId }: { target: Entity; projectId: string }
   async function gen() { setErr(''); setMsg(''); try { const b = await api.brief(target.id); setBrief(b); setText(b.markdown); } catch (x) { setErr((x as Error).message); } }
   async function save(approve: boolean) {
     try {
-      const b = await api.create({ kind: 'brief', project_id: projectId, data: { name: `Brief: ${target.title} (${new Date().toLocaleDateString()})`, text, source_id: target.id } });
+      const b = await api.create({ kind: 'brief', project_id: projectId, data: { name: `Brief: ${target.title} (${new Date().toLocaleDateString()})`, text, source_id: target.id, ...briefState(brief!) } });
       if (approve) await api.approve(b.id);
       setMsg(approve ? 'Brief approved and saved.' : 'Draft saved.');
     } catch (x) { setErr((x as Error).message); }
@@ -65,10 +66,8 @@ function BriefPanel({ target, projectId }: { target: Entity; projectId: string }
       {err && <div role="alert" className="mt-2 text-bad">{err}</div>}
       {brief && (
         <>
-          <div className={cx('mb-2 rounded-lg px-3 py-2 text-sm', brief.complete ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn')}>
-            {brief.complete ? 'No open questions were found in the approved information.' : `Not complete: ${brief.questions.length} question(s) need answers first.`}
-          </div>
-          {!brief.complete && <ul className="mb-2 list-disc pl-5 text-sm">{brief.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>}
+          <div className={cx('mb-2 rounded-lg px-3 py-2 text-sm', brief.complete ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn')}>{briefSummary(brief)}</div>
+          {brief.questions.length > 0 && <ul className="mb-2 list-disc break-words pl-5 text-sm">{brief.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>}
           <label htmlFor="brief-text" className="mb-1 block text-sm font-medium">Preview (you can edit it before approving)</label>
           <textarea id="brief-text" value={text} onChange={(e) => setText(e.target.value)} className="min-h-96 font-mono text-xs" />
           <div className="mt-3 flex flex-wrap gap-2">
@@ -80,7 +79,7 @@ function BriefPanel({ target, projectId }: { target: Entity; projectId: string }
       )}
       {mine.length > 0 && (
         <div className="mt-4 border-t border-line pt-3"><div className="mb-1 text-sm font-medium">Saved briefs</div>
-          <ul className="space-y-1 text-sm">{mine.map((b) => <li key={b.id} className="flex items-center justify-between gap-2"><span>{b.title} <StatusBadge status={b.status} /></span><Button variant="ghost" onClick={() => { setBrief({ markdown: b.data.text, complete: true, questions: [] }); setText(b.data.text); }}>Open</Button></li>)}</ul></div>)}
+          <ul className="space-y-1 text-sm">{mine.map((b) => <li key={b.id} className="flex items-center justify-between gap-2"><span>{b.title} <StatusBadge status={b.status} /></span><Button variant="ghost" onClick={() => { const saved = openSavedBrief(b.data); setBrief(saved); setText(saved.markdown); setMsg(''); setErr(''); }}>Open</Button></li>)}</ul></div>)}
     </Card>
   );
 }

@@ -255,7 +255,11 @@ export const KINDS: Record<string, KindDef> = {
     kind: 'brief', label: 'Implementation brief', plural: 'Implementation briefs', titleField: 'name', approvable: true,
     help: 'Instructions for Claude Code, built from approved information only.',
     statuses: ['Draft', 'Approved'],
-    fields: [t('name', 'Title'), l('text', 'Brief (Markdown)'), t('source_id', 'Source record')],
+    fields: [
+      t('name', 'Title'), l('text', 'Brief (Markdown)'), t('source_id', 'Source record'),
+      { key: 'complete', label: 'No open questions', type: 'text', hidden: true },
+      { key: 'questions', label: 'Open questions', type: 'long', hidden: true },
+    ],
   },
 };
 

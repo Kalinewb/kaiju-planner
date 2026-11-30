@@ -273,6 +273,8 @@ export function createApp(o: AppOptions) {
     if (c.get('principal') === 'claude') {
       const data: Record<string, unknown> = { ...(b.data ?? {}) };
       delete data.original_input; delete data.origin;
+      // Like making one: a brief says whether questions are still open, so these tokens may not change any part of it.
+      if (store.get(c.req.param('id')).kind === 'brief') throw new HttpError(403, `Briefs are made and changed by you in the app (or with an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
       store.assertAiMayEdit(c.req.param('id'), Object.keys(data));
       const prov = Object.fromEntries(Object.keys(data).map((k) => [k, 'ai' as const]));
       return c.json(store.update(c.req.param('id'), { data, flags: b.flags, prov, actor: 'Claude Code' }));
