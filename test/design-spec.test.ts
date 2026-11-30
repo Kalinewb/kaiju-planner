@@ -4,7 +4,11 @@ import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
-import { buildDesignSpec, newEl } from '../shared/uikit.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { buildDesignSpec, newEl, specPage } from '../shared/uikit.ts';
+import { loadSize, shownWidth, sizeFields } from '../web/src/page-size.ts';
+import type { PageSize } from '../web/src/page-size.ts';
 
 async function setup() {
   const db = openDb(':memory:');
@@ -56,4 +60,41 @@ test('the served design spec names the page a button opens instead of showing it
 
 test('a height without a width is still stated', () => {
   assert.match(buildDesignSpec('X', [{ name: 'P', elements: [], height: '200' }]).markdown, /Size: 200px tall\./);
+});
+
+// The app's copied spec is written from what is on screen, which can be newer than the page list.
+const onScreen = (size: PageSize, surface = '') =>
+  buildDesignSpec('X', [specPage({ id: 'p', title: 'P', data: {} }, [], { ...sizeFields(size), surface, samples: '' })]).markdown;
+
+test('in the app, a width that was never chosen shows as 340 but is not saved or stated', () => {
+  const fresh = loadSize({});
+  assert.equal(shownWidth(fresh), '340');
+  assert.deepEqual(sizeFields(fresh), { width: '', height: '' });
+  assert.doesNotMatch(onScreen(fresh), /Surface:|Size:/);
+  assert.match(onScreen(fresh, 'Window'), /Surface: Window\./);
+  assert.deepEqual(sizeFields({ ...fresh, h: '300' }), { width: '', height: '300' });
+  assert.match(onScreen({ ...fresh, h: '300' }), /Size: 300px tall\./);
+});
+
+test('in the app, a chosen width of 340 is stated even before the page list is read again', () => {
+  const chosen = { ...loadSize({}), w: '340' };
+  assert.match(onScreen(chosen), /Size: 340px wide\./);
+  assert.match(onScreen(chosen, 'Window'), /Surface: Window, 340px wide\./);
+  assert.match(onScreen(loadSize({ width: '340' })), /Size: 340px wide\./);
+});
+
+test('in the app, an emptied width box stays empty and states no width', () => {
+  const cleared: PageSize = { w: '', h: '' };
+  assert.equal(shownWidth(cleared), '');
+  assert.doesNotMatch(onScreen(cleared), /Size:/);
+});
+
+test('the designer loads, saves, copies and describes page sizes through those rules', () => {
+  const designer = readFileSync(join(import.meta.dirname, '..', 'web', 'src', 'designer.tsx'), 'utf8');
+  assert.match(designer, /setSize\(loadSize\(page\.data\)\)/);
+  assert.match(designer, /data: sizeFields\(\{ w, h \}\)/);
+  assert.match(designer, /elements: JSON\.stringify\(els\), \.\.\.sizeFields\(size\)/);
+  assert.match(designer, /specPage\(p, els, \{ \.\.\.sizeFields\(size\), surface, samples \}\)/);
+  // Changing the height must pass the width on as it is, so it does not become chosen.
+  assert.match(designer, /saveSize\(size\.w, e\.target\.value\)/);
 });

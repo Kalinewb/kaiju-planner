@@ -13,7 +13,7 @@ import { Store, HttpError, attribution } from './store.ts';
 import { buildBrief } from '../shared/brief.ts';
 import { KINDS, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
 import { buildIssueBrief } from '../shared/issue-brief.ts';
-import { buildDesignSpec, parseElements } from '../shared/uikit.ts';
+import { buildDesignSpec, parseElements, specPage } from '../shared/uikit.ts';
 import { descendantIds, pathTo } from '../shared/tree.ts';
 import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
@@ -372,7 +372,7 @@ export function createApp(o: AppOptions) {
     const part = store.get(c.req.param('id'));
     if (part.kind !== 'part') throw new HttpError(400, 'Ask for the design of a component.');
     const pages = store.list({ project_id: part.project_id!, kind: 'page' }).filter((p) => p.data.part_id === part.id);
-    const spec = buildDesignSpec(part.title, pages.map((p) => ({ id: p.id, name: p.title, elements: parseElements(p.data.elements), surface: p.data.surface, width: p.data.width, height: p.data.height, samples: p.data.samples })));
+    const spec = buildDesignSpec(part.title, pages.map((p) => specPage(p, parseElements(p.data.elements))));
     return c.json({ markdown: spec.markdown, gaps: spec.gaps, pages: pages.map((p) => ({ id: p.id, name: p.title })) });
   });
 

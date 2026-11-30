@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { COND_OPS_BY_TYPE, ELEMENTS, ELEMENT_BY_TYPE, ICONS, buildDesignSpec, cleanConditions, iconGlyph, iconOf, isShown, newEl, parseElements, splitOptions, fillTokens, parseSamples, LOOKS, foldedIds } from '../../shared/uikit.ts';
+import { COND_OPS_BY_TYPE, ELEMENTS, ELEMENT_BY_TYPE, ICONS, buildDesignSpec, cleanConditions, iconGlyph, iconOf, isShown, newEl, parseElements, splitOptions, fillTokens, parseSamples, LOOKS, foldedIds, specPage } from '../../shared/uikit.ts';
 import type { El, ElementDef, Prop } from '../../shared/uikit.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
+import { DEFAULT_WIDTH, loadSize, shownWidth, sizeFields } from './page-size.ts';
+import type { PageSize } from './page-size.ts';
 import { Button, Confirm, Empty, cx, useAsync, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -245,7 +247,7 @@ export function DesignPage() {
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [err, setErr] = useState(''); const [msg, setMsg] = useState(''); const [askDelete, setAskDelete] = useState(false);
   const [menu, setMenu] = useState<null | 'add' | 'page' | 'gaps' | 'size'>(null); const [query, setQuery] = useState('');
-  const [size, setSize] = useState({ w: '340', h: '' });
+  const [size, setSize] = useState<PageSize>({ w: null, h: '' });
   const [surface, setSurface] = useState('');
   const [samples, setSamples] = useState('');
   const [multi, setMulti] = useState<string[]>([]);
@@ -260,7 +262,7 @@ export function DesignPage() {
     loadedFor.current = page.id;
     try { setEls(parseElements(page.data.elements)); } catch { setEls([]); }
     setSelEl(null); setMulti([]); setSaved('idle'); setDemo({}); undoRef.current = []; redoRef.current = [];
-    setSize({ w: page.data.width || '340', h: page.data.height || '' }); setSurface(page.data.surface || ''); setSamples(page.data.samples || '');
+    setSize(loadSize(page.data)); setSurface(page.data.surface || ''); setSamples(page.data.samples || '');
   }, [page?.id, page?.data.elements]);
   useEffect(() => { if (pendingRename && pages.some((p) => p.id === pendingRename)) { setRenaming(pendingRename); setPendingRename(null); } }, [pendingRename, pages]);
   useEffect(() => { if (!asUser) setStack([]); }, [asUser]);
@@ -287,12 +289,12 @@ export function DesignPage() {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   });
 
-  const spec = useMemo(() => buildDesignSpec(comp.data?.entity.title ?? '', pages.map((p) => ({ id: p.id, name: p.title, elements: p.id === page?.id ? els : safe(p.data.elements), surface: p.id === page?.id ? surface : p.data.surface, width: p.id === page?.id && (p.data.width || size.w !== '340') ? size.w : p.data.width, height: p.id === page?.id ? size.h : p.data.height, samples: p.id === page?.id ? samples : p.data.samples }))), [pages, els, page?.id, comp.data, surface, size, samples]);
+  const spec = useMemo(() => buildDesignSpec(comp.data?.entity.title ?? '', pages.map((p) => p.id === page?.id ? specPage(p, els, { ...sizeFields(size), surface, samples }) : specPage(p, safe(p.data.elements)))), [pages, els, page?.id, comp.data, surface, size, samples]);
   const selected = els.find((e) => e.id === selEl) ?? null;
   const idx = selected ? els.indexOf(selected) : -1;
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 2600); };
 
-  const saveSize = (w: string, h: string) => { setSize({ w, h }); if (page) api.update(page.id, { data: { width: w, height: h } }, true).catch(() => {}); };
+  const saveSize = (w: string | null, h: string) => { setSize({ w, h }); if (page) api.update(page.id, { data: sizeFields({ w, h }) }, true).catch(() => {}); };
   const SURFACES: [string, string][] = [['Notch panel', '423'], ['Face-size panel', '370'], ['Menu card', '318'], ['Card under the camera', ''], ['Lock screen', ''], ['Popup (OSD)', ''], ['Window', '']];
   const saveSurface = (name: string) => { setSurface(name); const w = SURFACES.find(([n]) => n === name)?.[1]; if (w) setSize((z) => ({ ...z, w })); if (page) api.update(page.id, { data: { surface: name, ...(w ? { width: w } : {}) } }, true).catch(() => {}); };
   const openPage = (v: string) => {
@@ -341,7 +343,7 @@ export function DesignPage() {
   }
   async function copyPageTo(partTarget: string) {
     if (!page || !partTarget) return; setMenu(null);
-    try { await api.create({ kind: 'page', project_id: project.id, data: { name: page.title, part_id: partTarget, elements: JSON.stringify(els), width: size.w, height: size.h, surface } }); flash('Page copied.'); } catch (x) { setErr((x as Error).message); }
+    try { await api.create({ kind: 'page', project_id: project.id, data: { name: page.title, part_id: partTarget, elements: JSON.stringify(els), ...sizeFields(size), surface } }); flash('Page copied.'); } catch (x) { setErr((x as Error).message); }
   }
 
   function download() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([spec.markdown], { type: 'text/markdown' })); a.download = `ui-design-${(comp.data?.entity.title ?? 'component').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`; a.click(); URL.revokeObjectURL(a.href); }
@@ -392,14 +394,14 @@ export function DesignPage() {
           </Popover>
         </div>
         <div className="relative">
-          <Button onClick={() => setMenu(menu === 'size' ? null : 'size')} aria-haspopup="dialog" aria-expanded={menu === 'size'}>Size: {size.w || '340'}{size.h ? ` × ${size.h}` : ''} ▾</Button>
+          <Button onClick={() => setMenu(menu === 'size' ? null : 'size')} aria-haspopup="dialog" aria-expanded={menu === 'size'}>Size: {shownWidth(size) || DEFAULT_WIDTH}{size.h ? ` × ${size.h}` : ''} ▾</Button>
           <Popover open={menu === 'size'} onClose={() => setMenu(null)} className="left-0 top-full mt-1 w-72">
             <div className="mb-2 text-xs text-muted">How big the panel is on screen. Saved with the page.</div>
             <div className="mb-2"><label htmlFor="surface" className="mb-1 block text-xs text-muted">Surface (what this page is)</label><select id="surface" value={surface} onChange={(e) => saveSurface(e.target.value)}><option value="">Not set</option>{SURFACES.map(([n, w]) => <option key={n} value={n}>{n}{w ? ` (${w}px)` : ''}</option>)}</select></div>
             <div className="mb-2"><label htmlFor="samples" className="mb-1 block text-xs text-muted">Sample values for {'{placeholders}'} in text, e.g. faces=3, user=graveklar</label><input id="samples" value={samples} onChange={(e) => { setSamples(e.target.value); if (page) api.update(page.id, { data: { samples: e.target.value } }, true).catch(() => {}); }} /></div>
-            <div className="mb-2 grid grid-cols-4 gap-1">{[['Compact', '280'], ['Panel', '340'], ['Wide', '440'], ['Wider', '560']].map(([l, w]) => <button key={w} onClick={() => saveSize(w, size.h)} className={cx('rounded-md border px-1 py-1.5 text-xs', size.w === w ? 'border-accent bg-accent-soft' : 'border-line hover:bg-sunken')}>{l}<br /><span className="text-muted">{w}</span></button>)}</div>
+            <div className="mb-2 grid grid-cols-4 gap-1">{[['Compact', '280'], ['Panel', '340'], ['Wide', '440'], ['Wider', '560']].map(([l, w]) => <button key={w} onClick={() => saveSize(w, size.h)} className={cx('rounded-md border px-1 py-1.5 text-xs', shownWidth(size) === w ? 'border-accent bg-accent-soft' : 'border-line hover:bg-sunken')}>{l}<br /><span className="text-muted">{w}</span></button>)}</div>
             <div className="grid grid-cols-2 gap-2">
-              <div><label htmlFor="size-w" className="mb-1 block text-xs text-muted">Width (px)</label><input id="size-w" type="number" min={200} max={900} value={size.w} onChange={(e) => saveSize(e.target.value, size.h)} /></div>
+              <div><label htmlFor="size-w" className="mb-1 block text-xs text-muted">Width (px)</label><input id="size-w" type="number" min={200} max={900} value={shownWidth(size)} onChange={(e) => saveSize(e.target.value, size.h)} /></div>
               <div><label htmlFor="size-h" className="mb-1 block text-xs text-muted">Height (px, empty = fits content)</label><input id="size-h" type="number" min={80} max={1400} value={size.h} onChange={(e) => saveSize(size.w, e.target.value)} /></div>
             </div>
           </Popover>
@@ -439,7 +441,7 @@ export function DesignPage() {
             </Popover>
           </div>
           <div className="flex flex-1 justify-center overflow-y-auto p-4" style={THEMES[themeName].glass ? { backgroundImage: 'linear-gradient(135deg,#3a5a40,#8a5a3c 55%,#2b3a67)' } : undefined}>
-            <Preview samples={parseSamples(samples)} els={els} theme={THEMES[themeName]} selected={selEl} onSelect={setSelEl} get={get} set={setDemoVal} asUser={asUser} width={Number(size.w) || 340} height={Number(size.h) || undefined} onOpen={openPage} onBack={goBack} canGoBack={stack.length > 0} />
+            <Preview samples={parseSamples(samples)} els={els} theme={THEMES[themeName]} selected={selEl} onSelect={setSelEl} get={get} set={setDemoVal} asUser={asUser} width={Number(shownWidth(size)) || 340} height={Number(size.h) || undefined} onOpen={openPage} onBack={goBack} canGoBack={stack.length > 0} />
           </div>
         </div>
 

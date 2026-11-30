@@ -248,6 +248,10 @@ export function conditionText(el: El, all: El[]): string {
 
 export interface DesignPage { id?: string; name: string; elements: El[]; surface?: string; width?: string; height?: string; samples?: string }
 
+/** A saved page as the spec reads it. `fields` replaces the saved ones for a page with newer values on screen. */
+export const specPage = (page: { id: string; title: string; data: Record<string, string> }, elements: El[], fields: Record<string, string> = page.data): DesignPage =>
+  ({ id: page.id, name: page.title, elements, surface: fields.surface, width: fields.width, height: fields.height, samples: fields.samples });
+
 /** The written spec for Claude Code. */
 export function buildDesignSpec(component: string, pages: DesignPage[]): { markdown: string; gaps: { element: string; where: string[] }[] } {
   const gaps = new Map<string, string[]>();
