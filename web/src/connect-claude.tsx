@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { NODE_NEEDED, connectCommand, guessShell, sendsUnencrypted } from '../../shared/connect.ts';
 import type { Shell } from '../../shared/connect.ts';
 import { api } from './api.ts';
+import { CopyButton } from './copy-button.tsx';
 import { Button } from './ui.tsx';
 
 const SHELLS: { id: Shell; label: string; app: string }[] = [
@@ -13,7 +14,6 @@ const CHECK_EVERY_MS = 3000;
 
 export function ConnectClaude({ tokenId, token, onConnected, onDone }: { tokenId: string; token: string; onConnected: () => void; onDone: () => void }) {
   const [shell, setShell] = useState<Shell>(() => guessShell(navigator.userAgent));
-  const [copy, setCopy] = useState<'' | 'done' | 'blocked'>('');
   const [connected, setConnected] = useState(false);
   const [checkError, setCheckError] = useState('');
   const cmd = connectCommand(shell, location.origin, token);
@@ -41,17 +41,16 @@ export function ConnectClaude({ tokenId, token, onConnected, onDone }: { tokenId
         <legend className="font-medium">Which computer has Claude Code?</legend>
         {SHELLS.map((s) => (
           <label key={s.id} className="flex min-h-11 cursor-pointer items-center gap-2">
-            <input type="radio" name="connect-shell" className="!w-auto" checked={shell === s.id} onChange={() => { setShell(s.id); setCopy(''); }} /> {s.label}
+            <input type="radio" name="connect-shell" className="!w-auto" checked={shell === s.id} onChange={() => setShell(s.id)} /> {s.label}
           </label>))}
       </fieldset>
       <p className="mb-2">On that computer, open <strong>{SHELLS.find((s) => s.id === shell)!.app}</strong>, paste this command and press Enter. It needs Claude Code and <strong>Node.js {NODE_NEEDED} or newer</strong> (from nodejs.org). It saves one small file from this planner in a <code>.kaiju-planner</code> folder in your home folder and connects Claude Code to it, replacing an earlier connection made this way.</p>
       {sendsUnencrypted(location.protocol, location.hostname) && <p className="mb-2 text-warn">This page uses plain http, so your token travels unencrypted: use https if you reach your planner over the internet.</p>}
       <pre className="select-all overflow-x-auto whitespace-pre-wrap break-all rounded bg-panel p-2 text-xs">{cmd}</pre>
       <div className="mt-2 flex flex-wrap gap-2">
-        <Button className="min-h-11" onClick={async () => { try { await navigator.clipboard.writeText(cmd); setCopy('done'); } catch { setCopy('blocked'); } }}>{copy === 'done' ? 'Copied' : 'Copy command'}</Button>
+        <CopyButton key={shell} className="min-h-11" load={() => cmd}>Copy command</CopyButton>
         <Button className="min-h-11" variant="ghost" onClick={onDone}>{connected ? 'Done' : 'I have saved it'}</Button>
       </div>
-      {copy === 'blocked' && <p role="alert" className="mt-2 text-bad">Your browser did not allow copying. Click the command to select it, then copy it by hand.</p>}
       <div role="status" className="mt-3 rounded bg-panel p-2">
         {connected
           ? <p className="text-ok"><strong>✓ Connected.</strong> Claude Code reached your planner with this token. Open Claude Code and ask it to “list my Kaiju projects”.</p>

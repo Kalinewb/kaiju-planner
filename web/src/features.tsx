@@ -10,6 +10,7 @@ import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { ReportIssueButton } from './issues.tsx';
 import { QuickAdd } from './quickadd.tsx';
+import { CopyButton } from './copy-button.tsx';
 
 export function FeaturesPage() {
   const { project } = useProject();
@@ -56,7 +57,6 @@ function BriefPanel({ target, projectId }: { target: Entity; projectId: string }
     } catch (x) { setErr((x as Error).message); }
   }
   const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' })); a.download = `brief-${target.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`; a.click(); URL.revokeObjectURL(a.href); };
-  const copy = async () => { try { await navigator.clipboard.writeText(text); setMsg('Copied to clipboard.'); } catch { setErr('Copying was blocked by the browser. Select the text and copy it by hand.'); } };
   return (
     <Card>
       <h2 className="font-semibold">Instructions for Claude Code</h2>
@@ -72,7 +72,7 @@ function BriefPanel({ target, projectId }: { target: Entity; projectId: string }
           <label htmlFor="brief-text" className="mb-1 block text-sm font-medium">Preview (you can edit it before approving)</label>
           <textarea id="brief-text" value={text} onChange={(e) => setText(e.target.value)} className="min-h-96 font-mono text-xs" />
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={gen}>Regenerate (discards edits)</Button><Button onClick={copy}>Copy as Markdown</Button><Button onClick={download}>Export as file</Button>
+            <Button onClick={gen}>Regenerate (discards edits)</Button><CopyButton load={() => text}>Copy as Markdown</CopyButton><Button onClick={download}>Export as file</Button>
             <Button onClick={() => save(false)}>Save draft</Button><Button variant="primary" onClick={() => save(true)}>Approve this brief</Button>
           </div>
           {msg && <div className="mt-2 text-sm text-ok" role="status">{msg}</div>}

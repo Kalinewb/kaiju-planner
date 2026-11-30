@@ -7,21 +7,12 @@ import { Button, Card, Drawer, Empty, PageHeader, StatusBadge, cx, useAsync } fr
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
+import { CopyButton } from './copy-button.tsx';
 import { QuickAdd } from './quickadd.tsx';
 
 const SEV_TONE: Record<string, string> = { Blocker: 'bg-bad-soft text-bad', High: 'bg-bad-soft text-bad', Medium: 'bg-warn-soft text-warn', Low: 'bg-sunken text-muted', 'Not set': 'bg-sunken text-muted' };
 function SeverityBadge({ s }: { s?: string }) {
   return <span className={cx('inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium', SEV_TONE[s || 'Not set'])}>{s && s !== 'Not set' ? s : 'No severity'}</span>;
-}
-
-function CopyButton({ load, label }: { load: () => Promise<string>; label: string }) {
-  const [msg, setMsg] = useState('');
-  return (
-    <span className="inline-flex items-center gap-2">
-      <Button type="button" onClick={async () => { try { await navigator.clipboard.writeText(await load()); setMsg('Copied'); } catch { setMsg('Could not copy'); } setTimeout(() => setMsg(''), 2500); }}>{label}</Button>
-      {msg && <span role="status" className="text-xs text-muted">{msg}</span>}
-    </span>
-  );
 }
 
 /** Opens the "report an issue" form with where it happened already filled in. */
@@ -66,7 +57,7 @@ export function IssuesPage() {
   return (
     <>
       <PageHeader title="Issues" help="Something wrong, with what happened and a suggested fix. Claude can read these when you ask it to, and can report issues it finds. Only you can verify a fix."
-        actions={<><CopyButton label="Copy as Markdown for Claude Code" load={async () => (await api.issuesBrief(project.id, briefParams)).markdown} /><Button variant="primary" onClick={() => setDrawer('new')}>Report an issue</Button></>} />
+        actions={<><CopyButton load={async () => (await api.issuesBrief(project.id, briefParams)).markdown}>Copy as Markdown for Claude Code</CopyButton><Button variant="primary" onClick={() => setDrawer('new')}>Report an issue</Button></>} />
       <QuickAdd kinds={['issue']} className="mb-3" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex gap-1 rounded-lg bg-sunken p-1" role="tablist" aria-label="State">
@@ -94,7 +85,7 @@ export function IssuesPage() {
         <Drawer title={drawer === 'new' ? 'Report an issue' : drawer.issue.title || 'Issue'} onClose={() => setDrawer(null)}>
           <EntityEditor key={drawer === 'new' ? 'new' : drawer.issue.updated_at} kind="issue" projectId={project.id} entity={drawer === 'new' ? undefined : drawer.issue}
             initial={drawer === 'new' ? { part_id: scope.nodeId ?? '', type: 'Bug', severity: 'Not set' } : undefined} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
-            extraActions={drawer !== 'new' ? <CopyButton label="Copy for Claude Code" load={async () => (await api.issueBrief(drawer.issue.id)).markdown} /> : undefined}
+            extraActions={drawer !== 'new' ? <CopyButton load={async () => (await api.issueBrief(drawer.issue.id)).markdown}>Copy for Claude Code</CopyButton> : undefined}
             onSaved={(e) => { if (drawer === 'new') done(); else { rows.reload(); setDrawer({ ...drawer, issue: e }); } }} onDeleted={done} />
         </Drawer>)}
       <p className="mt-3 text-xs text-muted">{KINDS.issue.help}</p>

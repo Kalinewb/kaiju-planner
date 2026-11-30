@@ -115,6 +115,8 @@ On the computer that has Claude Code you need **Node.js 24 or newer** ([nodejs.o
 
 **Use https over the internet.** Over plain http the token (and the downloaded program) travel unencrypted, so keep plain http to your home network.
 
+**Copy buttons** work over `https` and plain `http`, and say **Copied** only when the text really was copied. If your browser will not copy, a box opens with the text already selected: press and hold it and choose *Copy* (or press Ctrl+C, ⌘C on a Mac), then press *Close*.
+
 **Setting it up by hand** still works, for example from a copy of this repository:
 
 ```bash

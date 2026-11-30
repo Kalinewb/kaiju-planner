@@ -8,6 +8,7 @@ import { Button, Confirm, Empty, cx, useAsync } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { removeWithUndo } from './undo.ts';
+import { CopyButton } from './copy-button.tsx';
 
 type Theme = { bg: string; fg: string; sub: string; line: string; row: string; accent: string; warn: string; glass?: boolean; flat?: boolean; font?: string; pad?: number; rowH?: number; rad?: number; swW?: number; swH?: number; btnH?: number; defW?: number };
 const THEMES: Record<string, Theme> = {
@@ -343,7 +344,6 @@ export function DesignPage() {
     try { await api.create({ kind: 'page', project_id: project.id, data: { name: page.title, part_id: partTarget, elements: JSON.stringify(els), width: size.w, height: size.h, surface } }); flash('Page copied.'); } catch (x) { setErr((x as Error).message); }
   }
 
-  async function copySpec() { try { await navigator.clipboard.writeText(spec.markdown); flash('Spec copied.'); } catch { flash('Could not copy. Use Download.'); } }
   function download() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([spec.markdown], { type: 'text/markdown' })); a.download = `ui-design-${(comp.data?.entity.title ?? 'component').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`; a.click(); URL.revokeObjectURL(a.href); }
   async function trackGap(g: { element: string; where: string[] }) {
     try {
@@ -415,7 +415,7 @@ export function DesignPage() {
               <ul className="space-y-2">{spec.gaps.map((g) => <li key={g.element} className="flex items-center justify-between gap-2 text-sm"><span><strong>{g.element}</strong> × {g.where.length}</span><Button onClick={() => trackGap(g)}>Track as kit issue</Button></li>)}</ul>
             </Popover>
           </div>)}
-        <div className="ml-auto flex items-center gap-2"><Button onClick={copySpec}>Copy spec</Button><Button onClick={download}>Download .md</Button></div>
+        <div className="ml-auto flex items-center gap-2"><CopyButton load={() => spec.markdown}>Copy spec</CopyButton><Button onClick={download}>Download .md</Button></div>
         <span role="status" className="text-xs text-muted">{saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved ✓' : saved === 'error' ? 'Could not save' : ''}</span>
       </div>
       {(msg || err) && <div role={err ? 'alert' : 'status'} className={cx('fixed bottom-4 right-4 z-40 max-w-sm rounded-lg px-3 py-2 text-sm shadow-lg', err ? 'bg-bad-soft text-bad' : 'bg-ok-soft text-ok')}>{err || msg}{err && <button className="ml-2 underline" onClick={() => setErr('')}>dismiss</button>}</div>}
