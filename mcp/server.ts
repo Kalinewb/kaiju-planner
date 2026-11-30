@@ -3,6 +3,7 @@
 // Run:  KAIJU_URL=https://planner.example.com KAIJU_TOKEN=kpt_... node mcp/server.ts
 // The planner also serves this one file at /mcp/server.ts, for the command in Settings (shared/connect.ts).
 // Keep it to this single file: no imports besides node: built-ins.
+// That command only keeps a download that starts like line 1 and ends with the last line here: add code above it.
 // No dependencies. Speaks MCP over stdio (one JSON message per line).
 import { createInterface } from 'node:readline';
 import { readFileSync, statSync } from 'node:fs';
@@ -224,3 +225,4 @@ rl.on('line', async (line) => {
     } else send({ jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } });
   } finally { pending--; maybeExit(); }
 });
+// End of the Kaiju connector

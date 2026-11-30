@@ -4,6 +4,9 @@
 export const CONNECTOR_PATH = '/mcp/server.ts';
 /** Oldest Node.js major version that can run that file. */
 export const NODE_NEEDED = 24;
+/** How that file begins, and its last line. The command keeps a download only when it has both. */
+export const CONNECTOR_START = '// Kaiju Planner MCP server';
+export const CONNECTOR_END = '// End of the Kaiju connector';
 
 export type Shell = 'posix' | 'powershell';
 
@@ -21,7 +24,9 @@ export const sendsUnencrypted = (protocol: string, hostname: string): boolean =>
  * "claude mcp get" would print it again, so its output is hidden. That start runs from the connector's own folder,
  * so an older connection made by hand in the current folder is not started instead (it is left as it is).
  * The saved file ends in .mts so Node reads it the same way whatever else is in the home folder.
- * A failed download stops the line before Claude Code is touched, so an earlier connection survives it.
+ * The download goes to a temporary file, which replaces the saved connector only if it is complete and really is the
+ * connector (not, say, a sign-in page answered with 200). Anything else stops the line before Claude Code is touched,
+ * so an earlier connector and connection survive it.
  */
 export function connectCommand(shell: Shell, origin: string, token: string): string {
   const url = `'${origin}${CONNECTOR_PATH}'`;
@@ -29,30 +34,42 @@ export function connectCommand(shell: Shell, origin: string, token: string): str
   const remove = 'claude mcp remove --scope user kaiju-planner';
   const start = 'claude mcp get kaiju-planner';
   const noClaude = 'Claude Code was not found. Install it on this computer and paste this command again.';
+  const noCurl = 'The program curl was not found. Install curl on this computer and paste this command again. Claude Code was not changed.';
   const noDownload = 'Could not download from your planner. Check that this computer can open it in a web browser, then paste this command again. Claude Code was not changed.';
+  const notConnector = 'What arrived was not the complete Kaiju connector: the download was cut off, or another page (such as a sign-in page) answered instead of your planner. Check that this computer reaches your planner without an extra sign-in, then paste this command again. Claude Code was not changed.';
+  const noReplace = 'Could not save the connector in the .kaiju-planner folder in your home folder. Read the message above, fix that and paste this command again. Claude Code was not changed.';
+  const noAdd = 'Claude Code could not save the connection. Read the message above.';
   const done = 'Done. Go back to your planner: it shows Connected when this worked.';
   const tooOld = `Kaiju needs Node.js ${NODE_NEEDED} or newer. Get it from https://nodejs.org and paste this command again.`;
   if (shell === 'powershell') {
     // Works in Windows PowerShell 5.1 (no "&&"). '--' is quoted so PowerShell passes it on to claude.
+    const discard = 'Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath $t';
     return [
       `if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw '${noClaude}' }`,
       '$v = 0', '$v = [int](node -p "parseInt(process.versions.node)")', `if ($v -lt ${NODE_NEEDED}) { throw '${tooOld}' }`,
-      '$d = "$HOME\\.kaiju-planner"',
+      '$d = "$HOME\\.kaiju-planner"', '$t = "$d\\server.mts.download"', discard,
       // A failed cmdlet does not end a ";" line by itself, even with -ErrorAction Stop: only "throw" does.
-      `try { New-Item -ItemType Directory -Force -ErrorAction Stop $d | Out-Null; Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -Uri ${url} -OutFile "$d\\server.mts" } catch { Write-Host $_; throw '${noDownload}' }`,
+      `try { New-Item -ItemType Directory -Force -ErrorAction Stop $d | Out-Null; Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -Uri ${url} -OutFile $t } catch { Write-Host $_; ${discard}; throw '${noDownload}' }`,
+      // [string] turns a missing or empty file into '', which does not match.
+      `if ([string](Get-Content -Raw -ErrorAction SilentlyContinue -LiteralPath $t) -notmatch '\\A${CONNECTOR_START}[\\s\\S]*\\n${CONNECTOR_END}\\s*\\z') { ${discard}; throw '${notConnector}' }`,
+      `try { Move-Item -Force -ErrorAction Stop -LiteralPath $t -Destination "$d\\server.mts" } catch { Write-Host $_; ${discard}; throw '${noReplace}' }`,
       // If "claude mcp add" cannot even start, the exit code must not be left over from the Node.js check.
       `${remove} *> $null`, '$global:LASTEXITCODE = 1', `${add} '--' node "$d\\server.mts"`,
-      "if ($LASTEXITCODE -ne 0) { throw 'Claude Code could not save the connection. Read the message above.' }",
+      `if ($LASTEXITCODE -ne 0) { throw '${noAdd}' }`,
       'Push-Location $d', "$env:KAIJU_CHECK = '1'", `${start} | Out-Null`, 'Remove-Item Env:KAIJU_CHECK', 'Pop-Location', `Write-Host '${done}'`,
     ].join('; ');
   }
   const file = '"$HOME/.kaiju-planner/server.mts"';
+  const fresh = '"$HOME/.kaiju-planner/server.mts.download"';
   return [
     `{ command -v claude >/dev/null || { echo '${noClaude}'; false; }; }`,
     `{ node -e 'process.exit(parseInt(process.versions.node) >= ${NODE_NEEDED} ? 0 : 1)' || { echo '${tooOld}'; false; }; }`,
+    `{ command -v curl >/dev/null || { echo '${noCurl}'; false; }; }`,
     'mkdir -p "$HOME/.kaiju-planner"',
-    `{ curl -fsSL ${url} -o ${file} || { echo '${noDownload}'; false; }; }`,
-    `{ ${remove} >/dev/null 2>&1; ${add} -- node ${file}; }`,
+    `{ rm -f ${fresh}; curl -fsSL ${url} -o ${fresh} || { rm -f ${fresh}; echo '${noDownload}'; false; }; }`,
+    `{ { head -n 1 ${fresh} | grep -q '^${CONNECTOR_START}' && tail -n 1 ${fresh} | grep -q '^${CONNECTOR_END}'; } 2>/dev/null || { rm -f ${fresh}; echo '${notConnector}'; false; }; }`,
+    `{ mv -f ${fresh} ${file} || { rm -f ${fresh}; echo '${noReplace}'; false; }; }`,
+    `{ ${remove} >/dev/null 2>&1; ${add} -- node ${file} || { echo '${noAdd}'; false; }; }`,
     `(cd "$HOME/.kaiju-planner" && KAIJU_CHECK=1 ${start} >/dev/null)`,
     `echo '${done}'`,
   ].join(' && ');

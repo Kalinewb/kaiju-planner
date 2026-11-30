@@ -113,9 +113,9 @@ On the computer that has Claude Code you need **Node.js 24 or newer** ([nodejs.o
 2. Choose **macOS or Linux** or **Windows**, press **Copy command**, paste it into Terminal (or PowerShell on Windows) and press Enter. The command is shown only once.
 3. Wait for the planner to say **Connected**. Then ask Claude Code, for example: *"Read the notes and code in this folder and import this project into my planner. Do a dry run first."*
 
-**What the command does:** it downloads one file from your planner (`/mcp/server.ts`, program code only, no data and no secrets) to `.kaiju-planner/server.mts` in your home folder, registers it with Claude Code for all your folders under the name `kaiju-planner` (replacing an earlier one made this way), and starts it once so the planner can see it works. The token is not part of the download address; it is stored by Claude Code.
+**What the command does:** it downloads one file from your planner (`/mcp/server.ts`, program code only, no data and no secrets) to `.kaiju-planner/server.mts` in your home folder (it replaces an earlier copy only after checking that the whole file arrived and really is the connector), registers it with Claude Code for all your folders under the name `kaiju-planner` (replacing an earlier one made this way), and starts it once so the planner can see it works. The token is not part of the download address; it is stored by Claude Code.
 
-**If it stays on "Waiting":** read the message where you pasted the command. Check that `claude` and `node --version` (24 or higher) work there and that the computer can open your planner's address, then create a new token and paste its command. You can revoke the old token in the same place.
+**If it stays on "Waiting":** read the message where you pasted the command; it says what failed and what to do. If the download failed or was not the connector (for example, a sign-in page in front of your planner answered instead), your earlier connection keeps working. On macOS or Linux the command also needs `curl`. Check that `claude` and `node --version` (24 or higher) work there and that the computer can open your planner's address, then create a new token and paste its command. You can revoke the old token in the same place.
 
 **After the planner is updated**, create a new token and paste its command again to get new Claude tools.
 
