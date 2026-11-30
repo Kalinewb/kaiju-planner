@@ -32,6 +32,13 @@ export interface AppOptions {
 
 const COOKIE = 'kaiju_session';
 
+// The request body, which must be a JSON object. Anything else is the caller's mistake (400), not a server fault.
+async function jsonObject(c: Context<any>): Promise<any> {
+  const b: unknown = await c.req.json().catch(() => null);
+  if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'The request was not valid JSON. Send a JSON object.');
+  return b;
+}
+
 export function createApp(o: AppOptions) {
   const { store, auth } = o;
   const limiter = o.limiter ?? new LoginLimiter();
@@ -153,7 +160,7 @@ export function createApp(o: AppOptions) {
   app.get('/api/kinds', (c) => c.json(KINDS));
   app.get('/api/entities', (c) => c.json(store.list({ project_id: c.req.query('project'), kind: c.req.query('kind'), q: c.req.query('q') })));
   app.post('/api/entities', async (c) => {
-    const b = await c.req.json();
+    const b = await jsonObject(c);
     if (c.get('principal') === 'claude') {
       if (b.kind === 'brief') throw new HttpError(403, 'Briefs are made and approved by you in the app.');
       const data: Record<string, unknown> = { ...(b.data ?? {}) };
@@ -169,7 +176,7 @@ export function createApp(o: AppOptions) {
     return c.json({ entity: e, revisions: store.revisions(e.id), referencedBy: e.kind === 'project' ? [] : store.referencedBy(e.id) });
   });
   app.patch('/api/entities/:id', async (c) => {
-    const b = await c.req.json();
+    const b = await jsonObject(c);
     if (c.get('principal') === 'claude') {
       const data: Record<string, unknown> = { ...(b.data ?? {}) };
       delete data.original_input; delete data.origin;
@@ -180,7 +187,7 @@ export function createApp(o: AppOptions) {
     return c.json(store.update(c.req.param('id'), { data: b.data, flags: b.flags }));
   });
   app.post('/api/entities/:id/status', async (c) => {
-    const b = await c.req.json();
+    const b = await jsonObject(c);
     if (c.get('principal') === 'claude') {
       // The owner gave this token the power to change statuses, but every change needs a stated reason.
       const target = store.get(c.req.param('id'));
@@ -214,7 +221,7 @@ export function createApp(o: AppOptions) {
   app.post('/api/trash/:id/restore', (c) => c.json(store.restore(c.req.param('id'), c.get('principal') === 'claude' ? 'Claude Code' : 'You')));
   app.delete('/api/trash/:id', (c) => { store.purgeTrash(c.req.param('id')); return c.json({ ok: true }); });
   app.post('/api/trash/empty', (c) => { store.purgeTrash(); return c.json({ ok: true }); });
-  app.post('/api/reorder', async (c) => { const b = await c.req.json(); store.reorder(b.ids); return c.json({ ok: true }); });
+  app.post('/api/reorder', async (c) => { const b = await jsonObject(c); store.reorder(b.ids); return c.json({ ok: true }); });
 
   app.get('/api/overview', (c) => c.json(store.list({ kind: 'project' }).map((p) => ({ project: p, summary: store.summary(p.id) }))));
   app.get('/api/projects/:id/summary', (c) => c.json(store.summary(c.req.param('id'))));
@@ -223,7 +230,7 @@ export function createApp(o: AppOptions) {
   app.get('/api/history', (c) => c.json(store.history(null, 50)));
 
   app.post('/api/links', async (c) => {
-    const b = await c.req.json();
+    const b = await jsonObject(c);
     if (c.get('principal') === 'claude') return c.json(store.addLink({ project_id: b.project_id, from_id: b.from_id, to_id: b.to_id, type: b.type, note: typeof b.note === 'string' ? b.note : '', source: 'ai', confirmed: false, actor: 'Claude Code' }), 201);
     return c.json(store.addLink(b), 201);
   });
@@ -253,7 +260,11 @@ export function createApp(o: AppOptions) {
   app.get('/api/files/:id', (c) => {
     const row = store.db.prepare('SELECT mime FROM files WHERE id = ?').get(c.req.param('id')) as { mime: string } | undefined;
     if (!row || !filesDir || !/^[0-9a-f-]{36}$/.test(c.req.param('id'))) throw new HttpError(404, 'Not found');
-    const data = readFileSync(join(filesDir, c.req.param('id')));
+    let data: Buffer<ArrayBuffer>;
+    try { data = readFileSync(join(filesDir, c.req.param('id'))); } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new HttpError(404, 'Not found'); // listed in the database, gone from disk
+      throw e;
+    }
     return new Response(data, { headers: { 'content-type': row.mime, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" } });
   });
 
@@ -354,7 +365,7 @@ export function createApp(o: AppOptions) {
   app.delete('/api/ai/chat/:pid', (c) => { clearChat(store.db, c.req.param('pid')); return c.json({ ok: true }); });
   app.post('/api/ai/chat', async (c) => { const b = await c.req.json().catch(() => ({})); return c.json(await chat(store.db, store, doFetch, b.project_id, b.message)); });
   app.post('/api/ai/suggest-links', async (c) => { const b = await c.req.json().catch(() => ({})); return c.json(await suggestLinks(store.db, store, doFetch, b.project_id)); });
-  app.post('/api/ai/accept-feature', async (c) => { const b = await c.req.json(); return c.json(acceptProposal(store, b.project_id, b), 201); });
+  app.post('/api/ai/accept-feature', async (c) => { const b = await jsonObject(c); return c.json(acceptProposal(store, b.project_id, b), 201); });
 
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
 
