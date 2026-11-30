@@ -16,7 +16,7 @@ It is not a to-do list. It covers the path from an idea to features, tasks, a ro
 
 ## What is in this version
 
-Projects and guided project definition · **Structure: a tree of components** (project → plugin → subplugin → addon / integration, your own types, any depth) · Features with guided creation and future-feature planning · Tasks (Kanban) · Roadmap phases · Dependencies and impact check · Decisions · Documentation · Technical debt · Change history · Claude Code briefs (preview, edit, approve, copy, export) · Export/import · Light and dark theme.
+Projects and guided project definition · **Structure: a tree of components** (project → plugin → subplugin → addon / integration, your own types, any depth) · Features with guided creation and future-feature planning · Tasks (Kanban) · Roadmap phases · Dependencies and impact check · Decisions · Documentation · Technical debt · Change history · Claude Code briefs (preview, edit, approve, copy, export) · Export/import · Light and dark theme, with status labels and the selected menu item readable in both.
 
 **Optional Claude assistant** (off by default, see below). Everything else works without AI.
 
