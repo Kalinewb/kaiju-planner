@@ -33,8 +33,8 @@ export function FeaturesPage() {
         <div className="overflow-hidden rounded-xl border border-line bg-panel">
           {items.map((f) => (
             <Link key={f.id} to={`${scope.base}/features/${f.id}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 last:border-0 hover:bg-sunken">
-              <div className="min-w-0"><div className="font-medium">{f.title || 'Untitled'}</div>
-                <div className="truncate text-xs text-muted">{(parts.data ?? []).find((p) => p.id === f.data.part_id)?.title ?? 'No component set'} · Priority: {f.data.priority || 'Not set'}</div></div>
+              <div className="min-w-0 break-words"><div className="font-medium">{f.title || 'Untitled'}</div>
+                <div className="text-xs text-muted">{(parts.data ?? []).find((p) => p.id === f.data.part_id)?.title ?? 'No component set'} · Priority: {f.data.priority || 'Not set'}</div></div>
               <div className="flex items-center gap-2">{hasUnapprovedChanges(f) && <span className="text-xs text-warn">edits not approved</span>}<StatusBadge status={f.status} /></div>
             </Link>))}
         </div>)}

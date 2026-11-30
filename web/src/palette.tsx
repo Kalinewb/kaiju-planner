@@ -51,9 +51,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         <ul className="max-h-[50vh] overflow-y-auto" role="listbox">
           {rows.map((e, i) => (
             <li key={e.id} role="option" aria-selected={i === sel}>
-              <button className={cx('flex w-full items-center justify-between gap-3 px-4 py-2 text-left', i === sel ? 'bg-accent-soft' : 'hover:bg-sunken')} onMouseEnter={() => setSel(i)} onClick={() => go(e)}>
-                <span className="truncate font-medium">{e.title || 'Untitled'}</span>
-                <span className="shrink-0 text-xs text-muted">{KINDS[e.kind]?.label ?? e.kind}{e.kind !== 'project' && names[e.project_id ?? ''] ? ` · ${names[e.project_id ?? '']}` : ''}</span>
+              <button className={cx('flex w-full flex-wrap items-center justify-between gap-x-3 px-4 py-2 text-left', i === sel ? 'bg-accent-soft' : 'hover:bg-sunken')} onMouseEnter={() => setSel(i)} onClick={() => go(e)}>
+                <span className="min-w-0 break-words font-medium">{e.title || 'Untitled'}</span>
+                <span className="min-w-0 break-words text-xs text-muted">{KINDS[e.kind]?.label ?? e.kind}{e.kind !== 'project' && names[e.project_id ?? ''] ? ` · ${names[e.project_id ?? '']}` : ''}</span>
               </button>
             </li>))}
           {q.trim().length >= 2 && rows.length === 0 && <li className="px-4 py-3 text-sm text-muted">Nothing found.</li>}

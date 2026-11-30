@@ -145,7 +145,7 @@ function Shell() {
         </nav>
         {pid && project.data && (
           <nav className="mt-5 space-y-0.5 border-t border-line pt-4" aria-label="Project">
-            <div className="mb-1 truncate px-3 text-xs font-semibold uppercase tracking-wide text-muted">{project.data.entity.title}</div>
+            <div className="mb-1 break-words px-3 text-sm font-semibold text-muted">{project.data.entity.title}</div>
             <NavLink to={`/p/${pid}`} end className={linkCls}>Dashboard</NavLink>
             <NavLink to={`/p/${pid}/needs`} className={linkCls}><span className="flex items-center justify-between">Needs you{(attn.data?.count ?? 0) > 0 && <span className="rounded-full bg-warn-soft px-2 text-xs text-warn">{attn.data!.count}</span>}</span></NavLink>
             {experimental.data?.team_page && <NavLink to={`/p/${pid}/team`} className={linkCls}>AI team</NavLink>}
@@ -185,8 +185,8 @@ function Shell() {
         <header className="flex items-center gap-2 whitespace-nowrap border-b border-line bg-panel px-2 py-1 sm:justify-between sm:px-4 sm:py-2">
           <Button ref={menuButton} variant="ghost" className="shrink-0 max-sm:h-11 max-sm:w-11 md:hidden" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}><span aria-hidden>☰</span><span className="max-sm:hidden">Menu</span></Button>
           {pid
-            ? <Link to={`/p/${pid}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold sm:hidden"><span className="truncate">{title}</span></Link>
-            : <span className="min-w-0 flex-1 truncate font-semibold sm:hidden">{title}</span>}
+            ? <Link to={`/p/${pid}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold sm:hidden"><span className="truncate" title={title}>{title}</span></Link>
+            : <span className="min-w-0 flex-1 truncate font-semibold sm:hidden" title={title}>{title}</span>}
           {pid && <Button variant="primary" className="max-sm:hidden" onClick={quickAdd} aria-label="Quick add a feature, issue or task">＋ Quick add</Button>}
           <Button variant="ghost" className="shrink-0 max-sm:h-11 max-sm:w-11" onClick={() => setSearchOpen(true)} aria-label="Search everything">
             <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>

@@ -266,12 +266,12 @@ export function NodeLayout() {
     </NavLink>);
   return (
     <ScopeContext.Provider value={scope}>
-      <nav aria-label="Where you are" className="mb-2 flex flex-wrap items-center gap-1 text-sm text-muted">
+      <nav aria-label="Where you are" className="mb-2 flex flex-wrap items-center gap-1 text-sm text-muted wrap-anywhere">
         <Link className="hover:text-accent" to={`${base}/structure`}>{project.title}</Link>
         {trail.map((p) => <span key={p.id} className="flex items-center gap-1">›{p.id === node.id ? <span className="text-fg">{p.title}</span> : <Link className="hover:text-accent" to={`${base}/n/${p.id}`}>{p.title}</Link>}</span>)}
       </nav>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-2"><h1 className="text-xl font-semibold tracking-tight">{node.title}</h1><TypeBadge type={node.data.type} /></div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2"><h1 className="min-w-0 break-words text-xl font-semibold tracking-tight">{node.title}</h1><TypeBadge type={node.data.type} /></div>
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="primary" onClick={() => setEditing(true)}>✎ Edit</Button>
           <ReportIssueButton partId={node.id} onDone={() => d.reload()} />
@@ -369,7 +369,7 @@ export function SidebarTree({ pid }: { pid: string }) {
       <li key={n.part.id}>
         <div className="flex items-center" style={{ paddingLeft: n.depth * 12 }}>
           <button className={cx('h-7 w-6 shrink-0 rounded text-xs text-muted hover:bg-sunken', !n.children.length && 'invisible')} onClick={() => setClosed((s) => { const x = new Set(s); if (x.has(n.part.id)) x.delete(n.part.id); else x.add(n.part.id); return x; })} aria-label={shut ? `Expand ${n.part.title}` : `Collapse ${n.part.title}`} aria-expanded={!shut}>{shut ? '▸' : '▾'}</button>
-          <NavLink to={`/p/${pid}/n/${n.part.id}`} className={({ isActive }) => cx('flex min-w-0 flex-1 items-center gap-1.5 truncate rounded-md px-2 py-1 text-sm', isActive ? 'bg-accent-soft font-medium text-accent' : 'hover:bg-sunken')} title={`${n.part.data.type || 'Component'}: ${n.part.title}`}><Dot status={n.part.status} /><span className="truncate">{n.part.title}</span></NavLink>
+          <NavLink to={`/p/${pid}/n/${n.part.id}`} className={({ isActive }) => cx('flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-sm', isActive ? 'bg-accent-soft font-medium text-accent' : 'hover:bg-sunken')} title={`${n.part.data.type || 'Component'}: ${n.part.title}`}><Dot status={n.part.status} /><span className="min-w-0 break-words">{n.part.title}</span></NavLink>
         </div>
         {!shut && n.children.length > 0 && <ul>{n.children.map(render)}</ul>}
       </li>

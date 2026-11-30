@@ -31,7 +31,7 @@ export function PageHeader({ title, help, actions }: { title: string; help?: str
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="break-words text-xl font-semibold tracking-tight">{title}</h1>
         {help && <p className="mt-1 max-w-2xl text-muted">{help}</p>}
       </div>
       <div className="flex flex-wrap gap-2">{actions}</div>

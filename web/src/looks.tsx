@@ -53,10 +53,10 @@ export function LooksPage() {
       {shots.data && list.length === 0 && <Empty>No pictures yet{scope.nodeId ? ' for this component' : ''}.</Empty>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {list.map((s) => (
-          <button key={s.id} onClick={() => setOpen(s)} className="overflow-hidden rounded-xl border border-line bg-panel text-left hover:border-accent">
+          <button key={s.id} onClick={() => setOpen(s)} className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-panel text-left hover:border-accent">
             <div className="flex aspect-video items-center justify-center bg-sunken">{s.data.file ? <img src={`/api/files/${s.data.file}`} alt={s.title} loading="lazy" className="max-h-full max-w-full object-contain" /> : <span className="text-muted">No image</span>}</div>
-            <div className="p-2.5"><div className="truncate font-medium">{s.title}</div>
-              <div className="truncate text-xs text-muted">{s.data.source || 'Real screenshot'}{(parts.data ?? []).find((p) => p.id === s.data.part_id) ? ` · ${(parts.data ?? []).find((p) => p.id === s.data.part_id)!.title}` : ''}</div></div>
+            <div className="p-2.5 wrap-anywhere"><div className="font-medium">{s.title}</div>
+              <div className="text-xs text-muted">{s.data.source || 'Real screenshot'}{(parts.data ?? []).find((p) => p.id === s.data.part_id) ? ` · ${(parts.data ?? []).find((p) => p.id === s.data.part_id)!.title}` : ''}</div></div>
           </button>))}
       </div>
 
@@ -65,8 +65,8 @@ export function LooksPage() {
           <h2 className="mb-1 font-semibold">Plan vs reality</h2>
           <p className="mb-3 text-sm text-muted">The design page you drew next to a picture of what exists.</p>
           <div className="mb-3 flex flex-wrap gap-2">
-            <select aria-label="Picture" className="!w-auto" value={compareShot?.id ?? ''} onChange={(e) => setCmpShot(e.target.value)}>{list.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select>
-            <select aria-label="Design page" className="!w-auto" value={comparePage?.id ?? ''} onChange={(e) => setCmpPage(e.target.value)}>{myPages.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
+            <select aria-label="Picture" className="!w-auto max-w-full" value={compareShot?.id ?? ''} onChange={(e) => setCmpShot(e.target.value)}>{list.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select>
+            <select aria-label="Design page" className="!w-auto max-w-full" value={comparePage?.id ?? ''} onChange={(e) => setCmpPage(e.target.value)}>{myPages.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
           </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div><div className="mb-1 text-xs font-semibold uppercase text-muted">Reality</div><div className="flex justify-center rounded-xl border border-line bg-sunken p-3">{compareShot?.data.file ? <img src={`/api/files/${compareShot.data.file}`} alt={compareShot.title} className="max-h-[520px] max-w-full object-contain" /> : null}</div></div>
