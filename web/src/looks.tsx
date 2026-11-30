@@ -53,7 +53,7 @@ export function LooksPage() {
       {shots.data && list.length === 0 && <Empty>No pictures yet{scope.nodeId ? ' for this component' : ''}.</Empty>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {list.map((s) => (
-          <button key={s.id} onClick={() => setOpen(s)} className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-panel text-left hover:border-accent">
+          <button key={s.id} onClick={() => setOpen(s)} className="flex min-w-0 flex-col items-stretch overflow-hidden rounded-xl border border-line bg-panel text-left hover:border-accent">
             <div className="flex aspect-video items-center justify-center bg-sunken">{s.data.file ? <img src={`/api/files/${s.data.file}`} alt={s.title} loading="lazy" className="max-h-full max-w-full object-contain" /> : <span className="text-muted">No image</span>}</div>
             <div className="p-2.5 wrap-anywhere"><div className="font-medium">{s.title}</div>
               <div className="text-xs text-muted">{s.data.source || 'Real screenshot'}{(parts.data ?? []).find((p) => p.id === s.data.part_id) ? ` · ${(parts.data ?? []).find((p) => p.id === s.data.part_id)!.title}` : ''}</div></div>

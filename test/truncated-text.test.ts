@@ -61,22 +61,24 @@ test('cut-off text: every shortened name in the app has its full text in a title
   assert.deepEqual(files.flatMap((f) => cutOff(parse(f))), []);
 });
 
-// Where names wrap instead, `of` is the expression that shows the name.
-const wrapping: [file: string, of: string][] = [
-  ['looks.tsx', 's.title'],
-  ['features.tsx', "f.title || 'Untitled'"],
-  ['palette.tsx', "e.title || 'Untitled'"],
-  ['planning.tsx', 't.title'],
-  ['planning.tsx', 'f!.title'],
-  ['planning.tsx', 'd.title'],
-  ['planning.tsx', 'p.title'],
-  ['designer.tsx', 'nameOf(e) !== ELEMENT_BY_TYPE[e.type].label ? `· ${nameOf(e)}` : \'\''],
-  ['App.tsx', 'project.data.entity.title'],
-  ['structure.tsx', 'n.part.title'],
-  // The item's own page, where the full name must always be readable.
-  ['ui.tsx', 'title'],
-  ['structure.tsx', 'node.title'],
-  ['structure.tsx', 'project.title'],
+// Where names wrap instead: the element that shows the name, and the expression it shows.
+const wrapping: [file: string, tag: string, of: string][] = [
+  ['looks.tsx', 'div', 's.title'],
+  ['features.tsx', 'div', "f.title || 'Untitled'"],
+  ['palette.tsx', 'span', "e.title || 'Untitled'"],
+  ['palette.tsx', 'span', "e.kind !== 'project' && names[e.project_id ?? ''] ? ` · ${names[e.project_id ?? '']}` : ''"],
+  ['planning.tsx', 'span', 't.title'],
+  ['planning.tsx', 'Link', 'f!.title'],
+  ['planning.tsx', 'Link', 'd.title'],
+  ['planning.tsx', 'h2', 'p.title'],
+  ['designer.tsx', 'span', 'nameOf(e) !== ELEMENT_BY_TYPE[e.type].label ? `· ${nameOf(e)}` : \'\''],
+  ['App.tsx', 'div', 'project.data.entity.title'],
+  ['structure.tsx', 'span', 'n.part.title'],
+  // The item's own page, where the full name must always be readable: page, panel and question headings.
+  ['ui.tsx', 'h1', 'title'],
+  ['ui.tsx', 'h2', 'title'],
+  ['structure.tsx', 'h1', 'node.title'],
+  ['structure.tsx', 'Link', 'project.title'],
 ];
 /** The elements around a tag, itself first. */
 function around(tag: Tag): Tag[] {
@@ -84,15 +86,19 @@ function around(tag: Tag): Tag[] {
   for (let p: ts.Node | undefined = ts.isJsxOpeningElement(tag) ? tag.parent.parent : tag.parent; p; p = p.parent) if (ts.isJsxElement(p)) out.push(p.openingElement);
   return out;
 }
-/** Elements showing `of` as text, leaving out drop-down options, which the browser draws itself. */
-const showing = (file: string, of: string) => all(parse(file)).filter(isTag).filter((t) => t.tagName.getText() !== 'option' && shown(t).includes(of));
+/** Elements showing `of` as text. */
+const showing = (file: string, of: string) => all(parse(file)).filter(isTag).filter((t) => shown(t).includes(of));
+const wraps = (t: Tag) => around(t).some((a) => classes(a).some((c) => c === 'break-words' || c === 'wrap-anywhere'));
 
-for (const [file, of] of wrapping) {
-  test(`cut-off text: ${file} wraps ${of} onto more lines`, () => {
-    // Only the places that lay the name out as a list or page heading; the same words can appear in running text.
-    const found = showing(file, of).filter((t) => around(t).some((a) => classes(a).some((c) => c === 'break-words' || c === 'wrap-anywhere')));
-    assert.ok(found.length > 0, `${file} shows ${of} nowhere that wraps long names`);
-    for (const t of found) for (const a of around(t)) for (const c of classes(a)) assert.doesNotMatch(c, /(^|:)(truncate|text-ellipsis|whitespace-nowrap)$/, `${file}: ${of}`);
+for (const [file, tag, of] of wrapping) {
+  test(`cut-off text: ${file} <${tag}> wraps ${of} onto more lines`, () => {
+    const found = showing(file, of).filter((t) => t.tagName.getText() === tag);
+    assert.ok(found.length > 0, `${file} has no <${tag}> showing ${of}`);
+    // Every one of them, so that one which still wraps cannot hide another that stopped.
+    for (const t of found) {
+      assert.ok(wraps(t), `${file}: <${tag}> showing ${of} does not wrap long names`);
+      for (const a of around(t)) for (const c of classes(a)) assert.doesNotMatch(c, /(^|:)(truncate|text-ellipsis|whitespace-nowrap)$/, `${file}: ${of}`);
+    }
   });
 }
 
@@ -103,4 +109,11 @@ test('cut-off text: the sidebar shows the project name as typed, not in capitals
     for (const c of classes(a)) assert.doesNotMatch(c, /(^|:)(uppercase|lowercase|capitalize)$/);
     assert.doesNotMatch(attr(a, 'style')?.getText() ?? '', /textTransform|fontVariant/);
   }
+});
+
+test('cut-off text: a Looks card keeps its picture area as wide as the card', () => {
+  const [card] = showing('looks.tsx', 's.title').map((t) => around(t).find((a) => a.tagName.getText() === 'button'));
+  assert.ok(card, 'the name sits in a card button');
+  // Browsers do not stretch what is inside a button laid out as a flex column unless told to.
+  assert.ok(!classes(card).includes('flex-col') || classes(card).includes('items-stretch'));
 });

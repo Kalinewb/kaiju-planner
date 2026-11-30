@@ -90,7 +90,7 @@ export function Confirm({ title, body, confirmLabel, cancelLabel = 'Cancel', foc
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={title}>
       <div className="w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-xl">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="break-words text-lg font-semibold">{title}</h2>
         <div className="mt-2 text-muted">{body}</div>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           {/* type="button": a question can sit inside a form, and answering it must not also save that form. */}
