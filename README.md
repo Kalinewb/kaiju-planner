@@ -151,7 +151,7 @@ ssh root@<host> pct exec <ctid> -- bash -s -- <full-40-character-commit> < deplo
 
 (With direct SSH access to the container it is `ssh root@<container-ip> bash -s -- <commit> < deploy/remote-update.sh`; the script does not care how it is delivered.) The build loop also takes a Proxmox snapshot before each deploy.
 
-It takes one update lock (a manual update waits or is refused, and the other way round), saves a copy of your data in `/var/lib/kaiju-planner/pre-update-copies/`, installs the commit, starts the app and waits up to a minute for `http://127.0.0.1:3210/api/health` to report that commit. It only moves **forward**: the running version must be an ancestor of the commit you ask for.
+It takes one update lock (a manual update waits or is refused, and the other way round), saves a copy of your data in `/var/lib/kaiju-planner/pre-update-copies/`, installs the commit, starts the app and waits up to a minute for `http://127.0.0.1:3210/api/health` to report that commit. It only moves **forward**: the commit must be on the `next` branch on GitHub, and the running version must be an ancestor of it.
 
 If the new version does not come up it goes back to the previous one by itself. Your data is kept as it is: the database only ever gains new fields, so the previous version can use it, and anything written meanwhile is kept. Only if the previous version cannot start on the updated database, the saved copy is put back, and what was written since the update started is saved beside it as `kaiju-written-after-failed-update-<time>.db`.
 

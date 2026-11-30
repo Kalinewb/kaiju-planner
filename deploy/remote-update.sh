@@ -27,6 +27,8 @@ main() {
   HEALTH_SECONDS="${KAIJU_HEALTH_SECONDS:-60}"
   HEALTH_INTERVAL="${KAIJU_HEALTH_INTERVAL:-2}"
   FETCH_DEPTH="${KAIJU_FETCH_DEPTH:-1000}"
+  SOURCE_BRANCH="${KAIJU_SOURCE_BRANCH:-next}"   # the build loop deploys commits from here
+  APP_USER="${KAIJU_USER:-kaiju}"
   ROOT_UID="${KAIJU_ROOT_UID:-0}"
   COPIES_DIR="$DATA_DIR/pre-update-copies"
   DB="$DATA_DIR/kaiju.db"
@@ -65,21 +67,33 @@ main() {
     finish deployed "$target" "$prev" "already running this commit"; return 0
   fi
 
-  # Get the exact commit. Deep enough that the ancestor check below can see the running one.
-  if ! git -C "$APP_DIR" fetch --no-tags --depth "$FETCH_DEPTH" origin "$target" >>"$LOG" 2>&1; then
-    git -C "$APP_DIR" cat-file -e "$target^{commit}" 2>/dev/null || { finish failed "$target" "$prev" "could not fetch that commit from GitHub"; return 1; }
+  # Get the exact commit, and the branch the build loop deploys from. Fail closed: a commit that exists is not
+  # enough (GitHub also serves commits of forks by hash), so a forward deploy must be on the source branch.
+  if [[ "$mode" == forward ]]; then
+    git -C "$APP_DIR" fetch --no-tags --depth "$FETCH_DEPTH" origin "+$SOURCE_BRANCH:refs/remotes/origin/$SOURCE_BRANCH" >>"$LOG" 2>&1 \
+      || { finish failed "$target" "$prev" "could not fetch the '$SOURCE_BRANCH' branch from GitHub, nothing was changed"; return 1; }
   fi
-  [[ "$(git -C "$APP_DIR" rev-parse "$target^{commit}" 2>/dev/null)" == "$target" ]] || { finish refused "$target" "$prev" "that commit is not available"; return 1; }
+  if ! git -C "$APP_DIR" fetch --no-tags --depth "$FETCH_DEPTH" origin "$target" >>"$LOG" 2>&1 && [[ "$mode" == forward ]]; then
+    finish refused "$target" "$prev" "could not fetch that commit from GitHub"; return 1
+  fi
+  git -C "$APP_DIR" cat-file -e "$target^{commit}" 2>/dev/null \
+    && [[ "$(git -C "$APP_DIR" rev-parse "$target^{commit}" 2>/dev/null)" == "$target" ]] \
+    || { finish refused "$target" "$prev" "that commit is not available"; return 1; }
 
   if [[ "$mode" == rollback ]]; then
     grep -qx "$target" "$DEPLOYED" 2>/dev/null || { finish refused "$target" "$prev" "rollback is only allowed to a commit this script deployed before"; return 1; }
-  elif ! git -C "$APP_DIR" merge-base --is-ancestor "$prev" "$target" 2>/dev/null; then
-    finish refused "$target" "$prev" "the running commit is not an ancestor of that commit (a deploy only moves forward; use --rollback-to to go back)"; return 1
+  else
+    git -C "$APP_DIR" merge-base --is-ancestor "$target" "origin/$SOURCE_BRANCH" 2>/dev/null \
+      || { finish refused "$target" "$prev" "that commit is not part of the '$SOURCE_BRANCH' branch"; return 1; }
+    git -C "$APP_DIR" merge-base --is-ancestor "$prev" "$target" 2>/dev/null \
+      || { finish refused "$target" "$prev" "the running commit is not an ancestor of that commit (a deploy only moves forward; use --rollback-to to go back)"; return 1; }
   fi
+
+  check_data_paths || { finish refused "$target" "$prev" "$DATA_PROBLEM; nothing was changed"; return 1; }
 
   # ── do it ──
   local pre_copy fp_before reason=""
-  systemctl stop "$SERVICE"
+  systemctl stop "$SERVICE" || { finish failed "$target" "$prev" "could not stop the app, nothing was changed"; return 1; }
   if ! pre_copy="$(save_db_copy "${prev:0:7}")"; then
     systemctl start "$SERVICE"
     finish failed "$target" "$prev" "could not save a copy of the database, nothing was changed"; return 1
@@ -155,8 +169,8 @@ prepare_state() {
 
 # A short fingerprint of the database layout (tables and columns, not the data): did starting the new version change it?
 schema_fingerprint() {
-  [[ -f "$DB" ]] || { echo none; return; }
-  node --disable-warning=ExperimentalWarning -e '
+  [[ -f "$DB" && ! -L "$DB" ]] || { echo none; return; }
+  as_app node --disable-warning=ExperimentalWarning -e '
     const { DatabaseSync } = require("node:sqlite"); const { createHash } = require("node:crypto");
     const db = new DatabaseSync(process.argv[1], { readOnly: true });
     const rows = db.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name").all();
@@ -180,17 +194,32 @@ health_ok() { # expected commit
   done
 }
 
-# Copy the live database to a new file that must not exist yet (noclobber = O_EXCL, so a planted file or
-# symlink in the app-writable copies directory is never written through). Prints the path, or nothing without a database.
+# Everything that touches the app's data directory (which the app user owns) is done as that user, never as root,
+# so a symlink planted there cannot make root read or overwrite another file.
+as_app() { runuser -u "$APP_USER" -- "$@"; }
+
+# Refuse to work when the data paths are not what they should be.
+check_data_paths() {
+  DATA_PROBLEM=""
+  if [[ -L "$DATA_DIR" ]]; then DATA_PROBLEM="the data directory is a symlink"
+  elif [[ -L "$DB" ]]; then DATA_PROBLEM="kaiju.db is a symlink"
+  elif [[ -e "$DB" && ( ! -f "$DB" || "$(stat -c %U "$DB")" != "$APP_USER" ) ]]; then DATA_PROBLEM="kaiju.db is not a regular file owned by $APP_USER"
+  elif [[ -L "$COPIES_DIR" ]]; then DATA_PROBLEM="pre-update-copies is a symlink"
+  elif [[ -e "$COPIES_DIR" && ( ! -d "$COPIES_DIR" || "$(stat -c %U "$COPIES_DIR")" != "$APP_USER" ) ]]; then DATA_PROBLEM="pre-update-copies is not a directory owned by $APP_USER"
+  fi
+  [[ -z "$DATA_PROBLEM" ]]
+}
+
+# Copy the live database, as the app user, to a new file that does not exist yet. Prints the path (nothing without a database).
 save_db_copy() { # short commit
   [[ -f "$DB" ]] || return 0
-  [[ -L "$COPIES_DIR" ]] && return 1
-  mkdir -p "$COPIES_DIR" || return 1
+  check_data_paths || return 1
+  as_app mkdir -p "$COPIES_DIR" || return 1
   local stamp dest n=2
   stamp="$(date +%Y%m%d-%H%M%S)"; dest="$COPIES_DIR/kaiju-$stamp-$1.db"
   while [[ -e "$dest" || -L "$dest" ]]; do dest="$COPIES_DIR/kaiju-$stamp-$1-$n.db"; n=$((n + 1)); done
-  ( set -C; cat "$DB" >"$dest" ) || return 1
-  id kaiju >/dev/null 2>&1 && chown kaiju:kaiju "$COPIES_DIR" "$dest" 2>/dev/null
+  as_app cp --no-clobber --no-dereference "$DB" "$dest" || return 1
+  [[ -f "$dest" && ! -L "$dest" ]] || return 1
   printf '%s' "$dest"
 }
 
@@ -198,7 +227,7 @@ save_db_copy() { # short commit
 roll_back() { # previous target pre_copy fp_before reason
   local prev="$1" target="$2" pre_copy="$3" fp_before="$4" reason="$5" fp_after built=1 stamp
   note "going back to ${prev:0:7}: $reason"
-  systemctl stop "$SERVICE"
+  systemctl stop "$SERVICE" || { finish failed "$target" "$prev" "$reason; and the app could not be stopped to go back. Needs a manual fix (see the README)"; return 1; }
   fp_after="$(schema_fingerprint)"
 
   { git -C "$APP_DIR" reset --hard "$prev" >>"$LOG" 2>&1 && build_app; } || built=0
@@ -221,18 +250,18 @@ roll_back() { # previous target pre_copy fp_before reason
   # The previous version was built and started but does not answer. Only now, and only when the update changed the
   # database layout, put the pre-update copy back, after saving the live database next to it.
   if [[ "$fp_after" != "$fp_before" && -n "$pre_copy" && -f "$pre_copy" && ! -L "$pre_copy" ]]; then
-    systemctl stop "$SERVICE"
+    check_data_paths && systemctl stop "$SERVICE" || { finish failed "$target" "$prev" "$reason; the previous version did not come back and the database copy could not be put back safely. Needs a manual fix (see the README)"; return 1; }
     stamp="$(date +%Y%m%d-%H%M%S)"
     local kept="$COPIES_DIR/kaiju-written-after-failed-update-$stamp.db" tmp="$DATA_DIR/.kaiju.db.restore.$$"
-    if ( set -C; cat "$DB" >"$kept" ) && ( set -C; cat "$pre_copy" >"$tmp" ) && mv -f -T "$tmp" "$DB"; then
-      id kaiju >/dev/null 2>&1 && chown kaiju:kaiju "$kept" "$DB" 2>/dev/null
+    if as_app cp --no-clobber --no-dereference "$DB" "$kept" && [[ -f "$kept" && ! -L "$kept" ]] \
+      && as_app cp --no-clobber --no-dereference "$pre_copy" "$tmp" && as_app mv -f -T "$tmp" "$DB"; then
       systemctl start "$SERVICE"
       if health_ok "$prev"; then
         finish rolled_back "$target" "$prev" "$reason; the previous version could not read the updated database, so the copy from before the update was put back. Anything written after the update started is NOT in the live database; it is saved in $kept"
         return 1
       fi
     fi
-    rm -f "$tmp"
+    as_app rm -f "$tmp"
   fi
   finish failed "$target" "$prev" "$reason; the previous version did not come back either. Needs a manual fix (see the README)"
   return 1

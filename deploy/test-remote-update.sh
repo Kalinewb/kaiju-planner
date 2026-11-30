@@ -19,11 +19,11 @@ sql() { "$NODE" --disable-warning=ExperimentalWarning -e '
 new_env() {
   T="$(mktemp -d)"; export FAKE="$T/fake"
   mkdir -p "$FAKE/bin" "$T/app/.git" "$T/data" "$T/bin" "$T/units"
-  MYUID="$(id -u)"
+  MYUID="$(id -u)"; MYNAME="$(id -un)"
   export PATH="$FAKE/bin:$PATH" KAIJU_APP_DIR="$T/app" KAIJU_DATA="$T/data" KAIJU_DEPLOY_STATE="$T/state" \
-    KAIJU_UPDATE_LOCK="$T/lock" KAIJU_ROOT_UID="$MYUID" KAIJU_SKIP_ROOT_CHECK=1 KAIJU_HEALTH_SECONDS=1 KAIJU_HEALTH_INTERVAL=0.2 KAIJU_HEALTH_URL=http://fake/api/health
+    KAIJU_UPDATE_LOCK="$T/lock" KAIJU_ROOT_UID="$MYUID" KAIJU_USER="$MYNAME" KAIJU_SKIP_ROOT_CHECK=1 KAIJU_HEALTH_SECONDS=1 KAIJU_HEALTH_INTERVAL=0.2 KAIJU_HEALTH_URL=http://fake/api/health
   P=1111111111111111111111111111111111111111; N=2222222222222222222222222222222222222222; N2=3333333333333333333333333333333333333333
-  echo $P >"$FAKE/head"; echo $P >"$FAKE/remote"; : >"$FAKE/calls"; : >"$FAKE/migrates"; : >"$FAKE/unhealthy"; : >"$FAKE/nobuild"; : >"$FAKE/broken_if_migrated"
+  echo $P >"$FAKE/head"; echo $P >"$FAKE/remote"; : >"$FAKE/calls"; : >"$FAKE/migrates"; : >"$FAKE/unhealthy"; : >"$FAKE/nobuild"; : >"$FAKE/broken_if_migrated"; : >"$FAKE/not_on_next"; printf '%s\n' "$P" "$N" "$N2" >"$FAKE/known"
   echo yes >"$FAKE/up"
   "$NODE" --disable-warning=ExperimentalWarning -e '
     const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
@@ -33,12 +33,22 @@ new_env() {
 #!/usr/bin/env bash
 [[ "$1" == -C ]] && shift 2
 echo "git $*" >>"$FAKE/calls"
+known() { grep -qx "$1" "$FAKE/known"; }
 case "$1" in
-  rev-parse) case "$2" in *'^{commit}') echo "${2%^\{commit\}}" ;; HEAD) cat "$FAKE/head" ;; FETCH_HEAD) cat "$FAKE/remote" ;; esac ;;
-  fetch) [[ -f "$FAKE/fetch_fails" ]] && exit 128; exit 0 ;;
+  rev-parse) case "$2" in
+      *'^{commit}') c="${2%^\{commit\}}"; known "$c" && echo "$c" || exit 128 ;;
+      HEAD) cat "$FAKE/head" ;; esac ;;
+  fetch)
+    [[ -f "$FAKE/fetch_fails" ]] && exit 128
+    for a in "$@"; do
+      [[ "$a" == +next:* && -f "$FAKE/next_fails" ]] && exit 128
+      [[ "$a" =~ ^[0-9a-f]{40}$ ]] && ! known "$a" && exit 128
+    done; exit 0 ;;
   reset) echo "$3" >"$FAKE/head" ;;
-  cat-file) exit 0 ;;
-  merge-base) [[ -f "$FAKE/not_ancestor" ]] && exit 1; exit 0 ;;
+  cat-file) known "${3%^\{commit\}}" || exit 128 ;;
+  merge-base)
+    if [[ "$4" == origin/next ]]; then grep -qx "$3" "$FAKE/not_on_next" && exit 1; exit 0; fi
+    [[ -f "$FAKE/not_ancestor" ]] && exit 1; exit 0 ;;
 esac
 GIT
   cat >"$FAKE/bin/npm" <<'NPM'
@@ -75,6 +85,12 @@ case "$1" in
 esac
 exit 0
 SYS
+  cat >"$FAKE/bin/runuser" <<'RU'
+#!/usr/bin/env bash
+echo "runuser $*" >>"$FAKE/calls"
+shift 3   # -u <user> --
+exec "$@"
+RU
   chmod +x "$FAKE/bin/"*
   export NODE
 }
@@ -143,6 +159,31 @@ expect "result" "$(resv)" refused; expect "no stop" "$(stops)" 0; expect "head u
 run abc123
 expect "short sha refused" "$(resv)" refused
 
+echo "8b. commits that are not safe to deploy"
+new_env; U=9999999999999999999999999999999999999999; run $U
+expect "unknown sha refused" "$(resv)" refused; expect "no stop" "$(stops)" 0
+new_env; echo $N >"$FAKE/not_on_next"; run $N
+expect "known but not on next refused" "$(resv)" refused; has "says branch" "$OUT" "next"; expect "no stop" "$(stops)" 0
+new_env; touch "$FAKE/next_fails"; run $N
+expect "next fetch fails: closed" "$(resv)" failed; expect "no stop" "$(stops)" 0
+
+echo "8c. stop fails"
+new_env; sed -i 's/^case "\$1" in$/[[ "$1" == stop ]] \&\& exit 1\ncase "$1" in/' "$FAKE/bin/systemctl"; run $N
+expect "result" "$(resv)" failed; has "says could not stop" "$OUT" "stop"; expect "head unchanged" "$(cat "$FAKE/head")" "$P"
+
+echo "8d. data directory is not trustworthy"
+new_env; echo secret >"$T/shadow"; rm "$T/data/kaiju.db"; ln -s "$T/shadow" "$T/data/kaiju.db"; run $N
+expect "symlinked kaiju.db refused" "$(resv)" refused; expect "no stop" "$(stops)" 0
+expect "nothing copied" "$(find "$T/data" -type f | wc -l | tr -d ' ')" 0
+expect "no command ran as the app user" "$(calls | grep -c runuser)" 0
+expect "target untouched" "$(cat "$T/shadow")" secret
+new_env; mkdir "$T/elsewhere"; ln -s "$T/elsewhere" "$T/data/pre-update-copies"; run $N
+expect "symlinked copies dir refused" "$(resv)" refused; expect "no stop" "$(stops)" 0
+expect "nothing written through the link" "$(find "$T/elsewhere" | wc -l | tr -d ' ')" 1
+expect "no command ran as the app user" "$(calls | grep -c runuser)" 0
+new_env; run $N
+has "copy made as the app user" "$(calls)" "runuser -u $(id -un) -- cp --no-clobber"
+
 echo "9. --rollback-to: only to a commit this script deployed"
 new_env; run $N; run $N2
 expect "two deploys" "$(cat "$T/state/deployed" | wc -l | tr -d ' ')" 2
@@ -173,7 +214,7 @@ run $N
 expect "runs once the lock is free" "$(resv)" deployed
 
 echo "12. cannot fetch"
-new_env; touch "$FAKE/fetch_fails"; sed -i 's/cat-file) exit 0/cat-file) exit 1/' "$FAKE/bin/git"; run $N
+new_env; touch "$FAKE/fetch_fails"; run $N
 expect "result" "$(resv)" failed; expect "no stop" "$(stops)" 0
 
 echo "passed: $PASS  failed: $FAIL"
