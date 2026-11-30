@@ -19,6 +19,8 @@ import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
 import { experimentalSettings, saveExperimentalSettings } from './experimental.ts';
+import { saveTeamReport, latestTeamReport } from './team.ts';
+import { TEAM_REPORT_MAX_BYTES } from '../shared/teamReport.ts';
 
 export interface AppOptions {
   store: Store;
@@ -58,6 +60,7 @@ function tokenAction(method: string, path: string): string {
     ['DELETE', /^\/api\/tokens\/[^/]+$/, 'Revoked an access token'],
     ['POST', /^\/api\/ai\/settings$/, 'Changed the Claude assistant settings'],
     ['POST', /^\/api\/experimental$/, 'Changed the experimental settings'],
+    ['POST', /^\/api\/projects\/[^/]+\/team-report$/, 'Received an AI team report'],
     ['POST', /^\/api\/trash\/empty$/, 'Emptied the trash (permanently)'],
     ['DELETE', /^\/api\/trash\/[^/]+$/, 'Permanently deleted one item from the trash'],
     ['POST', /^\/api\/reorder$/, 'Changed the order of items'],
@@ -181,7 +184,7 @@ export function createApp(o: AppOptions) {
       if (!tokenMay(tok.scope, m, path)) {
         const need = scopeNeeded(m, path);
         const what = need === 'manager' ? 'Changing statuses, commenting, deleting and restoring need a "manager" token.'
-          : need === 'admin' ? 'Approving, verifying issues, confirming relationships, briefs, settings, imports and deleting projects need an "admin" token.'
+          : need === 'admin' ? 'Approving, verifying issues, confirming relationships, briefs, settings, imports, AI team reports and deleting projects need an "admin" token.'
           : 'Changing the password and creating, listing or revoking tokens need a "full" token.';
         return c.json({ error: `This token cannot do that. It has the "${tok.scope}" power level and this needs "${need}". ${what} The owner can create a stronger token in Settings, or do it in the app.`, needs_scope: need, token_scope: tok.scope }, 403);
       }
@@ -477,6 +480,11 @@ export function createApp(o: AppOptions) {
   // ---------- experimental settings (off until someone turns them on) ----------
   app.get('/api/experimental', (c) => c.json(experimentalSettings(store.db)));
   app.post('/api/experimental', async (c) => c.json(saveExperimentalSettings(store.db, await jsonObject(c))));
+
+  // ---------- AI team report (experimental) ----------
+  const reportLimit = bodyLimit({ maxSize: TEAM_REPORT_MAX_BYTES, onError: (c) => c.json({ error: 'This report is over 1 MB, so it was not saved. Make it shorter, for example with fewer messages, and send it again.' }, 413) });
+  app.post('/api/projects/:id/team-report', reportLimit, async (c) => c.json(saveTeamReport(store, c.req.param('id')!, await jsonObject(c))));
+  app.get('/api/projects/:id/team', (c) => c.json(latestTeamReport(store, c.req.param('id'))));
 
   // ---------- optional Claude assistant (suggestions only) ----------
   const doFetch: FetchLike = o.fetchImpl ?? ((url, init) => fetch(url, init));

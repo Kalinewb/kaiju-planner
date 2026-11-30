@@ -215,6 +215,12 @@ const FIXTURES: Fixture[] = [
     sql: [CORE, AI_MESSAGES, API_TOKENS, COMMENTS, TRASH_AND_FILES, SETTINGS_AND_SESSIONS, ADD_SCOPE,
       CORE_ROWS, AI_ROWS, SCOPED_TOKEN_ROWS, COMMENT_ROWS, TRASH_AND_FILE_ROWS],
   },
+  {
+    commit: '885b51a', what: 'with token names in the history, before team reports', tokens: [laptop, desktop], chat: true, comments: true, trash: true,
+    // From this commit on, db.ts also added history.via. It is added after the rows here because it stays empty for your own changes.
+    sql: [CORE, AI_MESSAGES, API_TOKENS, COMMENTS, TRASH_AND_FILES, SETTINGS_AND_SESSIONS, ADD_SCOPE,
+      CORE_ROWS, AI_ROWS, SCOPED_TOKEN_ROWS, COMMENT_ROWS, TRASH_AND_FILE_ROWS, 'ALTER TABLE history ADD COLUMN via TEXT;'],
+  },
 ];
 
 // ---------- helpers ----------

@@ -109,7 +109,31 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. The page itself is not in this version yet, so the switch is saved but nothing else changes.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. The page itself is not in this version yet. With the switch on, your planner already accepts and keeps your build loop's latest report (below), so you will not see anything change in the app.
+
+### Sending the AI team report
+
+Turn **AI team page** on first. Then have your build loop write its status to a `.json` file and send it: ask Claude Code, for example, *"Send team-report.json to my planner project as the team report"* (the tool is `kaiju_send_team_report`). This needs an **admin** or **full** token. If Claude Code says it has no such tool, connect it again: create a new **Admin** token in **Settings → Claude Code access** and paste its command. The reply says what arrived, for example *Sent: 9 roles, 15 tasks, 42 messages*. If it is refused, the message says why and what to do; the earlier report stays.
+
+A short example (only `generated_at` is required):
+
+```json
+{
+  "generated_at": "2026-01-31T15:00:00Z",
+  "roles": [{ "handle": "engineer", "name": "Engineer", "job": "Builds one task at a time.", "model": "Sonnet", "now": "Adding search", "last_result": "Fixed the login page", "last_at": "2026-01-31T14:40:00Z" }],
+  "tasks": [{ "id": "T-1", "title": "Add search", "status": "running", "holder": "Engineer", "bar": "new feature" }],
+  "feed": [{ "at": "2026-01-31T14:55:00Z", "from": "Lead", "text": "Search is next." }],
+  "standup": "Yesterday: login. Today: search.",
+  "scorecard": [{ "label": "Tests", "value": "all passing", "ok": true }],
+  "needs_you": [{ "text": "Should search include comments?", "at": "2026-01-31T14:50:00Z" }]
+}
+```
+
+- **Size:** the file can be at most **1 MB**.
+- **Limits:** 20 roles, 300 tasks, 200 messages (`feed`), 50 questions (`needs_you`) and 40 `scorecard` lines. Entries after those are left out, so put the newest or most important first. A text over 4,000 characters (`standup`: 20,000) is cut and ends with *… (shortened)*.
+- **Task status** is `ready`, `running`, `blocked`, `done` or `dropped`; anything else is kept as `other`. In `scorecard`, only `"ok": true` counts as fine.
+- **Only the fields above are kept.** Text that looks like a Kaiju token, an Anthropic key or a `Bearer` token is replaced with *[hidden]*. Other secrets are not recognised, so keep them out of the report.
+- **Only the latest report** of each project is kept. It is not part of **Export** or the trash. Deleting the project or switching **AI team page** off removes it; your build loop can send it again.
 
 ## Claude Code integration (import and manage from your computer)
 
@@ -144,7 +168,7 @@ A connection made by hand in one folder wins over the pasted command in that fol
 
 **Keep it current:** the MCP instructions tell Claude to update the planner whenever it changes or learns something about a project, unless you say not to.
 
-**Tools Claude gets:** `kaiju_approve`, `kaiju_approve_many`, `kaiju_close_issue` (Verified / Won't fix), `kaiju_confirm_link`, `kaiju_assistant_settings` (these five need an admin or full token), `kaiju_delete_item`, `kaiju_restore`, `kaiju_set_status`, `kaiju_add_comment` (these four need a manager token or stronger), `kaiju_whoami`, `kaiju_needs_you`, `kaiju_list_trash`, `kaiju_get_comments`, `kaiju_import_documents` and `kaiju_upload_screenshots` (read files from your disk, so content never passes through chat), `kaiju_get_schema`, `kaiju_list_projects`, `kaiju_get_project`, `kaiju_bulk_import` (with `dry_run`), `kaiju_add_item`, `kaiju_update_item`, `kaiju_suggest_link`, `kaiju_get_brief`. The brief tool also lets Claude Code fetch the approved instructions for a feature and work from them.
+**Tools Claude gets:** `kaiju_approve`, `kaiju_approve_many`, `kaiju_close_issue` (Verified / Won't fix), `kaiju_confirm_link`, `kaiju_assistant_settings` (these five need an admin or full token), `kaiju_delete_item`, `kaiju_restore`, `kaiju_set_status`, `kaiju_add_comment` (these four need a manager token or stronger), `kaiju_whoami`, `kaiju_needs_you`, `kaiju_list_trash`, `kaiju_get_comments`, `kaiju_import_documents` and `kaiju_upload_screenshots` (read files from your disk, so content never passes through chat), `kaiju_send_team_report` (needs an admin or full token; sends one local `.json` file of at most 1 MB, see [Sending the AI team report](#sending-the-ai-team-report)), `kaiju_get_schema`, `kaiju_list_projects`, `kaiju_get_project`, `kaiju_bulk_import` (with `dry_run`), `kaiju_add_item`, `kaiju_update_item`, `kaiju_suggest_link`, `kaiju_get_brief`. The brief tool also lets Claude Code fetch the approved instructions for a feature and work from them.
 
 **Four power levels.** You choose one when you create a token. Existing tokens keep the level they had. Pick the weakest one that does the job.
 

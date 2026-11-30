@@ -12,6 +12,7 @@ import { basename, extname, resolve } from 'node:path';
 const BASE = (process.env.KAIJU_URL ?? '').replace(/\/+$/, '');
 const TOKEN = process.env.KAIJU_TOKEN ?? '';
 const VERSION = '1.0.0';
+const REPORT_MAX_BYTES = 1024 * 1024; // the same limit as the planner (shared/teamReport.ts)
 
 const INSTRUCTIONS = `You are connected to the product owner's Kaiju Planner.
 RULES (the planner enforces them, and you must follow them in spirit too):
@@ -51,6 +52,7 @@ const TOOLS = [
   tool('kaiju_restore', 'Restores a deleted record from the trash with its comments, relationships and the references that pointed at it. Needs a manager, admin or full token.', { trash_id: { type: 'string' } }, ['trash_id']),
   tool('kaiju_import_documents', 'Reads LOCAL text files (.md, .txt, .html) from this computer and stores them in the planner as documentation pages, so their content never has to pass through the chat. Each entry may name the component (part) and roadmap phase it belongs to, by name. Files over 300 KB are skipped. Existing pages with the same title are skipped, not overwritten.', { project_id: { type: 'string' }, files: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, title: { type: 'string' }, section: { type: 'string', description: 'General, How the application is structured, Technical setup, Data storage, Integrations, Feature descriptions, Known limitations, Future improvements, Technical issues or Important decisions' }, part: { type: 'string' }, phase: { type: 'string' } }, required: ['path'] } } }, ['project_id', 'files']),
   tool('kaiju_upload_screenshots', 'Reads LOCAL picture files (png, jpg, gif, webp, up to 10 MB) and adds them to the planner as screenshots under a component, so the owner can see what something really looks like. Use real screenshots, not made-up pictures.', { project_id: { type: 'string' }, items: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, part: { type: 'string', description: 'Component name' }, title: { type: 'string' }, caption: { type: 'string' }, source: { type: 'string', enum: ['Real screenshot', 'Mock-up', 'Reference from somewhere else'] } }, required: ['path'] } } }, ['project_id', 'items']),
+  tool('kaiju_send_team_report', 'Sends a build loop\'s status report for one project to the planner\'s experimental "AI team page", replacing the previous one. Reads ONE LOCAL .json file (at most 1 MB) from this computer, so the report never has to pass through the chat. The file holds one object: generated_at (date and time, required), roles [{handle, name, job, model, now, last_result, last_at}], tasks [{id, title, status: ready|running|blocked|done|dropped, holder, bar}], feed [{at, from, text}], standup (text), scorecard [{label, value, ok}], needs_you [{text, at}]. Needs an admin or full token, and the owner must have turned the page on (Settings, Experimental).', { project_id: { type: 'string' }, path: { type: 'string' } }, ['project_id', 'path']),
   tool('kaiju_get_design', 'Reads the screen design of a component made in the planner\'s UI builder: its pages, the omarchy-ui components used, placeholder icons and the gaps in the kit. Returns a written spec to build from. Read-only. To draw a page yourself use kaiju_add_item with kind "page" and data {name, part_id, elements} where elements is a JSON string of [{type, props}].', { part_id: { type: 'string' } }, ['part_id']),
   tool('kaiju_list_issues', 'Lists QA issues (what is wrong, suggested fix, status, severity, where). Filter by status group (open, retest, closed, all), severity, and component; set inside=true to include everything nested in that component. Read-only.', { project_id: { type: 'string' }, status: { type: 'string', enum: ['open', 'retest', 'closed', 'all'] }, severity: { type: 'string', enum: ['Low', 'Medium', 'High', 'Blocker', 'Not set'] }, part_id: { type: 'string' }, inside: { type: 'boolean' } }, ['project_id']),
   tool('kaiju_get_issue', 'Reads one issue in full with its comments and component facts (version, repo, commit). Read-only.', { id: { type: 'string' } }, ['id']),
@@ -95,6 +97,23 @@ async function upload(bytes: Buffer, name: string) {
   const j: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiFail(j?.error ?? `Upload answered ${res.status}`, j);
   return j.id as string;
+}
+
+/** The report in a local file. Anything that is not clearly a report is refused here and never leaves this computer. */
+function readReport(file: unknown): object {
+  const path = resolve(String(file ?? ''));
+  const refuse = (why: string) => new Error(`${why} Nothing was sent.`);
+  if (extname(path).toLowerCase() !== '.json') throw refuse('Only a .json file can be sent as a team report. Give the path of the report file.');
+  /** A file system error becomes one plain sentence. */
+  const fromDisk = <T>(read: () => T): T => { try { return read(); } catch { throw refuse(`Could not read a file at ${path}. Check the path and try again.`); } };
+  const st = fromDisk(() => statSync(path));
+  if (!st.isFile()) throw refuse(`${path} is not a file. Give the path of the report file.`);
+  if (st.size > REPORT_MAX_BYTES) throw refuse('The report file is over 1 MB. Make it shorter, for example with fewer messages, and send it again.');
+  const raw = fromDisk(() => readFileSync(path, 'utf8'));
+  let report: any;
+  try { report = JSON.parse(raw.replace(/^\uFEFF/, '')); } catch { throw refuse('The report file is not valid JSON. Write it again and retry.'); }
+  if (!report || typeof report !== 'object' || Array.isArray(report) || !report.generated_at) throw refuse('That file is not a team report: it needs to be one JSON object with "generated_at". Check that you chose the report file.');
+  return report;
 }
 
 async function call(name: string, a: any): Promise<unknown> {
@@ -152,6 +171,11 @@ async function call(name: string, a: any): Promise<unknown> {
         } catch (e) { skipped.push({ path, reason: (e as Error).message }); }
       }
       return { added, skipped };
+    }
+    case 'kaiju_send_team_report': {
+      const { counts } = await api('POST', `/api/projects/${encodeURIComponent(a.project_id)}/team-report`, readReport(a.path));
+      const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+      return `Sent: ${n(counts.roles, 'role')}, ${n(counts.tasks, 'task')}, ${n(counts.messages, 'message')}`;
     }
     case 'kaiju_get_design': return api('GET', `/api/entities/${encodeURIComponent(a.part_id)}/design-spec`);
     case 'kaiju_list_issues': {
@@ -217,7 +241,7 @@ rl.on('line', async (line) => {
     else if (method === 'tools/call') {
       try {
         const out = await call(params?.name, params?.arguments ?? {});
-        send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }] } });
+        send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out, null, 2) }] } });
       } catch (e) {
         const extra = e instanceof ApiFail && e.body && typeof e.body === 'object' ? '\n' + JSON.stringify(e.body) : '';
         send({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: (e as Error).message + extra }] } });

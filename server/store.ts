@@ -289,6 +289,7 @@ export class Store {
         tx.prepare('DELETE FROM links WHERE project_id = ?').run(id);
         tx.prepare('DELETE FROM ai_messages WHERE project_id = ?').run(id);
         tx.prepare('DELETE FROM comments WHERE project_id = ?').run(id);
+        tx.prepare('DELETE FROM team_reports WHERE project_id = ?').run(id); // a copy the build loop sends again, so not in the snapshot
       } else {
         payload.entities = raw('entities', 'id = ?', id);
         payload.comments = raw('comments', 'entity_id = ?', id);
