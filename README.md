@@ -139,6 +139,58 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/Kalinewb/kaiju-planner/m
 
 On an existing container it detects the install and updates. Before updating it saves a copy of your database in `/var/lib/kaiju-planner/pre-update-copies/` (never overwriting an earlier copy).
 
+### Automatic updates
+
+Kaiju Planner can keep itself up to date, so you never have to open the container. It is **off** unless you turn it on.
+
+**Turn it on** (type this in the container console):
+
+```bash
+kaiju-autoupdate enable
+```
+
+Or switch it on while installing: `KAIJU_AUTOUPDATE=yes bash -c "$(curl -fsSL https://raw.githubusercontent.com/Kalinewb/kaiju-planner/main/ct/kaijuplanner.sh)"`. If the command is not found on an older container, run the normal update above once, then `kaiju-autoupdate enable`.
+
+**What it does.** Every 5 minutes the container looks at the `deploy` branch on GitHub. That branch only moves when a change has passed all the checks. When it has moved, the container:
+
+1. saves a copy of your data in `/var/lib/kaiju-planner/pre-update-copies/`,
+2. installs the new version and starts it,
+3. waits up to a minute for the app to answer (`/api/health`).
+
+If the app does not answer, it **goes back to the previous version by itself** and will never try that same broken version again. It tries again when a newer version appears.
+
+**What happens to your data on a go-back.** Your data is kept as it is. The app's database only ever gains new fields, so the previous version can use it, and anything you wrote while the new version ran is kept. Only if the previous version cannot read the updated database either, the saved copy is put back, and everything written since the update started is saved next to it in a file named `kaiju-written-after-failed-update-<time>.db` (the log says so). Nothing is deleted.
+
+**Check on it:**
+
+```bash
+kaiju-autoupdate status     # on or off, running version, last problem
+kaiju-autoupdate check      # look for an update right now
+```
+
+The same information without logging in: `http://<container-ip>:3210/api/health` (version and commit that is running) and `/api/deploy-status` (only `ok` or `failed` plus commit hashes of the last automatic update). The full log is `/var/lib/kaiju-planner/autoupdate/autoupdate.log`.
+
+**Turn it off:**
+
+```bash
+kaiju-autoupdate disable
+```
+
+**Go back by hand.** Find an earlier version with `git -C /opt/kaiju-planner log --oneline -5`, then, in the container, with `<commit>` replaced by it:
+
+```bash
+kaiju-autoupdate disable
+systemctl stop kaiju-planner
+git -C /opt/kaiju-planner fetch --depth 50 origin
+git -C /opt/kaiju-planner reset --hard <commit>
+cd /opt/kaiju-planner && npm ci && npm run build && npm prune --omit=dev
+systemctl start kaiju-planner
+```
+
+Only if you also need your data from before an update, copy a file from `/var/lib/kaiju-planner/pre-update-copies/` over `/var/lib/kaiju-planner/kaiju.db` while the service is stopped (this loses what you wrote since that copy), then `chown kaiju:kaiju` the file.
+
+Updating by hand with the command above still works at any time; it follows `main`, while automatic updates follow `deploy`.
+
 ## Using it on the internet (HTTPS + Nginx)
 
 The app has a password login, but a password is only safe over **HTTPS**. Put it behind your Nginx reverse proxy:
