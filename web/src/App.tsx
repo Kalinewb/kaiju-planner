@@ -14,6 +14,7 @@ import { IssuesPage } from './issues.tsx';
 import { DesignTab } from './design-tab.tsx';
 import { QaPage } from './qa.tsx';
 import { LooksPage } from './looks.tsx';
+import { TeamPage } from './team.tsx';
 import { CommandPalette } from './palette.tsx';
 import { Structure, NodeLayout, NodeOverview, SidebarTree } from './structure.tsx';
 import { ScopeContext } from './scope.tsx';
@@ -101,6 +102,7 @@ function Shell() {
   const pid = m?.[1];
   const project = useAsync(() => (pid ? api.get(pid) : Promise.resolve(null)), [pid]);
   const attn = useAsync(() => (pid ? api.attention(pid) : Promise.resolve(null)), [pid, loc.pathname]);
+  const experimental = useAsync(() => (pid ? api.experimental() : Promise.resolve(null)), [pid, loc.pathname]);
   const [searchOpen, setSearchOpen] = useState(false);
   const theme = useTheme();
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -134,6 +136,7 @@ function Shell() {
             <div className="mb-1 truncate px-3 text-xs font-semibold uppercase tracking-wide text-muted">{project.data.entity.title}</div>
             <NavLink to={`/p/${pid}`} end className={linkCls}>Dashboard</NavLink>
             <NavLink to={`/p/${pid}/needs`} className={linkCls}><span className="flex items-center justify-between">Needs you{(attn.data?.count ?? 0) > 0 && <span className="rounded-full bg-warn-soft px-2 text-xs text-warn">{attn.data!.count}</span>}</span></NavLink>
+            {experimental.data?.team_page && <NavLink to={`/p/${pid}/team`} className={linkCls}>AI team</NavLink>}
             <NavLink to={`/p/${pid}/issues`} className={linkCls}><span className="flex items-center justify-between">Issues{(attn.data?.issues_open ?? 0) > 0 && <span className="rounded-full bg-bad-soft px-2 text-xs text-bad">{attn.data!.issues_open}</span>}</span></NavLink>
             <NavLink to={`/p/${pid}/looks`} className={linkCls}>Looks</NavLink>
             <NavLink to={`/p/${pid}/qa`} className={linkCls}>QA</NavLink>
@@ -229,6 +232,7 @@ export function App() {
           <Route path="definition" element={<Definition />} />
           <Route path="structure" element={<Structure />} />
           <Route path="needs" element={<NeedsYou />} />
+          <Route path="team" element={<TeamPage />} />
           <Route path="issues" element={<IssuesPage />} />
           <Route path="qa" element={<QaPage />} />
           <Route path="looks" element={<LooksPage />} />

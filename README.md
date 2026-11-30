@@ -109,7 +109,17 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. The page itself is not in this version yet. With the switch on, your planner already accepts and keeps your build loop's latest report (below), so you will not see anything change in the app.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing.
+
+### The AI team page
+
+With the switch on, open a project and choose **AI team** in the menu, under **Needs you**. The page shows your build loop's latest report (how to send one is below):
+
+- A top line with how old the update is, how much is being built and waiting, and how many questions need you. After 2 hours without a new update it says the team may be paused.
+- **Questions from your AI team**, **Team** (one card per helper), **Tasks** by status, **Latest messages** (newest first, 30 at a time), **Today's standup** and **Health**. Tap a heading to fold or open it. **Done**, **Dropped** and the standup start folded.
+- Tap a time such as *6 minutes ago* to see the exact date and time.
+
+The page only shows information: nothing on it changes your project, and you cannot answer questions there. It asks for the newest update when you open it and when you come back to it, and once a minute while the one on screen is more than 2 hours old. Until the first report arrives it says so.
 
 ### Sending the AI team report
 
