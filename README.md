@@ -44,7 +44,7 @@ Every component has a **Design** tab for sketching its screens from the omarchy-
 ## QA: issues and comments
 
 - **Issues** (sidebar, with an open count; also a tab on every component): report what is wrong, how to see it, what you expected, how bad it is, and a **suggested fix**. Each issue points at a component and optionally a feature. Use **Report an issue** on a component or feature page and the place is filled in for you.
-- **Comments** on any item, with the author shown (You or Claude Code). **Delete** asks first, because a deleted comment cannot be brought back.
+- **Comments** on any item, with the author shown (You or Claude Code). **Delete** asks first; the comment moves to the **Trash**, with an *Undo* right after.
 - **Claude can read them on request.** Claude Code tools: `kaiju_list_issues` (filter by open / needs retest / closed, severity, component, with "include everything inside"), `kaiju_get_issue`, and `kaiju_issues_brief`, a ready-to-act-on Markdown work list. In the app, **Copy as Markdown for Claude Code** gives you the same list to paste yourself.
 - **Claude can report and suggest.** It can add issues it finds and fill an empty *Suggested fix*, always labelled *AI suggestion* and never overwriting your text. With a *manager* token it can comment, set *In progress* and *Fixed (needs retest)* with the commit as its reason.
 - **Only you sign off:** *Verified* and *Won't fix* need you, or an *admin* or *full* token you created for exactly that.
@@ -52,6 +52,8 @@ Every component has a **Design** tab for sketching its screens from the omarchy-
 ## Delete, undo and restore
 
 Every delete takes a **snapshot** first (the item, everything inside it, comments, history and links). An *Undo* toast appears right away, and the **Trash** page lists everything with a *Restore* button. **Delete for good** (one item) and **Empty trash** (everything) cannot be undone, so both ask first; **Cancel** keeps everything. If a delete does not work, the page says why and what to do next. Claude Code with a *manager* token can delete too (never projects, a reason is required), and you can restore whatever it removed. An *admin* or *full* token can also delete whole projects and empty the trash, like you.
+
+Removing a single **comment** or **relationship** (*Remove* on the Dependencies page) also puts it in the Trash, named in plain words, for example *"Looks good" by you on "Login"* marked *Comment*, or *"Search" needs "Login"* marked *Relationship*, with *Undo* right after. It comes back only to the item it belonged to: if that item (or, for a relationship, either end) is in the Trash too, the Trash says so; restore that first. Comments and relationships removed before this was added were not kept, so they cannot be restored.
 
 Deleting a project also keeps its **Planning Assistant** chat: restore the project and the conversation is back. Emptying the trash removes it for good. Projects deleted before this was added come back without their chat.
 

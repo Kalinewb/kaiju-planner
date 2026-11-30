@@ -3,7 +3,7 @@ import { KINDS, DOC_SECTIONS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import type { TokenInfo } from './api.ts';
-import { deleteForGood } from './purge-confirm.ts';
+import { deleteForGood, trashLabel } from './purge-confirm.ts';
 import type { Question } from './purge-confirm.ts';
 import { Button, Card, Confirm, Drawer, Empty, LoadState, PageHeader, StatusBadge, fmtDate, useAsync } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
@@ -239,14 +239,14 @@ export function TrashPage() {
   const name = (id: string | null) => ps.data?.find((p) => p.id === id)?.title ?? '';
   return (
     <>
-      <PageHeader title="Trash" help="Everything deleted lands here first, with its comments, relationships and the links that pointed at it. Restore puts it back exactly where it was."
+      <PageHeader title="Trash" help="Everything deleted lands here first: records with their comments, relationships and the links that pointed at them, and single comments and relationships you removed. Restore puts it back exactly where it was."
         actions={rows.data && rows.data.length > 0 && <Button variant="danger" onClick={() => forGood.ask('everything')}>Empty trash</Button>} />
       {asking && <Confirm danger title={asking.title} confirmLabel={asking.confirmLabel} body={<p className="[overflow-wrap:anywhere]">{asking.body}</p>} onConfirm={forGood.confirm} onCancel={forGood.cancel} />}
       {err && <div ref={alert} role="alert" className="mb-3 text-bad [overflow-wrap:anywhere]">{err}</div>}
       {rows.data?.length === 0 && <Empty>The trash is empty.</Empty>}
       <Card className="!p-0"><ul className="divide-y divide-line">{(rows.data ?? []).map((t) => (
         <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <div className="min-w-0"><div className="font-medium">{t.title || 'Untitled'} <span className="text-xs font-normal text-muted">{KINDS[t.kind]?.label ?? t.kind}{t.kind !== 'project' && name(t.project_id) ? ` · ${name(t.project_id)}` : ''}</span></div>
+          <div className="min-w-0"><div className="font-medium [overflow-wrap:anywhere]">{t.title || 'Untitled'} <span className="text-xs font-normal text-muted">{trashLabel(t.kind)}{t.kind !== 'project' && name(t.project_id) ? ` · ${name(t.project_id)}` : ''}</span></div>
             <div className="text-xs text-muted">Deleted by {t.deleted_by} · {fmtDate(t.deleted_at)}{t.reason ? ` · ${t.reason}` : ''}</div></div>
           <div className="flex gap-2"><Button variant="primary" onClick={async () => { setErr(''); try { await api.restore(t.id); } catch (x) { setErr((x as Error).message); } }}>Restore</Button>
             <Button variant="ghost" onClick={() => forGood.ask(t)}>Delete for good</Button></div>

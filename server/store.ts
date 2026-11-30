@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { KINDS, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST } from '../shared/schema.ts';
+import { KINDS, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST, LINK_TYPES } from '../shared/schema.ts';
 import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements, remapPageLinks } from '../shared/uikit.ts';
 import { parseItems } from '../shared/qa.ts';
@@ -28,7 +28,10 @@ export const attribution = new AsyncLocalStorage<Attribution>();
 
 const J = (v: unknown) => JSON.stringify(v);
 
-/** What a trash entry holds. `chat` is only there for projects, and not for ones deleted before it was kept. */
+/**
+ * What a trash entry holds. `chat` is only there for projects, and not for ones deleted before it was kept.
+ * A removed comment (kind "comment") holds just that comment, and a removed relationship (kind "link") just that link.
+ */
 interface TrashPayload { entities: Row[]; comments: Row[]; revisions: Row[]; links: Row[]; affected: { id: string; key: string; value: string }[]; chat?: Row[] }
 
 type Row = Record<string, any>;
@@ -307,8 +310,7 @@ export class Store {
         tx.prepare('DELETE FROM revisions WHERE entity_id = ?').run(id);
         tx.prepare('DELETE FROM comments WHERE entity_id = ?').run(id);
       }
-      tx.prepare('INSERT INTO trash (id,entity_id,kind,title,project_id,deleted_at,deleted_by,reason,payload) VALUES (?,?,?,?,?,?,?,?,?)')
-        .run(trashId, id, e.kind, e.title, e.kind === 'project' ? id : e.project_id, now(), actor, reason, J(payload));
+      this.putInTrash(trashId, id, e.kind, e.title, e.kind === 'project' ? id : e.project_id, actor, reason, payload);
       tx.prepare('DELETE FROM entities WHERE id = ?').run(id);
       tx.exec('COMMIT');
     } catch (err) { tx.exec('ROLLBACK'); throw err; }
@@ -317,6 +319,28 @@ export class Store {
   }
 
   // ---------- trash ----------
+  private putInTrash(trashId: string, entityId: string, kind: string, title: string, projectId: string | null, actor: string, reason: string, payload: TrashPayload) {
+    this.db.prepare('INSERT INTO trash (id,entity_id,kind,title,project_id,deleted_at,deleted_by,reason,payload) VALUES (?,?,?,?,?,?,?,?,?)')
+      .run(trashId, entityId, kind, title, projectId, now(), actor, reason, J(payload));
+  }
+
+  /** The name of a record as the trash shows it, for a removed comment or relationship that belonged to it. */
+  private nameOf(id: string): string {
+    const r = this.db.prepare('SELECT title FROM entities WHERE id = ?').get(id) as { title: string } | undefined;
+    return `"${r?.title.trim() || 'Untitled'}"`;
+  }
+
+  /**
+   * A restored comment or relationship must never point at nothing. Says, in plain words, why it cannot come back yet:
+   * what it belonged to is in the trash (restore that first), or was deleted for good.
+   */
+  private needRecord(id: string, what: string) {
+    if (this.db.prepare('SELECT 1 FROM entities WHERE id = ?').get(id)) return;
+    const gone = this.db.prepare('SELECT kind, title FROM trash WHERE entity_id = ? AND restored_at IS NULL ORDER BY deleted_at DESC LIMIT 1').get(id) as Row | undefined;
+    if (gone) throw new HttpError(409, `The ${KINDS[gone.kind]?.label.toLowerCase() ?? 'record'} "${gone.title.trim() || 'Untitled'}" is in the trash. Restore it first, then this ${what}.`);
+    throw new HttpError(409, `What this ${what} belonged to was deleted for good, so it cannot be restored. You can delete it from the trash.`);
+  }
+
   trash(project_id?: string) {
     const rows = (project_id
       ? this.db.prepare('SELECT id, entity_id, kind, title, project_id, deleted_at, deleted_by, reason, restored_at FROM trash WHERE project_id = ? ORDER BY deleted_at DESC').all(project_id)
@@ -330,6 +354,7 @@ export class Store {
     if (!t) throw new HttpError(404, 'That item is not in the trash.');
     if (t.restored_at) throw new HttpError(409, 'That item was already restored.');
     const payload = JSON.parse(t.payload) as TrashPayload;
+    if (t.kind === 'comment' || t.kind === 'link') return this.restoreOne(t, payload, actor);
     if (this.db.prepare('SELECT 1 FROM entities WHERE id = ?').get(t.entity_id)) throw new HttpError(409, 'Something with that id exists again. Nothing was changed.');
     if (t.kind !== 'project' && t.project_id && !this.db.prepare("SELECT 1 FROM entities WHERE id = ? AND kind = 'project'").get(t.project_id))
       throw new HttpError(409, 'Its project was deleted too. Restore the project first.');
@@ -361,6 +386,36 @@ export class Store {
     return back;
   }
 
+  /** Puts back a single removed comment or relationship. Returns the record it belongs to (for a relationship, its first end). */
+  private restoreOne(t: Row, payload: TrashPayload, actor: string): Entity {
+    if (t.project_id && !this.db.prepare("SELECT 1 FROM entities WHERE id = ? AND kind = 'project'").get(t.project_id))
+      throw new HttpError(409, 'Its project was deleted too. Restore the project first.');
+    const comment = t.kind === 'comment';
+    const row = comment ? payload.comments[0] : payload.links[0];
+    if (!row) throw new HttpError(409, 'This entry in the trash is damaged, so it cannot be restored. You can delete it from the trash.');
+    if (comment) {
+      if (this.db.prepare('SELECT 1 FROM comments WHERE id = ?').get(row.id)) throw new HttpError(409, 'That comment is back already. Nothing was changed.');
+      this.needRecord(row.entity_id, 'comment');
+    } else {
+      if (this.db.prepare('SELECT 1 FROM links WHERE id = ?').get(row.id)) throw new HttpError(409, 'That relationship is back already. Nothing was changed.');
+      this.needRecord(row.from_id, 'relationship');
+      this.needRecord(row.to_id, 'relationship');
+      if (this.db.prepare('SELECT 1 FROM links WHERE from_id = ? AND to_id = ? AND type = ?').get(row.from_id, row.to_id, row.type))
+        throw new HttpError(409, 'That relationship has been added again, so there is nothing to restore. You can delete this entry from the trash.');
+    }
+    this.db.exec('BEGIN');
+    try {
+      if (comment) this.db.prepare('INSERT INTO comments (id,entity_id,project_id,author,body,at) VALUES (?,?,?,?,?,?)').run(row.id, row.entity_id, row.project_id, row.author, row.body, row.at);
+      else this.db.prepare('INSERT INTO links (id,project_id,from_id,to_id,type,confirmed,source,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(row.id, row.project_id, row.from_id, row.to_id, row.type, row.confirmed, row.source, row.note, row.created_at);
+      this.db.prepare('UPDATE trash SET restored_at = ? WHERE id = ?').run(now(), t.id);
+      this.db.exec('COMMIT');
+    } catch (err) { this.db.exec('ROLLBACK'); throw err; }
+    const back = this.get(comment ? row.entity_id : row.from_id);
+    if (comment) this.log(row.project_id, back.id, back.kind, 'restored', `Restored a comment by ${row.author} on ${KINDS[back.kind].label.toLowerCase()} "${back.title}" from the trash`, actor);
+    else this.log(row.project_id, row.id, 'link', 'restored', `Restored the relationship ${t.title} from the trash`, actor);
+    return back;
+  }
+
   purgeTrash(trashId?: string) {
     if (trashId) this.db.prepare('DELETE FROM trash WHERE id = ?').run(trashId); else this.db.prepare('DELETE FROM trash').run();
   }
@@ -380,11 +435,22 @@ export class Store {
   comments(entity_id: string) {
     return this.db.prepare('SELECT * FROM comments WHERE entity_id = ? ORDER BY at, rowid').all(entity_id) as { id: string; entity_id: string; project_id: string; author: string; body: string; at: string }[];
   }
-  removeComment(id: string) {
+  /** Removes a comment after putting a copy of it in the trash. Returns the trash id. */
+  removeComment(id: string, actor = 'You'): string {
     const r = this.db.prepare('SELECT * FROM comments WHERE id = ?').get(id) as Row | undefined;
     if (!r) throw new HttpError(404, 'Not found');
-    this.db.prepare('DELETE FROM comments WHERE id = ?').run(id);
-    this.log(r.project_id, r.entity_id, null, 'comment removed', `Removed a comment by ${r.author}`);
+    const text = String(r.body).replace(/\s+/g, ' ').trim();
+    const short = text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text;
+    const title = `"${short}" by ${r.author === 'You' ? 'you' : r.author} on ${this.nameOf(r.entity_id)}`;
+    const trashId = randomUUID();
+    this.db.exec('BEGIN');
+    try {
+      this.putInTrash(trashId, id, 'comment', title, r.project_id, this.actorName(actor), '', { entities: [], comments: [r], revisions: [], links: [], affected: [] });
+      this.db.prepare('DELETE FROM comments WHERE id = ?').run(id);
+      this.db.exec('COMMIT');
+    } catch (err) { this.db.exec('ROLLBACK'); throw err; }
+    this.log(r.project_id, r.entity_id, null, 'comment removed', `Removed a comment by ${r.author}. It can be restored from the trash.`, actor);
+    return trashId;
   }
   commentsFor(project_id: string) {
     const rows = this.db.prepare('SELECT entity_id, author, body, at FROM comments WHERE project_id = ? ORDER BY at, rowid').all(project_id) as { entity_id: string; author: string; body: string; at: string }[];
@@ -423,11 +489,20 @@ export class Store {
     this.db.prepare('UPDATE links SET confirmed=1 WHERE id=?').run(id);
     this.log(r.project_id, id, 'link', 'link', `${this.actorName()} confirmed a possible relationship`);
   }
-  removeLink(id: string) {
+  /** Removes a relationship after putting a copy of it in the trash. Returns the trash id. */
+  removeLink(id: string, actor = 'You'): string {
     const r = this.db.prepare('SELECT * FROM links WHERE id=?').get(id) as Row | undefined;
     if (!r) throw new HttpError(404, 'Not found');
-    this.db.prepare('DELETE FROM links WHERE id=?').run(id);
-    this.log(r.project_id, id, 'link', 'link', 'Removed a relationship');
+    const title = `${this.nameOf(r.from_id)} ${LINK_TYPES[r.type] ?? 'and'} ${this.nameOf(r.to_id)}`;
+    const trashId = randomUUID();
+    this.db.exec('BEGIN');
+    try {
+      this.putInTrash(trashId, id, 'link', title, r.project_id, this.actorName(actor), '', { entities: [], comments: [], revisions: [], links: [r], affected: [] });
+      this.db.prepare('DELETE FROM links WHERE id=?').run(id);
+      this.db.exec('COMMIT');
+    } catch (err) { this.db.exec('ROLLBACK'); throw err; }
+    this.log(r.project_id, id, 'link', 'link', `Removed the relationship ${title}. It can be restored from the trash.`, actor);
+    return trashId;
   }
 
   // ---------- ordering ----------

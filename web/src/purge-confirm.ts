@@ -11,15 +11,22 @@ export interface Question { title: string; body: string; confirmLabel: string }
 
 const named = (item: { title: string }) => `"${item.title.trim() || 'Untitled'}"`;
 
+/** A single removed comment or relationship. Its trash title already names it, quotes included. */
+const ONE_ROW: Record<string, string> = { comment: 'Comment', link: 'Relationship' };
+
+/** What kind of thing a trash entry is, in plain words. */
+export const trashLabel = (kind: string) => KINDS[kind]?.label ?? ONE_ROW[kind] ?? 'Item';
+
 export function question(what: ForGood): Question {
   if (what === 'everything') return { title: 'Empty the trash?', body: 'Everything in the trash will be deleted for good. It cannot be restored.', confirmLabel: 'Empty trash' };
-  const kind = KINDS[what.kind]?.label.toLowerCase() ?? 'item';
+  const kind = trashLabel(what.kind).toLowerCase();
   const inside = what.kind === 'project' ? ' and everything in it' : '';
-  return { title: 'Delete for good?', body: `The ${kind} ${named(what)}${inside} will be deleted for good. It cannot be restored.`, confirmLabel: 'Delete for good' };
+  const name = ONE_ROW[what.kind] && what.title.trim() ? what.title.trim() : named(what);
+  return { title: 'Delete for good?', body: `The ${kind} ${name}${inside} will be deleted for good. It cannot be restored.`, confirmLabel: 'Delete for good' };
 }
 
 export function failureMessage(what: ForGood, error: unknown): string {
-  const happened = what === 'everything' ? 'Could not empty the trash.' : `Could not delete ${named(what)} for good.`;
+  const happened = what === 'everything' ? 'Could not empty the trash.' : ONE_ROW[what.kind] ? `Could not delete this ${trashLabel(what.kind).toLowerCase()} for good.` : `Could not delete ${named(what)} for good.`;
   // Only an ApiError's message is written for people; anything else is left out.
   const why = error instanceof ApiError ? ` ${error.message}` : '';
   return happened + why + (/try again/i.test(why) ? '' : ' Wait a moment, then try again.');

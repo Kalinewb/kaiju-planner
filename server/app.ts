@@ -308,7 +308,7 @@ export function createApp(o: AppOptions) {
     const b = await c.req.json().catch(() => ({}));
     return c.json(store.addComment(c.req.param('id'), String(b.body ?? ''), c.get('actor')), 201);
   });
-  app.delete('/api/comments/:id', (c) => { store.removeComment(c.req.param('id')); return c.json({ ok: true }); });
+  app.delete('/api/comments/:id', (c) => c.json({ ok: true, trash_id: store.removeComment(c.req.param('id'), c.get('actor')) }));
   app.get('/api/projects/:id/comment-counts', (c) => c.json(store.commentCounts(c.req.param('id'))));
   app.post('/api/entities/:id/approve', (c) => c.json(store.approve(c.req.param('id'))));
   app.delete('/api/entities/:id', (c) => {
@@ -457,7 +457,7 @@ export function createApp(o: AppOptions) {
     tokens.revoke(c.req.param('id')); return c.json({ ok: true });
   });
   app.post('/api/links/:id/confirm', (c) => { store.confirmLink(c.req.param('id')); return c.json({ ok: true }); });
-  app.delete('/api/links/:id', (c) => { store.removeLink(c.req.param('id')); return c.json({ ok: true }); });
+  app.delete('/api/links/:id', (c) => c.json({ ok: true, trash_id: store.removeLink(c.req.param('id'), c.get('actor')) }));
 
   app.get('/api/entities/:id/brief', (c) => {
     const target = store.get(c.req.param('id'));

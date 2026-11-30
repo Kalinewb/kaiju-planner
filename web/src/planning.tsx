@@ -8,6 +8,7 @@ import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { QuickAdd } from './quickadd.tsx';
+import { offerUndo } from './undo.ts';
 import { useLinkedItem } from './linked-item.ts';
 import { taskPart } from '../../shared/tree.ts';
 
@@ -230,7 +231,7 @@ export function Dependencies() {
               <span className={cx(!l.confirmed && 'italic text-muted')}>{sentence(l)}</span>
               <span className="flex items-center gap-2"><span className={cx('rounded px-1.5 py-0.5 text-xs', l.confirmed ? 'bg-ok-soft text-ok' : l.source === 'ai' ? 'bg-ai-soft text-ai' : 'bg-warn-soft text-warn')}>{l.confirmed ? 'Confirmed' : l.source === 'ai' ? 'AI suggestion' : 'Possible'}</span>
                 {!l.confirmed && <Button onClick={async () => { await api.confirmLink(l.id); links.reload(); }}>Confirm</Button>}
-                <Button variant="ghost" onClick={async () => { await api.removeLink(l.id); links.reload(); }}>Remove</Button></span>
+                <Button variant="ghost" onClick={async () => { const r = await api.removeLink(l.id); links.reload(); offerUndo('Relationship moved to the trash.', r.trash_id, 'Relationship restored.'); }}>Remove</Button></span>
             </li>))}</ul>)}
       </Card>
     </>

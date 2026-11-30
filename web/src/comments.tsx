@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api.ts';
 import type { CommentRow } from './api.ts';
 import { Button, Confirm, cx, fmtDate, useAsync } from './ui.tsx';
+import { offerUndo } from './undo.ts';
 
 export function Comments({ entityId, onTyped }: { entityId: string; onTyped?: (typed: boolean) => void }) {
   const list = useAsync(() => api.comments(entityId), [entityId]);
@@ -20,7 +21,7 @@ export function Comments({ entityId, onTyped }: { entityId: string; onTyped?: (t
   }
   async function remove(id: string) {
     setAsking(null); setErr(''); // close first, so a second tap cannot delete twice
-    try { await api.removeComment(id); list.reload(); }
+    try { const r = await api.removeComment(id); list.reload(); offerUndo('Comment moved to the trash.', r.trash_id, 'Comment restored.'); }
     catch (x) { setErr(`Could not delete the comment. ${x instanceof ApiError ? `${x.message} ` : ''}Press Delete to try again.`); }
   }
   return (
@@ -43,7 +44,7 @@ export function Comments({ entityId, onTyped }: { entityId: string; onTyped?: (t
         <Button type="button" disabled={busy || !text.trim()} onClick={add}>Add comment</Button>
       </div>
       {asking && (
-        <Confirm danger title="Delete this comment?" body="It is removed for good and cannot be brought back." confirmLabel="Delete comment"
+        <Confirm danger title="Delete this comment?" body="It moves to the trash. You can undo it right after or restore it later from the Trash page." confirmLabel="Delete comment"
           onConfirm={() => remove(asking.id)} onCancel={() => setAsking(null)} />
       )}
     </details>
