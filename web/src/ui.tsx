@@ -1,12 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { mutations } from './api.ts';
-import type { ReactNode, ButtonHTMLAttributes } from 'react';
+import type { ReactNode, ComponentProps } from 'react';
 import { CATEGORY_LABEL } from '../../shared/schema.ts';
 import type { Category } from '../../shared/schema.ts';
 
 export const cx = (...a: (string | false | undefined | null)[]) => a.filter(Boolean).join(' ');
 
-export function Button({ variant = 'default', className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'danger' | 'ghost' }) {
+export function Button({ variant = 'default', className, ...p }: ComponentProps<'button'> & { variant?: 'default' | 'primary' | 'danger' | 'ghost' }) {
   return <button {...p} className={cx(
     'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer',
     variant === 'primary' && 'bg-accent text-accent-fg hover:opacity-90',

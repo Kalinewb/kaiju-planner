@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import type { Entity } from '../../shared/schema.ts';
 import { api, setUnauthorizedHandler } from './api.ts';
 import { Button, cx, useAsync } from './ui.tsx';
@@ -16,6 +16,7 @@ import { CommandPalette } from './palette.tsx';
 import { Structure, NodeLayout, NodeOverview, SidebarTree } from './structure.tsx';
 import { ScopeContext } from './scope.tsx';
 import { ToastHost } from './toast.tsx';
+import { headerTitle, searchShortcut } from './phone-header.ts';
 import { QuickAddDialog } from './quickadd.tsx';
 import { Collection, TrashPage, HistoryPage, SettingsPage } from './pages-misc.tsx';
 
@@ -43,11 +44,15 @@ function Logo() {
   return <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-accent-fg" aria-hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6 18V6l6 7 6-7v12" /></svg></div>;
 }
 
-function ThemeToggle() {
+/** One shared state, so the button in the top bar and the one in the phone menu always agree. */
+function useTheme() {
   const [t, setT] = useState<'light' | 'dark'>(() => (document.documentElement.dataset.theme as 'light' | 'dark') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   const flip = () => { const n = t === 'dark' ? 'light' : 'dark'; setT(n); document.documentElement.dataset.theme = n; try { localStorage.setItem('kaiju-theme', n); } catch { /* ignore */ } };
-  return <Button variant="ghost" onClick={flip} aria-label="Switch between light and dark">{t === 'dark' ? '☀ Light' : '☾ Dark'}</Button>;
+  return { label: t === 'dark' ? '☀ Light mode' : '☾ Dark mode', short: t === 'dark' ? '☀ Light' : '☾ Dark', flip };
 }
+
+const logOut = async () => { await api.logout(); location.href = '/'; };
+const quickAdd = () => window.dispatchEvent(new Event('kaiju-quick-add'));
 
 const linkCls = ({ isActive }: { isActive: boolean }) => cx('block rounded-lg px-3 py-1.5 text-sm', isActive ? 'bg-accent-soft font-medium text-accent' : 'text-fg hover:bg-sunken');
 
@@ -62,11 +67,27 @@ function Shell() {
   const project = useAsync(() => (pid ? api.get(pid) : Promise.resolve(null)), [pid]);
   const attn = useAsync(() => (pid ? api.attention(pid) : Promise.resolve(null)), [pid, loc.pathname]);
   const [searchOpen, setSearchOpen] = useState(false);
+  const theme = useTheme();
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  // Closing by hand puts the keyboard back on the button that opened the menu.
+  const closeMenu = () => { setOpen(false); menuButton.current?.focus(); };
+  useEffect(() => {
+    if (!open) return;
+    closeButton.current?.focus();
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') closeMenu(); };
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
+  }, [open]);
+  const loaded = project.data?.entity.id === pid ? project.data?.entity : undefined;
+  const title = headerTitle(loc.pathname, loaded?.title);
   useEffect(() => { const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen((o) => !o); } }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, []);
   return (
     <div className="flex min-h-full">
       <aside className={cx('fixed inset-y-0 left-0 z-40 w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-panel p-3 md:sticky md:top-0 md:flex md:h-screen', open ? 'flex' : 'hidden')}>
-        <div className="mb-4 flex items-center gap-2 px-1"><Logo /><span className="font-semibold">Kaiju Planner</span></div>
+        <div className="mb-4 flex items-center gap-2 px-1"><Logo /><span className="font-semibold">Kaiju Planner</span>
+          <Button ref={closeButton} variant="ghost" className="ml-auto h-11 w-11 md:hidden" onClick={closeMenu} aria-label="Close menu"><span aria-hidden>✕</span></Button>
+        </div>
+        {pid && <Button variant="primary" className="mb-3 min-h-11 shrink-0 sm:hidden" onClick={() => { closeMenu(); quickAdd(); }} aria-label="Quick add a feature, issue or task">＋ Quick add</Button>}
         <nav className="space-y-0.5" aria-label="Main">
           <NavLink to="/" end className={linkCls}>Overview</NavLink>
           <NavLink to="/projects" className={linkCls}>My Projects</NavLink>
@@ -99,17 +120,29 @@ function Shell() {
             </details>
           </nav>
         )}
+        <div className="mt-auto flex shrink-0 flex-col gap-1 border-t border-line pt-2 sm:hidden">
+          <Button variant="ghost" className="min-h-11 !justify-start" onClick={theme.flip}>{theme.label}</Button>
+          <Button variant="ghost" className="min-h-11 !justify-start" onClick={logOut}>Log out</Button>
+        </div>
       </aside>
-      {open && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setOpen(false)} />}
+      {open && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={closeMenu} />}
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <ToastHost />
       <div className="min-w-0 flex-1">
-        <header className="flex items-center justify-between border-b border-line bg-panel px-4 py-2">
-          <Button variant="ghost" className="md:hidden" onClick={() => setOpen(true)} aria-label="Open menu">☰ Menu</Button>
-          {pid && <Button variant="primary" onClick={() => window.dispatchEvent(new Event('kaiju-quick-add'))} aria-label="Quick add a feature, issue or task">＋ Quick add</Button>}
-          <Button variant="ghost" onClick={() => setSearchOpen(true)} aria-label="Search everything"><span aria-hidden>⌕</span> Search <kbd className="ml-1 rounded border border-line px-1 text-[10px] text-muted">Ctrl K</kbd></Button>
-          <div className="flex items-center gap-1"><ThemeToggle />
-            <Button variant="ghost" onClick={async () => { await api.logout(); location.href = '/'; }}>Log out</Button></div>
+        <header className="flex items-center gap-2 whitespace-nowrap border-b border-line bg-panel px-2 py-1 sm:justify-between sm:px-4 sm:py-2">
+          <Button ref={menuButton} variant="ghost" className="shrink-0 max-sm:h-11 max-sm:w-11 md:hidden" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}><span aria-hidden>☰</span><span className="max-sm:hidden">Menu</span></Button>
+          {pid
+            ? <Link to={`/p/${pid}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold sm:hidden"><span className="truncate">{title}</span></Link>
+            : <span className="min-w-0 flex-1 truncate font-semibold sm:hidden">{title}</span>}
+          {pid && <Button variant="primary" className="max-sm:hidden" onClick={quickAdd} aria-label="Quick add a feature, issue or task">＋ Quick add</Button>}
+          <Button variant="ghost" className="shrink-0 max-sm:h-11 max-sm:w-11" onClick={() => setSearchOpen(true)} aria-label="Search everything">
+            <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+            <span className="max-sm:hidden">Search</span>
+            <kbd className="ml-1 rounded border border-line px-1 text-[10px] text-muted max-sm:hidden pointer-coarse:hidden">{searchShortcut(navigator.platform, navigator.userAgent)}</kbd>
+          </Button>
+          <div className="flex items-center gap-1 max-sm:hidden">
+            <Button variant="ghost" onClick={theme.flip} aria-label="Switch between light and dark">{theme.short}</Button>
+            <Button variant="ghost" onClick={logOut}>Log out</Button></div>
         </header>
         <main className="mx-auto max-w-6xl p-4 md:p-8">
           <Outlet context={{ project: project.data?.entity, reload: project.reload }} />

@@ -57,7 +57,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
 
 ## Adding things fast, QA and Looks
 
-- **Quick add:** one line adds a feature, an issue or a task, inline on lists or from the header's *Quick add* dialog. Tasks can go on any feature.
+- **Quick add:** one line adds a feature, an issue or a task, inline on lists or from the *Quick add* dialog in the top bar (on a phone: inside the menu). Tasks can go on any feature.
 - **QA** (sidebar): checklists per component or feature, with pass/fail/skip per check, run history and *Report an issue* on a failure. Start from acceptance criteria, a design page or issues that need a retest.
 - **Looks** (sidebar): upload, paste or drop real screenshots next to the planned design and compare them.
 - **Confirmation:** after you press *Save*, *Create* or *Approve* on a record, a short message in the bottom left corner says it worked (for example "Saved."). It disappears after a few seconds. If something goes wrong, the form shows what happened instead.
@@ -69,7 +69,8 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
 - **Structure has three views:** *Tree* (status dots, version, install state, "N drafts", and a warning when the version info is stale; drag a row onto another to move it), *Table* (the plugin overview: version, install state, repo link, how old that info is, counts, progress; filter by type or stale), and *Map* (boxes and lines, with dashed arcs for possible relationships between components).
 - **Plugin facts are real fields:** version, install state, repository link, branch or commit, and a "last checked" date.
 - **Easy to tap:** on phones, tablets and other touch screens, buttons, menu links and form fields grow to finger size. With a mouse the layout stays compact.
-- **Search everything** with Ctrl+K (or the Search button) across every project and record type.
+- **Search everything** with Ctrl+K (⌘K on a Mac), or the Search button, across every project and record type.
+- **On a phone:** the top bar is one row with the **☰** menu, the project or page name and the **🔍** search button. Tap a project's name to open its dashboard. *Quick add*, *Dark mode* and *Log out* are in the menu. Close the menu with **✕**, by tapping beside it, or with the Escape key.
 - **Calmer forms:** the essential fields first, the rest folded under "More fields". Only exceptions get a label (AI suggestion, approved, unclear). Mark something as unclear with one small link.
 - **Fewer sidebar items:** Overview, My Projects, Trash, Settings. Inside a project: Dashboard, Needs you, Issues, Looks, QA, Structure (with the tree), Project Definition, then *Whole project* and *More* folded away.
 
