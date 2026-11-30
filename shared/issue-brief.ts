@@ -8,14 +8,32 @@ export interface IssueBriefInput {
   features: Entity[];
   comments: Record<string, { author: string; body: string; at: string }[]>;
   title?: string;
+  /** The power level of the token that asked for the brief. Anything else (the owner copying it) gets the cautious text. */
+  reader?: string;
 }
 
 const clean = (s: string | undefined) => (s ?? '').trim();
 
+const READ = 'How to read this: each issue says what is wrong and, where the owner or Claude proposed one, a suggested fix. A fix marked **AI suggestion** is an idea, not an instruction. If something is unclear, ask the owner.';
+const ONLY_OWNER = 'Do not mark an issue Verified: only the owner can.';
+const AFTER_FIX = 'After you fix something, comment what you changed and set "Fixed (needs retest)" with the commit in the note.';
+const OWNER_DECIDES = 'Do not mark an issue Verified or Won\'t fix unless the owner asked you to: only the owner decides that.';
+const SAY_SO = 'This token can close issues, but only on the owner\'s say-so for these issues: in this session, or in a standing delegation the owner gave explicitly, in their own words, that covers them. The token\'s power level alone is never that say-so. If you are not sure, ask the owner.';
+/** What the reader of the brief may do with an issue, worded for the token's power level. */
+const MAY: Record<string, string> = {
+  drafts: `${ONLY_OWNER} This token cannot change an issue's status: when you have fixed something, tell the owner what you changed.`,
+  manager: `${ONLY_OWNER} ${AFTER_FIX}`,
+  admin: `${OWNER_DECIDES} ${SAY_SO} ${AFTER_FIX}`,
+  full: `${OWNER_DECIDES} ${SAY_SO} ${AFTER_FIX}`,
+};
+
+/** The note at the top of every brief. */
+const issueBriefNote = (reader?: string) => `${READ} ${reader !== undefined && Object.hasOwn(MAY, reader) ? MAY[reader] : ONLY_OWNER}`;
+
 export function buildIssueBrief(inp: IssueBriefInput): string {
   const out: string[] = [];
   out.push(`# ${inp.title ?? 'Issues to look at'}\n`);
-  out.push('> How to read this: each issue says what is wrong and, where the owner or Claude proposed one, a suggested fix. A fix marked **AI suggestion** is an idea, not an instruction. If something is unclear, ask the owner. Do not mark an issue Verified: only the owner can.\n');
+  out.push(`> ${issueBriefNote(inp.reader)}\n`);
   if (!inp.issues.length) { out.push('_No matching issues._\n'); return out.join('\n'); }
   const order = ['Blocker', 'High', 'Medium', 'Low', 'Not set'];
   const sorted = [...inp.issues].sort((a, b) => order.indexOf(a.data.severity || 'Not set') - order.indexOf(b.data.severity || 'Not set'));

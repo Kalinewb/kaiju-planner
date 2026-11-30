@@ -395,17 +395,18 @@ export function createApp(o: AppOptions) {
     const counts = store.commentCounts(pid);
     return c.json(issues.map((i) => ({ issue: i, where: i.data.part_id ? pathTo(parts, i.data.part_id).map((p) => p.title).join(' > ') : '', comment_count: counts[i.id] ?? 0 })));
   });
+  // An issue brief fetched with a token is worded for its power level; the owner's own copy keeps the cautious text.
   app.get('/api/projects/:id/issues-brief', (c) => {
     const pid = c.req.param('id');
     const { issues, parts, features } = issuesFor(pid, c.req.query());
-    return c.json({ count: issues.length, markdown: buildIssueBrief({ issues, parts, features, comments: store.commentsFor(pid), title: c.req.query('title') }) });
+    return c.json({ count: issues.length, markdown: buildIssueBrief({ issues, parts, features, comments: store.commentsFor(pid), title: c.req.query('title'), reader: c.get('agent') ? c.get('scope') : undefined }) });
   });
   app.get('/api/entities/:id/issue-brief', (c) => {
     const i = store.get(c.req.param('id'));
     if (i.kind !== 'issue') throw new HttpError(400, 'That is not an issue.');
     const pid = i.project_id!;
     const all = store.list({ project_id: pid });
-    return c.json({ count: 1, markdown: buildIssueBrief({ issues: [i], parts: all.filter((e) => e.kind === 'part'), features: all.filter((e) => e.kind === 'feature'), comments: store.commentsFor(pid), title: `Issue: ${i.title}` }) });
+    return c.json({ count: 1, markdown: buildIssueBrief({ issues: [i], parts: all.filter((e) => e.kind === 'part'), features: all.filter((e) => e.kind === 'feature'), comments: store.commentsFor(pid), title: `Issue: ${i.title}`, reader: c.get('agent') ? c.get('scope') : undefined }) });
   });
   app.get('/api/projects/:id/attention', (c) => c.json(store.attention(c.req.param('id'))));
   app.post('/api/projects/:id/approve-many', async (c) => {
