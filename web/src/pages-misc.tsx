@@ -4,7 +4,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import { deleteForGood } from './purge-confirm.ts';
 import type { Question } from './purge-confirm.ts';
-import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, fmtDate, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, PageHeader, StatusBadge, fmtDate, useAsync } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -48,13 +48,10 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
           </div>
         </div>))}
       {open && (
-        <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={() => setOpen(null)}>
-          <div className="h-full w-full max-w-lg overflow-y-auto bg-panel p-5" onClick={(ev) => ev.stopPropagation()}>
-            <div className="mb-3 flex justify-between"><h2 className="text-lg font-semibold">{open === 'new' ? `New ${def.label.toLowerCase()}` : open.title}</h2><Button variant="ghost" onClick={() => setOpen(null)}>Close</Button></div>
-            <EntityEditor key={open === 'new' ? 'new' : open.updated_at} kind={kind} entity={open === 'new' ? undefined : open} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
-              onSaved={(e) => { if (open === 'new') reload(); else { items.reload(); setOpen(e); } }} onDeleted={reload} />
-          </div>
-        </div>)}
+        <Drawer title={open === 'new' ? `New ${def.label.toLowerCase()}` : open.title || def.label} onClose={() => setOpen(null)}>
+          <EntityEditor key={open === 'new' ? 'new' : open.updated_at} kind={kind} entity={open === 'new' ? undefined : open} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
+            onSaved={(e) => { if (open === 'new') reload(); else { items.reload(); setOpen(e); } }} onDeleted={reload} />
+        </Drawer>)}
     </>
   );
 }

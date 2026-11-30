@@ -1,0 +1,16 @@
+// The keyboard behaviour of a side panel (Drawer in ui.tsx), kept apart so it can be tested without a browser.
+
+/** Escape closes the panel, unless a question or search box is open over it: that one takes the key. */
+export function closesPanel(e: { key: string; repeat?: boolean; isComposing?: boolean }, panel: unknown, modals: Iterable<unknown>): boolean {
+  // A held key must not close the question and then the panel; Escape while composing text belongs to the keyboard.
+  if (e.key !== 'Escape' || e.repeat || e.isComposing) return false;
+  return [...modals].every((m) => m === panel);
+}
+
+interface Focusable { focus(): void; isConnected?: boolean }
+
+/** Move the keyboard into a panel that just opened. The returned function gives it back to where it was. */
+export function holdFocus<T extends Focusable>(panel: Focusable & { contains(el: T | null): boolean }, before: T | null): () => void {
+  if (!panel.contains(before)) panel.focus();
+  return () => { if (before?.isConnected) before.focus(); };
+}

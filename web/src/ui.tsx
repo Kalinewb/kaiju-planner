@@ -1,5 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { mutations } from './api.ts';
+import { closesPanel, holdFocus } from './panel.ts';
 import type { ReactNode, ComponentProps } from 'react';
 import { CATEGORY_LABEL } from '../../shared/schema.ts';
 import type { Category } from '../../shared/schema.ts';
@@ -97,12 +98,19 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 
 export const fmtDate = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
+/** The one side panel: every page that adds or edits something beside the list uses it. */
 export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => { const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => holdFocus<HTMLElement>(panel.current!, document.activeElement as HTMLElement | null), []);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (closesPanel(e, panel.current, document.querySelectorAll('[aria-modal="true"]'))) onClose(); };
+    // Capture: look for a question on top of the panel before its own Escape handler removes it.
+    window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
+  }, [onClose]);
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
-      <div role="dialog" aria-label={title} className="h-full w-full max-w-lg overflow-y-auto bg-panel p-5" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex justify-between gap-2"><h2 className="text-lg font-semibold">{title}</h2><Button variant="ghost" onClick={onClose}>Close</Button></div>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="h-full w-full max-w-lg overflow-y-auto bg-panel p-5 outline-none" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-start justify-between gap-2"><h2 className="min-w-0 break-words text-lg font-semibold">{title}</h2><Button variant="ghost" onClick={onClose}>Close</Button></div>
         {children}
       </div>
     </div>
