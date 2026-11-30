@@ -3,7 +3,8 @@ import { KINDS, fieldCategory, hasUnapprovedChanges } from '../../shared/schema.
 import { descendantIds, pathTo } from '../../shared/tree.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
-import { Button, CategoryBadge, Confirm, cx, fmtDate } from './ui.tsx';
+import { Button, CategoryBadge, Confirm, cx, fmtDate, useUnsaved } from './ui.tsx';
+import { hasChanges, unsaved } from './unsaved.ts';
 import { StatusControl } from './status.tsx';
 import { Comments } from './comments.tsx';
 import { removeWithUndo } from './undo.ts';
@@ -31,10 +32,16 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
   const [err, setErr] = useState('');
   const [askDelete, setAskDelete] = useState<null | { references: { kind: string; title: string; field: string }[] }>(null);
   const [askApprove, setAskApprove] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  // What is saved, to compare with what is on screen: typing something and then undoing it is not a change.
+  const [stored, setStored] = useState(() => ({ data, flags }));
+  const [commentTyped, setCommentTyped] = useState(false);
+  const defaults = Object.fromEntries(def.fields.filter((f) => f.type === 'select').map((f) => [f.key, f.options![0]]));
+  const dirty = hasChanges(stored.data, data, defaults) || hasChanges(stored.flags, flags);
+  const [gone, setGone] = useState(false); // deleted: nothing here is left to keep
+  const form = useUnsaved(!gone && (dirty || commentTyped));
 
-  const set = (k: string, v: string) => { setData((d) => ({ ...d, [k]: v })); setDirty(true); };
-  const setFlag = (k: string, v: string) => { setFlags((f) => { const n = { ...f }; if (v) n[k] = v; else delete n[k]; return n; }); setDirty(true); };
+  const set = (k: string, v: string) => setData((d) => ({ ...d, [k]: v }));
+  const setFlag = (k: string, v: string) => setFlags((f) => { const n = { ...f }; if (v) n[k] = v; else delete n[k]; return n; });
 
   // `quiet` is for saving as the first half of Approve, which confirms once, after both worked.
   async function save(quiet = false): Promise<Entity | null> {
@@ -47,7 +54,7 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
         e = await api.create({ kind, project_id: projectId, data, flags });
       }
       if (!quiet) toast(saveMessage(entity ? 'save' : 'create', e));
-      setDirty(false); onSaved(e); return e;
+      setStored({ data, flags }); form.dirty = commentTyped; onSaved(e); return e;
     } catch (x) { setErr((x as Error).message); return null; } finally { setBusy(false); }
   }
 
@@ -58,13 +65,13 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
     try {
       const e = await api.approve(saved.id);
       toast(saveMessage('approve', e));
-      onSaved(e); setDirty(false);
+      onSaved(e);
     } catch (x) { setErr((x as Error).message); }
   }
 
   async function del(force = false) {
     if (!entity) return;
-    try { await removeWithUndo(entity.id, entity.title, force); setAskDelete(null); onDeleted?.(); }
+    try { await removeWithUndo(entity.id, entity.title, force); form.dirty = false; setGone(true); setAskDelete(null); onDeleted?.(); }
     catch (x) { if (x instanceof ApiError && x.status === 409 && x.body?.references) setAskDelete({ references: x.body.references }); else setErr((x as Error).message); }
   }
 
@@ -140,7 +147,8 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
           You have changes that are not approved yet. The approved version ({fmtDate(entity.approved_at)}) is unchanged until you approve these edits.
         </div>
       )}
-      {entity && def.statuses && <StatusControl entity={entity} onChanged={(e) => onSaved(e)} />}
+      {/* A new status reads the record again, which replaces what is typed here. */}
+      {entity && def.statuses && <StatusControl entity={entity} onChanged={(e) => onSaved(e)} guard={(go) => unsaved.leave({ by: 'replacing a form', form }, go)} />}
       {essential.map((f) => <div key={f.key}>{renderField(f)}</div>)}
       {advanced.length > 0 && (
         <details open={advancedHasContent} className="rounded-lg border border-line p-3">
@@ -157,7 +165,7 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
         {extraActions}
         {entity && <Button type="button" variant="danger" className="ml-auto" onClick={() => setAskDelete({ references: [] })}>Delete</Button>}
       </div>
-      {entity && <Comments entityId={entity.id} />}
+      {entity && <Comments entityId={entity.id} onTyped={setCommentTyped} />}
 
       {askApprove && entity && (
         <Confirm title={`Approve this ${def.label.toLowerCase()}?`} confirmLabel="Yes, approve"

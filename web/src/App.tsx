@@ -19,6 +19,8 @@ import { CommandPalette } from './palette.tsx';
 import { Structure, NodeLayout, NodeOverview, SidebarTree } from './structure.tsx';
 import { ScopeContext } from './scope.tsx';
 import { ToastHost } from './toast.tsx';
+import { LeaveGuard } from './leave-guard.tsx';
+import { unsaved } from './unsaved.ts';
 import { headerTitle, searchShortcut } from './phone-header.ts';
 import { QuickAddDialog } from './quickadd.tsx';
 import { Collection, TrashPage, HistoryPage, SettingsPage } from './pages-misc.tsx';
@@ -87,7 +89,7 @@ function useTheme() {
   return { label: t === 'dark' ? '☀ Light mode' : '☾ Dark mode', short: t === 'dark' ? '☀ Light' : '☾ Dark', flip };
 }
 
-const logOut = async () => { await api.logout(); location.href = '/'; };
+const logOut = () => unsaved.leave({ by: 'leaving the app' }, async () => { await api.logout(); unsaved.discardAll(); location.href = '/'; });
 const quickAdd = () => window.dispatchEvent(new Event('kaiju-quick-add'));
 
 const linkCls = ({ isActive }: { isActive: boolean }) => cx('block rounded-lg px-3 py-1.5 text-sm', isActive ? 'bg-accent-soft font-medium text-accent' : 'text-fg hover:bg-sunken');
@@ -166,6 +168,8 @@ function Shell() {
       {open && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={closeMenu} />}
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <ToastHost />
+      {/* The phone menu gets out of the way, so that "Keep editing" shows the form again. */}
+      <LeaveGuard onAsk={() => { if (open) closeMenu(); }} />
       <div className="min-w-0 flex-1">
         <OfflineBanner />
         <header className="flex items-center gap-2 whitespace-nowrap border-b border-line bg-panel px-2 py-1 sm:justify-between sm:px-4 sm:py-2">

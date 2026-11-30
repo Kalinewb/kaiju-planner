@@ -5,7 +5,10 @@ import { api, ApiError } from './api.ts';
 import { Confirm, cx } from './ui.tsx';
 
 /** One status picker used everywhere. Shows errors, asks before Completed, and says why an option is locked. */
-export function StatusControl({ entity, onChanged, className, label = true }: { entity: Entity; onChanged: (e: Entity) => void; className?: string; label?: boolean }) {
+export function StatusControl({ entity, onChanged, className, label = true, guard = (go) => go() }: {
+  entity: Entity; onChanged: (e: Entity) => void; className?: string; label?: boolean;
+  guard?: (go: () => void) => void; // may ask first, and runs `go` only if the change should happen
+}) {
   const def = KINDS[entity.kind];
   const [err, setErr] = useState(''); const [askDone, setAskDone] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   if (!def.statuses) return null;
@@ -26,7 +29,7 @@ export function StatusControl({ entity, onChanged, className, label = true }: { 
     <div className={cx('flex flex-col gap-1', className)}>
       <div className="flex flex-wrap items-center gap-2">
         {label && <label htmlFor={`status-${entity.id}`} className="font-medium">Status</label>}
-        <select id={`status-${entity.id}`} aria-label="Status" disabled={busy} className="!w-auto" value={entity.status} onChange={(ev) => change(ev.target.value)}>
+        <select id={`status-${entity.id}`} aria-label="Status" disabled={busy} className="!w-auto" value={entity.status} onChange={(ev) => { const to = ev.target.value; guard(() => change(to)); }}>
           {def.statuses.map((s) => <option key={s} value={s} disabled={locked(s)}>{s}{locked(s) ? ' (approve first)' : ''}</option>)}
         </select>
       </div>

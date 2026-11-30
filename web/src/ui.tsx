@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { mutations } from './api.ts';
 import { closesPanel, holdFocus } from './panel.ts';
+import { unsaved } from './unsaved.ts';
+import type { Form, Panel } from './unsaved.ts';
 import type { ReactNode, ComponentProps } from 'react';
 import { CATEGORY_LABEL } from '../../shared/schema.ts';
 import type { Category } from '../../shared/schema.ts';
@@ -82,17 +84,18 @@ export function Explain({ term, children }: { term: string; children: ReactNode 
   return <details className="my-2 rounded-lg bg-sunken px-3 py-2 text-sm"><summary className="cursor-pointer font-medium">What is {term}?</summary><div className="mt-1 text-muted">{children}</div></details>;
 }
 
-export function Confirm({ title, body, confirmLabel, danger, onConfirm, onCancel }: { title: string; body: ReactNode; confirmLabel: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
+/** `focusCancel` starts the keyboard on the cancel button, for a question where Enter must not be the risky answer. */
+export function Confirm({ title, body, confirmLabel, cancelLabel = 'Cancel', focusCancel, danger, onConfirm, onCancel }: { title: string; body: ReactNode; confirmLabel: string; cancelLabel?: string; focusCancel?: boolean; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
   useEffect(() => { const h = (e: KeyboardEvent) => e.key === 'Escape' && onCancel(); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onCancel]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={title}>
       <div className="w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-xl">
         <h2 className="text-lg font-semibold">{title}</h2>
         <div className="mt-2 text-muted">{body}</div>
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
           {/* type="button": a question can sit inside a form, and answering it must not also save that form. */}
-          <Button type="button" onClick={onCancel}>Cancel</Button>
-          <Button type="button" variant={danger ? 'danger' : 'primary'} onClick={onConfirm} autoFocus>{confirmLabel}</Button>
+          <Button type="button" onClick={onCancel} autoFocus={focusCancel}>{cancelLabel}</Button>
+          <Button type="button" variant={danger ? 'danger' : 'primary'} onClick={onConfirm} autoFocus={!focusCancel}>{confirmLabel}</Button>
         </div>
       </div>
     </div>
@@ -119,20 +122,43 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 
 export const fmtDate = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
+/** The side panel a form is in, if any. */
+const PanelContext = createContext<Panel | null>(null);
+
+/**
+ * A form says here whether it holds unsaved changes, so that closing or leaving it asks first (unsaved.ts).
+ * Set `dirty` on the returned form to false when its content is saved or deleted, before moving on.
+ */
+export function useUnsaved(dirty: boolean): Form {
+  const panel = useContext(PanelContext);
+  const [form] = useState<Form>(() => ({ panel, dirty: false }));
+  useLayoutEffect(() => { form.dirty = dirty; });
+  useLayoutEffect(() => unsaved.add(form), [form]);
+  return form;
+}
+
 /** The one side panel: every page that adds or edits something beside the list uses it. */
 export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
+  const [id] = useState<Panel>(() => ({ close: onClose }));
+  useLayoutEffect(() => { id.close = onClose; });
+  // Close, Escape and a click outside all come here, so unsaved changes in the panel are asked about first.
+  const close = useCallback(() => unsaved.leave({ by: 'closing a panel', panel: id }, onClose), [id, onClose]);
   useEffect(() => holdFocus<HTMLElement>(panel.current!, document.activeElement as HTMLElement | null), []);
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (closesPanel(e, panel.current, document.querySelectorAll('[aria-modal="true"]'))) onClose(); };
+    const h = (e: KeyboardEvent) => {
+      if (!closesPanel(e, panel.current, document.querySelectorAll('[aria-modal="true"]'))) return;
+      // The key stops here: a question that closing brings up must not take the same press as its answer.
+      e.stopPropagation(); close();
+    };
     // Capture: look for a question on top of the panel before its own Escape handler removes it.
     window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
-  }, [onClose]);
+  }, [close]);
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={close}>
       <div ref={panel} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="h-full w-full max-w-lg overflow-y-auto bg-panel p-5 outline-none" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-start justify-between gap-2"><h2 className="min-w-0 break-words text-lg font-semibold">{title}</h2><Button variant="ghost" onClick={onClose}>Close</Button></div>
-        {children}
+        <div className="mb-3 flex items-start justify-between gap-2"><h2 className="min-w-0 break-words text-lg font-semibold">{title}</h2><Button variant="ghost" onClick={close}>Close</Button></div>
+        <PanelContext.Provider value={id}>{children}</PanelContext.Provider>
       </div>
     </div>
   );

@@ -3,10 +3,12 @@ import { api, ApiError } from './api.ts';
 import type { CommentRow } from './api.ts';
 import { Button, Confirm, cx, fmtDate, useAsync } from './ui.tsx';
 
-export function Comments({ entityId }: { entityId: string }) {
+export function Comments({ entityId, onTyped }: { entityId: string; onTyped?: (typed: boolean) => void }) {
   const list = useAsync(() => api.comments(entityId), [entityId]);
   const [text, setText] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<CommentRow | null>(null);
+  // A comment that is typed but not added is unsaved too.
+  useEffect(() => { onTyped?.(!!text.trim()); }, [text, onTyped]);
   // The message is under the list; bring it into view when the button pressed was far above it.
   const alert = useRef<HTMLDivElement>(null);
   useEffect(() => { if (err) alert.current?.scrollIntoView({ block: 'nearest' }); }, [err]);
