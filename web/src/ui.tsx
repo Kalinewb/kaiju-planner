@@ -54,6 +54,18 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-xl border border-dashed border-line p-8 text-center text-muted">{children}</div>;
 }
 
+/** Shown while a page has nothing to show yet: first "Loading…", then, if that failed, what happened and what to do. */
+export function LoadState({ error, onRetry, children }: { error: string | null; onRetry?: () => void; children?: ReactNode }) {
+  if (!error) return <div role="status" className="text-muted">Loading…</div>;
+  return (
+    <div role="alert" className="rounded-xl border border-line bg-panel p-5">
+      <p>{error}</p>
+      {onRetry && <Button variant="primary" className="mt-3 min-h-11" onClick={onRetry}>Try again</Button>}
+      {children}
+    </div>
+  );
+}
+
 export function Progress({ value }: { value: number }) {
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
@@ -85,16 +97,20 @@ export function Confirm({ title, body, confirmLabel, danger, onConfirm, onCancel
 
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ message: string; status?: number } | null>(null);
   const [tick, setTick] = useState(0);
   const version = useSyncExternalStore((cb) => { mutations.subs.add(cb); return () => { mutations.subs.delete(cb); }; }, () => mutations.n);
+  // An old failure says nothing about what is being asked for now.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setFailure(null), deps);
   useEffect(() => {
     let live = true;
-    fn().then((d) => { if (live) { setData(d); setError(null); } }).catch((e) => live && setError(e.message));
+    fn().then((d) => { if (live) { setData(d); setFailure(null); } }).catch((e) => live && setFailure({ message: e.message, status: e.status }));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick, version]);
-  return { data, error, reload: () => setTick((t) => t + 1) };
+  // Clearing the failure first shows "Loading…" again, so "Try again" visibly does something even if it fails again.
+  return { data, error: failure?.message ?? null, errorStatus: failure?.status, reload: () => { setFailure(null); setTick((t) => t + 1); } };
 }
 
 export const fmtDate = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';

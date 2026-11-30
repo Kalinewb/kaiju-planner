@@ -6,7 +6,7 @@ import { PART_TYPES } from '../../shared/schema.ts';
 import { buildTree, descendantIds, nodeStats, pathTo } from '../../shared/tree.ts';
 import type { TreeNode } from '../../shared/tree.ts';
 import { api, ApiError } from './api.ts';
-import { Button, Card, Confirm, Drawer, Empty, PageHeader, Progress, StatusBadge, TypeBadge, cx, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, LoadState, PageHeader, Progress, StatusBadge, TypeBadge, cx, useAsync } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { StatusControl } from './status.tsx';
 import { removeWithUndo } from './undo.ts';
@@ -23,7 +23,7 @@ function useStructureData(pid: string) {
   const pages = useAsync(() => api.list({ project: pid, kind: 'page' }), [pid]);
   const qas = useAsync(() => api.list({ project: pid, kind: 'qa' }), [pid]);
   const shots = useAsync(() => api.list({ project: pid, kind: 'shot' }), [pid]);
-  return { loaded: !!(parts.data && feats.data && tasks.data && issues.data), P: parts.data ?? [], F: feats.data ?? [], T: tasks.data ?? [], I: issues.data ?? [], PG: pages.data ?? [], QA: qas.data ?? [], SH: shots.data ?? [], reload: () => { parts.reload(); feats.reload(); tasks.reload(); issues.reload(); pages.reload(); qas.reload(); shots.reload(); } };
+  return { loaded: !!(parts.data && feats.data && tasks.data && issues.data), error: parts.error ?? feats.error ?? tasks.error ?? issues.error, P: parts.data ?? [], F: feats.data ?? [], T: tasks.data ?? [], I: issues.data ?? [], PG: pages.data ?? [], QA: qas.data ?? [], SH: shots.data ?? [], reload: () => { parts.reload(); feats.reload(); tasks.reload(); issues.reload(); pages.reload(); qas.reload(); shots.reload(); } };
 }
 
 /** Add or edit a component in a side drawer. */
@@ -250,7 +250,7 @@ export function NodeLayout() {
     return { nodeId: nid!, includeInside: inside, ids, base: `${base}/n/${nid}`, projectBase: base };
   }, [nid, inside, d.P, base]);
 
-  if (!d.loaded) return <p className="text-muted">Loading…</p>;
+  if (!d.loaded) return <LoadState error={d.error} onRetry={d.reload} />;
   if (!node) return <Card><p>This component no longer exists.</p><Link className="text-accent underline" to={`${base}/structure`}>Back to Structure</Link></Card>;
 
   const trail = pathTo(d.P, node.id);

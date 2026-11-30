@@ -6,7 +6,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { parseElements } from '../../shared/uikit.ts';
 import { pathTo } from '../../shared/tree.ts';
 import { api } from './api.ts';
-import { Button, Card, Confirm, Empty, PageHeader, Progress, cx, fmtDate, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Empty, PageHeader, Progress, cx, fmtDate, useAsync, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { toast } from './toast.tsx';
@@ -129,7 +129,7 @@ export function QaPage() {
   const P = parts.data ?? []; const F = feats.data ?? [];
   const list = (all.data ?? []).filter((q) => !scope.ids || scope.ids.has(q.data.part_id) || (!q.data.part_id && !!q.data.feature_id && scope.ids.has(F.find((f) => f.id === q.data.feature_id)?.data.part_id ?? '')));
   const current = list.find((q) => q.id === sel) ?? list[0] ?? null;
-  if (!all.data) return <p className="text-muted">Loading…</p>;
+  if (!all.data) return <LoadState error={all.error} onRetry={() => { all.reload(); parts.reload(); feats.reload(); }} />;
   return (
     <>
       <PageHeader title="QA" help="Checklists for testing: one per feature, one per plugin, whatever fits. Tick each check as pass, fail or skip, and report a failure as an issue with one click."

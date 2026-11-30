@@ -81,6 +81,8 @@ If the planner cannot be reached when you open the app, you see **Can't reach yo
 
 If your connection drops or the planner is restarting (for example during an update) while you are using the app, a bar at the top says the connection is lost. It goes away by itself when the connection is back. A message may also say **Can't reach your planner** or **Your planner did not answer properly**: wait a moment, check your connection, then try again. If you were saving something, check that it is there before saving it a second time.
 
+A page that cannot load shows what happened and a **Try again** button; if a project or feature has been deleted, the page says so and links to the **Trash**.
+
 ## Install it as an app
 
 Open your planner in the browser, then:

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { Proposal } from './api.ts';
-import { Button, Card, Confirm, PageHeader, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, PageHeader, useAsync, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 
 interface Msg { role: 'user' | 'assistant'; content: string; proposals?: Proposal[] }
@@ -52,7 +52,7 @@ export function Assistant() {
     finally { setBusy(false); }
   }
 
-  if (!st.data) return <p className="text-muted">Loading…</p>;
+  if (!st.data) return <LoadState error={st.error} onRetry={() => { st.reload(); hist.reload(); }} />;
   return (
     <>
       <PageHeader title="Planning Assistant" help="Talk through an idea with Claude. It asks questions and makes suggestions. It cannot approve or change anything. You decide what to keep."

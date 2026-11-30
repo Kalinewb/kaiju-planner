@@ -4,7 +4,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api, setUnauthorizedHandler } from './api.ts';
 import { connection, retryWhileLost, startState } from './connection.ts';
 import type { StartState } from './connection.ts';
-import { Button, cx, useAsync } from './ui.tsx';
+import { Button, LoadState, cx, useAsync } from './ui.tsx';
 import { Overview, Projects, NewProject, ProjectDashboard, Definition } from './pages-projects.tsx';
 import { FeaturesPage, FeatureDetail, FeatureWizard } from './features.tsx';
 import { Kanban, Roadmap, Dependencies } from './planning.tsx';
@@ -22,7 +22,7 @@ import { headerTitle, searchShortcut } from './phone-header.ts';
 import { QuickAddDialog } from './quickadd.tsx';
 import { Collection, TrashPage, HistoryPage, SettingsPage } from './pages-misc.tsx';
 
-export interface ProjectCtx { project: Entity; reload: () => void }
+export interface ProjectCtx { project: Entity; reload: () => void; error: string | null; errorStatus?: number }
 export const useProject = () => useOutletContext<ProjectCtx>();
 
 function Login({ onDone }: { onDone: () => void }) {
@@ -185,7 +185,7 @@ function Shell() {
             <Button variant="ghost" onClick={logOut}>Log out</Button></div>
         </header>
         <main className="mx-auto max-w-6xl p-4 md:p-8">
-          <Outlet context={{ project: project.data?.entity, reload: project.reload }} />
+          <Outlet context={{ project: project.data?.entity, reload: project.reload, error: project.error, errorStatus: project.errorStatus }} />
         </main>
       </div>
     </div>
@@ -200,8 +200,15 @@ function QuickAddHost() {
 
 function ProjectGate() {
   const { pid } = useParams();
-  const ctx = useOutletContext<{ project?: Entity; reload: () => void }>();
-  if (!ctx.project || ctx.project.id !== pid) return <p className="text-muted">Loading…</p>;
+  const ctx = useOutletContext<Omit<ProjectCtx, 'project'> & { project?: Entity }>();
+  if (ctx.errorStatus === 404) return (
+    <LoadState error="This project is not here any more. It may be in the Trash.">
+      <div className="mt-2 flex flex-wrap gap-x-5">
+        <Link className="inline-flex min-h-11 items-center text-accent underline" to="/projects">My Projects</Link>
+        <Link className="inline-flex min-h-11 items-center text-accent underline" to="/trash">Trash</Link>
+      </div>
+    </LoadState>);
+  if (!ctx.project || ctx.project.id !== pid) return <LoadState error={ctx.error} onRetry={ctx.reload} />;
   const base = `/p/${pid}`;
   return <ScopeContext.Provider value={{ nodeId: null, includeInside: false, ids: null, base, projectBase: base }}><Outlet context={ctx} /><QuickAddHost /></ScopeContext.Provider>;
 }
@@ -210,7 +217,7 @@ export function App() {
   const [state, setState] = useState<'loading' | StartState>('loading');
   const check = async () => setState(await startState(api.authStatus));
   useEffect(() => { setUnauthorizedHandler(() => setState('out')); check(); }, []);
-  if (state === 'loading') return <p className="p-8 text-muted">Loading…</p>;
+  if (state === 'loading') return <div className="p-8"><LoadState error={null} /></div>;
   if (state === 'offline') return <Offline onRetry={check} />;
   if (state === 'out') return <Login onDone={() => setState('in')} />;
   return (

@@ -4,7 +4,7 @@ import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { Summary } from './api.ts';
-import { Button, Card, Empty, PageHeader, Progress, StatusBadge, fmtDate, useAsync } from './ui.tsx';
+import { Button, Card, Empty, LoadState, PageHeader, Progress, StatusBadge, fmtDate, useAsync } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { StatusControl } from './status.tsx';
@@ -34,8 +34,7 @@ function ProjectCard({ p, s }: { p: Entity; s: Summary }) {
 export function Overview() {
   const ov = useAsync(() => api.overview(), []);
   const recent = useAsync(() => api.recent(), []);
-  if (ov.error) return <p className="text-bad">{ov.error}</p>;
-  if (!ov.data) return <p className="text-muted">Loading…</p>;
+  if (!ov.data) return <LoadState error={ov.error} onRetry={() => { ov.reload(); recent.reload(); }} />;
   return (
     <>
       <PageHeader title="Overview" help="Where every project stands. Everything here comes from what you entered." actions={<Link to="/projects/new"><Button variant="primary">New project</Button></Link>} />
@@ -62,13 +61,17 @@ export function Overview() {
 
 export function Projects() {
   const ov = useAsync(() => api.overview(), []);
+  const nav = useNavigate();
   const [q, setQ] = useState('');
   const items = (ov.data ?? []).filter((x) => !q || (x.project.title + x.project.data.description).toLowerCase().includes(q.toLowerCase()));
   return (
     <>
       <PageHeader title="My Projects" actions={<Link to="/projects/new"><Button variant="primary">New project</Button></Link>} />
       <input aria-label="Search projects" placeholder="Search projects…" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 max-w-sm" />
-      {ov.data && items.length === 0 ? <Empty>No projects found.</Empty> : <div className="grid gap-4 md:grid-cols-2">{items.map(({ project, summary }) => <ProjectCard key={project.id} p={project} s={summary} />)}</div>}
+      {!ov.data ? <LoadState error={ov.error} onRetry={ov.reload} />
+        : ov.data.length === 0 && !q ? <Empty><p className="mb-3">You have no projects yet. Start one for the thing you want to build.</p><Button variant="primary" className="min-h-11" onClick={() => nav('/projects/new')}>New project</Button></Empty>
+        : items.length === 0 ? <Empty>No projects found.</Empty>
+        : <div className="grid gap-4 md:grid-cols-2">{items.map(({ project, summary }) => <ProjectCard key={project.id} p={project} s={summary} />)}</div>}
     </>
   );
 }
@@ -125,7 +128,7 @@ export function ProjectDashboard() {
   const issuesList = useAsync(() => api.list({ project: project.id, kind: 'issue' }), [project.id]);
   const issuesOpen = (issuesList.data ?? []).filter((i) => ['Open', 'Confirmed', 'In progress'].includes(i.status)).length;
   const s = sum.data;
-  if (!s) return <p className="text-muted">Loading…</p>;
+  if (!s) return <LoadState error={sum.error} onRetry={() => { for (const x of [sum, phases, feats, tasks, parts, issuesList]) x.reload(); }} />;
   const today = new Date().toISOString().slice(0, 10);
   const upcoming = (phases.data ?? []).filter((p) => p.data.end && p.data.end >= today && p.status !== 'Completed');
   const attention = {

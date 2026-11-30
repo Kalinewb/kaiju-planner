@@ -4,7 +4,7 @@ import { KINDS } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
 import { api } from './api.ts';
 import type { AttentionItem } from './api.ts';
-import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, cx, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, cx, useAsync, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { toast } from './toast.tsx';
 
@@ -65,8 +65,7 @@ export function NeedsYou() {
     try { const r = await api.approveMany(project.id, [d.id]); if (r.skipped.length) setErr(`Not approved: ${r.skipped.map((x) => x.reason).join('; ')}`); else toast(`Approved "${d.title || 'Untitled'}"`); att.reload(); } catch (x) { setErr((x as Error).message); }
   }
 
-  if (att.error) return <p className="text-bad">{att.error}</p>;
-  if (!att.data) return <p className="text-muted">Loading…</p>;
+  if (!att.data) return <LoadState error={att.error} onRetry={() => { att.reload(); parts.reload(); }} />;
   const a = att.data;
   return (
     <>

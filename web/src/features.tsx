@@ -4,7 +4,7 @@ import { FEATURE_STATUSES, KINDS, LINK_TYPES, hasUnapprovedChanges } from '../..
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import type { Brief } from './api.ts';
-import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, fmtDate, useAsync, cx } from './ui.tsx';
+import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, fmtDate, useAsync, cx, LoadState } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -104,8 +104,15 @@ export function FeatureDetail() {
     const mine = (links.data ?? []).filter((l) => (l.from_id === e.id || l.to_id === e.id) && l.type !== 'phase_feature').map(mk).filter((x) => x.other);
     return { confirmed: mine.filter((x) => x.l.confirmed), possible: mine.filter((x) => !x.l.confirmed) };
   }, [e, links.data, all.data]);
-  if (f.error) return <p className="text-bad">{f.error}</p>;
-  if (!e) return <p className="text-muted">Loading…</p>;
+  if (f.errorStatus === 404) return (
+    <LoadState error="This feature is not here any more. It may be in the Trash.">
+      <div className="mt-2 flex flex-wrap gap-x-5">
+        <Link className="inline-flex min-h-11 items-center text-accent underline" to={`${scope.base}/features`}>All features</Link>
+        <Link className="inline-flex min-h-11 items-center text-accent underline" to="/trash">Trash</Link>
+      </div>
+    </LoadState>);
+  // A failed refresh keeps the feature (and anything being typed) on screen.
+  if (!e || e.id !== fid) return <LoadState error={f.error} onRetry={() => { for (const x of [f, parts, tasks, links, all, phases]) x.reload(); }} />;
   const myTasks = (tasks.data ?? []).filter((t) => t.data.feature_id === e.id);
   const inPhases = (links.data ?? []).filter((l) => l.type === 'phase_feature' && l.from_id === e.id).map((l) => (phases.data ?? []).find((p) => p.id === l.to_id)).filter(Boolean) as Entity[];
   async function setStatus(s: string, confirmed = false) {

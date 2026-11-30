@@ -4,7 +4,7 @@ import { COND_OPS_BY_TYPE, ELEMENTS, ELEMENT_BY_TYPE, ICONS, buildDesignSpec, cl
 import type { El, ElementDef, Prop } from '../../shared/uikit.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
-import { Button, Confirm, Empty, cx, useAsync } from './ui.tsx';
+import { Button, Confirm, Empty, cx, useAsync, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { removeWithUndo } from './undo.ts';
@@ -362,7 +362,7 @@ export function DesignPage() {
   const groups = ['Layout', 'Controls', 'Feedback', 'Not in the kit yet'].map((g) => ({ g, items: matches.filter((e) => e.group === g) })).filter((x) => x.items.length);
   const nameOf = (e: El) => e.props.label || e.props.title || e.props.text || ELEMENT_BY_TYPE[e.type].label;
 
-  if (!all.data) return <p className="text-muted">Loading…</p>;
+  if (!all.data) return <LoadState error={all.error} onRetry={() => { for (const x of [all, comp, partsList, issues]) x.reload(); }} />;
   if (pages.length === 0) return (
     <Empty><p className="mb-1 font-medium">Design the screens of {comp.data?.entity.title ?? 'this component'}</p>
       <p className="mb-3 text-sm">Build each page from the UI kit's elements, then hand Claude Code a written spec. A page is one screen, for example "Main" or "Settings".</p>
