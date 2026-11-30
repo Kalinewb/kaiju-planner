@@ -42,7 +42,7 @@ export interface Summary {
   openQuestions: { id: string; kind: string; title: string; field: string; flag: string }[];
   recent: HistoryItem[];
 }
-export interface HistoryItem { id: string; project_id: string; entity_id: string; kind: string; action: string; summary: string; actor: string; at: string }
+export interface HistoryItem { id: string; project_id: string; entity_id: string; kind: string; action: string; summary: string; actor: string; via?: string | null; at: string }
 export interface Brief { markdown: string; complete: boolean; questions: string[] }
 
 export interface AiStatus { hasKey: boolean; keyHint: string; enabled: boolean; model: string; models: string[] }

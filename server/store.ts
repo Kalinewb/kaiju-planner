@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { KINDS, FEATURE_NEEDS_APPROVAL } from '../shared/schema.ts';
 import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements } from '../shared/uikit.ts';
@@ -16,6 +17,15 @@ export class HttpError extends Error {
 }
 
 const now = () => new Date().toISOString();
+
+/**
+ * Who is behind the current request when it came in with an access token. Set once by the app's auth middleware;
+ * every history entry written while it is set carries the token's name and power level ("via"), and an entry that
+ * would say "You" says who really did it. That way no route can forget to attribute a token's change.
+ */
+export interface Attribution { actor: string; via: string; logged: number }
+export const attribution = new AsyncLocalStorage<Attribution>();
+
 const J = (v: unknown) => JSON.stringify(v);
 
 type Row = Record<string, any>;
@@ -36,9 +46,16 @@ export class Store {
   constructor(db: DatabaseSync) { this.db = db; }
 
   // ---------- history ----------
+  /** The name to record for a change: "You" becomes the token's actor when a token is making the request. */
+  actorName(actor = 'You'): string {
+    const ctx = attribution.getStore();
+    return ctx && actor === 'You' ? ctx.actor : actor;
+  }
   log(project_id: string | null, entity_id: string | null, kind: string | null, action: string, summary: string, actor = 'You', before?: unknown, after?: unknown) {
-    this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after) VALUES (?,?,?,?,?,?,?,?,?,?)')
-      .run(randomUUID(), project_id, entity_id, kind, action, summary, actor, now(), before === undefined ? null : J(before), after === undefined ? null : J(after));
+    const ctx = attribution.getStore();
+    if (ctx) ctx.logged++;
+    this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after,via) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+      .run(randomUUID(), project_id, entity_id, kind, action, summary, this.actorName(actor), now(), before === undefined ? null : J(before), after === undefined ? null : J(after), ctx?.via ?? null);
   }
   history(project_id: string | null, limit = 200) {
     const rows = project_id
@@ -225,7 +242,8 @@ export class Store {
     if (e.kind === 'feature' && !FEATURE_NEEDS_APPROVAL.includes(status)) status = 'Approved';
     if ((e.kind === 'decision' || e.kind === 'brief')) status = 'Approved';
     this.db.prepare('UPDATE entities SET approved=?, approved_at=?, status=?, updated_at=? WHERE id=?').run(J(e.data), t, status, t, id);
-    this.log(e.project_id ?? id, id, e.kind, 'approved', `You approved ${def.label.toLowerCase()} "${e.title}"`, actor, e.approved, e.data);
+    const by = this.actorName(actor);
+    this.log(e.project_id ?? id, id, e.kind, 'approved', `${by} approved ${def.label.toLowerCase()} "${e.title}"`, by, e.approved, e.data);
     return this.get(id);
   }
 
@@ -396,7 +414,7 @@ export class Store {
     const r = this.db.prepare('SELECT * FROM links WHERE id=?').get(id) as Row | undefined;
     if (!r) throw new HttpError(404, 'Not found');
     this.db.prepare('UPDATE links SET confirmed=1 WHERE id=?').run(id);
-    this.log(r.project_id, id, 'link', 'link', 'You confirmed a possible relationship');
+    this.log(r.project_id, id, 'link', 'link', `${this.actorName()} confirmed a possible relationship`);
   }
   removeLink(id: string) {
     const r = this.db.prepare('SELECT * FROM links WHERE id=?').get(id) as Row | undefined;
@@ -500,38 +518,70 @@ export class Store {
     };
   }
 
-  /** Imports as NEW projects with fresh ids. Never replaces or merges existing data. */
-  import(file: any) {
+  /**
+   * Imports as NEW projects with fresh ids. Never replaces or merges existing data: every row must belong to a project
+   * in the file, and rows that point anywhere else (an existing project or record) are skipped, never attached.
+   * With "by" (the request came with an access token) nothing in the file can claim to be yours: every author and
+   * actor is the token, all text is labelled as AI-written, nothing arrives approved, statuses start as fresh drafts
+   * and the file's history is not copied (the import itself is recorded under the token).
+   */
+  import(file: any, by?: { actor: string; via: string }) {
     if (!file || file.format !== 'kaiju-planner-export' || file.version !== 1 || !Array.isArray(file.entities))
       throw new HttpError(400, 'This is not a Kaiju Planner export file.');
+    const projectIds = new Set<string>(file.entities.filter((e: any) => e?.kind === 'project' && typeof e.id === 'string').map((e: any) => e.id));
+    const keep = file.entities.filter((e: any) => typeof e?.id === 'string' && (e.kind === 'project' || projectIds.has(e.project_id)));
     const map = new Map<string, string>();
-    for (const e of file.entities) map.set(e.id, randomUUID());
-    const m = (id: string | null) => (id ? map.get(id) ?? id : id);
+    for (const e of keep) map.set(e.id, randomUUID());
+    const m = (id: unknown) => (typeof id === 'string' ? map.get(id) : undefined); // only ids created by this import
+    const mp = (id: unknown) => (typeof id === 'string' && projectIds.has(id) ? map.get(id) : undefined);
+    let skipped = file.entities.length - keep.length;
     const suffix = ` (imported ${new Date().toISOString().slice(0, 10)})`;
     this.db.exec('BEGIN');
     try {
       let n = 0;
-      for (const e of file.entities) {
+      for (const e of keep) {
         const def = KINDS[e.kind];
         if (!def) throw new HttpError(400, `Unknown record type "${e.kind}" in file`);
         const data = { ...e.data };
         for (const f of def.fields) if (f.type === 'ref' && data[f.key]) data[f.key] = map.get(data[f.key]) ?? '';
         if (e.kind === 'project') data.name = (data.name || 'Untitled') + suffix;
-        const approved = e.approved ? { ...e.approved } : null;
+        let approved = e.approved ? { ...e.approved } : null;
         if (approved) for (const f of def.fields) if (f.type === 'ref' && approved[f.key]) approved[f.key] = map.get(approved[f.key]) ?? '';
         if (e.kind === 'project' && approved) approved.name = (approved.name || 'Untitled') + suffix;
+        let prov = e.prov ?? {};
+        if (by) {
+          approved = null;
+          prov = Object.fromEntries(Object.entries(data).filter(([, v]) => typeof v === 'string' && v !== '').map(([k]) => [k, 'ai']));
+          if (e.kind === 'feature') data.original_input = '';
+        }
+        const status = by ? def.statuses?.[0] ?? '' : e.status; // a token's import starts as a fresh draft
         this.db.prepare('INSERT INTO entities (id,project_id,kind,status,title,data,prov,flags,approved,approved_at,sort,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(m(e.id), m(e.project_id), e.kind, e.status, e.kind === 'project' ? data.name : e.title, J(data), J(e.prov ?? {}), J(e.flags ?? {}), approved ? J(approved) : null, e.approved_at ?? null, e.sort ?? 0, e.created_at, e.updated_at);
+          .run(m(e.id)!, e.kind === 'project' ? null : mp(e.project_id)!, e.kind, status, e.kind === 'project' ? data.name : e.title, J(data), J(prov), J(e.flags ?? {}), approved ? J(approved) : null, approved ? e.approved_at ?? null : null, e.sort ?? 0, e.created_at, e.updated_at);
         n++;
       }
-      for (const r of file.revisions ?? []) this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(randomUUID(), m(r.entity_id), r.approved_at, J(r.data));
-      for (const l of file.links ?? []) this.db.prepare('INSERT INTO links (id,project_id,from_id,to_id,type,confirmed,source,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(randomUUID(), m(l.project_id), m(l.from_id), m(l.to_id), l.type, l.confirmed ? 1 : 0, l.source, l.note ?? '', l.created_at);
-      for (const c of file.comments ?? []) this.db.prepare('INSERT INTO comments (id,entity_id,project_id,author,body,at) VALUES (?,?,?,?,?,?)').run(randomUUID(), m(c.entity_id), m(c.project_id), c.author, c.body, c.at);
-      for (const h of file.history ?? []) this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after) VALUES (?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), m(h.project_id), m(h.entity_id), h.kind, h.action, h.summary, h.actor, h.at, h.before ? J(h.before) : null, h.after ? J(h.after) : null);
+      if (!by) for (const r of file.revisions ?? []) {
+        if (!m(r.entity_id)) { skipped++; continue; }
+        this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(randomUUID(), m(r.entity_id)!, r.approved_at, J(r.data));
+      }
+      for (const l of file.links ?? []) {
+        if (!mp(l.project_id) || !m(l.from_id) || !m(l.to_id)) { skipped++; continue; }
+        this.db.prepare('INSERT INTO links (id,project_id,from_id,to_id,type,confirmed,source,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(randomUUID(), mp(l.project_id)!, m(l.from_id)!, m(l.to_id)!, l.type, l.confirmed ? 1 : 0, by ? 'ai' : l.source, l.note ?? '', l.created_at);
+      }
+      for (const c of file.comments ?? []) {
+        if (!mp(c.project_id) || !m(c.entity_id)) { skipped++; continue; }
+        this.db.prepare('INSERT INTO comments (id,entity_id,project_id,author,body,at) VALUES (?,?,?,?,?,?)').run(randomUUID(), m(c.entity_id)!, mp(c.project_id)!, by ? by.actor : c.author, c.body, c.at);
+      }
+      // A token's import does not bring the file's history: its wording and authors could not be checked.
+      // The import itself is recorded below, under the token.
+      if (!by) for (const h of file.history ?? []) {
+        if (!mp(h.project_id)) { skipped++; continue; }
+        // a history row may name something that no longer exists (a deleted record, a relationship); it then points at nothing
+        this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after,via) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), mp(h.project_id)!, m(h.entity_id) ?? null, h.kind, h.action, h.summary, h.actor, h.at, h.before ? J(h.before) : null, h.after ? J(h.after) : null, typeof h.via === 'string' ? h.via : null);
+      }
       this.db.exec('COMMIT');
-      const projects = file.entities.filter((e: any) => e.kind === 'project').map((e: any) => m(e.id));
-      for (const p of projects) this.log(p, null, 'project', 'imported', 'Project imported from an export file', 'You');
-      return { imported: n, projects };
+      const projects = keep.filter((e: any) => e.kind === 'project').map((e: any) => m(e.id)!);
+      for (const p of projects) this.log(p, null, 'project', 'imported', 'Project imported from an export file', by ? by.actor : 'You');
+      return { imported: n, projects, skipped };
     } catch (err) { this.db.exec('ROLLBACK'); throw err; }
   }
 }

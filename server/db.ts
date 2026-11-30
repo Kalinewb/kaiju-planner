@@ -106,5 +106,8 @@ export function openDb(path: string): DatabaseSync {
   // Older databases: tokens gain a power level. Existing tokens stay draft-only.
   const cols = db.prepare('PRAGMA table_info(api_tokens)').all() as { name: string }[];
   if (!cols.some((c) => c.name === 'scope')) db.exec("ALTER TABLE api_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'drafts'");
+  // Older databases: history records which access token (name and power level) made a change.
+  const hcols = db.prepare('PRAGMA table_info(history)').all() as { name: string }[];
+  if (!hcols.some((c) => c.name === 'via')) db.exec('ALTER TABLE history ADD COLUMN via TEXT');
   return db;
 }

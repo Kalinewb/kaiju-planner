@@ -7,9 +7,9 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, relative } from 'node:path';
-import { Auth, ApiTokens, LoginLimiter, isPrivateIp, MIN_PASSWORD } from './auth.ts';
+import { Auth, ApiTokens, LoginLimiter, isPrivateIp, MIN_PASSWORD, tokenMay, scopeNeeded } from './auth.ts';
 import { bulkImport } from './bulk.ts';
-import { Store, HttpError } from './store.ts';
+import { Store, HttpError, attribution } from './store.ts';
 import { buildBrief } from '../shared/brief.ts';
 import { KINDS, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
 import { buildIssueBrief } from '../shared/issue-brief.ts';
@@ -34,6 +34,28 @@ export interface AppOptions {
 
 
 const COOKIE = 'kaiju_session';
+const tokenPwKey = (id: string) => `pw-token:${id}`; // wrong current passwords sent with one token
+const ipPwKey = (ip: string) => `pw-ip:${ip}`;       // ... and from one address, whatever the token
+
+/** Fields an agent wrote are labelled as Claude's text. */
+const aiProv = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(data).filter(([k, v]) => typeof v === 'string' && v !== '' && k !== 'origin').map(([k]) => [k, 'ai' as const]));
+
+/** Plain words for a token's change that the store does not describe itself. */
+function tokenAction(method: string, path: string): string {
+  const known: [string, RegExp, string][] = [
+    ['POST', /^\/api\/auth\/change-password$/, 'Changed the password'],
+    ['POST', /^\/api\/tokens$/, 'Created an access token'],
+    ['DELETE', /^\/api\/tokens\/[^/]+$/, 'Revoked an access token'],
+    ['POST', /^\/api\/ai\/settings$/, 'Changed the Claude assistant settings'],
+    ['POST', /^\/api\/trash\/empty$/, 'Emptied the trash (permanently)'],
+    ['DELETE', /^\/api\/trash\/[^/]+$/, 'Permanently deleted one item from the trash'],
+    ['POST', /^\/api\/reorder$/, 'Changed the order of items'],
+    ['POST', /^\/api\/files$/, 'Uploaded a picture'],
+    ['POST', /^\/api\/ai\/chat$/, 'Asked the Claude assistant'],
+    ['DELETE', /^\/api\/ai\/chat\/[^/]+$/, 'Cleared the Claude assistant chat'],
+  ];
+  return known.find(([m, re]) => m === method && re.test(path))?.[2] ?? `${method} ${path}`;
+}
 
 // The request body, which must be a JSON object. Anything else is the caller's mistake (400), not a server fault.
 async function jsonObject(c: Context<any>): Promise<any> {
@@ -46,7 +68,9 @@ export function createApp(o: AppOptions) {
   const { store, auth } = o;
   const limiter = o.limiter ?? new LoginLimiter();
   const tokens = new ApiTokens(store.db);
-  const app = new Hono<{ Variables: { principal: 'owner' | 'claude'; scope: string } }>();
+  // principal: 'owner' = you, or an admin/full token acting with your powers; 'claude' = a drafts or manager token.
+  // actor: the name written in the history and on comments. agent: the request came with an access token.
+  const app = new Hono<{ Variables: { principal: 'owner' | 'claude'; scope: string; actor: string; agent: boolean; tokenId: string; tokenName: string } }>();
 
   const socketIp = (c: Context<any>): string => {
     try { return (getConnInfo(c).remote.address ?? 'unknown').replace(/^::ffff:/, ''); } catch { return 'unknown'; }
@@ -128,8 +152,7 @@ export function createApp(o: AppOptions) {
   app.use('/api/*', async (c, next) => {
     const authz = c.req.header('authorization');
     if (authz?.startsWith('Bearer ')) {
-      // Access token for Claude Code: can read, add drafts and suggest. A manager token can also set statuses (including
-      // Completed), comment, delete records (not projects) and restore them. No token can approve or change settings.
+      // Access token for Claude Code. What each power level may call is decided in one place: tokenMay() in auth.ts.
       const ip = clientIp(c);
       if (!isHttps(c) && !isPrivateIp(ip)) return c.json({ error: 'Tokens are only accepted over HTTPS when you are not on your home network.' }, 403);
       const wait = limiter.retryAfter(ip);
@@ -137,30 +160,57 @@ export function createApp(o: AppOptions) {
       const tok = tokens.verify(authz.slice(7).trim());
       if (!tok) { limiter.fail(ip); return c.json({ error: 'Invalid or revoked token.' }, 401); }
       const m = c.req.method; const path = c.req.path;
-      const allowed = (m === 'GET' && !/^\/api\/(auth|ai|tokens)(\/|$)/.test(path))
-        || (m === 'POST' && (path === '/api/entities' || path === '/api/links' || path === '/api/bulk' || path === '/api/files'))
-        || (m === 'PATCH' && /^\/api\/entities\/[^/]+$/.test(path))
-        || (tok.scope === 'manager' && m === 'POST' && /^\/api\/entities\/[^/]+\/(status|comments)$/.test(path))
-        || (tok.scope === 'manager' && m === 'DELETE' && /^\/api\/entities\/[^/]+$/.test(path))
-        || (tok.scope === 'manager' && m === 'POST' && /^\/api\/trash\/[^/]+\/restore$/.test(path));
-      if (!allowed) return c.json({ error: 'This token cannot do that. Changing statuses, commenting, deleting and restoring need a manager token. Approving and settings can only be done by you in the app.' }, 403);
-      c.set('principal', 'claude'); c.set('scope', tok.scope);
-      return next();
+      if (!tokenMay(tok.scope, m, path)) {
+        const need = scopeNeeded(m, path);
+        const what = need === 'manager' ? 'Changing statuses, commenting, deleting and restoring need a "manager" token.'
+          : need === 'admin' ? 'Approving, verifying issues, confirming relationships, briefs, settings, imports and deleting projects need an "admin" token.'
+          : 'Changing the password and creating, listing or revoking tokens need a "full" token.';
+        return c.json({ error: `This token cannot do that. It has the "${tok.scope}" power level and this needs "${need}". ${what} The owner can create a stronger token in Settings, or do it in the app.`, needs_scope: need, token_scope: tok.scope }, 403);
+      }
+      // admin and full act with the owner's powers; drafts and manager stay on the restricted Claude paths
+      c.set('principal', tok.scope === 'admin' || tok.scope === 'full' ? 'owner' : 'claude');
+      c.set('scope', tok.scope); c.set('actor', 'Claude Code'); c.set('agent', true); c.set('tokenId', tok.id); c.set('tokenName', tok.name);
+      // Everything this request writes to the history names the token. A write that the store does not log by
+      // itself (settings, tokens, trash, uploads) still gets one plain entry, so the owner can see what an agent did.
+      const ctx = { actor: 'Claude Code', via: `${tok.name} (${tok.scope} token)`, logged: 0 };
+      const changes = () => (store.db.prepare('SELECT total_changes() AS n').get() as { n: number }).n;
+      return attribution.run(ctx, async () => {
+        const before = changes();
+        await next();
+        if (m !== 'GET' && m !== 'HEAD' && c.res.status < 400 && ctx.logged === 0 && changes() !== before)
+          store.log(null, null, null, 'token', tokenAction(m, path), 'Claude Code');
+      });
     }
     if (!auth.validSession(getCookie(c, COOKIE))) return c.json({ error: 'Please log in.' }, 401);
-    c.set('principal', 'owner');
+    c.set('principal', 'owner'); c.set('actor', 'You'); c.set('agent', false);
     await next();
   });
 
   app.post('/api/auth/change-password', async (c) => {
     const b = await c.req.json().catch(() => ({}));
-    if (typeof b.current !== 'string' || !auth.check(b.current)) return c.json({ error: 'Your current password is wrong.' }, 401);
+    const agent = c.get('agent');
+    // Wrong guesses through a token count against that token (5 free tries) AND the address it comes from (15, looser,
+    // so one bad token does not lock out the others). New tokens therefore do not buy new guesses.
+    if (agent) {
+      const wait = Math.max(limiter.retryAfter(tokenPwKey(c.get('tokenId'))), limiter.retryAfter(ipPwKey(clientIp(c))));
+      if (wait) return c.json({ error: `Too many wrong passwords. Try again in ${Math.ceil(wait / 60)} minute(s).` }, 429);
+    }
+    if (typeof b.current !== 'string' || !auth.check(b.current)) {
+      if (agent) { limiter.fail(tokenPwKey(c.get('tokenId'))); limiter.fail(ipPwKey(clientIp(c)), 15); }
+      return c.json({ error: 'Your current password is wrong.' }, 401);
+    }
     if (typeof b.next !== 'string' || b.next.length < MIN_PASSWORD) return c.json({ error: `The new password must be at least ${MIN_PASSWORD} characters.` }, 400);
     auth.setPassword(b.next);
+    if (agent) return c.json({ ok: true }); // a token gets no login cookie; you log in again with the new password
     const { token, maxAge } = auth.createSession();
     setCookie(c, COOKIE, token, { httpOnly: true, sameSite: 'Strict', secure: isHttps(c), path: '/', maxAge });
     return c.json({ ok: true });
   });
+
+  // Who is asking: lets an agent see its own power level before it tries something. Never shows the token itself.
+  app.get('/api/whoami', (c) => c.json(c.get('agent')
+    ? { via: 'token', name: c.get('tokenName'), scope: c.get('scope') }
+    : { via: 'login', name: 'You', scope: 'owner' }));
 
   // ---------- records ----------
   app.get('/api/kinds', (c) => c.json(KINDS));
@@ -168,12 +218,19 @@ export function createApp(o: AppOptions) {
   app.post('/api/entities', async (c) => {
     const b = await jsonObject(c);
     if (c.get('principal') === 'claude') {
-      if (b.kind === 'brief') throw new HttpError(403, 'Briefs are made and approved by you in the app.');
+      if (b.kind === 'brief') throw new HttpError(403, `Briefs are made and approved by you in the app (or with an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
       const data: Record<string, unknown> = { ...(b.data ?? {}) };
       delete data.original_input;
       if (b.kind === 'feature') { data.origin = 'Imported by Claude Code'; data.original_input = ''; }
       const prov = Object.fromEntries(Object.entries(data).filter(([k, v]) => typeof v === 'string' && v !== '' && k !== 'origin').map(([k]) => [k, 'ai' as const]));
       return c.json(store.create({ kind: b.kind, project_id: b.project_id, data, status: b.kind === 'feature' ? 'Proposed' : undefined, flags: b.flags, prov, actor: 'Claude Code' }), 201);
+    }
+    if (c.get('agent')) {
+      // admin/full token: your powers (any status, briefs), but what it writes is still labelled as Claude's text and
+      // starts unapproved, like anything new. It becomes approved only when it is approved.
+      const data: Record<string, unknown> = { ...(b.data ?? {}) };
+      if (b.kind === 'feature') data.original_input = ''; // "your original words" are never written by an agent
+      return c.json(store.create({ kind: b.kind, project_id: b.project_id, data, status: b.status, flags: b.flags, prov: aiProv(data), actor: 'Claude Code' }), 201);
     }
     return c.json(store.create({ kind: b.kind, project_id: b.project_id, data: b.data, status: b.status, flags: b.flags }), 201);
   });
@@ -190,6 +247,11 @@ export function createApp(o: AppOptions) {
       const prov = Object.fromEntries(Object.keys(data).map((k) => [k, 'ai' as const]));
       return c.json(store.update(c.req.param('id'), { data, flags: b.flags, prov, actor: 'Claude Code' }));
     }
+    if (c.get('agent')) {
+      const data: Record<string, unknown> = { ...(b.data ?? {}) };
+      delete data.original_input;
+      return c.json(store.update(c.req.param('id'), { data, flags: b.flags, prov: Object.fromEntries(Object.keys(data).map((k) => [k, 'ai' as const])), actor: 'Claude Code' }));
+    }
     return c.json(store.update(c.req.param('id'), { data: b.data, flags: b.flags }));
   });
   app.post('/api/entities/:id/status', async (c) => {
@@ -197,17 +259,22 @@ export function createApp(o: AppOptions) {
     if (c.get('principal') === 'claude') {
       // The owner gave this token the power to change statuses, but every change needs a stated reason.
       const target = store.get(c.req.param('id'));
-      if (target.kind === 'issue' && ISSUE_OWNER_ONLY.includes(b.status)) throw new HttpError(403, `Only you can set an issue to "${b.status}". Claude can say "Fixed (needs retest)" and you verify it.`);
+      if (target.kind === 'issue' && ISSUE_OWNER_ONLY.includes(b.status)) throw new HttpError(403, `Only you can set an issue to "${b.status}" (or an "admin" or "full" token; this one is "${c.get('scope')}"). Claude can say "Fixed (needs retest)" and you verify it.`, { needs_scope: 'admin', token_scope: c.get('scope') });
       const note = typeof b.note === 'string' ? b.note.trim() : '';
       if (note.length < 3) throw new HttpError(400, 'Say why in "note" (at least 3 characters). Every status change by Claude needs a reason.');
       return c.json(store.setStatus(c.req.param('id'), b.status, true, 'Claude Code', note.slice(0, 1000)));
+    }
+    if (c.get('agent')) {
+      // admin/full: your powers (Verified, Won't fix, Completed); a note, when given, is kept as a comment
+      const note = typeof b.note === 'string' ? b.note.trim().slice(0, 1000) : '';
+      return c.json(store.setStatus(c.req.param('id'), b.status, b.confirmed === true || note.length >= 3, 'Claude Code', note));
     }
     return c.json(store.setStatus(c.req.param('id'), b.status, b.confirmed === true));
   });
   app.get('/api/entities/:id/comments', (c) => { store.get(c.req.param('id')); return c.json(store.comments(c.req.param('id'))); });
   app.post('/api/entities/:id/comments', async (c) => {
     const b = await c.req.json().catch(() => ({}));
-    return c.json(store.addComment(c.req.param('id'), String(b.body ?? ''), c.get('principal') === 'claude' ? 'Claude Code' : 'You'), 201);
+    return c.json(store.addComment(c.req.param('id'), String(b.body ?? ''), c.get('actor')), 201);
   });
   app.delete('/api/comments/:id', (c) => { store.removeComment(c.req.param('id')); return c.json({ ok: true }); });
   app.get('/api/projects/:id/comment-counts', (c) => c.json(store.commentCounts(c.req.param('id'))));
@@ -216,15 +283,15 @@ export function createApp(o: AppOptions) {
     const id = c.req.param('id');
     if (c.get('principal') === 'claude') {
       // Allowed with a manager token because everything is snapshotted first and can be restored. Whole projects stay owner-only.
-      if (store.get(id).kind === 'project') throw new HttpError(403, 'Deleting a whole project is something only you can do.');
+      if (store.get(id).kind === 'project') throw new HttpError(403, `Deleting a whole project is something only you can do (or an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
       const reason = (c.req.query('reason') ?? '').trim();
       if (reason.length < 3) throw new HttpError(400, 'Say why in "reason" (at least 3 characters). Every deletion by Claude needs a reason.');
       return c.json({ ok: true, trash_id: store.remove(id, true, 'Claude Code', reason.slice(0, 1000)) });
     }
-    return c.json({ ok: true, trash_id: store.remove(id, c.req.query('force') === '1', 'You', (c.req.query('reason') ?? '').slice(0, 1000)) });
+    return c.json({ ok: true, trash_id: store.remove(id, c.req.query('force') === '1', c.get('actor'), (c.req.query('reason') ?? '').slice(0, 1000)) });
   });
   app.get('/api/trash', (c) => c.json(store.trash(c.req.query('project'))));
-  app.post('/api/trash/:id/restore', (c) => c.json(store.restore(c.req.param('id'), c.get('principal') === 'claude' ? 'Claude Code' : 'You')));
+  app.post('/api/trash/:id/restore', (c) => c.json(store.restore(c.req.param('id'), c.get('actor'))));
   app.delete('/api/trash/:id', (c) => { store.purgeTrash(c.req.param('id')); return c.json({ ok: true }); });
   app.post('/api/trash/empty', (c) => { store.purgeTrash(); return c.json({ ok: true }); });
   app.post('/api/reorder', async (c) => { const b = await jsonObject(c); store.reorder(b.ids); return c.json({ ok: true }); });
@@ -238,7 +305,7 @@ export function createApp(o: AppOptions) {
   app.post('/api/links', async (c) => {
     const b = await jsonObject(c);
     if (c.get('principal') === 'claude') return c.json(store.addLink({ project_id: b.project_id, from_id: b.from_id, to_id: b.to_id, type: b.type, note: typeof b.note === 'string' ? b.note : '', source: 'ai', confirmed: false, actor: 'Claude Code' }), 201);
-    return c.json(store.addLink(b), 201);
+    return c.json(store.addLink({ ...b, actor: c.get('actor') }), 201);
   });
   app.post('/api/bulk', bodyLimit({ maxSize: 5 * 1024 * 1024 }), async (c) => {
     const b = await c.req.json().catch(() => null);
@@ -331,10 +398,20 @@ export function createApp(o: AppOptions) {
   // Access tokens (owner only)
   app.get('/api/tokens', (c) => c.json(tokens.list()));
   app.post('/api/tokens', async (c) => {
+    // A token locked out for guessing the password may not make fresh tokens to keep guessing with.
+    if (c.get('agent')) {
+      const wait = Math.max(limiter.retryAfter(tokenPwKey(c.get('tokenId'))), limiter.retryAfter(ipPwKey(clientIp(c))));
+      if (wait) return c.json({ error: `This token is locked out after wrong passwords, so it cannot create tokens. Try again in ${Math.ceil(wait / 60)} minute(s).` }, 429);
+    }
     const b = await c.req.json().catch(() => ({}));
     try { return c.json(tokens.create(String(b.name ?? ''), String(b.scope ?? 'drafts')), 201); } catch (e) { throw new HttpError(400, (e as Error).message); }
   });
-  app.delete('/api/tokens/:id', (c) => { tokens.revoke(c.req.param('id')); return c.json({ ok: true }); });
+  app.delete('/api/tokens/:id', (c) => {
+    // A full token may revoke other tokens, but not the one it is using: that would cut the agent off halfway through
+    // its work. You revoke it in Settings (or with another full token).
+    if (c.get('agent') && c.req.param('id') === c.get('tokenId')) throw new HttpError(409, 'This is the token making this request, so it cannot revoke itself. Revoke it in the app under Settings → Claude Code access.');
+    tokens.revoke(c.req.param('id')); return c.json({ ok: true });
+  });
   app.post('/api/links/:id/confirm', (c) => { store.confirmLink(c.req.param('id')); return c.json({ ok: true }); });
   app.delete('/api/links/:id', (c) => { store.removeLink(c.req.param('id')); return c.json({ ok: true }); });
 
@@ -359,7 +436,8 @@ export function createApp(o: AppOptions) {
   app.post('/api/import', bodyLimit({ maxSize: 50 * 1024 * 1024 }), async (c) => {
     const file = await c.req.json().catch(() => null);
     const backup = o.safetyCopy ? o.safetyCopy() : null; // always keep what you have before changing anything
-    const r = store.import(file);
+    // With a token, nothing in the file may speak for you: authors, actors and the token are rewritten.
+    const r = store.import(file, c.get('agent') ? { actor: `Claude Code (${c.get('tokenName')})`, via: `${c.get('tokenName')} (${c.get('scope')} token)` } : undefined);
     return c.json({ ...r, safetyCopy: backup });
   });
 
