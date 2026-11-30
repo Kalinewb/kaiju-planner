@@ -101,11 +101,48 @@ test('fresh tokens cannot be used for unlimited guessing', async () => {
   const late = { as: as(next.json.token) };
   assert.equal((await wrong(late)).status, 401);
   assert.equal((await wrong(late)).status, 429);
-  assert.equal((await maker.as('POST', '/api/tokens', { name: 'again', scope: 'full' })).status, 429);
+  // no token is locked on its own now, so the maker may create one, but it buys no try while the address is locked
+  const during = await maker.as('POST', '/api/tokens', { name: 'during the lock', scope: 'full' });
+  assert.equal(during.status, 201);
+  assert.equal((await wrong({ as: as(during.json.token) })).status, 429);
   clock.t += 1 * MIN + 1000; // 1 minute is no longer enough
   assert.equal((await wrong(late)).status, 429);
   clock.t += 1 * MIN;
   assert.equal((await wrong(late)).status, 401);
+});
+
+test('an old typo from another token does not make one guesser count as several', async () => {
+  const { mkToken, wrong, limiter, clock } = await setup();
+  const [a, b, c] = [await mkToken('A'), await mkToken('B'), await mkToken('C')];
+  assert.equal((await wrong(b)).status, 401); // B makes one typo
+  clock.t += 3 * 24 * 60 * MIN; // days later, A alone guesses 14 times, waiting out each of its own lockouts
+  for (let i = 0; i < 14; i++) { clock.t += 61 * MIN; assert.equal((await wrong(a)).status, 401); }
+  assert.ok(limiter.retryAfter(`pw-ip:${ADDR}`) > 0); // the address is locked, by tries from A and B
+  assert.equal((await a.as('POST', '/api/tokens', { name: 'from A', scope: 'full' })).status, 429);
+  const mintC = await c.as('POST', '/api/tokens', { name: 'from C', scope: 'drafts' });
+  assert.equal(mintC.status, 201); // C never guessed and only A is locked
+  assert.equal((await b.as('POST', '/api/tokens', { name: 'from B', scope: 'drafts' })).status, 201);
+  assert.equal((await wrong(c)).status, 429); // the address cap still holds for C's password tries
+});
+
+test('a token whose own lock has ended no longer counts as a second guesser', async () => {
+  const { mkToken, wrong, limiter, clock } = await setup();
+  const [a, b, c] = [await mkToken('A'), await mkToken('B'), await mkToken('C')];
+  for (let i = 0; i < 5; i++) assert.equal((await wrong(b)).status, 401); // B locks itself for a minute
+  clock.t += 2 * MIN; // B's lock has ended
+  for (let i = 0; i < 10; i++) { clock.t += 61 * MIN; assert.equal((await wrong(a)).status, 401); }
+  assert.ok(limiter.retryAfter(`pw-ip:${ADDR}`) > 0);
+  assert.equal(limiter.retryAfter(`pw-token:${b.id}`), 0);
+  assert.equal((await c.as('POST', '/api/tokens', { name: 'from C', scope: 'drafts' })).status, 201);
+});
+
+test('while two guessing tokens are locked and the address is too, no token there can create tokens', async () => {
+  const { mkToken, wrong } = await setup();
+  const [a, b, c, d] = [await mkToken('A'), await mkToken('B'), await mkToken('C'), await mkToken('D')];
+  for (const t of [a, b, c]) for (let i = 0; i < 5; i++) assert.equal((await wrong(t)).status, 401);
+  const r = await d.as('POST', '/api/tokens', { name: 'from D', scope: 'full' });
+  assert.equal(r.status, 429);
+  assert.match(r.json.error, /create it in the app under Settings/);
 });
 
 test('the address lock grows like the login lock and stops at one hour', async () => {
@@ -124,11 +161,11 @@ test('the address lock grows like the login lock and stops at one hour', async (
   assert.deepEqual(waits, [1, 2, 4, 8, 16, 32, 60, 60, 60]);
 });
 
-test('the limiter counts the different sources on a key and forgets them when cleared', () => {
+test('the limiter lists the different sources on a key and forgets them when cleared', () => {
   const l = new LoginLimiter(() => 0);
-  assert.equal(l.sources('k'), 0);
-  l.fail('k', 15, 'a'); l.fail('k', 15, 'a'); assert.equal(l.sources('k'), 1);
-  l.fail('k', 15, 'b'); assert.equal(l.sources('k'), 2);
-  l.fail('k'); assert.equal(l.sources('k'), 2); // a try with no source still counts as a try
-  l.ok('k'); assert.equal(l.sources('k'), 0); assert.equal(l.retryAfter('k'), 0);
+  assert.deepEqual(l.sources('k'), []);
+  l.fail('k', 15, 'a'); l.fail('k', 15, 'a'); assert.deepEqual(l.sources('k'), ['a']);
+  l.fail('k', 15, 'b'); assert.deepEqual(l.sources('k'), ['a', 'b']);
+  l.fail('k'); assert.deepEqual(l.sources('k'), ['a', 'b']); // a try with no source still counts as a try
+  l.ok('k'); assert.deepEqual(l.sources('k'), []); assert.equal(l.retryAfter('k'), 0);
 });

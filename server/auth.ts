@@ -78,8 +78,8 @@ export class LoginLimiter {
     if (e.fails >= free) e.until = this.now() + Math.min(60, 2 ** (e.fails - free)) * 60_000;
     this.m.set(key, e);
   }
-  /** How many different sources made the wrong tries counted on this key since it was last cleared. */
-  sources(key: string): number { return this.m.get(key)?.sources?.size ?? 0; }
+  /** The different sources that made the wrong tries counted on this key since it was last cleared. */
+  sources(key: string): string[] { return [...(this.m.get(key)?.sources ?? [])]; }
   ok(key: string) { this.m.delete(key); }
 }
 

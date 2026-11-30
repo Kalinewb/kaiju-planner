@@ -422,14 +422,18 @@ export function createApp(o: AppOptions) {
   app.get('/api/tokens', (c) => c.json(tokens.list()));
   app.post('/api/tokens', async (c) => {
     // A token locked out for guessing the password may not make fresh tokens to keep guessing with.
-    // The address lock stops every token here only when several tokens did the guessing (fresh tokens being used to
-    // buy more tries). When one token alone ran the address count up, its own lock is always at least as long, so it
-    // is held already, and the other tokens here may still create tokens. Password tries stay blocked for all of them.
+    // While the address is locked, every token here is also refused when two or more of the tokens that guessed from
+    // this address are locked out right now: tokens are being used in turn to guess. A token that made one old typo,
+    // or whose own lock has ended, does not count, so one token guessing alone (held by its own lock, which is always
+    // at least as long as the address lock it caused) does not stop the other tokens here from creating tokens.
+    // This is a second fence only: password tries from a locked address are refused whatever token sends them, so a
+    // token created here buys no extra guesses either way.
     if (c.get('agent')) {
       const own = limiter.retryAfter(tokenPwKey(c.get('tokenId')));
       if (own) return c.json({ error: `This token is locked out after wrong passwords, so it cannot create tokens. Try again in ${Math.ceil(own / 60)} minute(s).` }, 429);
       const addressKey = ipPwKey(clientIp(c));
-      const shared = limiter.sources(addressKey) > 1 ? limiter.retryAfter(addressKey) : 0;
+      const lockedGuessers = limiter.sources(addressKey).filter((id) => limiter.retryAfter(tokenPwKey(id)) > 0).length;
+      const shared = lockedGuessers > 1 ? limiter.retryAfter(addressKey) : 0;
       if (shared) return c.json({ error: `Too many wrong passwords came from this address with several tokens, so no token here can create tokens for now. Try again in ${Math.ceil(shared / 60)} minute(s), or create it in the app under Settings → Claude Code access.` }, 429);
     }
     const b = await c.req.json().catch(() => ({}));
