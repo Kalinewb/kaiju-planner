@@ -178,7 +178,7 @@ Run the same command **inside the container** (console), or on the host:
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Kalinewb/kaiju-planner/main/ct/kaijuplanner.sh)"
 ```
 
-On an existing container it detects the install and updates. Before updating it saves a copy of your database in `/var/lib/kaiju-planner/pre-update-copies/` (never overwriting an earlier copy).
+On an existing container it detects the install and updates. Before updating it saves a copy of your database in `/var/lib/kaiju-planner/pre-update-copies/` (never overwriting an earlier copy). The copy is made as the `kaiju` user. If `kaiju.db` or `pre-update-copies` is a link to somewhere else, or does not belong to the `kaiju` user, the update stops before changing anything, the planner keeps running, and the message says what to fix before you run the update again.
 
 ### Deploying from the build loop (over SSH)
 

@@ -47,24 +47,66 @@ variables
 color
 catch_errors
 
+# ── Update helpers ────────────────────────────────────────────────────────────
+# The data folder belongs to the kaiju user. Everything the update does there is done as that user, never as root,
+# so a link planted there cannot make root read or change another file (the same rules as deploy/remote-update.sh).
+
+# Prints what is wrong with the data folder, in plain words with what to do, or nothing when it is fine.
+data_paths_problem() { # data_dir app_user
+  local dir="$1" user="$2" db="$1/kaiju.db" copies="$1/pre-update-copies"
+  if [[ -L "$dir" ]]; then
+    echo "$dir is a link to another place, not a real folder. Make it a real folder owned by $user, then run the update again."
+  elif [[ -L "$db" ]]; then
+    echo "$db is a link to another file, not your database. Put the real database file there, then run the update again."
+  elif [[ -e "$db" && ! -f "$db" ]]; then
+    echo "$db is not a file. Move it somewhere else and put your database file there, then run the update again."
+  elif [[ -e "$db" && "$(stat -c %U "$db")" != "$user" ]]; then
+    echo "$db does not belong to the $user user. If it is your database, run: chown $user:$user $db  and then run the update again."
+  elif [[ -L "$copies" ]]; then
+    echo "$copies is a link to another place, not a real folder. Rename or remove it, then run the update again."
+  elif [[ -e "$copies" && ( ! -d "$copies" || "$(stat -c %U "$copies")" != "$user" ) ]]; then
+    echo "$copies is not a folder that belongs to the $user user. Rename it (for example to pre-update-copies-old), then run the update again."
+  fi
+}
+
+# Copies the live database, as the app user, to a new file in pre-update-copies (never over an earlier copy).
+# Prints the new copy's path, or nothing when there is no database yet. Fails if the folder is not safe or the copy
+# could not be made.
+save_data_copy() { # data_dir app_user label
+  local dir="$1" user="$2" label="$3" db="$1/kaiju.db" copies="$1/pre-update-copies" stamp dest n=2
+  [[ -z "$(data_paths_problem "$dir" "$user")" ]] || return 1
+  [[ -f "$db" ]] || return 0
+  runuser -u "$user" -- mkdir -p "$copies" || return 1
+  stamp="$(date +%Y%m%d-%H%M%S)"; dest="$copies/kaiju-$stamp-$label.db"
+  while [[ -e "$dest" || -L "$dest" ]]; do dest="$copies/kaiju-$stamp-$label-$n.db"; n=$((n + 1)); done
+  runuser -u "$user" -- cp --no-clobber --no-dereference "$db" "$dest" || return 1
+  [[ -f "$dest" && ! -L "$dest" ]] || return 1
+  printf '%s' "$dest"
+}
+
 function update_script() {
+  # The paths can be changed with environment variables so deploy/test-ct-update.sh can test this without root.
+  local app_dir="${KAIJU_APP_DIR:-/opt/kaiju-planner}" data_dir="${KAIJU_DATA:-/var/lib/kaiju-planner}"
+  local lock="${KAIJU_UPDATE_LOCK:-/run/kaiju-planner-update.lock}" app_user="${KAIJU_USER:-kaiju}"
+  local problem copy label
+
   header_info
   check_container_storage
   check_container_resources
 
-  if [[ ! -d /opt/kaiju-planner/.git ]]; then
+  if [[ ! -d "$app_dir/.git" ]]; then
     msg_error "No ${APP} Installation Found!"
     exit
   fi
 
   # One update at a time: the same lock deploy/remote-update.sh takes (held until this script exits).
-  exec 9>/run/kaiju-planner-update.lock
+  exec 9>"$lock"
   if ! flock -n 9; then
     msg_error "Another update is running right now. Wait a minute and try again."
     exit
   fi
 
-  cd /opt/kaiju-planner || exit
+  cd "$app_dir" || exit
   msg_info "Checking for updates"
   $STD git fetch --depth 1 origin main
   if [[ "$(git rev-parse HEAD)" == "$(git rev-parse FETCH_HEAD)" ]]; then
@@ -73,18 +115,30 @@ function update_script() {
   fi
   msg_ok "An update is available"
 
+  # Check the data folder before stopping anything.
+  problem="$(data_paths_problem "$data_dir" "$app_user")"
+  if [[ -n "$problem" ]]; then
+    msg_error "Your data folder does not look right, so nothing was updated and ${APP} keeps running. $problem"
+    exit 1
+  fi
+
   msg_info "Stopping ${APP}"
   systemctl stop kaiju-planner
   msg_ok "Stopped ${APP}"
 
-  # Keep a copy of the data before touching anything. -n: never overwrite an existing copy.
+  # Keep a copy of the data before touching anything, made as the app user, never over an existing copy.
   msg_info "Saving a copy of your data"
-  mkdir -p /var/lib/kaiju-planner/pre-update-copies
-  if [[ -f /var/lib/kaiju-planner/kaiju.db ]]; then
-    cp -n /var/lib/kaiju-planner/kaiju.db "/var/lib/kaiju-planner/pre-update-copies/kaiju-$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD).db"
+  label="$(git rev-parse --short HEAD)"
+  if ! copy="$(save_data_copy "$data_dir" "$app_user" "$label")"; then
+    systemctl start kaiju-planner
+    msg_error "Could not save a copy of your data, so nothing was updated and ${APP} was started again. Check that the disk is not full (df -h $data_dir), then run the update again."
+    exit 1
   fi
-  chown -R kaiju:kaiju /var/lib/kaiju-planner
-  msg_ok "Saved a copy of your data"
+  if [[ -n "$copy" ]]; then
+    msg_ok "Saved a copy of your data in $copy"
+  else
+    msg_ok "No data to copy yet"
+  fi
 
   msg_info "Updating ${APP}"
   $STD git reset --hard FETCH_HEAD
