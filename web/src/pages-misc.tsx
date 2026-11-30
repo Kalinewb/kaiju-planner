@@ -13,6 +13,7 @@ import { ConnectClaude } from './connect-claude.tsx';
 import { InstallCard } from './install-card.tsx';
 import { HistoryList } from './history-list.tsx';
 import { useLinkedItem } from './linked-item.ts';
+import { importFailed } from './import-message.ts';
 
 const HELP: Record<string, string> = {
   decision: 'Write down important choices so you can find out later what was decided and why. Nothing is marked decided until you approve it.',
@@ -202,11 +203,11 @@ export function SettingsPage() {
             <Button onClick={() => file.current?.click()}>Import a file…</Button>
             <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={async (e) => {
               const f = e.target.files?.[0]; if (!f) return; setImp('');
-              try { const r = await api.importFile(JSON.parse(await f.text())); setImp(`Imported ${r.imported} records as ${r.projects.length} new project(s). Safety copy kept on the server.`); } catch (x) { setImp('Import failed: ' + (x as Error).message); }
+              try { const r = await api.importFile(JSON.parse(await f.text())); setImp(`Imported ${r.imported} records as ${r.projects.length} new project(s). Safety copy kept on the server.`); } catch (x) { setImp(importFailed(x)); }
               e.target.value = '';
             }} />
           </div>
-          {imp && <p role="status" className="mt-2 text-sm">{imp}</p>}
+          {imp && <p role="status" className="mt-2 text-sm [overflow-wrap:anywhere]">{imp}</p>}
           <p className="mt-3 text-xs text-muted">Regular backups of the whole server are done by Proxmox. Exports are for moving or keeping individual copies.</p>
         </Card>
         <Card><h2 className="mb-2 font-semibold">Change password</h2>

@@ -475,7 +475,8 @@ export function createApp(o: AppOptions) {
     c.header('Content-Disposition', `attachment; filename="kaiju-planner-export-${new Date().toISOString().slice(0, 10)}.json"`);
     return c.json(data);
   });
-  app.post('/api/import', bodyLimit({ maxSize: 50 * 1024 * 1024 }), async (c) => {
+  const importLimit = bodyLimit({ maxSize: 50 * 1024 * 1024, onError: (c) => c.json({ error: 'This file is over 50 MB, the most your planner can import, so nothing was imported. Ask whoever set up your planner to help you move this data.' }, 413) });
+  app.post('/api/import', importLimit, async (c) => {
     const file = await c.req.json().catch(() => null);
     const backup = o.safetyCopy ? o.safetyCopy() : null; // always keep what you have before changing anything
     // With a token, nothing in the file may speak for you: authors, actors and the token are rewritten.

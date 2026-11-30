@@ -4,7 +4,8 @@ import type { LoopUsage } from '../../shared/loopUsage.ts';
 import { connection } from './connection.ts';
 
 const OFFLINE = "Can't reach your planner right now. Check your connection, then try again.";
-const BAD_ANSWER = 'Your planner did not answer properly. Wait a moment, then try again.';
+/** What an ApiError says when the reply carried no words of the planner's own. */
+export const BAD_ANSWER = 'Your planner did not answer properly. Wait a moment, then try again.';
 
 /** The message is shown to people as it is, so it is always plain words. */
 export class ApiError extends Error {
