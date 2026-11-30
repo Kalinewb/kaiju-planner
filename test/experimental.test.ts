@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import ts from 'typescript';
+import { openDb } from '../server/db.ts';
+import { Store } from '../server/store.ts';
+import { Auth, LoginLimiter } from '../server/auth.ts';
+import { createApp } from '../server/app.ts';
+
+// Node cannot read .tsx itself, so compile it as it is imported.
+registerHooks({
+  load(url, context, nextLoad) {
+    if (!url.endsWith('.tsx')) return nextLoad(url, context);
+    const source = ts.transpileModule(readFileSync(new URL(url), 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023 } }).outputText;
+    return { format: 'module', source, shortCircuit: true };
+  },
+});
+const page: string = '../web/src/pages-misc.tsx';
+const { TeamPageSwitch } = await import(page);
+
+async function setup() {
+  const db = openDb(':memory:');
+  const store = new Store(db);
+  const auth = new Auth(db); auth.setPassword('correct horse battery');
+  const app = createApp({ store, auth, trustProxy: true, limiter: new LoginLimiter() });
+  const req = async (method: string, path: string, body?: string, hdr: Record<string, string> = {}) => {
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'x-forwarded-for': '192.168.1.5', ...hdr }, body });
+    const text = await res.text();
+    return { status: res.status, cookie: res.headers.get('set-cookie')?.split(';')[0] ?? '', json: text ? JSON.parse(text) : null };
+  };
+  const { cookie } = await req('POST', '/api/auth/login', JSON.stringify({ password: 'correct horse battery' }));
+  const send = (hdr: Record<string, string>) => (method: string, body?: unknown) => req(method, '/api/experimental', body === undefined ? undefined : JSON.stringify(body), hdr);
+  const owner = send({ cookie });
+  const token = async (scope: string) => {
+    const r = await req('POST', '/api/tokens', JSON.stringify({ name: scope, scope }), { cookie });
+    return send({ authorization: `Bearer ${r.json.token}` });
+  };
+  return { db, req, cookie, owner, token, anonymous: send({}) };
+}
+
+test('experimental: needs a login', async () => {
+  const { anonymous, owner } = await setup();
+  assert.equal((await anonymous('GET')).status, 401);
+  assert.equal((await anonymous('POST', { team_page: true })).status, 401);
+  assert.equal((await owner('GET')).json.team_page, false);
+});
+
+test('experimental: the AI team page is off until someone turns it on', async () => {
+  const { owner } = await setup();
+  const r = await owner('GET');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json, { team_page: false });
+});
+
+test('experimental: the owner can turn it on and off, and it is saved', async () => {
+  const { owner, db } = await setup();
+  const saved = () => (db.prepare("SELECT value FROM settings WHERE key='exp_team_page'").get() as { value: string }).value;
+  for (const [team_page, value] of [[true, '1'], [false, '0']] as const) {
+    const r = await owner('POST', { team_page });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { team_page });
+    assert.deepEqual((await owner('GET')).json, { team_page });
+    assert.equal(saved(), value);
+  }
+});
+
+for (const scope of ['drafts', 'manager']) {
+  test(`experimental: a ${scope} token can read the setting but not change it`, async () => {
+    const { owner, token } = await setup();
+    const agent = await token(scope);
+    assert.deepEqual((await agent('GET')).json, { team_page: false });
+    const r = await agent('POST', { team_page: true });
+    assert.equal(r.status, 403);
+    assert.equal(r.json.needs_scope, 'admin');
+    assert.match(r.json.error, /this needs "admin"/);
+    assert.deepEqual((await owner('GET')).json, { team_page: false });
+  });
+}
+
+for (const scope of ['admin', 'full']) {
+  test(`experimental: ${/^a/.test(scope) ? 'an' : 'a'} ${scope} token can change the setting, and the history says so`, async () => {
+    const { owner, token, db } = await setup();
+    const agent = await token(scope);
+    const r = await agent('POST', { team_page: true });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { team_page: true });
+    assert.deepEqual((await agent('GET')).json, { team_page: true });
+    assert.deepEqual((await owner('GET')).json, { team_page: true });
+    assert.ok(db.prepare("SELECT 1 FROM history WHERE summary='Changed the experimental settings'").get());
+  });
+}
+
+test('experimental: anything that is not true or false is refused in plain words and changes nothing', async () => {
+  const { owner, req, cookie } = await setup();
+  await owner('POST', { team_page: true });
+  for (const body of [{}, { team_page: 'false' }, { team_page: 0 }, { team_page: null }, [false], 'false']) {
+    const r = await owner('POST', body);
+    assert.equal(r.status, 400, JSON.stringify(body));
+    assert.match(r.json.error, /Send/);
+  }
+  const broken = await req('POST', '/api/experimental', 'not json', { cookie });
+  assert.equal(broken.status, 400);
+  assert.deepEqual((await owner('GET')).json, { team_page: true });
+});
+
+test('experimental: the switch in Settings is labelled, finger-sized and shows its state', () => {
+  const html = (on: boolean) => renderToStaticMarkup(createElement(TeamPageSwitch, { on, busy: false, onChange: () => {} }));
+  assert.match(html(false), /^<label class="[^"]*\bmin-h-11\b[^"]*"><input type="checkbox" role="switch"/);
+  assert.match(html(false), /AI team page\..*Turning it off deletes the last update it received\.<\/span><\/label>$/);
+  assert.doesNotMatch(html(false), /checked/);
+  assert.match(html(true), /checked/);
+});

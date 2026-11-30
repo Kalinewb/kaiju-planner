@@ -107,6 +107,10 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 - **What is sent to Anthropic:** your messages and a summary of the current project (definition, parts, feature names and descriptions). Project text is passed as data, with instructions telling Claude to ignore any commands inside it.
 - **The key** lives in the app's database on your server, is never sent back to the browser, and is not part of exports. It *is* in the database file, so it is also in Proxmox backups of the container. Use a key with a spending limit and remove it in Settings if you stop using the assistant.
 
+## Experimental settings
+
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. The page itself is not in this version yet, so the switch is saved but nothing else changes.
+
 ## Claude Code integration (import and manage from your computer)
 
 Claude Code can read your planner and add **drafts** to it, so you can bring in projects you already have. It connects through a small program (an MCP server, `mcp/server.ts`) using an access token.

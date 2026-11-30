@@ -52,6 +52,7 @@ export interface Summary {
 export interface HistoryItem { id: string; project_id: string; entity_id: string; kind: string; action: string; summary: string; actor: string; via?: string | null; at: string }
 export interface Brief { markdown: string; complete: boolean; questions: string[] }
 
+export interface Experimental { team_page: boolean }
 export interface AiStatus { hasKey: boolean; keyHint: string; enabled: boolean; model: string; models: string[] }
 export interface Proposal { kind: 'feature'; data: Record<string, string>; part_id: string; user_said: string; unclear_fields: string[]; open_questions: string[]; my_suggestions: string[] }
 export interface LinkSuggestion { from_id: string; to_id: string; type: string; reason: string }
@@ -77,6 +78,8 @@ export const api = {
   addComment: (id: string, body: string) => req<CommentRow>('POST', `/entities/${id}/comments`, { body }),
   removeComment: (id: string) => req('DELETE', `/comments/${id}`),
   revokeToken: (id: string) => req('DELETE', `/tokens/${id}`),
+  experimental: () => req<Experimental>('GET', '/experimental'),
+  setExperimental: (b: Experimental) => req<Experimental>('POST', '/experimental', b),
   aiStatus: () => req<AiStatus>('GET', '/ai/status'),
   aiSettings: (b: { apiKey?: string; enabled?: boolean; model?: string }) => req<AiStatus>('POST', '/ai/settings', b),
   aiHistory: (pid: string) => req<{ id: string; role: 'user' | 'assistant'; content: string; at: string }[]>('GET', `/ai/chat/${pid}`),

@@ -5,7 +5,7 @@ import { api, ApiError } from './api.ts';
 import type { TokenInfo } from './api.ts';
 import { deleteForGood } from './purge-confirm.ts';
 import type { Question } from './purge-confirm.ts';
-import { Button, Card, Confirm, Drawer, Empty, PageHeader, StatusBadge, fmtDate, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, LoadState, PageHeader, StatusBadge, fmtDate, useAsync } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -156,6 +156,33 @@ function AiSettings() {
   );
 }
 
+export function TeamPageSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-3">
+      <input type="checkbox" role="switch" className="!h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>AI team page.</strong> For people who run an AI build loop on a project: shows what each AI helper is doing. Turning it off deletes the last update it received.</span>
+    </label>
+  );
+}
+
+function ExperimentalSettings() {
+  const st = useAsync(() => api.experimental(), []);
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  async function save(team_page: boolean) {
+    setBusy(true); setErr(''); setMsg('');
+    try { await api.setExperimental({ team_page }); setMsg(team_page ? 'AI team page switched on.' : 'AI team page switched off.'); }
+    catch (x) { setErr(`Could not save the change. ${(x as Error).message} Check the switch, then press it again if needed.`); }
+    finally { st.reload(); setBusy(false); }
+  }
+  return (
+    <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Experimental</h2>
+      <p className="mb-3 text-sm text-muted">Features that are still being tried out. They are off until you switch them on.</p>
+      {st.data && !st.error ? <TeamPageSwitch on={st.data.team_page} busy={busy} onChange={save} /> : <LoadState error={st.error} onRetry={st.reload} />}
+      {err && <div role="alert" className="mt-2 break-words text-bad">{err}</div>}{msg && <div role="status" className="mt-2 text-ok">{msg}</div>}
+    </Card>
+  );
+}
+
 export function SettingsPage() {
   const [cur, setCur] = useState(''); const [next, setNext] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const [imp, setImp] = useState(''); const file = useRef<HTMLInputElement>(null);
@@ -188,6 +215,7 @@ export function SettingsPage() {
         </Card>
         <AiSettings />
         <TokenSettings />
+        <ExperimentalSettings />
       </div>
     </>
   );

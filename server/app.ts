@@ -18,6 +18,7 @@ import { descendantIds, pathTo } from '../shared/tree.ts';
 import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
+import { experimentalSettings, saveExperimentalSettings } from './experimental.ts';
 
 export interface AppOptions {
   store: Store;
@@ -49,6 +50,7 @@ function tokenAction(method: string, path: string): string {
     ['POST', /^\/api\/tokens$/, 'Created an access token'],
     ['DELETE', /^\/api\/tokens\/[^/]+$/, 'Revoked an access token'],
     ['POST', /^\/api\/ai\/settings$/, 'Changed the Claude assistant settings'],
+    ['POST', /^\/api\/experimental$/, 'Changed the experimental settings'],
     ['POST', /^\/api\/trash\/empty$/, 'Emptied the trash (permanently)'],
     ['DELETE', /^\/api\/trash\/[^/]+$/, 'Permanently deleted one item from the trash'],
     ['POST', /^\/api\/reorder$/, 'Changed the order of items'],
@@ -449,6 +451,10 @@ export function createApp(o: AppOptions) {
     const r = store.import(file, c.get('agent') ? { actor: `Claude Code (${c.get('tokenName')})`, via: `${c.get('tokenName')} (${c.get('scope')} token)` } : undefined);
     return c.json({ ...r, safetyCopy: backup });
   });
+
+  // ---------- experimental settings (off until someone turns them on) ----------
+  app.get('/api/experimental', (c) => c.json(experimentalSettings(store.db)));
+  app.post('/api/experimental', async (c) => c.json(saveExperimentalSettings(store.db, await jsonObject(c))));
 
   // ---------- optional Claude assistant (suggestions only) ----------
   const doFetch: FetchLike = o.fetchImpl ?? ((url, init) => fetch(url, init));

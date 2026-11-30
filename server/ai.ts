@@ -7,6 +7,7 @@ import { KINDS } from '../shared/schema.ts';
 import type { Entity } from '../shared/schema.ts';
 import { HttpError } from './store.ts';
 import type { Store } from './store.ts';
+import { getS, setS, delS } from './settings.ts';
 
 const AI_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'];
 const API_URL = 'https://api.anthropic.com/v1/messages';
@@ -16,10 +17,6 @@ const HISTORY_LIMIT = 24;
 export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>;
 
 // ---------- settings (the key stays on the server and is never sent to the browser) ----------
-const getS = (db: DatabaseSync, k: string) => (db.prepare('SELECT value FROM settings WHERE key=?').get(k) as { value: string } | undefined)?.value;
-const setS = (db: DatabaseSync, k: string, v: string) => db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, v);
-const delS = (db: DatabaseSync, k: string) => db.prepare('DELETE FROM settings WHERE key=?').run(k);
-
 export function aiStatus(db: DatabaseSync) {
   const key = getS(db, 'ai_key');
   return {
