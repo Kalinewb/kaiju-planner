@@ -34,11 +34,12 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
   const list = (items.data ?? []).filter((e) => (!scope.ids || scope.ids.has(e.data.part_id)) && (!q || (e.title + JSON.stringify(e.data)).toLowerCase().includes(q.toLowerCase())));
   const groups = kind === 'doc' ? DOC_SECTIONS.map((s) => ({ name: s, items: list.filter((e) => (e.data.section || 'General') === s) })).filter((g) => g.items.length) : [{ name: '', items: list }];
   const reload = () => { setOpen(null); items.reload(); };
+  if (!items.data || !parts.data || !feats.data) return <LoadState error={items.error ?? parts.error ?? feats.error} onRetry={() => { for (const x of [items, parts, feats]) x.reload(); }} />;
   return (
     <>
       <PageHeader title={def.plural} help={HELP[kind]} actions={<Button variant="primary" onClick={() => setOpen('new')}>Add {def.label.toLowerCase()}</Button>} />
       <input aria-label="Search" placeholder="Search…" className="mb-4 max-w-sm" value={q} onChange={(e) => setQ(e.target.value)} />
-      {items.data && list.length === 0 && <Empty>{items.data.length ? 'Nothing matches.' : `No ${def.plural.toLowerCase()} yet.`}</Empty>}
+      {list.length === 0 && <Empty>{items.data.length ? 'Nothing matches.' : `No ${def.plural.toLowerCase()} yet.`}</Empty>}
       {groups.map((g) => (
         <div key={g.name} className="mb-5">
           {g.name && <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">{g.name}</h2>}
@@ -237,20 +238,21 @@ export function TrashPage() {
   const alert = useRef<HTMLDivElement>(null);
   useEffect(() => { if (err) alert.current?.scrollIntoView({ block: 'center' }); }, [err]);
   const name = (id: string | null) => ps.data?.find((p) => p.id === id)?.title ?? '';
+  // Project names only label the rows, so a failure to load them does not hide what can be restored.
+  if (!rows.data) return <LoadState error={rows.error} onRetry={() => { rows.reload(); ps.reload(); }} />;
   return (
     <>
       <PageHeader title="Trash" help="Everything deleted lands here first: records with their comments, relationships and the links that pointed at them, and single comments and relationships you removed. Restore puts it back exactly where it was."
-        actions={rows.data && rows.data.length > 0 && <Button variant="danger" onClick={() => forGood.ask('everything')}>Empty trash</Button>} />
+        actions={rows.data.length > 0 && <Button variant="danger" onClick={() => forGood.ask('everything')}>Empty trash</Button>} />
       {asking && <Confirm danger title={asking.title} confirmLabel={asking.confirmLabel} body={<p className="[overflow-wrap:anywhere]">{asking.body}</p>} onConfirm={forGood.confirm} onCancel={forGood.cancel} />}
       {err && <div ref={alert} role="alert" className="mb-3 text-bad [overflow-wrap:anywhere]">{err}</div>}
-      {rows.data?.length === 0 && <Empty>The trash is empty.</Empty>}
-      <Card className="!p-0"><ul className="divide-y divide-line">{(rows.data ?? []).map((t) => (
+      {rows.data.length === 0 ? <Empty>The trash is empty.</Empty> : <Card className="!p-0"><ul className="divide-y divide-line">{rows.data.map((t) => (
         <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <div className="min-w-0"><div className="font-medium [overflow-wrap:anywhere]">{t.title || 'Untitled'} <span className="text-xs font-normal text-muted">{trashLabel(t.kind)}{t.kind !== 'project' && name(t.project_id) ? ` · ${name(t.project_id)}` : ''}</span></div>
             <div className="text-xs text-muted">Deleted by {t.deleted_by} · {fmtDate(t.deleted_at)}{t.reason ? ` · ${t.reason}` : ''}</div></div>
           <div className="flex gap-2"><Button variant="primary" onClick={async () => { setErr(''); try { await api.restore(t.id); } catch (x) { setErr((x as Error).message); } }}>Restore</Button>
             <Button variant="ghost" onClick={() => forGood.ask(t)}>Delete for good</Button></div>
-        </li>))}</ul></Card>
+        </li>))}</ul></Card>}
     </>
   );
 }

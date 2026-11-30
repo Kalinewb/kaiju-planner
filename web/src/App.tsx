@@ -266,9 +266,9 @@ export function App() {
             <Route path="features/:fid" element={<FeatureDetail />} />
             <Route path="tasks" element={<Kanban />} />
             <Route path="roadmap" element={<Roadmap />} />
-            <Route path="decisions" element={<Collection kind="decision" />} />
-            <Route path="docs" element={<Collection kind="doc" />} />
-            <Route path="debt" element={<Collection kind="debt" />} />
+            <Route path="decisions" element={<Collection key="decision" kind="decision" />} />
+            <Route path="docs" element={<Collection key="doc" kind="doc" />} />
+            <Route path="debt" element={<Collection key="debt" kind="debt" />} />
             <Route path="issues" element={<IssuesPage />} />
             <Route path="design" element={<DesignTab />} />
             <Route path="qa" element={<QaPage />} />
@@ -282,9 +282,9 @@ export function App() {
           <Route path="roadmap" element={<Roadmap />} />
           <Route path="tasks" element={<Kanban />} />
           <Route path="dependencies" element={<Dependencies />} />
-          <Route path="docs" element={<Collection kind="doc" />} />
-          <Route path="decisions" element={<Collection kind="decision" />} />
-          <Route path="debt" element={<Collection kind="debt" />} />
+          <Route path="docs" element={<Collection key="doc" kind="doc" />} />
+          <Route path="decisions" element={<Collection key="decision" kind="decision" />} />
+          <Route path="debt" element={<Collection key="debt" kind="debt" />} />
           <Route path="history" element={<HistoryPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" />} />

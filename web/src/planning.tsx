@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { LINK_TYPES, PHASE_STATUSES, TASK_STATUSES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
-import { Button, Card, Confirm, Drawer, Empty, Explain, PageHeader, Progress, StatusBadge, cx, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageHeader, Progress, StatusBadge, cx, useAsync } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -30,28 +30,32 @@ export function Kanban() {
     catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setPending({ t, to }); else setErr((x as Error).message); }
   }
   const items = (tasks.data ?? []).filter((t) => (!scope.ids || scope.ids.has(taskPart(t, feats.data ?? []))) && (!filter || t.data.feature_id === filter));
+  if (!tasks.data || !feats.data || !parts.data) return <LoadState error={tasks.error ?? feats.error ?? parts.error} onRetry={() => { for (const x of [tasks, feats, parts]) x.reload(); }} />;
   return (
     <>
       <PageHeader title="Tasks" help="Small pieces of development work for approved features. Move cards yourself. Nothing is completed automatically."
         actions={<Button onClick={() => setOpen('new')}>New task (with details)</Button>} />
       <QuickAdd kinds={['task']} className="mb-3" />
-      <select aria-label="Filter by feature" className="mb-4 max-w-xs" value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">All features</option>{approved.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select>
       {err && <div role="alert" className="mb-3 text-bad">{err}</div>}
-      <div className="grid gap-3 overflow-x-auto pb-2 md:grid-cols-3 lg:grid-cols-6">
-        {TASK_STATUSES.map((col) => (
-          <div key={col} className="min-w-44 rounded-xl bg-sunken p-2" onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => { const t = items.find((x) => x.id === e.dataTransfer.getData('text/plain')); if (t && t.status !== col) move(t, col); }}>
-            <div className="mb-2 flex justify-between px-1 text-sm font-medium"><span>{col}</span><span className="text-muted">{items.filter((t) => t.status === col).length}</span></div>
-            <div className="space-y-2">
-              {items.filter((t) => t.status === col).map((t) => (
-                <div key={t.id} draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', t.id)} className="rounded-lg border border-line bg-panel p-2.5 shadow-sm">
-                  <button className="block w-full text-left font-medium hover:text-accent" onClick={() => setOpen(t)}>{t.title}</button>
-                  <div className="mt-0.5 text-xs text-muted">{(feats.data ?? []).find((f) => f.id === t.data.feature_id)?.title ?? 'No feature'}</div>
-                  <select aria-label={`Move ${t.title}`} className="mt-2 !py-0.5 text-xs" value={t.status} onChange={(e) => move(t, e.target.value)}>{TASK_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
-                </div>))}
-            </div>
-          </div>))}
-      </div>
+      {tasks.data.length === 0 ? <Empty>No tasks yet. To add one, type it in the box above and press “+ Add task”, or press “New task (with details)”.</Empty> : (
+        <>
+          <select aria-label="Filter by feature" className="mb-4 max-w-xs" value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">All features</option>{approved.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select>
+          <div className="grid gap-3 overflow-x-auto pb-2 md:grid-cols-3 lg:grid-cols-6">
+            {TASK_STATUSES.map((col) => (
+              <div key={col} className="min-w-44 rounded-xl bg-sunken p-2" onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { const t = items.find((x) => x.id === e.dataTransfer.getData('text/plain')); if (t && t.status !== col) move(t, col); }}>
+                <div className="mb-2 flex justify-between px-1 text-sm font-medium"><span>{col}</span><span className="text-muted">{items.filter((t) => t.status === col).length}</span></div>
+                <div className="space-y-2">
+                  {items.filter((t) => t.status === col).map((t) => (
+                    <div key={t.id} draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', t.id)} className="rounded-lg border border-line bg-panel p-2.5 shadow-sm">
+                      <button className="block w-full text-left font-medium hover:text-accent" onClick={() => setOpen(t)}>{t.title}</button>
+                      <div className="mt-0.5 text-xs text-muted">{(feats.data ?? []).find((f) => f.id === t.data.feature_id)?.title ?? 'No feature'}</div>
+                      <select aria-label={`Move ${t.title}`} className="mt-2 !py-0.5 text-xs" value={t.status} onChange={(e) => move(t, e.target.value)}>{TASK_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
+                    </div>))}
+                </div>
+              </div>))}
+          </div>
+        </>)}
       {open && (
         <Drawer title={open === 'new' ? 'New task' : open.title || 'Task'} onClose={() => setOpen(null)}>
           <EntityEditor kind="task" entity={open === 'new' ? undefined : open} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ feature: feats.data ?? [], part: parts.data ?? [] }}
@@ -88,11 +92,12 @@ export function Roadmap() {
   }
   const planned = new Set((links.data ?? []).filter((l) => l.type === 'phase_feature').map((l) => l.from_id));
   const candidates = (feats.data ?? []).filter((f) => f.status !== 'Rejected' && !planned.has(f.id) && (!scope.ids || scope.ids.has(f.data.part_id)));
+  if (!phases.data || !feats.data || !tasks.data || !links.data || !allParts.data || !docs.data) return <LoadState error={phases.error ?? feats.error ?? tasks.error ?? links.error ?? allParts.error ?? docs.error} onRetry={() => { for (const x of [phases, feats, tasks, links, allParts, docs]) x.reload(); }} />;
   return (
     <>
       <PageHeader title="Roadmap" help="Your phases, in the order you choose. Dates appear only if you enter them." actions={<Button variant="primary" onClick={() => setEdit('new')}>Add phase</Button>} />
       {err && <div role="alert" className="mb-3 text-bad">{err}</div>}
-      {phases.data && list.length === 0 && (scope.ids && projectWide
+      {list.length === 0 && (scope.ids && projectWide
         ? <Empty>Nothing from this component is on the roadmap yet. The project has {projectWide} phase{projectWide === 1 ? '' : 's'} on its <Link className="text-accent underline" to={`${scope.projectBase}/roadmap`}>whole-project roadmap</Link>: add this component's features to one there, or add a phase just for this component.</Empty>
         : <Empty>No phases yet. Create your own, for example "Foundation" or "First version". They are not preset.</Empty>)}
       <div className="space-y-4">
@@ -171,6 +176,7 @@ export function Dependencies() {
   const part = tf ? (parts.data ?? []).find((p) => p.id === tf.data.part_id) : undefined;
   const samePart = tf && part ? F.filter((f) => f.id !== tf.id && f.data.part_id === part.id) : [];
   const unrelated = samePart.filter((f) => !mine.some((l) => l.from_id === f.id || l.to_id === f.id));
+  if (!links.data || !feats.data || !parts.data || !tasks.data || !decisions.data) return <LoadState error={links.error ?? feats.error ?? parts.error ?? tasks.error ?? decisions.error} onRetry={() => { for (const x of [links, feats, parts, tasks, decisions]) x.reload(); }} />;
   return (
     <>
       <PageHeader title="Dependencies & Impact" help="How features relate to each other. Only relationships you confirm count as facts." />

@@ -3,7 +3,7 @@ import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { parseElements } from '../../shared/uikit.ts';
 import { api } from './api.ts';
-import { Button, Card, Confirm, Empty, PageHeader, cx, fmtDate, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Empty, LoadState, PageHeader, cx, fmtDate, useAsync } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { toast } from './toast.tsx';
@@ -44,13 +44,14 @@ export function LooksPage() {
 
   const compareShot = list.find((s) => s.id === (cmpShot || list[0]?.id));
   const comparePage = myPages.find((p) => p.id === (cmpPage || myPages[0]?.id));
+  if (!shots.data || !parts.data || !pages.data) return <LoadState error={shots.error ?? parts.error ?? pages.error} onRetry={() => { for (const x of [shots, parts, pages]) x.reload(); }} />;
   return (
     <>
       <PageHeader title="Looks" help="What it actually looks like. Add screenshots (drop files here, choose them, or paste with Ctrl+V) and compare them with the design."
         actions={<><input ref={input} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple className="hidden" onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} /><Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : 'Add pictures'}</Button></>} />
       <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles([...e.dataTransfer.files]); }}
         className={cx('mb-4 rounded-xl border-2 border-dashed p-4 text-center text-sm', drag ? 'border-accent bg-accent-soft' : 'border-line text-muted')}>Drop pictures here, or press Ctrl+V to paste a screenshot.</div>
-      {shots.data && list.length === 0 && <Empty>No pictures yet{scope.nodeId ? ' for this component' : ''}.</Empty>}
+      {list.length === 0 && <Empty>No pictures yet{scope.nodeId ? ' for this component' : ''}.</Empty>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {list.map((s) => (
           <button key={s.id} onClick={() => setOpen(s)} className="flex min-w-0 flex-col items-stretch overflow-hidden rounded-xl border border-line bg-panel text-left hover:border-accent">

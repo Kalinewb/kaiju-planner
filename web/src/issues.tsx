@@ -4,7 +4,7 @@ import { ISSUE_CLOSED, ISSUE_OPEN, ISSUE_RETEST, KINDS, SEVERITIES } from '../..
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { IssueRow } from './api.ts';
-import { Button, Card, Drawer, Empty, PageHeader, StatusBadge, cx, useAsync } from './ui.tsx';
+import { Button, Card, Drawer, Empty, LoadState, PageHeader, StatusBadge, cx, useAsync } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -63,11 +63,12 @@ export function IssuesPage() {
     .sort((a, b) => SEVERITIES.length - SEVERITIES.indexOf(a.issue.data.severity || 'Not set') - (SEVERITIES.length - SEVERITIES.indexOf(b.issue.data.severity || 'Not set')));
   const briefParams = { ...params, status: tab === 'all' ? 'all' : tab };
   const done = () => { setDrawer(null); rows.reload(); };
+  if (!rows.data || !parts.data || !feats.data) return <LoadState error={rows.error ?? parts.error ?? feats.error} onRetry={() => { for (const x of [rows, parts, feats]) x.reload(); }} />;
   return (
     <>
       <PageHeader title="Issues" help="Something wrong, with what happened and a suggested fix. Claude can read these when you ask it to, and can report issues it finds. Only you can verify a fix."
         actions={<><CopyButton load={async () => (await api.issuesBrief(project.id, briefParams)).markdown}>Copy as Markdown for Claude Code</CopyButton><Button variant="primary" onClick={() => setDrawer('new')}>Report an issue</Button></>} />
-      {linked && rows.data && !found && <div role="alert" className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">That issue is not here any more. It may be in the <Link className="inline-flex min-h-11 items-center underline" to="/trash">Trash</Link>.</div>}
+      {linked && !found && <div role="alert" className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">That issue is not here any more. It may be in the <Link className="inline-flex min-h-11 items-center underline" to="/trash">Trash</Link>.</div>}
       <QuickAdd kinds={['issue']} className="mb-3" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex gap-1 rounded-lg bg-sunken p-1" role="tablist" aria-label="State">
@@ -76,7 +77,7 @@ export function IssuesPage() {
         <select aria-label="Severity" className="!w-auto" value={sev} onChange={(e) => setSev(e.target.value)}><option value="">Any severity</option>{SEVERITIES.map((s) => <option key={s}>{s}</option>)}</select>
         <input aria-label="Search issues" placeholder="Search…" className="!w-48" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      {rows.data && shown.length === 0 && <Empty>{all.length ? 'No issues in this view.' : 'No issues yet. Report one when you find something wrong.'}</Empty>}
+      {shown.length === 0 && <Empty>{all.length ? 'No issues in this view.' : 'No issues yet. Report one when you find something wrong.'}</Empty>}
       {shown.length > 0 && (
         <Card className="!p-0">
           <ul className="divide-y divide-line">{shown.map((r) => (
