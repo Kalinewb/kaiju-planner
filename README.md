@@ -58,6 +58,7 @@ Every delete takes a **snapshot** first (the item, everything inside it, comment
 - **Quick add:** one line adds a feature, an issue or a task, inline on lists or from the header's *Quick add* dialog. Tasks can go on any feature.
 - **QA** (sidebar): checklists per component or feature, with pass/fail/skip per check, run history and *Report an issue* on a failure. Start from acceptance criteria, a design page or issues that need a retest.
 - **Looks** (sidebar): upload, paste or drop real screenshots next to the planned design and compare them.
+- **Confirmation:** after you press *Save*, *Create* or *Approve* on a record, a short message in the bottom left corner says it worked (for example "Saved."). It disappears after a few seconds. If something goes wrong, the form shows what happened instead.
 - **Live lists:** every change refreshes all lists and counts. *Approved* (outlined) and *Completed* (solid with a tick) look different, so approved work no longer looks done.
 
 ## Keeping it clear

@@ -7,6 +7,8 @@ import { Button, CategoryBadge, Confirm, cx, fmtDate } from './ui.tsx';
 import { StatusControl } from './status.tsx';
 import { Comments } from './comments.tsx';
 import { removeWithUndo } from './undo.ts';
+import { toast } from './toast.tsx';
+import { saveMessage } from './save-feedback.ts';
 
 interface Props {
   entity?: Entity;           // existing record; omit to create
@@ -34,7 +36,8 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
   const set = (k: string, v: string) => { setData((d) => ({ ...d, [k]: v })); setDirty(true); };
   const setFlag = (k: string, v: string) => { setFlags((f) => { const n = { ...f }; if (v) n[k] = v; else delete n[k]; return n; }); setDirty(true); };
 
-  async function save(): Promise<Entity | null> {
+  // `quiet` is for saving as the first half of Approve, which confirms once, after both worked.
+  async function save(quiet = false): Promise<Entity | null> {
     setBusy(true); setErr('');
     try {
       let e: Entity;
@@ -43,15 +46,20 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
       } else {
         e = await api.create({ kind, project_id: projectId, data, flags });
       }
+      if (!quiet) toast(saveMessage(entity ? 'save' : 'create', e));
       setDirty(false); onSaved(e); return e;
     } catch (x) { setErr((x as Error).message); return null; } finally { setBusy(false); }
   }
 
   async function approve() {
     setAskApprove(false);
-    const saved = dirty || !entity ? await save() : entity;
+    const saved = dirty || !entity ? await save(true) : entity;
     if (!saved) return;
-    try { onSaved(await api.approve(saved.id)); setDirty(false); } catch (x) { setErr((x as Error).message); }
+    try {
+      const e = await api.approve(saved.id);
+      toast(saveMessage('approve', e));
+      onSaved(e); setDirty(false);
+    } catch (x) { setErr((x as Error).message); }
   }
 
   async function del(force = false) {
