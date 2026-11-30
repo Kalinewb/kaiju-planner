@@ -36,5 +36,17 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); f
 input, textarea, select { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; width: 100%; color: var(--fg); }
 input:focus, textarea:focus, select:focus, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 textarea { resize: vertical; min-height: 84px; }
+/* Touch screens: every control is at least finger sized. Mouse and trackpad keep the compact layout.
+   Keep selector specificity low, so the .design-preview reset at the end wins. */
+@media (pointer: coarse) {
+  button, select, summary, nav a, [role="tablist"] > a, input:where(:not([type="checkbox"], [type="radio"])) { min-height: 44px; }
+  textarea { min-height: 84px; }
+  /* Links that are not centred by their own layout. */
+  summary, nav a, [role="tablist"] > a { align-content: center; }
+  /* A tick box stays small; its label is what you tap. */
+  label:has(> input:where([type="checkbox"], [type="radio"])) { min-height: 44px; min-width: 44px; }
+  /* The design preview is a picture of another app, so it keeps its own sizes. */
+  .design-preview :is(button, input, select) { min-height: 0; }
+}
 /* Suggestions are visibly different from things you wrote or approved */
 .ai-suggestion { border: 1px dashed var(--ai) !important; background: var(--ai-soft) !important; }

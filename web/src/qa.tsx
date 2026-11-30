@@ -102,7 +102,7 @@ function Detail({ qa, parts, feats, onChanged }: { qa: Entity; parts: Entity[]; 
             </li>))}
         </ul>
         <form className="flex gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); addLines(draft); }}>
-          <textarea aria-label="Add a check" rows={1} className="!min-h-[38px] flex-1" placeholder="Add a check and press Enter (paste several lines to add several)…" value={draft} onChange={(e) => setDraft(e.target.value)}
+          <textarea aria-label="Add a check" rows={1} className="!min-h-[38px] pointer-coarse:!min-h-11 flex-1" placeholder="Add a check and press Enter (paste several lines to add several)…" value={draft} onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addLines(draft); } }} onPaste={(e) => { const txt = e.clipboardData.getData('text'); if (txt.includes('\n')) { e.preventDefault(); addLines(txt); } }} />
           <Button variant="primary" disabled={!draft.trim()}>Add</Button>
         </form>

@@ -101,7 +101,7 @@ function Preview({ els, theme, selected, onSelect, get, set, asUser, width = 340
   };
 
   return (
-    <div style={{ background: t.bg, color: t.fg, borderRadius: t.rad ? t.rad + 2 : 18, padding: '8px 0 12px', width, minHeight: height, maxWidth: '100%', border: `1px solid ${t.line}`, fontFamily: t.font ?? 'Inter, system-ui, sans-serif', position: 'relative', ...(t.glass ? { backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } : {}) }}>
+    <div className="design-preview" style={{ background: t.bg, color: t.fg, borderRadius: t.rad ? t.rad + 2 : 18, padding: '8px 0 12px', width, minHeight: height, maxWidth: '100%', border: `1px solid ${t.line}`, fontFamily: t.font ?? 'Inter, system-ui, sans-serif', position: 'relative', ...(t.glass ? { backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } : {}) }}>
       <BackStrip color={t.sub} active={asUser && !!canGoBack} onBack={onBack} />
       {els.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: t.sub, fontSize: 12 }}>Empty page. Use "+ Add element".</div>}
       {(() => { const folded = foldedIds(els, get); const one = (el: El) => {
