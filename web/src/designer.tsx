@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { COND_OPS_BY_TYPE, ELEMENTS, ELEMENT_BY_TYPE, ICONS, buildDesignSpec, cleanConditions, iconGlyph, iconOf, isShown, newEl, parseElements, splitOptions, fillTokens, parseSamples, LOOKS, foldedIds, specPage } from '../../shared/uikit.ts';
 import type { El, ElementDef, Prop } from '../../shared/uikit.ts';
@@ -6,6 +6,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import { DEFAULT_WIDTH, loadSize, shownWidth, sizeFields } from './page-size.ts';
 import type { PageSize } from './page-size.ts';
+import { notSaved, pageSaves } from './page-saves.ts';
 import { Button, Confirm, Empty, cx, useAsync, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -236,7 +237,9 @@ export function DesignPage() {
   const comp = useAsync(() => api.get(partId), [partId]);
   const partsList = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const issues = useAsync(() => api.list({ project: project.id, kind: 'issue' }), [project.id]);
-  const pages = (all.data ?? []).filter((p) => p.data.part_id === partId);
+  useSyncExternalStore(pageSaves.subscribe, pageSaves.version);
+  useEffect(() => { pageSaves.forgetAnswers(); }, []);
+  const pages = (all.data ?? []).filter((p) => p.data.part_id === partId).map(pageSaves.current);
   const [sel, setSel] = useState<string | null>(null);
   const page: Entity | null = pages.find((p) => p.id === sel) ?? pages[0] ?? null;
   const [els, setEls] = useState<El[]>([]);
@@ -244,7 +247,6 @@ export function DesignPage() {
   const [themeName, setThemeName] = useState('Notch');
   const [asUser, setAsUser] = useState(false);
   const [demo, setDemo] = useState<Record<string, string>>({});
-  const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [err, setErr] = useState(''); const [msg, setMsg] = useState(''); const [askDelete, setAskDelete] = useState(false);
   const [menu, setMenu] = useState<null | 'add' | 'page' | 'gaps' | 'size'>(null); const [query, setQuery] = useState('');
   const [size, setSize] = useState<PageSize>({ w: null, h: '' });
@@ -254,16 +256,16 @@ export function DesignPage() {
   const undoRef = useRef<El[][]>([]); const redoRef = useRef<El[][]>([]); const dragFrom = useRef<number | null>(null);
   const [stack, setStack] = useState<string[]>([]);
   const [renaming, setRenaming] = useState<string | null>(null); const [pendingRename, setPendingRename] = useState<string | null>(null);
-  const loadedFor = useRef<string | null>(null); const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
-    if (!page) { setEls([]); loadedFor.current = null; return; }
-    if (loadedFor.current === page.id) return;
-    loadedFor.current = page.id;
+    if (!page) { setEls([]); return; }
     try { setEls(parseElements(page.data.elements)); } catch { setEls([]); }
-    setSelEl(null); setMulti([]); setSaved('idle'); setDemo({}); undoRef.current = []; redoRef.current = [];
+    setSelEl(null); setMulti([]); setDemo({}); undoRef.current = []; redoRef.current = [];
     setSize(loadSize(page.data)); setSurface(page.data.surface || ''); setSamples(page.data.samples || '');
-  }, [page?.id, page?.data.elements]);
+    // Only another page loads: what is on screen is newer than anything read about the same page.
+  }, [page?.id]);
+  // Leaving a page, or the designer, saves what is still waiting.
+  useEffect(() => { const id = page?.id; return () => { if (id) pageSaves.flush(id); }; }, [page?.id]);
   useEffect(() => { if (pendingRename && pages.some((p) => p.id === pendingRename)) { setRenaming(pendingRename); setPendingRename(null); } }, [pendingRename, pages]);
   useEffect(() => { if (!asUser) setStack([]); }, [asUser]);
 
@@ -272,10 +274,8 @@ export function DesignPage() {
 
   const commit = (next: El[]) => {
     const clean = cleanConditions(next);
-    setEls(clean); setSaved('saving');
-    clearTimeout(timer.current);
-    const id = page!.id;
-    timer.current = setTimeout(async () => { try { await api.update(id, { data: { elements: JSON.stringify(clean) } }, true); setSaved('saved'); } catch (x) { setSaved('error'); setErr((x as Error).message); } }, 600);
+    setEls(clean);
+    pageSaves.save(page!.id, { data: { elements: JSON.stringify(clean) } }, 600);
   };
   const change = (next: El[]) => { undoRef.current = [...undoRef.current.slice(-49), els]; redoRef.current = []; commit(next); };
   const undo = () => { const prev = undoRef.current.pop(); if (!prev || !page) return; redoRef.current.push(els); commit(prev); };
@@ -294,24 +294,24 @@ export function DesignPage() {
   const idx = selected ? els.indexOf(selected) : -1;
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 2600); };
 
-  const saveSize = (w: string | null, h: string) => { setSize({ w, h }); if (page) api.update(page.id, { data: sizeFields({ w, h }) }, true).catch(() => {}); };
+  const saveSize = (w: string | null, h: string) => { setSize({ w, h }); if (page) pageSaves.save(page.id, { data: sizeFields({ w, h }) }); };
   const SURFACES: [string, string][] = [['Notch panel', '423'], ['Face-size panel', '370'], ['Menu card', '318'], ['Card under the camera', ''], ['Lock screen', ''], ['Popup (OSD)', ''], ['Window', '']];
-  const saveSurface = (name: string) => { setSurface(name); const w = SURFACES.find(([n]) => n === name)?.[1]; if (w) setSize((z) => ({ ...z, w })); if (page) api.update(page.id, { data: { surface: name, ...(w ? { width: w } : {}) } }, true).catch(() => {}); };
+  const saveSurface = (name: string) => { setSurface(name); const w = SURFACES.find(([n]) => n === name)?.[1]; if (w) setSize((z) => ({ ...z, w })); if (page) pageSaves.save(page.id, { data: { surface: name, ...(w ? { width: w } : {}) } }); };
   const openPage = (v: string) => {
     const target = pages.find((p) => p.id === v) ?? pages.find((p) => p.title.toLowerCase() === v.trim().toLowerCase());
     if (!target || target.id === page?.id) return;
-    setStack((st) => [...st, page!.id]); setSel(target.id); loadedFor.current = null;
+    setStack((st) => [...st, page!.id]); setSel(target.id);
   };
-  const goBack = () => { const prev = stack[stack.length - 1]; if (!prev) return; setStack((st) => st.slice(0, -1)); setSel(prev); loadedFor.current = null; };
+  const goBack = () => { const prev = stack[stack.length - 1]; if (!prev) return; setStack((st) => st.slice(0, -1)); setSel(prev); };
 
   async function addPage() {
-    try { const p = await api.create({ kind: 'page', project_id: project.id, data: { name: `Page ${pages.length + 1}`, part_id: partId, elements: '[]' } }); all.reload(); setSel(p.id); loadedFor.current = null; setPendingRename(p.id); } catch (x) { setErr((x as Error).message); }
+    try { const p = await api.create({ kind: 'page', project_id: project.id, data: { name: `Page ${pages.length + 1}`, part_id: partId, elements: '[]' } }); all.reload(); setSel(p.id); setPendingRename(p.id); } catch (x) { setErr((x as Error).message); }
   }
   async function duplicatePage() {
     if (!page) return; setMenu(null);
     const ids = new Map<string, string>(); const copy = els.map((e) => { const id = uid(); ids.set(e.id, id); return { ...e, id, props: { ...e.props } }; });
     for (const e of copy) { if (e.props.if_el) e.props.if_el = ids.get(e.props.if_el) ?? ''; if (e.props.if2_el) e.props.if2_el = ids.get(e.props.if2_el) ?? ''; }
-    try { const p = await api.create({ kind: 'page', project_id: project.id, data: { name: `${page.title} copy`, part_id: partId, elements: JSON.stringify(cleanConditions(copy)), ...sizeFields(size), surface, samples } }); all.reload(); setSel(p.id); loadedFor.current = null; flash('Page duplicated.'); } catch (x) { setErr((x as Error).message); }
+    try { const p = await api.create({ kind: 'page', project_id: project.id, data: { name: `${page.title} copy`, part_id: partId, elements: JSON.stringify(cleanConditions(copy)), ...sizeFields(size), surface, samples } }); all.reload(); setSel(p.id); flash('Page duplicated.'); } catch (x) { setErr((x as Error).message); }
   }
   async function rename(name: string) { if (!page || !name.trim() || name === page.title) return; try { await api.update(page.id, { data: { name } }); all.reload(); } catch (x) { setErr((x as Error).message); } }
   async function movePage(d: number) {
@@ -319,7 +319,7 @@ export function DesignPage() {
     const ids = pages.map((p) => p.id); const i = ids.indexOf(page!.id); const j = i + d; if (j < 0 || j >= ids.length) return;
     [ids[i], ids[j]] = [ids[j], ids[i]]; await api.reorder(ids); all.reload();
   }
-  async function deletePage() { setAskDelete(false); setMenu(null); if (!page) return; try { await removeWithUndo(page.id, page.title); setSel(null); loadedFor.current = null; all.reload(); } catch (x) { setErr((x as Error).message); } }
+  async function deletePage() { setAskDelete(false); setMenu(null); if (!page) return; try { if (!(await pageSaves.finish(page.id))) { setErr('The page was not deleted, because your latest change to it is not saved. Press “Try again”, then delete the page.'); return; } await removeWithUndo(page.id, page.title); setSel(null); all.reload(); } catch (x) { setErr((x as Error).message); } }
 
   const addEl = (type: string) => { const e = newEl(type); const n = [...els]; n.splice(idx >= 0 ? idx + 1 : n.length, 0, e); change(n); setSelEl(e.id); setMenu(null); setQuery(''); };
   const moveEl = (i: number, d: number) => { const n = [...els]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; change(n); };
@@ -335,11 +335,11 @@ export function DesignPage() {
   const dropOn = (to: number) => { const from = dragFrom.current; dragFrom.current = null; if (from === null || from === to) return; const n = [...els]; const [m] = n.splice(from, 1); n.splice(to, 0, m); change(n); };
   async function copyElToPage(targetId: string) {
     const t = targets(); if (!t.length || !targetId) return;
-    try {
-      const tp = pages.find((x) => x.id === targetId); if (!tp) return;
-      const add = t.map((x) => { const c = { ...newEl(x.type), props: { ...x.props } }; delete c.props.if_el; delete c.props.if_op; delete c.props.if_val; delete c.props.if2_el; delete c.props.if2_op; delete c.props.if2_val; delete c.props.if_join; return c; });
-      await api.update(tp.id, { data: { elements: JSON.stringify([...safe(tp.data.elements), ...add]) } }, true); all.reload(); flash(`Copied ${add.length} element${add.length === 1 ? '' : 's'} to "${tp.title}".`);
-    } catch (x) { setErr((x as Error).message); }
+    const tp = pages.find((x) => x.id === targetId); if (!tp) return;
+    const add = t.map((x) => { const c = { ...newEl(x.type), props: { ...x.props } }; delete c.props.if_el; delete c.props.if_op; delete c.props.if_val; delete c.props.if2_el; delete c.props.if2_op; delete c.props.if2_val; delete c.props.if_join; return c; });
+    pageSaves.save(tp.id, { data: { elements: JSON.stringify([...safe(tp.data.elements), ...add]) } });
+    // If it cannot be saved, the message above the preview says so and offers "Try again".
+    if (await pageSaves.finish(tp.id)) flash(`Copied ${add.length} element${add.length === 1 ? '' : 's'} to "${tp.title}".`);
   }
   async function copyPageTo(partTarget: string) {
     if (!page || !partTarget) return; setMenu(null);
@@ -359,6 +359,7 @@ export function DesignPage() {
     } catch (x) { setErr((x as Error).message); }
   }
 
+  const saved = page ? pageSaves.state(page.id) : 'idle';
   const q = query.trim().toLowerCase();
   const matches = ELEMENTS.filter((d) => !q || `${d.label} ${d.kit ?? ''} ${d.group} ${d.type}`.toLowerCase().includes(q));
   const groups = ['Layout', 'Controls', 'Feedback', 'Not in the kit yet'].map((g) => ({ g, items: matches.filter((e) => e.group === g) })).filter((x) => x.items.length);
@@ -377,7 +378,7 @@ export function DesignPage() {
         <div className="flex w-full min-w-0 items-center gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]" role="tablist" aria-label="Pages">
           {pages.map((p) => renaming === p.id
             ? <input key={p.id} autoFocus aria-label="Page name" className="!w-36 !py-1" defaultValue={p.title} onFocus={(e) => e.currentTarget.select()} onBlur={(e) => { rename(e.target.value); setRenaming(null); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setRenaming(null); }} />
-            : <button key={p.id} role="tab" aria-selected={p.id === page?.id} title="Double-click to rename" onClick={() => { setSel(p.id); loadedFor.current = null; setStack([]); }} onDoubleClick={() => { setSel(p.id); loadedFor.current = null; setRenaming(p.id); }} className={cx('whitespace-nowrap rounded-lg px-3 py-1.5 text-sm', p.id === page?.id ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-sunken')}>{p.title || 'Untitled'}</button>)}
+            : <button key={p.id} role="tab" aria-selected={p.id === page?.id} title="Double-click to rename" onClick={() => { setSel(p.id); setStack([]); }} onDoubleClick={() => { setSel(p.id); setRenaming(p.id); }} className={cx('whitespace-nowrap rounded-lg px-3 py-1.5 text-sm', p.id === page?.id ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-sunken')}>{p.title || 'Untitled'}</button>)}
           <Button variant="ghost" onClick={addPage} aria-label="Add page">+ Page</Button>
         </div>
         <div className="relative">
@@ -398,7 +399,7 @@ export function DesignPage() {
           <Popover open={menu === 'size'} onClose={() => setMenu(null)} className="left-0 top-full mt-1 w-72">
             <div className="mb-2 text-xs text-muted">How big the panel is on screen. Saved with the page.</div>
             <div className="mb-2"><label htmlFor="surface" className="mb-1 block text-xs text-muted">Surface (what this page is)</label><select id="surface" value={surface} onChange={(e) => saveSurface(e.target.value)}><option value="">Not set</option>{SURFACES.map(([n, w]) => <option key={n} value={n}>{n}{w ? ` (${w}px)` : ''}</option>)}</select></div>
-            <div className="mb-2"><label htmlFor="samples" className="mb-1 block text-xs text-muted">Sample values for {'{placeholders}'} in text, e.g. faces=3, user=graveklar</label><input id="samples" value={samples} onChange={(e) => { setSamples(e.target.value); if (page) api.update(page.id, { data: { samples: e.target.value } }, true).catch(() => {}); }} /></div>
+            <div className="mb-2"><label htmlFor="samples" className="mb-1 block text-xs text-muted">Sample values for {'{placeholders}'} in text, e.g. faces=3, user=graveklar</label><input id="samples" value={samples} onChange={(e) => { setSamples(e.target.value); if (page) pageSaves.save(page.id, { data: { samples: e.target.value } }, 600); }} /></div>
             <div className="mb-2 grid grid-cols-4 gap-1">{[['Compact', '280'], ['Panel', '340'], ['Wide', '440'], ['Wider', '560']].map(([l, w]) => <button key={w} onClick={() => saveSize(w, size.h)} className={cx('rounded-md border px-1 py-1.5 text-xs', shownWidth(size) === w ? 'border-accent bg-accent-soft' : 'border-line hover:bg-sunken')}>{l}<br /><span className="text-muted">{w}</span></button>)}</div>
             <div className="grid grid-cols-2 gap-2">
               <div><label htmlFor="size-w" className="mb-1 block text-xs text-muted">Width (px)</label><input id="size-w" type="number" min={200} max={900} value={shownWidth(size)} onChange={(e) => saveSize(e.target.value, size.h)} /></div>
@@ -420,6 +421,11 @@ export function DesignPage() {
         <div className="ml-auto flex items-center gap-2"><CopyButton load={() => spec.markdown}>Copy spec</CopyButton><Button onClick={download}>Download .md</Button></div>
         <span role="status" className="text-xs text-muted">{saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved ✓' : saved === 'error' ? 'Could not save' : ''}</span>
       </div>
+      {pages.filter((p) => pageSaves.state(p.id) === 'error').map((p) => (
+        <div key={p.id} role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
+          <span className="min-w-0 flex-1 basis-60 break-words">{notSaved(p.title, pageSaves.error(p.id))}</span>
+          <Button className="min-h-11" disabled={pageSaves.busy(p.id)} onClick={() => pageSaves.flush(p.id)}>Try again</Button>
+        </div>))}
       {(msg || err) && <div role={err ? 'alert' : 'status'} className={cx('fixed bottom-4 right-4 z-40 max-w-sm rounded-lg px-3 py-2 text-sm shadow-lg', err ? 'bg-bad-soft text-bad' : 'bg-ok-soft text-ok')}>{err || msg}{err && <button className="ml-2 underline" onClick={() => setErr('')}>dismiss</button>}</div>}
 
       {/* workspace: the preview on the left, outline and properties on the right. Each scrolls by itself, so the page does not. */}

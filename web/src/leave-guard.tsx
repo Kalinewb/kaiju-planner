@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { blocksPage, unsaved, warnBeforeUnload } from './unsaved.ts';
+import { pageSaves } from './page-saves.ts';
 import type { Question } from './unsaved.ts';
 import { Confirm } from './ui.tsx';
 
@@ -22,6 +23,8 @@ export function LeaveGuard({ onAsk }: { onAsk?: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blocker]);
   useEffect(() => warnBeforeUnload(window), []);
+  // Design pages save by themselves; closing the tab before that has worked asks too.
+  useEffect(() => warnBeforeUnload(window, pageSaves), []);
   // A question left open when the app goes away (a login that ran out) must not come back later.
   useEffect(() => () => unsaved.pending()?.stay(), []);
   const question = useSyncExternalStore(unsaved.subscribe, unsaved.pending);
