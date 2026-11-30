@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
+import { DRAFTS_PER_PAGE, allPicked, hiddenWarning, pageGroup, selection, toggleShown } from '../../shared/needsPage.ts';
 import { api } from './api.ts';
 import type { AttentionItem } from './api.ts';
 import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, cx, useAsync, LoadState } from './ui.tsx';
@@ -44,6 +46,7 @@ export function NeedsYou() {
   const pathOf = useEntityPath(project.id);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [limits, setLimits] = useState<Record<string, number>>({});
   const [details, setDetails] = useState<Record<string, Record<string, string>>>({});
   const [kindFilter, setKindFilter] = useState(''); const [compFilter, setCompFilter] = useState(''); const [q, setQ] = useState('');
   const [ask, setAsk] = useState(false); const [askReject, setAskReject] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
@@ -51,10 +54,17 @@ export function NeedsYou() {
   const where = (id: string) => (id ? pathTo(P, id).map((x) => x.title).join(' › ') : '');
   const inComp = useMemo(() => (compFilter ? new Set([compFilter, ...descendantIds(P, compFilter)]) : null), [compFilter, P]);
   const drafts = (att.data?.drafts ?? []).filter((d) => (!kindFilter || d.kind === kindFilter) && (!inComp || inComp.has(d.part_id)) && (!q || d.title.toLowerCase().includes(q.toLowerCase())));
-  const groups = KIND_ORDER.map((k) => ({ kind: k, items: drafts.filter((d) => d.kind === k) })).filter((g) => g.items.length);
+  const groups = KIND_ORDER.map((k) => { const items = drafts.filter((d) => d.kind === k); return { kind: k, items, ...pageGroup(items, limits[k]) }; }).filter((g) => g.items.length);
+  // Counted against every draft, not only the filtered ones: what is ticked but out of sight must still be said.
+  const selected = selection(picked, att.data?.drafts ?? [], groups.flatMap((g) => g.shown));
+  const rejectable = selection(picked, (att.data?.drafts ?? []).filter((d) => d.kind !== 'project'), groups.flatMap((g) => g.shown));
 
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const toggleGroup = (items: AttentionItem[]) => setPicked((s) => { const n = new Set(s); const all = items.every((i) => n.has(i.id)); for (const i of items) { if (all) n.delete(i.id); else n.add(i.id); } return n; });
+  // The keyboard moves to the first new row, because the button moves down or disappears.
+  function showMore(kind: string, firstNew: string) {
+    flushSync(() => setLimits((l) => ({ ...l, [kind]: (l[kind] ?? DRAFTS_PER_PAGE) + DRAFTS_PER_PAGE })));
+    document.getElementById(`pick-${firstNew}`)?.focus();
+  }
   async function expand(id: string) {
     setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
     if (!details[id]) { try { const r = await api.get(id); setDetails((d) => ({ ...d, [id]: r.entity.data })); } catch { /* ignore */ } }
@@ -62,7 +72,7 @@ export function NeedsYou() {
   async function approve() {
     setAsk(false); setErr(''); setMsg('');
     try {
-      const r = await api.approveMany(project.id, [...picked]);
+      const r = await api.approveMany(project.id, selected.items.map((d) => d.id));
       setMsg(`Approved ${r.approved}.${r.skipped.length ? ' Not approved: ' + r.skipped.map((s) => `${s.title || 'Untitled'} (${s.reason})`).join('; ') : ''}`);
       setPicked(new Set()); att.reload();
     } catch (x) { setErr((x as Error).message); }
@@ -115,16 +125,17 @@ export function NeedsYou() {
       </div>
       {groups.length === 0 ? <Empty>{a.drafts.length ? 'No drafts match.' : 'Nothing is waiting for approval.'}</Empty> : groups.map((g) => (
         <Card key={g.kind} className="mb-4 !p-0">
-          <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+          <div className="flex flex-wrap items-center gap-x-2 border-b border-line px-4 py-2">
             <label className="-my-1 -ml-2 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-sunken">
-              <input type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={`Select all ${KIND_LABEL[g.kind]}`} checked={g.items.every((i) => picked.has(i.id))} onChange={() => toggleGroup(g.items)} />
+              <input type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={g.hidden ? `Select the ${g.shown.length} shown in ${KIND_LABEL[g.kind]}` : `Select all ${KIND_LABEL[g.kind]}`} checked={allPicked(picked, g.shown)} onChange={() => setPicked((s) => toggleShown(s, g.shown))} />
               <span className="font-medium">{KIND_LABEL[g.kind]}</span><span className="text-xs text-muted">{g.items.length}</span></label>
+            {g.hidden > 0 && <span className="text-xs text-muted">Showing {g.shown.length}. This box selects only those.</span>}
           </div>
-          <ul className="divide-y divide-line">{g.items.map((d) => (
+          <ul className="divide-y divide-line">{g.shown.map((d) => (
             <li key={d.id} className={cx('px-4 py-1.5', picked.has(d.id) && 'bg-accent-soft/50')}>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="-my-1 -ml-2 flex cursor-pointer items-center self-stretch rounded-lg px-2 hover:bg-sunken" title="Select">
-                  <input type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={`Select ${d.title}`} checked={picked.has(d.id)} onChange={() => toggle(d.id)} /></label>
+                  <input id={`pick-${d.id}`} type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={`Select ${d.title}`} checked={picked.has(d.id)} onChange={() => toggle(d.id)} /></label>
                 <button className="min-w-0 flex-1 text-left" onClick={() => expand(d.id)} aria-expanded={open.has(d.id)}>
                   <span className="font-medium">{d.title || 'Untitled'}</span>
                   <span className="ml-2 text-xs text-muted">{where(d.part_id) || ''}{where(d.part_id) ? ' · ' : ''}{d.why}</span>
@@ -142,19 +153,23 @@ export function NeedsYou() {
                   {!details[d.id] && <div className="text-muted">Loading…</div>}
                 </dl>)}
             </li>))}</ul>
+          {g.hidden > 0 && (
+            <div className="border-t border-line p-2">
+              <Button variant="ghost" className="min-h-11 w-full" aria-label={`Show more (${g.hidden} hidden) in ${KIND_LABEL[g.kind]}`} onClick={() => showMore(g.kind, g.items[g.shown.length].id)}>Show more ({g.hidden} hidden)</Button>
+            </div>)}
         </Card>))}
 
-      <div className="sticky bottom-3 mt-4 flex items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
-        <span className="text-sm text-muted">{picked.size} selected. Nothing is ticked by default.</span>
-        <div className="flex gap-2"><Button variant="ghost" disabled={!picked.size} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={!picked.size} onClick={() => setAskReject(true)}>Say no to selected</Button><Button variant="primary" disabled={!picked.size} onClick={() => setAsk(true)}>Approve selected</Button></div>
+      <div className="sticky bottom-3 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
+        <span role="status" className="text-sm text-muted">{selected.items.length} selected{selected.hidden ? `, including ${selected.hidden} not shown in the list right now` : ''}.{selected.items.length ? '' : ' Nothing is ticked by default.'}</span>
+        <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={!rejectable.items.length} onClick={() => setAskReject(true)}>Say no to selected</Button><Button variant="primary" disabled={!selected.items.length} onClick={() => setAsk(true)}>Approve selected</Button></div>
       </div>
       <RetestList items={a.retest} to={pathOf} where={where} />
-      {ask && <Confirm title={`Approve ${picked.size} item${picked.size === 1 ? '' : 's'}?`} confirmLabel={`Yes, approve ${picked.size}`}
-        body="Approving means you confirm their text is correct. Only approved text is given to Claude Code as instructions. Decisions without a chosen solution are skipped. You can still edit later; approved versions are kept in the history."
+      {ask && <Confirm title={`Approve ${selected.items.length} item${selected.items.length === 1 ? '' : 's'}?`} confirmLabel={`Yes, approve ${selected.items.length}`}
+        body={<>{selected.hidden > 0 && <p className="mb-2 font-medium text-fg">{hiddenWarning(selected.hidden)}</p>}Approving means you confirm their text is correct. Only approved text is given to Claude Code as instructions. Decisions without a chosen solution are skipped. You can still edit later; approved versions are kept in the history.</>}
         onConfirm={approve} onCancel={() => setAsk(false)} />}
-      {askReject && <Confirm title={`Say no to ${picked.size} item${picked.size === 1 ? '' : 's'}?`} confirmLabel={`Yes, say no to ${picked.size}`}
-        body="Features are marked Rejected and kept, so you can see later that you said no. Everything else goes to the Trash. You get an Undo right after, and the Trash can restore it later."
-        onConfirm={() => reject(a.drafts.filter((d) => picked.has(d.id) && d.kind !== 'project'))} onCancel={() => setAskReject(false)} />}
+      {askReject && <Confirm title={`Say no to ${rejectable.items.length} item${rejectable.items.length === 1 ? '' : 's'}?`} confirmLabel={`Yes, say no to ${rejectable.items.length}`}
+        body={<>{rejectable.hidden > 0 && <p className="mb-2 font-medium text-fg">{hiddenWarning(rejectable.hidden)}</p>}Features are marked Rejected and kept, so you can see later that you said no. Everything else goes to the Trash. You get an Undo right after, and the Trash can restore it later.{rejectable.items.length < selected.items.length && ' The project definition is left as it is.'}</>}
+        onConfirm={() => reject(rejectable.items)} onCancel={() => setAskReject(false)} />}
     </>
   );
 }
