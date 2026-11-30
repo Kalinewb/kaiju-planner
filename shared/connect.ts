@@ -1,0 +1,55 @@
+// The one command that connects Claude Code to this planner (Settings shows it with a new token).
+
+/** Where the planner serves its own mcp/server.ts: this one fixed file, and nothing else. */
+export const CONNECTOR_PATH = '/mcp/server.ts';
+/** Oldest Node.js major version that can run that file. */
+export const NODE_NEEDED = 24;
+
+export type Shell = 'posix' | 'powershell';
+
+/** A first guess from the browser. The person can switch: Claude Code may be on another computer. */
+export const guessShell = (userAgent: string): Shell => (/windows/i.test(userAgent) ? 'powershell' : 'posix');
+
+/** True when the page, and so the token, crosses a network without encryption. */
+export const sendsUnencrypted = (protocol: string, hostname: string): boolean =>
+  protocol === 'http:' && !/^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/i.test(hostname);
+
+/**
+ * One line to paste: check Claude Code and Node, download the connector, register it for every folder (replacing
+ * an earlier registration of the same name), then let Claude Code start it once. KAIJU_CHECK makes that one start
+ * contact the planner, which is how Settings knows it worked. The token is only given to "claude mcp add";
+ * "claude mcp get" would print it again, so its output is hidden. That start runs from the connector's own folder,
+ * so an older connection made by hand in the current folder is not started instead (it is left as it is).
+ * The saved file ends in .mts so Node reads it the same way whatever else is in the home folder.
+ */
+export function connectCommand(shell: Shell, origin: string, token: string): string {
+  const url = `'${origin}${CONNECTOR_PATH}'`;
+  const add = `claude mcp add --scope user kaiju-planner --env 'KAIJU_URL=${origin}' --env 'KAIJU_TOKEN=${token}'`;
+  const remove = 'claude mcp remove --scope user kaiju-planner';
+  const start = 'claude mcp get kaiju-planner';
+  const noClaude = 'Claude Code was not found. Install it on this computer and paste this command again.';
+  const done = 'Done. Go back to your planner: it shows Connected when this worked.';
+  const tooOld = `Kaiju needs Node.js ${NODE_NEEDED} or newer. Get it from https://nodejs.org and paste this command again.`;
+  if (shell === 'powershell') {
+    // Works in Windows PowerShell 5.1 (no "&&"). '--' is quoted so PowerShell passes it on to claude.
+    return [
+      `if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw '${noClaude}' }`,
+      '$v = 0', '$v = [int](node -p "parseInt(process.versions.node)")', `if ($v -lt ${NODE_NEEDED}) { throw '${tooOld}' }`,
+      '$d = "$HOME\\.kaiju-planner"', 'New-Item -ItemType Directory -Force $d | Out-Null',
+      `Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -Uri ${url} -OutFile "$d\\server.mts"`,
+      `${remove} *> $null`, `${add} '--' node "$d\\server.mts"`,
+      "if ($LASTEXITCODE -ne 0) { throw 'Claude Code could not save the connection. Read the message above.' }",
+      'Push-Location $d', "$env:KAIJU_CHECK = '1'", `${start} | Out-Null`, 'Remove-Item Env:KAIJU_CHECK', 'Pop-Location', `Write-Host '${done}'`,
+    ].join('; ');
+  }
+  const file = '"$HOME/.kaiju-planner/server.mts"';
+  return [
+    `{ command -v claude >/dev/null || { echo '${noClaude}'; false; }; }`,
+    `{ node -e 'process.exit(parseInt(process.versions.node) >= ${NODE_NEEDED} ? 0 : 1)' || { echo '${tooOld}'; false; }; }`,
+    'mkdir -p "$HOME/.kaiju-planner"',
+    `curl -fsSL ${url} -o ${file}`,
+    `{ ${remove} >/dev/null 2>&1; ${add} -- node ${file}; }`,
+    `(cd "$HOME/.kaiju-planner" && KAIJU_CHECK=1 ${start} >/dev/null)`,
+    `echo '${done}'`,
+  ].join(' && ');
+}

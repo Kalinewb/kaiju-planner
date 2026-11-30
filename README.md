@@ -95,10 +95,23 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Claude Code integration (import and manage from your computer)
 
-Claude Code can read your planner and add **drafts** to it, so you can bring in projects you already have. It connects through a small MCP server in this repo (`mcp/server.ts`, no dependencies, Node 24+) using an access token.
+Claude Code can read your planner and add **drafts** to it, so you can bring in projects you already have. It connects through a small program (an MCP server, `mcp/server.ts`) using an access token.
 
-1. In the app: **Settings → Claude Code access → Create token**. Copy the command it shows (once only).
-2. On your computer, clone this repo, then run that command, with the path filled in:
+On the computer that has Claude Code you need **Node.js 24 or newer** ([nodejs.org](https://nodejs.org)).
+
+1. In the planner: **Settings → Claude Code access → Create token**.
+2. Choose **macOS or Linux** or **Windows**, press **Copy command**, paste it into Terminal (or PowerShell on Windows) and press Enter. The command is shown only once.
+3. Wait for the planner to say **Connected**. Then ask Claude Code, for example: *"Read the notes and code in this folder and import this project into my planner. Do a dry run first."*
+
+**What the command does:** it downloads one file from your planner (`/mcp/server.ts`, program code only, no data and no secrets) to `.kaiju-planner/server.mts` in your home folder, registers it with Claude Code for all your folders under the name `kaiju-planner` (replacing an earlier one made this way), and starts it once so the planner can see it works. The token is not part of the download address; it is stored by Claude Code.
+
+**If it stays on "Waiting":** read the message where you pasted the command. Check that `claude` and `node --version` (24 or higher) work there and that the computer can open your planner's address, then create a new token and paste its command. You can revoke the old token in the same place.
+
+**After the planner is updated**, create a new token and paste its command again to get new Claude tools.
+
+**Use https over the internet.** Over plain http the token (and the downloaded program) travel unencrypted, so keep plain http to your home network.
+
+**Setting it up by hand** still works, for example from a copy of this repository:
 
 ```bash
 claude mcp add kaiju-planner \
@@ -107,7 +120,7 @@ claude mcp add kaiju-planner \
   -- node /path/to/kaiju-planner/mcp/server.ts
 ```
 
-3. In Claude Code, for example: *"Read the notes and code in this folder and import this project into my planner. Do a dry run first."*
+A connection made by hand in one folder wins over the pasted command in that folder. To remove it, run `claude mcp remove kaiju-planner --scope local` there.
 
 **Keep it current:** the MCP instructions tell Claude to update the planner whenever it changes or learns something about a project, unless you say not to.
 

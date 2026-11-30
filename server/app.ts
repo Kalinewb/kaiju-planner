@@ -15,6 +15,7 @@ import { KINDS, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from 
 import { buildIssueBrief } from '../shared/issue-brief.ts';
 import { buildDesignSpec, parseElements } from '../shared/uikit.ts';
 import { descendantIds, pathTo } from '../shared/tree.ts';
+import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
 
@@ -34,6 +35,7 @@ export interface AppOptions {
 
 
 const COOKIE = 'kaiju_session';
+const CONNECTOR_FILE = new URL('../mcp/server.ts', import.meta.url);
 const tokenPwKey = (id: string) => `pw-token:${id}`; // wrong current passwords sent with one token
 const ipPwKey = (ip: string) => `pw-ip:${ip}`;       // ... and from one address, whatever the token
 
@@ -106,6 +108,11 @@ export function createApp(o: AppOptions) {
 
   // ---------- public status (no login; nothing but version and commit) ----------
   app.get('/api/health', (c) => c.json({ ok: true, version: o.version ?? 'unknown', commit: o.commit ?? 'unknown' }));
+
+  // ---------- the Claude Code connector (no login) ----------
+  // This repository's own mcp/server.ts: program code, no data and no secrets. The path is fixed and nothing in the
+  // request chooses the file. The token never travels here; it is only given to "claude mcp add".
+  app.get(CONNECTOR_PATH, (c) => c.body(readFileSync(CONNECTOR_FILE, 'utf8'), 200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache' }));
 
   // Block cross-site writes
   app.use('/api/*', async (c, next) => {

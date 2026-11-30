@@ -1,6 +1,8 @@
 // Kaiju Planner MCP server: lets Claude Code read the planner and add DRAFTS to it (more with a stronger token).
 // It talks to the planner over HTTP using an access token you create in Settings.
 // Run:  KAIJU_URL=https://planner.example.com KAIJU_TOKEN=kpt_... node mcp/server.ts
+// The planner also serves this one file at /mcp/server.ts, for the command in Settings (shared/connect.ts).
+// Keep it to this single file: no imports besides node: built-ins.
 // No dependencies. Speaks MCP over stdio (one JSON message per line).
 import { createInterface } from 'node:readline';
 import { readFileSync, statSync } from 'node:fs';
@@ -63,11 +65,11 @@ const TOOLS = [
 ];
 
 class ApiFail extends Error { body: unknown; constructor(m: string, body: unknown) { super(m); this.body = body; } }
-async function api(method: string, path: string, body?: unknown): Promise<any> {
+async function api(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<any> {
   if (!BASE || !TOKEN) throw new Error('KAIJU_URL and KAIJU_TOKEN must be set for this MCP server.');
   let res: Response;
   try {
-    res = await fetch(BASE + path, { method, headers: { authorization: `Bearer ${TOKEN}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(BASE + path, { method, signal, headers: { authorization: `Bearer ${TOKEN}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch { throw new Error(`Could not reach the planner at ${BASE}. Check KAIJU_URL and that it is running.`); }
   const text = await res.text();
   let json: any = null; try { json = text ? JSON.parse(text) : null; } catch { /* not json */ }
@@ -205,6 +207,9 @@ rl.on('line', async (line) => {
   if (id === undefined) return; // notification
   pending++;
   try {
+    // The connect command in Settings sets KAIJU_CHECK for one start, so the planner sees the token being used and can
+    // show "Connected". Not on every start: a revoked token would count as a failed attempt each time.
+    if (method === 'initialize' && process.env.KAIJU_CHECK === '1') await api('GET', '/api/whoami', undefined, AbortSignal.timeout(5000)).catch(() => {});
     if (method === 'initialize') send({ jsonrpc: '2.0', id, result: { protocolVersion: params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'kaiju-planner', version: VERSION }, instructions: INSTRUCTIONS } });
     else if (method === 'ping') send({ jsonrpc: '2.0', id, result: {} });
     else if (method === 'tools/list') send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
