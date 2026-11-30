@@ -92,13 +92,15 @@ If something in the app goes wrong while showing a page, you see **This page sto
 
 ## Install it as an app
 
-Open your planner in the browser, then:
+Open your planner in the browser, then open **Settings** and find **Install as an app**.
 
-- **iPhone or iPad (Safari):** tap **Share**, then **Add to Home Screen**.
-- **Android (Chrome):** open the **⋮** menu and tap **Install app** (or **Add to Home screen**).
-- **Computer (Chrome or Edge):** click the install icon at the right end of the address bar, then **Install**.
+- **If there is an Install button** (Chrome and Edge show it when they can install Kaiju): press **Install**, then confirm.
+- **iPhone or iPad:** tap **Share**, then **Add to Home Screen**.
+- **No button on an https address?** Kaiju may already be installed. Otherwise, on Android (Chrome) open the **⋮** menu and tap **Install app** (or **Add to Home screen**); on a computer (Chrome or Edge) click the install icon at the right end of the address bar, then **Install**.
 
-Kaiju then opens in its own window with its own icon. It still needs your planner for your projects: without a connection the app opens and says it can't reach your planner; press **Try again** once you are connected. After an update, the app shows the new version the next time you open it. Phones only offer to install, and the app only opens offline, when you use your planner over HTTPS (see [Using it on the internet](#using-it-on-the-internet-https--nginx)).
+**Installing needs an https address** (see [Using it on the internet](#using-it-on-the-internet-https--nginx)). On a plain `http://` address, such as the one you get right after installing the planner on your home network, Settings says so and shows no Install button. An iPhone or iPad can still add the page to the Home Screen there, but it will not open without a connection.
+
+An installed Kaiju has its own icon. It still needs your planner for your projects: on an https address, without a connection the app opens and says it can't reach your planner; press **Try again** once you are connected. After an update, the app shows the new version the next time you open it. The browser's top bar follows the light or dark look you choose in the app.
 
 ## The Claude assistant (optional)
 

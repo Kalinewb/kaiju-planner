@@ -10,6 +10,7 @@ import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { ConnectClaude } from './connect-claude.tsx';
+import { InstallCard } from './install-card.tsx';
 
 const HELP: Record<string, string> = {
   decision: 'Write down important choices so you can find out later what was decided and why. Nothing is marked decided until you approve it.',
@@ -213,6 +214,7 @@ export function SettingsPage() {
             <Button variant="primary" disabled={!cur || !next}>Change password</Button>
           </form>
         </Card>
+        <InstallCard />
         <AiSettings />
         <TokenSettings />
         <ExperimentalSettings />

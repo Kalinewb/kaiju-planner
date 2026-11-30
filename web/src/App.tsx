@@ -25,6 +25,7 @@ import { headerTitle, searchShortcut } from './phone-header.ts';
 import { LOGIN_TITLE, OFFLINE_TITLE, pageTitle, recordName, routeParts } from './page-title.ts';
 import { QuickAddDialog } from './quickadd.tsx';
 import { Collection, TrashPage, HistoryPage, SettingsPage } from './pages-misc.tsx';
+import { paintBar } from './bar-colour.ts';
 
 export interface ProjectCtx { project: Entity; reload: () => void; error: string | null; errorStatus?: number }
 export const useProject = () => useOutletContext<ProjectCtx>();
@@ -88,7 +89,7 @@ function OfflineBanner() {
 /** One shared state, so the button in the top bar and the one in the phone menu always agree. */
 function useTheme() {
   const [t, setT] = useState<'light' | 'dark'>(() => (document.documentElement.dataset.theme as 'light' | 'dark') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
-  const flip = () => { const n = t === 'dark' ? 'light' : 'dark'; setT(n); document.documentElement.dataset.theme = n; try { localStorage.setItem('kaiju-theme', n); } catch { /* ignore */ } };
+  const flip = () => { const n = t === 'dark' ? 'light' : 'dark'; setT(n); document.documentElement.dataset.theme = n; paintBar(document, n); try { localStorage.setItem('kaiju-theme', n); } catch { /* ignore */ } };
   return { label: t === 'dark' ? '☀ Light mode' : '☾ Dark mode', short: t === 'dark' ? '☀ Light' : '☾ Dark', flip };
 }
 

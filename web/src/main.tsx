@@ -5,6 +5,11 @@ import './styles.css';
 import { BrowserRouter } from './router.tsx';
 import { App } from './App.tsx';
 import { ErrorBoundary } from './error-screen.tsx';
+import { install } from './install-guide.ts';
+import { paintBar } from './bar-colour.ts';
+
+install.listen(window);
+paintBar(document, document.documentElement.dataset.theme); // the saved choice, applied by theme.js
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode><BrowserRouter><ErrorBoundary><App /></ErrorBoundary></BrowserRouter></StrictMode>,
