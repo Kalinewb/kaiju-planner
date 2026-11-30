@@ -76,8 +76,41 @@ export class LoginLimiter {
   ok(key: string) { this.m.delete(key); }
 }
 
-/** drafts: read and add drafts. manager: also change statuses (with a reason), add comments, delete records (not projects) and restore them. Neither can approve or touch settings. */
-const TOKEN_SCOPES = ['drafts', 'manager'];
+/**
+ * Token power levels, weakest first. Existing tokens keep the level they were created with.
+ * - drafts:  read everything and add drafts (unapproved, labelled as written by Claude).
+ * - manager: also change statuses (with a reason), comment, delete records (not projects) and restore them.
+ * - admin:   everything you can do when logged in, EXCEPT changing the password and creating, listing or revoking tokens.
+ * - full:    everything you can do when logged in, including the password and tokens.
+ */
+export const TOKEN_SCOPES = ['drafts', 'manager', 'admin', 'full'] as const;
+export type TokenScope = (typeof TOKEN_SCOPES)[number];
+
+/** The keys to the house: only a full token (or you, logged in) may call these. */
+const OWNER_SECRETS = /^\/api\/(auth|tokens)(\/|$)/;
+
+/**
+ * The one place that decides which API calls a token may make. admin and full are not a second allow-list:
+ * they get the same routes as a logged-in owner (admin minus the password and token routes), so new owner
+ * features reach them automatically and cannot drift. drafts and manager keep their narrow allow-list.
+ * An unknown level (an old or damaged row) gets drafts powers, as it always did.
+ */
+export function tokenMay(scope: string, method: string, path: string): boolean {
+  if (scope === 'full') return true;
+  if (scope === 'admin') return !OWNER_SECRETS.test(path);
+  const manager = scope === 'manager';
+  return (method === 'GET' && !/^\/api\/(auth|ai|tokens)(\/|$)/.test(path))
+    || (method === 'POST' && (path === '/api/entities' || path === '/api/links' || path === '/api/bulk' || path === '/api/files'))
+    || (method === 'PATCH' && /^\/api\/entities\/[^/]+$/.test(path))
+    || (manager && method === 'POST' && /^\/api\/entities\/[^/]+\/(status|comments)$/.test(path))
+    || (manager && method === 'DELETE' && /^\/api\/entities\/[^/]+$/.test(path))
+    || (manager && method === 'POST' && /^\/api\/trash\/[^/]+\/restore$/.test(path));
+}
+
+/** The weakest power level that may make this call, for refusal messages. */
+export function scopeNeeded(method: string, path: string): TokenScope {
+  return TOKEN_SCOPES.find((s) => tokenMay(s, method, path)) ?? 'full';
+}
 
 /** Access tokens for Claude Code. Only a hash is stored, so a token is shown once and cannot be read back. */
 export class ApiTokens {
@@ -87,7 +120,7 @@ export class ApiTokens {
   create(name: string, scope: string = 'drafts'): { id: string; token: string; scope: string } {
     const n = name.trim().slice(0, 60);
     if (!n) throw new Error('Give the token a name.');
-    if (!TOKEN_SCOPES.includes(scope)) throw new Error('Unknown token power level.');
+    if (!(TOKEN_SCOPES as readonly string[]).includes(scope)) throw new Error('Unknown token power level.');
     const token = 'kpt_' + randomBytes(32).toString('base64url');
     const id = randomBytes(8).toString('hex');
     this.db.prepare('INSERT INTO api_tokens (id,name,token_hash,created_at,scope) VALUES (?,?,?,?,?)').run(id, n, this.h(token), new Date().toISOString(), scope);

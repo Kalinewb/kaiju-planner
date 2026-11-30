@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { KINDS, FEATURE_NEEDS_APPROVAL } from '../shared/schema.ts';
 import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements } from '../shared/uikit.ts';
@@ -16,6 +17,15 @@ export class HttpError extends Error {
 }
 
 const now = () => new Date().toISOString();
+
+/**
+ * Who is behind the current request when it came in with an access token. Set once by the app's auth middleware;
+ * every history entry written while it is set carries the token's name and power level ("via"), and an entry that
+ * would say "You" says who really did it. That way no route can forget to attribute a token's change.
+ */
+export interface Attribution { actor: string; via: string; logged: number }
+export const attribution = new AsyncLocalStorage<Attribution>();
+
 const J = (v: unknown) => JSON.stringify(v);
 
 type Row = Record<string, any>;
@@ -36,9 +46,16 @@ export class Store {
   constructor(db: DatabaseSync) { this.db = db; }
 
   // ---------- history ----------
+  /** The name to record for a change: "You" becomes the token's actor when a token is making the request. */
+  actorName(actor = 'You'): string {
+    const ctx = attribution.getStore();
+    return ctx && actor === 'You' ? ctx.actor : actor;
+  }
   log(project_id: string | null, entity_id: string | null, kind: string | null, action: string, summary: string, actor = 'You', before?: unknown, after?: unknown) {
-    this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after) VALUES (?,?,?,?,?,?,?,?,?,?)')
-      .run(randomUUID(), project_id, entity_id, kind, action, summary, actor, now(), before === undefined ? null : J(before), after === undefined ? null : J(after));
+    const ctx = attribution.getStore();
+    if (ctx) ctx.logged++;
+    this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after,via) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+      .run(randomUUID(), project_id, entity_id, kind, action, summary, this.actorName(actor), now(), before === undefined ? null : J(before), after === undefined ? null : J(after), ctx?.via ?? null);
   }
   history(project_id: string | null, limit = 200) {
     const rows = project_id
@@ -225,7 +242,8 @@ export class Store {
     if (e.kind === 'feature' && !FEATURE_NEEDS_APPROVAL.includes(status)) status = 'Approved';
     if ((e.kind === 'decision' || e.kind === 'brief')) status = 'Approved';
     this.db.prepare('UPDATE entities SET approved=?, approved_at=?, status=?, updated_at=? WHERE id=?').run(J(e.data), t, status, t, id);
-    this.log(e.project_id ?? id, id, e.kind, 'approved', `You approved ${def.label.toLowerCase()} "${e.title}"`, actor, e.approved, e.data);
+    const by = this.actorName(actor);
+    this.log(e.project_id ?? id, id, e.kind, 'approved', `${by} approved ${def.label.toLowerCase()} "${e.title}"`, by, e.approved, e.data);
     return this.get(id);
   }
 
@@ -396,7 +414,7 @@ export class Store {
     const r = this.db.prepare('SELECT * FROM links WHERE id=?').get(id) as Row | undefined;
     if (!r) throw new HttpError(404, 'Not found');
     this.db.prepare('UPDATE links SET confirmed=1 WHERE id=?').run(id);
-    this.log(r.project_id, id, 'link', 'link', 'You confirmed a possible relationship');
+    this.log(r.project_id, id, 'link', 'link', `${this.actorName()} confirmed a possible relationship`);
   }
   removeLink(id: string) {
     const r = this.db.prepare('SELECT * FROM links WHERE id=?').get(id) as Row | undefined;
@@ -527,7 +545,7 @@ export class Store {
       for (const r of file.revisions ?? []) this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(randomUUID(), m(r.entity_id), r.approved_at, J(r.data));
       for (const l of file.links ?? []) this.db.prepare('INSERT INTO links (id,project_id,from_id,to_id,type,confirmed,source,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(randomUUID(), m(l.project_id), m(l.from_id), m(l.to_id), l.type, l.confirmed ? 1 : 0, l.source, l.note ?? '', l.created_at);
       for (const c of file.comments ?? []) this.db.prepare('INSERT INTO comments (id,entity_id,project_id,author,body,at) VALUES (?,?,?,?,?,?)').run(randomUUID(), m(c.entity_id), m(c.project_id), c.author, c.body, c.at);
-      for (const h of file.history ?? []) this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after) VALUES (?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), m(h.project_id), m(h.entity_id), h.kind, h.action, h.summary, h.actor, h.at, h.before ? J(h.before) : null, h.after ? J(h.after) : null);
+      for (const h of file.history ?? []) this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after,via) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), m(h.project_id), m(h.entity_id), h.kind, h.action, h.summary, h.actor, h.at, h.before ? J(h.before) : null, h.after ? J(h.after) : null, typeof h.via === 'string' ? h.via : null);
       this.db.exec('COMMIT');
       const projects = file.entities.filter((e: any) => e.kind === 'project').map((e: any) => m(e.id));
       for (const p of projects) this.log(p, null, 'project', 'imported', 'Project imported from an export file', 'You');
