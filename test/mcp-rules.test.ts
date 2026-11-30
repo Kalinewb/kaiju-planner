@@ -39,6 +39,7 @@ const TOOLS: Record<string, string[]> = {
   kaiju_get_issue: ['id'], kaiju_issues_brief: ['project_id', 'status', 'part_id', 'inside'], kaiju_whoami: [], kaiju_needs_you: ['project_id'],
   kaiju_approve: ['id'], kaiju_approve_many: ['project_id', 'ids'], kaiju_close_issue: ['id', 'verdict', 'note'], kaiju_confirm_link: ['link_id'],
   kaiju_assistant_settings: ['enabled', 'model'], kaiju_get_brief: ['id'],
+  kaiju_list_items: ['project_id', 'kind', 'status'],
 };
 const DELEGATION = /A STANDING DELEGATION from the owner also counts as the owner asking[^\n]*only when the owner gave it explicitly[^\n]*clearly covers those items[^\n]*Never infer one from this token's power level/;
 const CAUTIOUS = /THIS TOKEN's power level is not known yet[^\n]*act as a "drafts" token[^\n]*do not change a status, comment, delete, restore, approve, close an issue/;

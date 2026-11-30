@@ -107,6 +107,7 @@ const TOOLS = [
   tool('kaiju_get_schema', 'Returns every record type with its field keys, labels and allowed values, plus the planner rules. Call this before importing so you use the right field names.', {}),
   tool('kaiju_list_projects', 'Lists the owner\'s projects with progress counts.', {}),
   tool('kaiju_get_project', 'Reads one whole project: definition, parts, features, tasks, phases, decisions, docs, debt and relationships. Shows which items are approved.', { project_id: { type: 'string' } }, ['project_id']),
+  tool('kaiju_list_items', 'Short list of a project\'s features, tasks and phases: one row each with id, kind, name, status, approved and parent (a task\'s feature, otherwise the component it belongs to; null if none). Use it to find ids without reading the whole project with kaiju_get_project. Optional "kind" and "status" filters. Any token. Read-only.', { project_id: { type: 'string' }, kind: { type: 'string', enum: ['feature', 'task', 'phase'] }, status: { type: 'string', description: 'A status as the planner writes it, for example "Completed" (capitals do not matter).' } }, ['project_id']),
   tool('kaiju_bulk_import',
     'Imports existing material as unapproved drafts. Use dry_run=true first. Give either "project" (new project fields) or "project_id". Items reference each other by NAME (feature.part, task.feature, link.from/to). Components ("parts") form a TREE: give each a "type" (Plugin, Subplugin, Addon, Integration or your own) and "parent" (name of the component it lives inside). Phases, decisions, docs and debt may have a "part" to scope them to a component. Field names come from kaiju_get_schema. List fields (requirements, acceptance, objectives) may be arrays of strings. Optional "status_hint" on features, tasks and parts records the real state as an unverified note. Also "issues", "pages" (UI designs: name, part, elements [{type, props}]) and "qa" (checklists: name, part, feature, items [strings]). Phases may list "features" (possible roadmap entries the owner confirms), tasks and docs may name a "phase". With a manager token each item may carry "status" and "status_note". Max 500 items per call.',
     { dry_run: { type: 'boolean' }, project_id: { type: 'string' }, project: { type: 'object' }, parts: LIST, features: LIST, tasks: LIST, phases: LIST, decisions: LIST, docs: LIST, debt: LIST, issues: LIST, pages: LIST, qa: LIST,
@@ -157,6 +158,26 @@ const slim = (e: any) => ({
   needs_clarification: Object.keys(e.flags ?? {}),
 });
 
+const LISTED = ['feature', 'task', 'phase'];
+
+/** kaiju_list_items: made from the same read as kaiju_get_project, so a token sees here exactly what it may see there. */
+async function listItems(a: any): Promise<string> {
+  const kind = norm(a.kind); const status = norm(a.status);
+  if (kind && !LISTED.includes(kind)) throw new Error('"kind" must be "feature", "task" or "phase". Leave it out to list all three.');
+  const s = await api('GET', `/api/projects/${encodeURIComponent(a.project_id)}/snapshot`);
+  const kinds = kind ? [kind] : LISTED;
+  const rows = kinds.flatMap((k) => (s[`${k}s`] as any[])
+    .filter((e) => !status || norm(e.status) === status)
+    .map((e) => ({ id: e.id, kind: k, name: e.title, status: e.status, approved: !!e.approved, parent: (k === 'task' && e.data.feature_id) || e.data.part_id || null })));
+  if (status && !rows.length) {
+    // A mistyped status must not read as "there is nothing to do".
+    const defs = await api('GET', '/api/kinds');
+    const known: string[] = [...new Set<string>(kinds.flatMap((k) => defs[k].statuses))];
+    if (!known.some((x) => norm(x) === status)) throw new Error(`No ${kind || 'feature, task or phase'} can have the status "${a.status}". Use one of: ${known.join(', ')}.`);
+  }
+  return `[${rows.map((r) => JSON.stringify(r)).join(',\n')}]`; // one row per line keeps a large project short
+}
+
 const TEXT_EXT = new Set(['.md', '.markdown', '.txt', '.html']);
 const IMG_EXT: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
 const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
@@ -201,6 +222,7 @@ async function call(name: string, a: any): Promise<unknown> {
       return { project: slim(s.project), parts: s.parts.map(slim), features: s.features.map(slim), tasks: s.tasks.map(slim), phases: s.phases.map(slim), decisions: s.decisions.map(slim), docs: s.docs.map(slim), debt: s.debt.map(slim), issues: (s.issues ?? []).map(slim), qa: (s.qa ?? []).map(slim), screenshots: (s.shots ?? []).map(slim), pages: (s.pages ?? []).map((p: any) => ({ id: p.id, name: p.title, component: p.data.part_id })),
         relationships: s.links.map((l: any) => ({ id: l.id, from_id: l.from_id, to_id: l.to_id, type: l.type, confirmed: l.confirmed, source: l.source })), summary: { progress_percent: s.summary.progress, open_questions: s.summary.openQuestions } };
     }
+    case 'kaiju_list_items': return listItems(a);
     case 'kaiju_bulk_import': return api('POST', '/api/bulk', a);
     case 'kaiju_add_item': return slim(await api('POST', '/api/entities', { kind: a.kind, project_id: a.project_id, data: a.data }));
     case 'kaiju_update_item': return slim(await api('PATCH', `/api/entities/${encodeURIComponent(a.id)}`, { data: a.data }));
