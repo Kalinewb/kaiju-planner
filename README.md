@@ -39,7 +39,7 @@ Every component has a **Design** tab for sketching its screens from the omarchy-
 - **Preview:** a mock-up in the kit's style, in *Hosted black*, *Notch* (the default), *Translucent* or *Light*. Switches, selectors, steppers and sliders respond so you can feel the layout. Click an element to edit it.
 - **Gaps in the kit:** the kit has no slider yet. You can still use one (and a *Custom element*): they are flagged **NOT IN KIT**, listed under "Missing from the UI kit", and **Track as a kit issue** files an issue against the UI kit component.
 - **Size, buttons, navigation:** *Size* sets the panel width (saved per page). *Buttons* puts two or more buttons side by side. A button (or row) can **open another page**; the preview follows it and shows a *Back* button. Double-click a page tab to rename it, press Enter to save.
-- **Spec for Claude Code:** *Copy spec* or *Download .md* gives a written spec per page naming the kit component, properties, keys and icon names. Claude Code can read it with `kaiju_get_design`, and can draw pages itself with `kaiju_add_item` (kind `page`).
+- **Spec for Claude Code:** *Copy spec* or *Download .md* gives a written spec per page: its surface and size (if you set them), your sample values, and for each element the kit component, properties, keys and icon names. A button that opens another page is described by that page's name. Claude Code can read it with `kaiju_get_design`, and can draw pages itself with `kaiju_add_item` (kind `page`).
 
 ## QA: issues and comments
 

@@ -287,7 +287,7 @@ export function DesignPage() {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   });
 
-  const spec = useMemo(() => buildDesignSpec(comp.data?.entity.title ?? '', pages.map((p) => ({ id: p.id, name: p.title, elements: p.id === page?.id ? els : safe(p.data.elements), surface: p.id === page?.id ? surface : p.data.surface, width: p.id === page?.id ? size.w : p.data.width }))), [pages, els, page?.id, comp.data]);
+  const spec = useMemo(() => buildDesignSpec(comp.data?.entity.title ?? '', pages.map((p) => ({ id: p.id, name: p.title, elements: p.id === page?.id ? els : safe(p.data.elements), surface: p.id === page?.id ? surface : p.data.surface, width: p.id === page?.id && (p.data.width || size.w !== '340') ? size.w : p.data.width, height: p.id === page?.id ? size.h : p.data.height, samples: p.id === page?.id ? samples : p.data.samples }))), [pages, els, page?.id, comp.data, surface, size, samples]);
   const selected = els.find((e) => e.id === selEl) ?? null;
   const idx = selected ? els.indexOf(selected) : -1;
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 2600); };

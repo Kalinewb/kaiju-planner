@@ -246,7 +246,7 @@ export function conditionText(el: El, all: El[]): string {
 }
 
 
-export interface DesignPage { id?: string; name: string; elements: El[]; surface?: string; width?: string }
+export interface DesignPage { id?: string; name: string; elements: El[]; surface?: string; width?: string; height?: string; samples?: string }
 
 /** The written spec for Claude Code. */
 export function buildDesignSpec(component: string, pages: DesignPage[]): { markdown: string; gaps: { element: string; where: string[] }[] } {
@@ -259,7 +259,10 @@ export function buildDesignSpec(component: string, pages: DesignPage[]): { markd
   pages.forEach((pg, pi) => {
     out.push(`## Page ${pi + 1}: ${pg.name || 'Untitled'}\n`);
     const toks = tokensIn(pg.elements); if (toks.length) out.push(`Placeholders (filled with live values in the real UI): ${toks.map((t) => `{${t}}`).join(', ')}.\n`);
-    if (pg.surface) out.push(`Surface: ${pg.surface}${pg.width ? `, ${pg.width}px wide` : ''}.\n`);
+    const samples = Object.entries(parseSamples(pg.samples)); if (samples.length) out.push(`Sample values used in the preview: ${samples.map(([k, v]) => `{${k}} = ${v}`).join(', ')}.\n`);
+    const size = [pg.width ? `${pg.width}px wide` : '', pg.height ? `${pg.height}px tall` : ''].filter(Boolean).join(', ');
+    if (pg.surface) out.push(`Surface: ${pg.surface}${size ? `, ${size}` : ''}.\n`);
+    else if (size) out.push(`Size: ${size}.\n`);
     if (!pg.elements.length) out.push('_Empty._\n');
     pg.elements.forEach((el, i) => {
       const def = ELEMENT_BY_TYPE[el.type];

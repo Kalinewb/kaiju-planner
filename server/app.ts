@@ -372,7 +372,7 @@ export function createApp(o: AppOptions) {
     const part = store.get(c.req.param('id'));
     if (part.kind !== 'part') throw new HttpError(400, 'Ask for the design of a component.');
     const pages = store.list({ project_id: part.project_id!, kind: 'page' }).filter((p) => p.data.part_id === part.id);
-    const spec = buildDesignSpec(part.title, pages.map((p) => ({ name: p.title, elements: parseElements(p.data.elements) })));
+    const spec = buildDesignSpec(part.title, pages.map((p) => ({ id: p.id, name: p.title, elements: parseElements(p.data.elements), surface: p.data.surface, width: p.data.width, height: p.data.height, samples: p.data.samples })));
     return c.json({ markdown: spec.markdown, gaps: spec.gaps, pages: pages.map((p) => ({ id: p.id, name: p.title })) });
   });
 
