@@ -4,7 +4,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api, setUnauthorizedHandler } from './api.ts';
 import { connection, retryWhileLost, startState } from './connection.ts';
 import type { StartState } from './connection.ts';
-import { Button, LoadState, Logo, cx, useAsync } from './ui.tsx';
+import { Button, LoadState, Logo, cx, useAsync, useTabTitle } from './ui.tsx';
 import { Overview, Projects, NewProject, ProjectDashboard, Definition } from './pages-projects.tsx';
 import { FeaturesPage, FeatureDetail, FeatureWizard } from './features.tsx';
 import { Kanban, Roadmap, Dependencies } from './planning.tsx';
@@ -22,6 +22,7 @@ import { ToastHost } from './toast.tsx';
 import { LeaveGuard } from './leave-guard.tsx';
 import { unsaved } from './unsaved.ts';
 import { headerTitle, searchShortcut } from './phone-header.ts';
+import { LOGIN_TITLE, OFFLINE_TITLE, pageTitle, recordName, routeParts } from './page-title.ts';
 import { QuickAddDialog } from './quickadd.tsx';
 import { Collection, TrashPage, HistoryPage, SettingsPage } from './pages-misc.tsx';
 
@@ -31,6 +32,7 @@ export const useProject = () => useOutletContext<ProjectCtx>();
 function Login({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const st = useAsync(() => api.authStatus(), []);
+  useTabTitle(LOGIN_TITLE);
   return (
     <div className="flex min-h-full items-center justify-center p-4">
       <form className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-sm"
@@ -48,6 +50,7 @@ function Login({ onDone }: { onDone: () => void }) {
 function Offline({ onRetry }: { onRetry: () => Promise<void> }) {
   const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false);
   const retry = async () => { setBusy(true); setFailed(false); await onRetry(); setBusy(false); setFailed(true); };
+  useTabTitle(OFFLINE_TITLE);
   return (
     <main className="flex min-h-full items-center justify-center p-4">
       <div className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-sm">
@@ -100,8 +103,7 @@ function Shell() {
   useEffect(() => setOpen(false), [loc.pathname]);
   // A new page always starts at the top, not where the last page was scrolled to.
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
-  const m = /^\/p\/([^/]+)/.exec(loc.pathname);
-  const pid = m?.[1];
+  const { pid, nid, fid } = routeParts(loc.pathname);
   const project = useAsync(() => (pid ? api.get(pid) : Promise.resolve(null)), [pid]);
   const attn = useAsync(() => (pid ? api.attention(pid) : Promise.resolve(null)), [pid, loc.pathname]);
   const experimental = useAsync(() => (pid ? api.experimental() : Promise.resolve(null)), [pid, loc.pathname]);
@@ -119,6 +121,14 @@ function Shell() {
   }, [open]);
   const loaded = project.data?.entity.id === pid ? project.data?.entity : undefined;
   const title = headerTitle(loc.pathname, loaded?.title);
+  // The browser tab names the page, and the component or feature on it.
+  const component = useAsync(() => (nid ? api.get(nid) : Promise.resolve(null)), [nid]);
+  const feature = useAsync(() => (fid ? api.get(fid) : Promise.resolve(null)), [fid]);
+  useTabTitle(pageTitle(loc.pathname, {
+    project: recordName(project, { id: pid, kind: 'project' }),
+    component: recordName(component, { id: nid, kind: 'part', projectId: pid }),
+    feature: recordName(feature, { id: fid, kind: 'feature', projectId: pid }),
+  }));
   useEffect(() => { const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen((o) => !o); } }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, []);
   return (
     <div className="flex min-h-full">

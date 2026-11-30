@@ -122,6 +122,11 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 
 export const fmtDate = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
+/** The words on the browser tab (page-title.ts). Only the screen as a whole calls this, never a part of it. */
+export function useTabTitle(title: string) {
+  useEffect(() => { document.title = title; }, [title]);
+}
+
 /** The side panel a form is in, if any. */
 const PanelContext = createContext<Panel | null>(null);
 

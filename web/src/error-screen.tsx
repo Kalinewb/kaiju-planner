@@ -3,9 +3,11 @@ import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { CRASHED, WORKING, clearsCrash } from './crash.ts';
 import type { CrashState } from './crash.ts';
-import { Button, Logo } from './ui.tsx';
+import { CRASH_TITLE } from './page-title.ts';
+import { Button, Logo, useTabTitle } from './ui.tsx';
 
 function CrashScreen() {
+  useTabTitle(CRASH_TITLE);
   return (
     <main className="flex min-h-full items-center justify-center p-4">
       <div className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-sm">
