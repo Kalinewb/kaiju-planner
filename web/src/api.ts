@@ -61,7 +61,7 @@ export interface TokenInfo { id: string; name: string; scope: string; created_at
 export interface CommentRow { id: string; entity_id: string; author: string; body: string; at: string }
 
 export interface AttentionItem { id: string; kind: string; title: string; status: string; why: string; part_id: string }
-export interface Attention { decide: AttentionItem[]; drafts: AttentionItem[]; count: number; issues_open: number }
+export interface Attention { decide: AttentionItem[]; drafts: AttentionItem[]; retest: AttentionItem[]; count: number; issues_open: number }
 export interface IssueRow { issue: Entity; where: string; comment_count: number }
 
 export const api = {

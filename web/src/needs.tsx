@@ -13,7 +13,28 @@ const KIND_LABEL: Record<string, string> = { project: 'Project definition', part
 
 function useEntityPath(pid: string) {
   return (it: { id: string; kind: string }) =>
-    it.kind === 'part' ? `/p/${pid}/n/${it.id}` : it.kind === 'feature' ? `/p/${pid}/features/${it.id}` : it.kind === 'decision' ? `/p/${pid}/decisions` : it.kind === 'project' ? `/p/${pid}/definition` : `/p/${pid}`;
+    it.kind === 'issue' ? `/p/${pid}/issues?issue=${it.id}` : it.kind === 'part' ? `/p/${pid}/n/${it.id}` : it.kind === 'feature' ? `/p/${pid}/features/${it.id}` : it.kind === 'decision' ? `/p/${pid}/decisions` : it.kind === 'project' ? `/p/${pid}/definition` : `/p/${pid}`;
+}
+
+/** Fixes nobody has checked yet. Each row opens the issue, where the status is changed. */
+export function RetestList({ items, to, where }: { items: AttentionItem[]; to: (it: AttentionItem) => string; where: (partId: string) => string }) {
+  return (
+    <section className="mt-8" aria-labelledby="retest-heading">
+      <h2 id="retest-heading" className="font-semibold">Fixes to retest <span className="text-muted">({items.length})</span></h2>
+      <p className="mb-2 mt-1 max-w-2xl text-sm text-muted">These problems are marked as fixed, but not checked yet. Open one and try again what went wrong. If it works now, set its status to Verified. If not, set it back to Open. Only you can verify a fix.</p>
+      {items.length === 0 ? <Card><p className="text-muted">No fixes are waiting for your retest.</p></Card> : (
+        <Card className="!p-0">
+          <ul className="divide-y divide-line">{items.map((d) => (
+            <li key={d.id}>
+              <Link className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-sunken" to={to(d)}>
+                <span className="min-w-0 break-words"><span className="font-medium">{d.title || 'Untitled'}</span>
+                  {where(d.part_id) && <span className="block text-xs text-muted">{where(d.part_id)}</span>}</span>
+                <StatusBadge status={d.status} />
+              </Link>
+            </li>))}</ul>
+        </Card>)}
+    </section>
+  );
 }
 
 export function NeedsYou() {
@@ -69,7 +90,7 @@ export function NeedsYou() {
   const a = att.data;
   return (
     <>
-      <PageHeader title="Needs you" help="Everything waiting for your call. Approve what is right, say No to what you do not want (features are kept as Rejected, the rest goes to the Trash, both can be undone). Tick several to do them at once." />
+      <PageHeader title="Needs you" help="Everything waiting for your call. Approve what is right, say No to what you do not want (features are kept as Rejected, the rest goes to the Trash, both can be undone). Tick several to do them at once. Fixes waiting for your retest are listed last." />
       {msg && <div role="status" className="mb-3 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{msg}</div>}
       {err && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
 
@@ -127,6 +148,7 @@ export function NeedsYou() {
         <span className="text-sm text-muted">{picked.size} selected. Nothing is ticked by default.</span>
         <div className="flex gap-2"><Button variant="ghost" disabled={!picked.size} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={!picked.size} onClick={() => setAskReject(true)}>Say no to selected</Button><Button variant="primary" disabled={!picked.size} onClick={() => setAsk(true)}>Approve selected</Button></div>
       </div>
+      <RetestList items={a.retest} to={pathOf} where={where} />
       {ask && <Confirm title={`Approve ${picked.size} item${picked.size === 1 ? '' : 's'}?`} confirmLabel={`Yes, approve ${picked.size}`}
         body="Approving means you confirm their text is correct. Only approved text is given to Claude Code as instructions. Decisions without a chosen solution are skipped. You can still edit later; approved versions are kept in the history."
         onConfirm={approve} onCancel={() => setAsk(false)} />}

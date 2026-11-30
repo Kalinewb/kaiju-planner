@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { KINDS, FEATURE_NEEDS_APPROVAL } from '../shared/schema.ts';
+import { KINDS, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST } from '../shared/schema.ts';
 import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements, remapPageLinks } from '../shared/uikit.ts';
 import { parseItems } from '../shared/qa.ts';
@@ -440,9 +440,11 @@ export class Store {
     const item = (e: Entity, why: string, extra: Record<string, unknown> = {}) => ({ id: e.id, kind: e.kind, title: e.title, status: e.status, why, part_id: e.data.part_id || (e.kind === 'part' ? e.id : ''), ...extra });
     const decide: ReturnType<typeof item>[] = [];
     const drafts: ReturnType<typeof item>[] = [];
+    const retest: ReturnType<typeof item>[] = [];
     for (const e of all) {
       const def = KINDS[e.kind];
       if (e.kind === 'brief') continue;
+      if (e.kind === 'issue' && ISSUE_RETEST.includes(e.status)) retest.push(item(e, 'Marked as fixed, waiting for your retest'));
       const flagged = Object.entries(e.flags);
       if (e.kind === 'decision' && (e.status === 'Proposed' || (e.status === 'Not decided' && !(e.data.chosen ?? '').trim()))) decide.push(item(e, e.status === 'Proposed' ? 'A decision is proposed and waiting for your answer' : 'A decision has not been made'));
       else if (e.kind === 'feature' && (e.status === 'Needs clarification' || e.status === 'Under review')) decide.push(item(e, e.status === 'Under review' ? 'Under review by you' : 'Needs clarification'));
@@ -455,7 +457,7 @@ export class Store {
     const dec = new Set(decide.map((d) => d.id));
     const shown = drafts.filter((d) => !(d.kind === 'decision' && dec.has(d.id)));
     const issues_open = all.filter((e) => e.kind === 'issue' && ['Open', 'Confirmed', 'In progress'].includes(e.status)).length;
-    return { decide, drafts: shown, count: decide.length + shown.length, issues_open };
+    return { decide, drafts: shown, retest, count: decide.length + shown.length + retest.length, issues_open };
   }
 
   /** Approve several things at once. Only on the owner's explicit say-so. Decisions without a chosen solution are never approved this way. */

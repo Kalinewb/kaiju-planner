@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ISSUE_CLOSED, ISSUE_OPEN, ISSUE_RETEST, KINDS, SEVERITIES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
@@ -49,6 +50,14 @@ export function IssuesPage() {
   const [sev, setSev] = useState(''); const [q, setQ] = useState('');
   const [drawer, setDrawer] = useState<null | IssueRow | 'new'>(null);
   const all = rows.data ?? [];
+  // A link such as the ones on Needs you (?issue=…) opens that issue. The address is then cleared, so closing stays closed.
+  const [search, setSearch] = useSearchParams();
+  const linked = search.get('issue');
+  const found = linked ? all.find((r) => r.issue.id === linked) : undefined;
+  useEffect(() => {
+    if (!found) return;
+    setDrawer(found); setTab(ISSUE_RETEST.includes(found.issue.status) ? 'retest' : 'all'); setSearch({}, { replace: true });
+  }, [found, setSearch]);
   const inTab = (r: IssueRow, t: string) => t === 'all' || (t === 'open' ? ISSUE_OPEN : t === 'retest' ? ISSUE_RETEST : ISSUE_CLOSED).includes(r.issue.status);
   const shown = all.filter((r) => inTab(r, tab) && (!sev || (r.issue.data.severity || 'Not set') === sev) && (!q || (r.issue.title + (r.issue.data.problem ?? '')).toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => SEVERITIES.length - SEVERITIES.indexOf(a.issue.data.severity || 'Not set') - (SEVERITIES.length - SEVERITIES.indexOf(b.issue.data.severity || 'Not set')));
@@ -58,6 +67,7 @@ export function IssuesPage() {
     <>
       <PageHeader title="Issues" help="Something wrong, with what happened and a suggested fix. Claude can read these when you ask it to, and can report issues it finds. Only you can verify a fix."
         actions={<><CopyButton load={async () => (await api.issuesBrief(project.id, briefParams)).markdown}>Copy as Markdown for Claude Code</CopyButton><Button variant="primary" onClick={() => setDrawer('new')}>Report an issue</Button></>} />
+      {linked && rows.data && !found && <div role="alert" className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">That issue is not here any more. It may be in the <Link className="inline-flex min-h-11 items-center underline" to="/trash">Trash</Link>.</div>}
       <QuickAdd kinds={['issue']} className="mb-3" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex gap-1 rounded-lg bg-sunken p-1" role="tablist" aria-label="State">
