@@ -66,7 +66,7 @@ export function HistoryPage() {
       <PageHeader title="Change History" help="Every important change, who made it, and when. Previous approved versions are kept on each feature page." />
       <select aria-label="Filter" className="mb-4 max-w-48" value={f} onChange={(e) => setF(e.target.value)}><option value="">Everything</option>{['created', 'edited', 'approved', 'status', 'completed', 'deleted', 'link', 'imported'].map((a) => <option key={a}>{a}</option>)}</select>
       <Card>{list.length === 0 ? <p className="text-muted">Nothing recorded.</p> : <ul className="divide-y divide-line">{list.map((x) => (
-        <li key={x.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2"><span><span className="mr-2 rounded bg-sunken px-1.5 py-0.5 text-xs text-muted">{x.action}</span>{x.summary}</span><span className="text-xs text-muted">{x.actor} · {fmtDate(x.at)}</span></li>))}</ul>}</Card>
+        <li key={x.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2"><span><span className="mr-2 rounded bg-sunken px-1.5 py-0.5 text-xs text-muted">{x.action}</span>{x.summary}</span><span className="text-xs text-muted">{x.actor}{x.via ? ` (token: ${x.via})` : ''} · {fmtDate(x.at)}</span></li>))}</ul>}</Card>
     </>
   );
 }
@@ -74,19 +74,31 @@ export function HistoryPage() {
 function TokenSettings() {
   const t = useAsync(() => api.tokens(), []);
   const [name, setName] = useState('Claude Code'); const [scope, setScope] = useState('drafts'); const [fresh, setFresh] = useState<string | null>(null); const [err, setErr] = useState(''); const [copied, setCopied] = useState(false);
+  const [understood, setUnderstood] = useState(false);
+  const strong = scope === 'admin' || scope === 'full';
   const cmd = fresh ? `claude mcp add kaiju-planner --env KAIJU_URL=${location.origin} --env KAIJU_TOKEN=${fresh} -- node /path/to/kaiju-planner/mcp/server.ts` : '';
   return (
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Claude Code access (import and manage from your computer)</h2>
-      <p className="mb-3 text-sm text-muted">Lets Claude Code on your computer read your projects and <strong>add drafts</strong>, for example to import projects you already have. A drafts-only token cannot change statuses, comment or delete; a manager token can. No token can approve or change settings. Everything it adds is unapproved and labelled as written by Claude. It never overwrites text you wrote. The repository's <code>mcp/server.ts</code> connects Claude Code to this planner using a token.</p>
-      <form className="mb-3 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); setErr(''); try { const r = await api.createToken(name, scope); setFresh(r.token); setCopied(false); t.reload(); } catch (x) { setErr((x as Error).message); } }}>
+      <p className="mb-3 text-sm text-muted">Lets Claude Code on your computer read your projects and <strong>add drafts</strong>, for example to import projects you already have. A drafts-only token cannot change statuses, comment or delete; a manager token can. Only an admin or full token can approve or change settings, and you should rarely need one. Everything it adds is unapproved and labelled as written by Claude. It never overwrites text you wrote. The repository's <code>mcp/server.ts</code> connects Claude Code to this planner using a token.</p>
+      <form className="mb-3 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); setErr(''); try { const r = await api.createToken(name, scope); setFresh(r.token); setCopied(false); setUnderstood(false); t.reload(); } catch (x) { setErr((x as Error).message); } }}>
         <input aria-label="Token name" className="max-w-xs" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Laptop" />
-        <select aria-label="What this token may do" className="max-w-sm" value={scope} onChange={(e) => setScope(e.target.value)}>
+        <select aria-label="What this token may do" className="max-w-sm" value={scope} onChange={(e) => { setScope(e.target.value); setUnderstood(false); }}>
           <option value="drafts">Read and add drafts only</option>
           <option value="manager">Also change statuses, comment and delete</option>
+          <option value="admin">Admin: almost everything you can do</option>
+          <option value="full">Full: everything, including password and tokens</option>
         </select>
-        <Button variant="primary" disabled={!name.trim()}>Create token</Button>
+        <Button variant="primary" disabled={!name.trim() || (strong && !understood)}>Create token</Button>
       </form>
       {scope === 'manager' && <p className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">With this power Claude can mark things completed, comment, and delete records (including approved ones, never whole projects) and restore them from the Trash. Every status change and deletion needs a stated reason and shows as Claude Code in the history. It still cannot approve, set an issue to Verified or Won't fix, or touch settings, passwords, keys or tokens.</p>}
+      {strong && (
+        <div role="note" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
+          <p className="mb-1"><strong>{scope === 'full' ? 'A full token is the same as giving someone your password.' : 'An admin token can do almost everything you can.'}</strong></p>
+          <p className="mb-1">Whoever has it can approve anything, mark issues Verified or Won't fix, confirm relationships, create briefs, change settings and the AI key, import files, delete whole projects and empty the Trash (which cannot be undone){scope === 'full' ? <>, <strong>and</strong> change your password and create or revoke tokens</> : <>. It cannot change your password or create, see or revoke tokens</>}.</p>
+          <p className="mb-1">Only give it to a tool you trust completely, on a computer you control. For importing and day-to-day updates, a drafts or manager token is enough.</p>
+          <p className="mb-2">Everything it does is shown in the Change History with this token's name. If something looks wrong, come back here and press <strong>Revoke</strong> next to it: it stops working at once.</p>
+          <label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} /> I understand and I trust the tool I am giving this to</label>
+        </div>)}
       {err && <div role="alert" className="mb-2 text-bad">{err}</div>}
       {fresh && (
         <div className="mb-3 rounded-lg bg-warn-soft p-3 text-sm">
@@ -96,7 +108,7 @@ function TokenSettings() {
         </div>)}
       {t.data && t.data.length > 0 && (
         <ul className="divide-y divide-line text-sm">{t.data.map((x) => (
-          <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><strong>{x.name}</strong> <span className={x.scope === 'manager' ? 'rounded bg-warn-soft px-1.5 text-xs text-warn' : 'rounded bg-sunken px-1.5 text-xs text-muted'}>{x.scope === 'manager' ? 'can change status, comment and delete' : 'drafts only'}</span> <span className="text-muted">created {fmtDate(x.created_at)} · {x.last_used ? `last used ${fmtDate(x.last_used)}` : 'never used'}</span></span>
+          <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><strong>{x.name}</strong> <span className={x.scope === 'admin' || x.scope === 'full' ? 'rounded bg-bad-soft px-1.5 text-xs text-bad' : x.scope === 'manager' ? 'rounded bg-warn-soft px-1.5 text-xs text-warn' : 'rounded bg-sunken px-1.5 text-xs text-muted'}>{x.scope === 'full' ? 'full: everything, including password and tokens' : x.scope === 'admin' ? 'admin: can approve, change settings and delete projects' : x.scope === 'manager' ? 'can change status, comment and delete' : 'drafts only'}</span> <span className="text-muted">created {fmtDate(x.created_at)} · {x.last_used ? `last used ${fmtDate(x.last_used)}` : 'never used'}</span></span>
             <Button variant="danger" onClick={async () => { await api.revokeToken(x.id); t.reload(); }}>Revoke</Button></li>))}</ul>)}
       {t.data?.length === 0 && !fresh && <p className="text-sm text-muted">No tokens yet.</p>}
     </Card>

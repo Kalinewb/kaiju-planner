@@ -47,11 +47,11 @@ Every component has a **Design** tab for sketching its screens from the omarchy-
 - **Comments** on any item, with the author shown (You or Claude Code).
 - **Claude can read them on request.** Claude Code tools: `kaiju_list_issues` (filter by open / needs retest / closed, severity, component, with "include everything inside"), `kaiju_get_issue`, and `kaiju_issues_brief`, a ready-to-act-on Markdown work list. In the app, **Copy as Markdown for Claude Code** gives you the same list to paste yourself.
 - **Claude can report and suggest.** It can add issues it finds and fill an empty *Suggested fix*, always labelled *AI suggestion* and never overwriting your text. With a *manager* token it can comment, set *In progress* and *Fixed (needs retest)* with the commit as its reason.
-- **Only you can sign off:** *Verified* and *Won't fix* are owner-only, whatever the token.
+- **Only you sign off:** *Verified* and *Won't fix* need you, or an *admin* or *full* token you created for exactly that.
 
 ## Delete, undo and restore
 
-Every delete takes a **snapshot** first (the item, everything inside it, comments, history and links). An *Undo* toast appears right away, and the **Trash** page lists everything with a *Restore* button. Emptying the trash asks first. Claude Code with a *manager* token can delete too (never projects, a reason is required), and you can restore whatever it removed.
+Every delete takes a **snapshot** first (the item, everything inside it, comments, history and links). An *Undo* toast appears right away, and the **Trash** page lists everything with a *Restore* button. Emptying the trash asks first. Claude Code with a *manager* token can delete too (never projects, a reason is required), and you can restore whatever it removed. An *admin* or *full* token can also delete whole projects and empty the trash, like you.
 
 ## Adding things fast, QA and Looks
 
@@ -62,7 +62,7 @@ Every delete takes a **snapshot** first (the item, everything inside it, comment
 
 ## Keeping it clear
 
-- **Needs you** (sidebar, with a count): everything waiting for your call. Open decisions and questions at the top. Below, every unapproved draft, grouped by type, with tick boxes and **Approve selected**. Nothing is ticked by default, decisions without a chosen solution are never bulk-approved, and Claude's tokens cannot use it.
+- **Needs you** (sidebar, with a count): everything waiting for your call. Open decisions and questions at the top. Below, every unapproved draft, grouped by type, with tick boxes and **Approve selected**. Nothing is ticked by default, decisions without a chosen solution are never bulk-approved, and only an *admin* or *full* token (not drafts or manager) can use it.
 - **Structure has three views:** *Tree* (status dots, version, install state, "N drafts", and a warning when the version info is stale; drag a row onto another to move it), *Table* (the plugin overview: version, install state, repo link, how old that info is, counts, progress; filter by type or stale), and *Map* (boxes and lines, with dashed arcs for possible relationships between components).
 - **Plugin facts are real fields:** version, install state, repository link, branch or commit, and a "last checked" date.
 - **Search everything** with Ctrl+K (or the Search button) across every project and record type.
@@ -97,21 +97,29 @@ claude mcp add kaiju-planner \
 
 **Keep it current:** the MCP instructions tell Claude to update the planner whenever it changes or learns something about a project, unless you say not to.
 
-**Tools Claude gets:** `kaiju_delete_item`, `kaiju_restore`, `kaiju_set_status`, `kaiju_add_comment` (these four need a manager token), `kaiju_list_trash`, `kaiju_get_comments`, `kaiju_import_documents` and `kaiju_upload_screenshots` (read files from your disk, so content never passes through chat), `kaiju_get_schema`, `kaiju_list_projects`, `kaiju_get_project`, `kaiju_bulk_import` (with `dry_run`), `kaiju_add_item`, `kaiju_update_item`, `kaiju_suggest_link`, `kaiju_get_brief`. The brief tool also lets Claude Code fetch the approved instructions for a feature and work from them.
+**Tools Claude gets:** `kaiju_approve`, `kaiju_approve_many`, `kaiju_close_issue` (Verified / Won't fix), `kaiju_confirm_link`, `kaiju_assistant_settings` (these five need an admin or full token), `kaiju_delete_item`, `kaiju_restore`, `kaiju_set_status`, `kaiju_add_comment` (these four need a manager token or stronger), `kaiju_whoami`, `kaiju_needs_you`, `kaiju_list_trash`, `kaiju_get_comments`, `kaiju_import_documents` and `kaiju_upload_screenshots` (read files from your disk, so content never passes through chat), `kaiju_get_schema`, `kaiju_list_projects`, `kaiju_get_project`, `kaiju_bulk_import` (with `dry_run`), `kaiju_add_item`, `kaiju_update_item`, `kaiju_suggest_link`, `kaiju_get_brief`. The brief tool also lets Claude Code fetch the approved instructions for a feature and work from them.
 
-**Two power levels** (chosen when you create the token; existing tokens stay draft-only):
+**Four power levels.** You choose one when you create a token. Existing tokens keep the level they had. Pick the weakest one that does the job.
 
-- **Drafts only:** reads everything and adds drafts.
-- **Manager:** also changes statuses, **including Completed**, adds comments, deletes records (never whole projects) and restores them from the trash (`kaiju_set_status`, `kaiju_add_comment`, `kaiju_delete_item`, `kaiju_restore`). Every status change and every deletion needs a written reason (at least 3 characters). Both show as *Claude Code* in the change history, and a status change also stays visible as a comment on the item. Claude can never set *Approved*.
+| Power level | In plain words | It can | It cannot |
+| --- | --- | --- | --- |
+| **Drafts only** | A helper that writes suggestions | Read everything, add drafts, fill empty fields, suggest relationships, upload screenshots | Change statuses, comment, delete, approve, settings |
+| **Manager** | A helper that also keeps things up to date | Everything above, plus change statuses (including *Completed*), comment, delete records (never whole projects) and restore them | Approve, *Verified* / *Won't fix*, settings, passwords, tokens |
+| **Admin** | Almost the same as you | Everything you can do in the app: approve one or *Approve selected*, *Verified* / *Won't fix*, confirm relationships, create briefs, settings and the AI key, import export files, delete whole projects, empty the trash | Change your password; create, see or revoke tokens |
+| **Full** | The same as you, including the keys | Everything, including changing your password and creating or revoking tokens | Revoke the token it is using (do that in Settings) |
 
-**What a token can and cannot do** (enforced by the server, not by trust):
+**Admin and full are powerful.** Only give them to a tool you trust completely, on a computer you control. The app asks you to confirm before it creates one. If a token is lost or something looks wrong: **Settings → Claude Code access → Revoke**. It stops working immediately.
 
-- It can read everything and add drafts. Everything it adds is **unapproved**, status "Proposed" for features, labelled *AI suggestion* with the author shown as Claude Code in the change history, and it never fills your "original words".
-- It **cannot** approve, confirm a relationship, create briefs, import export files, or touch settings, passwords, the AI key or tokens, whatever its power level. Those are only possible when you are logged in. A drafts-only token also cannot change a status, comment, delete or restore.
-- It **cannot overwrite** text you wrote or touch anything you approved. It can fill empty fields and extend its own drafts. Records with the same name are **skipped, not changed**.
-- Real-world status ("half built") goes in as an unverified note, never as the status itself. Tasks and roadmap entries import as unconfirmed drafts for you to review.
+**What a token can and cannot do** (enforced by the server in one place, not by trust):
+
+- **Drafts and manager** work exactly as before. Everything they add is **unapproved**, status "Proposed" for features, labelled *AI suggestion*, and never fills your "original words". They **cannot overwrite** text you wrote or touch anything you approved; they can fill empty fields and extend their own drafts. Every status change and deletion needs a written reason (at least 3 characters), and a status change also stays visible as a comment on the item. A drafts-only token also cannot change a status, comment, delete or restore.
+- **Admin and full act as you**: the server gives them your routes, so new features reach them without a separate list to keep up to date. Admin is simply "you, minus the password and the tokens". What they *write* is still labelled *AI suggestion* (author Claude Code) and new items still start **unapproved**: they become approved only when someone approves them (you, or the token itself on your instruction). Marking something *Completed* needs a reason in the note, just as it needs your confirmation in the app.
+- **Everything a token changes is in the Change History** with the author *Claude Code* and the token's name and power level (for example "Claude Code (token: Laptop (admin token))"). That includes settings, the trash, password and token changes. A refused request leaves nothing behind.
+- When a token is too weak, the planner says so and names the level that is needed (for example *needs "admin"*). The MCP tools say in their descriptions which level they need, and `kaiju_whoami` tells Claude which level it has.
+- A full token **cannot revoke itself**, so an agent cannot cut itself off halfway through a job. A full token that changes your password gets no login; everyone who is logged in has to log in again, and wrong current passwords count towards the lockout like wrong logins.
+- Real-world status ("half built") goes in as an unverified note, never as the status itself. Tasks and roadmap entries import as unconfirmed drafts for you to review. Records with the same name are **skipped, not changed**.
 - A dry run changes nothing. A real import is all-or-nothing, with at most 500 items per call.
-- Tokens are stored as hashes, shown once, and can be revoked at any time. Over the internet they are accepted only over HTTPS. Bad tokens are rate-limited like bad passwords.
+- Tokens are stored as hashes, shown once, and can be revoked at any time. Over the internet they are accepted only over HTTPS. Bad tokens are rate-limited like bad passwords. These rules are the same for every power level.
 
 ## Install on Proxmox
 
