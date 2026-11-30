@@ -21,6 +21,7 @@ export const sendsUnencrypted = (protocol: string, hostname: string): boolean =>
  * "claude mcp get" would print it again, so its output is hidden. That start runs from the connector's own folder,
  * so an older connection made by hand in the current folder is not started instead (it is left as it is).
  * The saved file ends in .mts so Node reads it the same way whatever else is in the home folder.
+ * A failed download stops the line before Claude Code is touched, so an earlier connection survives it.
  */
 export function connectCommand(shell: Shell, origin: string, token: string): string {
   const url = `'${origin}${CONNECTOR_PATH}'`;
@@ -28,6 +29,7 @@ export function connectCommand(shell: Shell, origin: string, token: string): str
   const remove = 'claude mcp remove --scope user kaiju-planner';
   const start = 'claude mcp get kaiju-planner';
   const noClaude = 'Claude Code was not found. Install it on this computer and paste this command again.';
+  const noDownload = 'Could not download from your planner. Check that this computer can open it in a web browser, then paste this command again. Claude Code was not changed.';
   const done = 'Done. Go back to your planner: it shows Connected when this worked.';
   const tooOld = `Kaiju needs Node.js ${NODE_NEEDED} or newer. Get it from https://nodejs.org and paste this command again.`;
   if (shell === 'powershell') {
@@ -35,9 +37,11 @@ export function connectCommand(shell: Shell, origin: string, token: string): str
     return [
       `if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw '${noClaude}' }`,
       '$v = 0', '$v = [int](node -p "parseInt(process.versions.node)")', `if ($v -lt ${NODE_NEEDED}) { throw '${tooOld}' }`,
-      '$d = "$HOME\\.kaiju-planner"', 'New-Item -ItemType Directory -Force $d | Out-Null',
-      `Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -Uri ${url} -OutFile "$d\\server.mts"`,
-      `${remove} *> $null`, `${add} '--' node "$d\\server.mts"`,
+      '$d = "$HOME\\.kaiju-planner"',
+      // A failed cmdlet does not end a ";" line by itself, even with -ErrorAction Stop: only "throw" does.
+      `try { New-Item -ItemType Directory -Force -ErrorAction Stop $d | Out-Null; Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -Uri ${url} -OutFile "$d\\server.mts" } catch { Write-Host $_; throw '${noDownload}' }`,
+      // If "claude mcp add" cannot even start, the exit code must not be left over from the Node.js check.
+      `${remove} *> $null`, '$global:LASTEXITCODE = 1', `${add} '--' node "$d\\server.mts"`,
       "if ($LASTEXITCODE -ne 0) { throw 'Claude Code could not save the connection. Read the message above.' }",
       'Push-Location $d', "$env:KAIJU_CHECK = '1'", `${start} | Out-Null`, 'Remove-Item Env:KAIJU_CHECK', 'Pop-Location', `Write-Host '${done}'`,
     ].join('; ');
@@ -47,7 +51,7 @@ export function connectCommand(shell: Shell, origin: string, token: string): str
     `{ command -v claude >/dev/null || { echo '${noClaude}'; false; }; }`,
     `{ node -e 'process.exit(parseInt(process.versions.node) >= ${NODE_NEEDED} ? 0 : 1)' || { echo '${tooOld}'; false; }; }`,
     'mkdir -p "$HOME/.kaiju-planner"',
-    `curl -fsSL ${url} -o ${file}`,
+    `{ curl -fsSL ${url} -o ${file} || { echo '${noDownload}'; false; }; }`,
     `{ ${remove} >/dev/null 2>&1; ${add} -- node ${file}; }`,
     `(cd "$HOME/.kaiju-planner" && KAIJU_CHECK=1 ${start} >/dev/null)`,
     `echo '${done}'`,

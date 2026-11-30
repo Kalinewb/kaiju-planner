@@ -192,6 +192,30 @@ test('the pasted command leaves Claude Code alone when the download fails', { sk
   try {
     const r = await paste(connectCommand('posix', 'http://127.0.0.1:1', TOKEN), home);
     assert.notEqual(r.code, 0);
+    assert.match(r.out, /Could not download from your planner.*paste this command again/);
     assert.ok(!existsSync(join(home, 'claude-calls.json')));
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+// PowerShell goes on to the next statement after a failed cmdlet, so the line has to stop itself.
+test('the Windows command stops at a failed download, before it touches Claude Code', () => {
+  const ps = connectCommand('powershell', 'https://planner.example.com', TOKEN);
+  const guard = ps.match(/try \{[^{}]*Invoke-WebRequest [^{}]*-ErrorAction Stop[^{}]*\} catch \{[^{}]*throw 'Could not download from your planner\.[^']*' \}/);
+  assert.ok(guard, 'the download is inside try, and catch throws');
+  assert.ok(guard.index! + guard[0].length < ps.indexOf('claude mcp '), 'nothing reaches Claude Code before the download worked');
+  assert.ok(ps.indexOf('$global:LASTEXITCODE = 1') < ps.indexOf('claude mcp add'), 'an add that never started is not read as success');
+});
+
+const pwsh = ['pwsh', 'powershell'].find((c) => spawnSync(c, ['-NoProfile', '-Command', 'exit 0']).status === 0);
+test('run in PowerShell, a failed download leaves Claude Code alone', { skip: !pwsh }, () => {
+  const home = mkdtempSync(join(tmpdir(), 'kaiju connect ps '));
+  try {
+    // "claude" and "node" are stand-in functions; USERPROFILE and HOME keep any file inside the temporary folder.
+    const script = `Set-Variable HOME '${home}' -Force; function claude { Write-Output 'CLAUDE-WAS-CALLED' }; function node { '${NODE_NEEDED}' }; ` +
+      connectCommand('powershell', 'http://127.0.0.1:1', TOKEN);
+    const r = spawnSync(pwsh!, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } });
+    const out = r.stdout + r.stderr;
+    assert.match(out, /Could not download from your planner/);
+    assert.doesNotMatch(out, /CLAUDE-WAS-CALLED|Done\. Go back/);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
