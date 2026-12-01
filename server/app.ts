@@ -23,6 +23,7 @@ import { experimentalSettings, saveExperimentalSettings } from './experimental.t
 import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage } from './team.ts';
 import { TEAM_REPORT_MAX_BYTES, TEAM_REPORT_HISTORY } from '../shared/teamReport.ts';
 import { LOOP_USAGE_MAX_BYTES } from '../shared/loopUsage.ts';
+import { IMPORT_MAX_BYTES, IMPORT_MAX_MB } from '../shared/importLimit.ts';
 
 export interface AppOptions {
   store: Store;
@@ -474,7 +475,7 @@ export function createApp(o: AppOptions) {
     c.header('Content-Disposition', `attachment; filename="kaiju-planner-export-${new Date().toISOString().slice(0, 10)}.json"`);
     return c.json({ ...data, files });
   });
-  const importLimit = bodyLimit({ maxSize: 50 * 1024 * 1024, onError: (c) => c.json({ error: 'This file is over 50 MB, the most your planner can import, so nothing was imported. Ask whoever set up your planner to help you move this data.' }, 413) });
+  const importLimit = bodyLimit({ maxSize: IMPORT_MAX_BYTES, onError: (c) => c.json({ error: `This file is over ${IMPORT_MAX_MB} MB, the most your planner can import, so nothing was imported. Ask whoever set up your planner to help you move this data.` }, 413) });
   app.post('/api/import', importLimit, async (c) => {
     const file = await c.req.json().catch(() => null);
     // A damaged or unsafe picture refuses the file before anything is touched, the safety copy included.

@@ -34,6 +34,20 @@ async function send(url: string, init: RequestInit): Promise<{ res: Response; js
   return { res, json };
 }
 
+/** The export file byte for byte as the planner wrote it: its size is what importing it is measured by. Not parsed, as it can be large. */
+async function exportFile(project?: string): Promise<Blob> {
+  let res: Response, file: Blob;
+  const query = project ? `?${new URLSearchParams({ project })}` : '';
+  try { res = await fetch(`/api/export${query}`, { credentials: 'same-origin' }); file = await res.blob(); } catch { connection.report(false); throw new ApiError(0, { error: OFFLINE }); }
+  // A "success" that is not JSON, such as a Wi-Fi sign-in page, is not an export.
+  if (res.ok && res.headers.get('content-type')?.includes('json')) { connection.report(true); return file; }
+  let json: any;
+  try { json = JSON.parse(await file.text()); } catch { json = undefined; }
+  connection.report(res.status >= 502 ? typeof json?.error === 'string' : !res.ok);
+  if (res.status === 401) onUnauthorized();
+  throw new ApiError(res.status, json);
+}
+
 async function req<T>(method: string, path: string, body?: unknown, silent = false): Promise<T> {
   const { res, json } = await send('/api' + path, {
     method, credentials: 'same-origin',
@@ -124,5 +138,6 @@ export const api = {
   history: (pid: string) => req<HistoryItem[]>('GET', `/projects/${pid}/history`),
   recent: () => req<HistoryItem[]>('GET', '/history'),
   brief: (id: string) => req<Brief>('GET', `/entities/${id}/brief`),
+  exportFile,
   importFile: (file: unknown) => req<{ imported: number; pictures?: number; projects: string[]; safetyCopy: string | null }>('POST', '/import', file),
 };
