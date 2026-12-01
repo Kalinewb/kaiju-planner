@@ -159,6 +159,8 @@ function Shell() {
   useEffect(() => { const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen((o) => !o); } }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, []);
   return (
     <div className="flex min-h-full">
+      {/* First Tab stop on every page: jumps over the sidebar. A plain focus() keeps the address and the router out of it. */}
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:flex focus:min-h-11 focus:items-center focus:rounded-lg focus:bg-accent focus:px-4 focus:font-semibold focus:text-accent-fg" onClick={(e) => { e.preventDefault(); const main = document.getElementById('main'); main?.focus(); main?.scrollIntoView?.(); }}>Skip to content</a>
       <aside className={cx('fixed inset-y-0 left-0 z-40 w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-panel p-3 md:sticky md:top-0 md:flex md:h-screen', open ? 'flex' : 'hidden')}>
         <div className="mb-4 flex items-center gap-2 px-1"><Logo /><span className="font-semibold">Kaiju Planner</span>
           <Button ref={closeButton} variant="ghost" className="ml-auto h-11 w-11 md:hidden" onClick={closeMenu} aria-label="Close menu"><span aria-hidden>✕</span></Button>
@@ -222,7 +224,7 @@ function Shell() {
             <Button variant="ghost" onClick={theme.flip} aria-label="Switch between light and dark">{theme.short}</Button>
             <Button variant="ghost" onClick={logOut}>Log out</Button></div>
         </header>
-        <main className="mx-auto max-w-6xl p-4 md:p-8">
+        <main id="main" tabIndex={-1} className="mx-auto max-w-6xl p-4 outline-none md:p-8">
           <Outlet context={{ project: project.data?.entity, reload: project.reload, error: project.error, errorStatus: project.errorStatus }} />
         </main>
       </div>
