@@ -68,12 +68,12 @@ A change of order (moving a roadmap phase or a design page) is saved completely 
 
 Deleting a project also keeps its **Planning Assistant** chat: restore the project and the conversation is back. Emptying the trash removes it for good. Projects deleted before this was added come back without their chat.
 
-## Adding things fast, QA and Looks
+## Adding things fast, QA and Screenshots
 
 - **Quick add:** one line adds an idea, an issue or a task, inline on lists or from the *Quick add* dialog in the top bar (on a phone: inside the menu). Tasks can go on any feature.
 - **Jot down an idea:** choose **Idea** in *Quick add* (it is already chosen on the Features page), type a few words and press **+ Add idea** (**Add idea** in the dialog). It is saved as a new feature with the status *Idea*, so it is not counted as an open issue. Press **Open** in the message that appears to add more detail. Use **Issue** only when something is wrong.
 - **QA** (sidebar): checklists per component or feature, with pass/fail/skip per check, run history and *Report an issue* on a failure. Start from acceptance criteria, a design page or issues that need a retest. If saving a run, or choosing a component or feature, fails, a message under the buttons says so and what to do next. A run that could not be saved does not reset your checks.
-- **Looks** (sidebar): upload, paste or drop real screenshots next to the planned design and compare them.
+- **Screenshots** (sidebar): upload, paste or drop real screenshots next to the planned design and compare them. This page used to be called *Looks*: old links and bookmarks still open it, and checklists made earlier may still use the old name.
 - **Confirmation:** after you press *Save*, *Create* or *Approve* on a record, a short message in the bottom left corner says it worked (for example "Saved."). It disappears after a few seconds. If something goes wrong, the form shows what happened instead.
 - **Change History** (sidebar of a project, under **More**): what changed, grouped by day (*Today*, *Yesterday*, then the date), with who did it and the time. Type in the search box to find a name, a person or a day, or pick one kind of change, such as *Approved* or *Restored*; **Show everything** clears both. Tap an underlined entry to open its item (a roadmap phase, screen page, QA checklist or screenshot opens the page it is on). Entries about deleted items and relationships have no link. The page lists the 200 newest changes. Under **Recent activity** on the Overview, the AI team reports received on one day show as one line, so they do not push your own changes out.
 - **Live lists:** every change refreshes all lists and counts. *Approved* (outlined) and *Completed* (solid with a tick) look different, so approved work no longer looks done.
@@ -89,11 +89,11 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
 - **If Log out does not work** (for example, the planner cannot be reached), a message says you are still logged in. You stay on the same page and what you typed is still there. Check your connection, then press *Log out* again.
 - **Easy to tap:** on phones, tablets and other touch screens, buttons, menu links and form fields grow to finger size. So do small icon buttons (a QA check's result, note, move and remove buttons, the arrows that open the component tree, and the design outline's move arrows) and links that stand on their own, such as *Open* or *See all*. Links inside a sentence stay as ordinary text. On a narrow screen a QA check wraps onto more lines. With a mouse the layout stays compact.
 - **Browser tabs:** each tab is named after its page, for example *Needs you · My app · Kaiju Planner*, with the component or feature name where there is one, so open tabs, bookmarks and history are easy to tell apart.
-- **Long names are readable:** names in the sidebar, Features, Looks, search results, the Roadmap and the Design tab's outline run onto more lines instead of being cut off, on phones too. The sidebar shows the project name as you typed it.
+- **Long names are readable:** names in the sidebar, Features, Screenshots, search results, the Roadmap and the Design tab's outline run onto more lines instead of being cut off, on phones too. The sidebar shows the project name as you typed it.
 - **Search everything** with Ctrl+K (⌘K on a Mac), or the Search button, across every project and record type. Tap a result, or choose it with the arrow keys and press Enter, to open it: an issue, task, decision, document or technical debt item opens in its panel, and a feature or component opens on its own page. A project opens on its dashboard. If a panel with unsaved changes is already open, Kaiju asks *Discard unsaved changes?* first.
 - **On a phone:** the top bar is one row with the **☰** menu, the project or page name and the **🔍** search button. Tap a project's name to open its dashboard, which shows a long name in full. *Quick add*, *Dark mode* and *Log out* are in the menu. Close the menu with **✕**, by tapping beside it, or with the Escape key.
 - **Calmer forms:** the essential fields first, the rest folded under "More fields". Only exceptions get a label (AI suggestion, approved, unclear). Mark something as unclear with one small link.
-- **Fewer sidebar items:** Overview, My Projects, Trash, Settings. Inside a project: Dashboard, Needs you, Issues, Looks, QA, Structure (with the tree), Project Definition, then *Whole project* and *More* folded away.
+- **Fewer sidebar items:** Overview, My Projects, Trash, Settings. Inside a project: Dashboard, Needs you, Issues, Screenshots, QA, Structure (with the tree), Project Definition, then *Whole project* and *More* folded away.
 
 ## If the planner cannot be reached
 
@@ -101,7 +101,7 @@ If the planner cannot be reached when you open the app, you see **Can't reach yo
 
 If your connection drops or the planner is restarting (for example during an update) while you are using the app, a bar at the top says the connection is lost. It goes away by itself when the connection is back. A message may also say **Can't reach your planner** or **Your planner did not answer properly**: wait a moment, check your connection, then try again. If you were saving something, check that it is there before saving it a second time.
 
-A page that cannot load, such as **Issues**, **Tasks**, **Roadmap**, **Dependencies**, **Looks**, **Decisions**, **Documentation**, **Technical Debt** or **Trash**, shows what happened and a **Try again** button instead of looking empty; if a project or feature has been deleted, the page says so and links to the **Trash**.
+A page that cannot load, such as **Issues**, **Tasks**, **Roadmap**, **Dependencies**, **Screenshots**, **Decisions**, **Documentation**, **Technical Debt** or **Trash**, shows what happened and a **Try again** button instead of looking empty; if a project or feature has been deleted, the page says so and links to the **Trash**.
 
 ## If a page stops working
 

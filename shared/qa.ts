@@ -35,7 +35,7 @@ import type { El } from './uikit.ts';
 
 /** Ready-made checks for the elements of one designed page, so a checklist can start from the design. */
 export function checksFromDesign(pageName: string, els: El[], nameOfPage: (v: string) => string = (v) => v): string[] {
-  const out: string[] = [`Page "${pageName}" looks like the design (compare with its screenshot under Looks)`];
+  const out: string[] = [`Page "${pageName}" looks like the design (compare with its screenshot under Screenshots)`];
   for (const el of els) {
     const p = el.props; const name = p.label || p.title || p.text || ELEMENT_BY_TYPE[el.type]?.label || el.type;
     const where = `${pageName} > ${name}`;

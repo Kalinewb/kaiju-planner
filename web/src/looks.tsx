@@ -47,7 +47,7 @@ export function LooksPage() {
   if (!shots.data || !parts.data || !pages.data) return <LoadState error={shots.error ?? parts.error ?? pages.error} onRetry={() => { for (const x of [shots, parts, pages]) x.reload(); }} />;
   return (
     <>
-      <PageHeader title="Looks" help="What it actually looks like. Add screenshots (drop files here, choose them, or paste with Ctrl+V) and compare them with the design."
+      <PageHeader title="Screenshots" help="What it actually looks like. Add screenshots (drop files here, choose them, or paste with Ctrl+V) and compare them with the design."
         actions={<><input ref={input} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple className="hidden" onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} /><Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : 'Add pictures'}</Button></>} />
       <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles([...e.dataTransfer.files]); }}
         className={cx('mb-4 rounded-xl border-2 border-dashed p-4 text-center text-sm', drag ? 'border-accent bg-accent-soft' : 'border-line text-muted')}>Drop pictures here, or press Ctrl+V to paste a screenshot.</div>

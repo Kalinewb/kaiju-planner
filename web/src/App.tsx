@@ -157,7 +157,7 @@ function Shell() {
             <NavLink to={`/p/${pid}/needs`} className={linkCls}><span className="flex items-center justify-between">Needs you{(attn.data?.count ?? 0) > 0 && <span className="rounded-full bg-warn-soft px-2 text-xs text-warn">{attn.data!.count}</span>}</span></NavLink>
             {experimental.data?.team_page && <NavLink to={`/p/${pid}/team`} className={linkCls}>AI team</NavLink>}
             <NavLink to={`/p/${pid}/issues`} className={linkCls}><span className="flex items-center justify-between">Issues{(attn.data?.issues_open ?? 0) > 0 && <span className="rounded-full bg-bad-soft px-2 text-xs text-bad">{attn.data!.issues_open}</span>}</span></NavLink>
-            <NavLink to={`/p/${pid}/looks`} className={linkCls}>Looks</NavLink>
+            <NavLink to={`/p/${pid}/looks`} className={linkCls}>Screenshots</NavLink>
             <NavLink to={`/p/${pid}/qa`} className={linkCls}>QA</NavLink>
             <NavLink to={`/p/${pid}/structure`} className={linkCls}>Structure</NavLink>
             {/* The tree scrolls on its own so the links below it stay in reach. */}
