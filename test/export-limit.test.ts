@@ -49,7 +49,7 @@ async function planner() {
     assert.equal(up.status, 201);
     const shot = store.create({ kind: 'shot', project_id: p.id, data: { name: `${name} screen`, file: (await up.json()).id } });
     const feature = store.create({ kind: 'feature', project_id: p.id, data: { name: `${name} feature` } });
-    await api.addLink({ project_id: p.id, from_id: feature.id, to_id: shot.id, type: 'related_to' });
+    await api.addLink({ project_id: p.id, from_id: feature.id, to_id: shot.id, type: 'related' });
     await api.addComment(feature.id, 'Café ☕ — 日本語');
     return p;
   };

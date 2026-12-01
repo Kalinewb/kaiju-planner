@@ -566,6 +566,13 @@ export class Store {
     return this.db.prepare('SELECT * FROM links WHERE project_id = ? ORDER BY created_at').all(project_id).map(toLink);
   }
   addLink(input: { project_id: string; from_id: string; to_id: string; type: string; confirmed?: boolean; source?: 'user' | 'ai'; note?: string; actor?: string }): Link {
+    // These three arrive straight from a request, so check them before anything is saved. 'phase_feature' is the app's own (roadmap).
+    if (typeof input.type !== 'string' || !Object.hasOwn(LINK_TYPES, input.type))
+      throw new HttpError(400, `This relationship type is not known. Use "depends_on" (${LINK_TYPES.depends_on}) or "related" (${LINK_TYPES.related}).`);
+    if (input.note != null && typeof input.note !== 'string')
+      throw new HttpError(400, 'The note on a relationship must be text. Write it as text, or leave it out.');
+    if (input.source != null && input.source !== 'user' && input.source !== 'ai')
+      throw new HttpError(400, 'The source of a relationship must be "user" or "ai". Use one of those, or leave it out.');
     const a = this.get(input.from_id); const b = this.get(input.to_id);
     if (a.project_id !== input.project_id || b.project_id !== input.project_id)
       throw new HttpError(400, 'Both records must be in this project');
