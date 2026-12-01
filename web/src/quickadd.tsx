@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { pathTo } from '../../shared/tree.ts';
 import { api } from './api.ts';
-import { Button, cx, LoadState, useAsync, useUnsaved } from './ui.tsx';
+import { Button, cx, LoadState, useAsync, useLayer, useTabInside, useUnsaved } from './ui.tsx';
 import { dismiss, toast } from './toast.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -64,6 +64,10 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
   const sending = useRef(false); const failure = useRef(0);
   const nav = useNavigate();
   const note = useId();
+  const dialog = useRef<HTMLDivElement>(null);
+  // Tab and Escape belong to whatever is on top: Quick add, or a question that opened over it (layers.ts).
+  useLayer(dialog, null, open);
+  useTabInside(dialog, open);
   // Closing the dialog keeps the title for next time; choosing "Discard changes" when a page is left empties and closes it.
   useUnsaved(open && !!title.trim(), () => { setTitle(''); onClose(); });
   if (!open) return null;
@@ -82,8 +86,8 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
   const unlisted = !parts.data;
   const failed = unlisted && !!parts.error;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[14vh]" onClick={onClose} role="dialog" aria-modal="true" aria-label="Quick add">
-      <form className="w-full max-w-lg space-y-3 rounded-xl border border-line bg-panel p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); add(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+    <div ref={dialog} className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[14vh]" onClick={onClose} role="dialog" aria-modal="true" aria-label="Quick add">
+      <form className="w-full max-w-lg space-y-3 rounded-xl border border-line bg-panel p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); add(); }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
         <div className="flex gap-1 rounded-lg bg-sunken p-1" role="radiogroup" aria-label="What to add">{(['feature', 'issue', 'task'] as QuickKind[]).map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={cx('flex-1 rounded-md px-3 py-1.5 text-sm', kind === k ? 'bg-panel font-medium shadow-sm' : 'text-muted')}>{LABEL[k]}</button>)}</div>
         <input autoFocus readOnly={busy} aria-label="Title" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} />
         {kind === 'feature' && <p id={note} className="text-sm text-muted">{IDEA_NOTE}</p>}

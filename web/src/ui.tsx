@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { mutations } from './api.ts';
+import { isOnTop, openLayer, topLayer } from './layers.ts';
 import { closesPanel, holdFocus, keepTabInside } from './panel.ts';
 import { useScope } from './scope.tsx';
 import { unsaved } from './unsaved.ts';
 import type { Form, Panel } from './unsaved.ts';
-import type { ReactNode, ComponentProps } from 'react';
+import type { ReactNode, ComponentProps, RefObject } from 'react';
 import { CATEGORY_LABEL } from '../../shared/schema.ts';
 import type { Category, Entity } from '../../shared/schema.ts';
 import { NO_FEATURES, progressText } from '../../shared/progress.ts';
@@ -144,19 +145,42 @@ export function Explain({ term, children }: { term: string; children: ReactNode 
 export const tabStops = (dialog: HTMLElement) => [...dialog.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex=\'-1\'])')]
   .filter((el) => !el.matches(':disabled') && el.tabIndex !== -1 && (el.checkVisibility?.({ visibilityProperty: true }) ?? el.getClientRects().length > 0));
 
+/**
+ * Records a dialog as the one on top while it is open (layers.ts): it owns Tab and Escape, and it is drawn above every dialog
+ * that opened before it. `before` is the control the keyboard was on when it opened.
+ */
+export function useLayer(dialog: RefObject<HTMLElement | null>, before: HTMLElement | null = null, open = true, raise?: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => (open && dialog.current ? openLayer(dialog.current, before, raise?.current ?? dialog.current) : undefined), [dialog, before, open, raise]);
+}
+
+/** Tab stays inside this dialog while it is the one on top. */
+export function useTabInside(dialog: RefObject<HTMLElement | null>, open = true) {
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: KeyboardEvent) => {
+      if (!isOnTop(dialog.current)) return;
+      const next = keepTabInside(e, tabStops(dialog.current!), document.activeElement);
+      if (next) { e.preventDefault(); next.focus(); }
+    };
+    window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
+  }, [dialog, open]);
+}
+
 /** `focusCancel` starts the keyboard on the cancel button, for a question where Enter must not be the risky answer. */
-export function Confirm({ title, body, confirmLabel, cancelLabel = 'Cancel', focusCancel, danger, onConfirm, onCancel }: { title: string; body: ReactNode; confirmLabel: string; cancelLabel?: string; focusCancel?: boolean; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
-  useEffect(() => { const h = (e: KeyboardEvent) => e.key === 'Escape' && onCancel(); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onCancel]);
+export function Confirm({ title, body, confirmLabel, cancelLabel = 'Cancel', focusCancel, danger, raise, onConfirm, onCancel }: { raise?: RefObject<HTMLElement | null>; title: string; body: ReactNode; confirmLabel: string; cancelLabel?: string; focusCancel?: boolean; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
   const dialog = useRef<HTMLDivElement>(null);
+  // Escape answers only the question on top: one open under search or another question stays open.
+  useEffect(() => { const h = (e: KeyboardEvent) => e.key === 'Escape' && isOnTop(dialog.current) && onCancel(); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onCancel]);
   const answer = useRef<HTMLButtonElement>(null);
   // Read while drawing: by the time effects run, autoFocus has already moved the keyboard into the question.
   const [before] = useState(() => document.activeElement as HTMLElement | null);
   // Never "already inside": the starting button takes the keyboard again if this effect is run a second time.
+  useLayer(dialog, before, true, raise);
   useEffect(() => holdFocus<HTMLElement>({ contains: () => false, focus: () => answer.current?.focus() }, before), [before]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      // The question on top owns Tab. A side panel is always underneath, wherever it comes in the page.
-      if ([...document.querySelectorAll('[aria-modal="true"]:not([data-panel])')].at(-1) !== dialog.current) return;
+      // The dialog opened last owns Tab, wherever it comes in the page (layers.ts). Page order only stands in until it is recorded.
+      if (topLayer() ? !isOnTop(dialog.current) : [...document.querySelectorAll('[aria-modal="true"]:not([data-panel])')].at(-1) !== dialog.current) return;
       const next = keepTabInside(e, tabStops(dialog.current!), document.activeElement);
       if (next) { e.preventDefault(); next.focus(); }
     };
@@ -228,11 +252,14 @@ export function useUnsaved(dirty: boolean, discard?: () => void): Form {
 /** The one side panel: every page that adds or edits something beside the list uses it. */
 export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
+  const shell = useRef<HTMLDivElement>(null);
   const [id] = useState<Panel>(() => ({ close: onClose }));
   useLayoutEffect(() => { id.close = onClose; });
   // Close, Escape and a click outside all come here, so unsaved changes in the panel are asked about first.
   const close = useCallback(() => unsaved.leave({ by: 'closing a panel', panel: id }, onClose), [id, onClose]);
-  useEffect(() => holdFocus<HTMLElement>(panel.current!, document.activeElement as HTMLElement | null), []);
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
+  useLayer(shell, before);
+  useEffect(() => holdFocus<HTMLElement>(panel.current!, before), [before]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const modals = document.querySelectorAll('[aria-modal="true"]');
@@ -249,7 +276,7 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
     window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
   }, [close]);
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={close}>
+    <div ref={shell} className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={close}>
       <div ref={panel} data-panel role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="h-full w-full max-w-lg overflow-y-auto bg-panel p-5 outline-none" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-start justify-between gap-2"><h2 className="min-w-0 break-words text-lg font-semibold">{title}</h2><Button variant="ghost" onClick={close}>Close</Button></div>
         <PanelContext.Provider value={id}>{children}</PanelContext.Provider>

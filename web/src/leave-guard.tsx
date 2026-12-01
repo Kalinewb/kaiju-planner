@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { blocksPage, unsaved, warnBeforeUnload } from './unsaved.ts';
 import { pageSaves, qaSaves } from './page-saves.ts';
@@ -7,8 +7,10 @@ import { Confirm } from './ui.tsx';
 
 function LeaveQuestion({ question }: { question: Question }) {
   const { title, body, stay, leave } = question.words;
-  // Above everything else, so that a dialog already open (Quick add, a picture) cannot cover the question.
-  return <div className="relative z-[70]"><Confirm danger focusCancel title={title} body={<p>{body}</p>} cancelLabel={stay} confirmLabel={leave}
+  // Above everything else when it opens, so that a dialog already open (Quick add, a picture) cannot cover the question. Once
+  // it is open, layers.ts keeps this level in step with the dialogs opened after it, such as search, so Tab follows the eye.
+  const level = useRef<HTMLDivElement>(null);
+  return <div ref={level} className="relative z-[70]"><Confirm danger focusCancel raise={level} title={title} body={<p>{body}</p>} cancelLabel={stay} confirmLabel={leave}
     onConfirm={question.leave} onCancel={question.stay} /></div>;
 }
 

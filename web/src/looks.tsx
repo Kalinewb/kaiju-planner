@@ -3,8 +3,9 @@ import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { parseElements } from '../../shared/uikit.ts';
 import { api } from './api.ts';
-import { Button, Card, Confirm, Empty, LoadState, PageHeader, cx, fmtDate, tabStops, useAsync, useUnsaved } from './ui.tsx';
+import { Button, Card, Confirm, Empty, LoadState, PageHeader, cx, fmtDate, tabStops, useAsync, useLayer, useUnsaved } from './ui.tsx';
 import { holdFocus, keepTabInside } from './panel.ts';
+import { isOnTop, topLayer } from './layers.ts';
 import { hasChanges, unsaved } from './unsaved.ts';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -92,19 +93,20 @@ function Lightbox({ shot, parts, onClose }: { shot: Entity; parts: Entity[]; onC
   const close = useCallback(() => unsaved.leave({ by: 'replacing a form', form }, onClose), [form, onClose]);
   useEffect(() => {
     // An open question takes Escape itself; the key that opens one stops here, so it cannot also answer it.
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.repeat && !ask && !unsaved.pending()) { e.stopPropagation(); close(); } };
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.repeat && !ask && !unsaved.pending() && isOnTop(dialog.current)) { e.stopPropagation(); close(); } };
     window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
   }, [close, ask]);
   const dialog = useRef<HTMLDivElement>(null);
   const titleField = useRef<HTMLInputElement>(null);
   // Read while drawing, so the picture that opened the viewer gets the keyboard back when it closes.
   const [before] = useState(() => document.activeElement as HTMLElement | null);
+  useLayer(dialog, before);
   useEffect(() => holdFocus<HTMLElement>({ contains: () => false, focus: () => (titleField.current ?? dialog.current?.querySelector<HTMLElement>('button'))?.focus() }, before), [before]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
-      // A question opened from the viewer (Delete) is on top of it and owns Tab.
-      if ([...document.querySelectorAll('[aria-modal="true"]')].at(-1) !== dialog.current) return;
+      // Whatever opened after the viewer (the Delete question, search) is on top of it and owns Tab.
+      if (topLayer() ? !isOnTop(dialog.current) : [...document.querySelectorAll('[aria-modal="true"]')].at(-1) !== dialog.current) return;
       const next = keepTabInside(e, tabStops(dialog.current!), document.activeElement);
       if (next) { e.preventDefault(); next.focus(); }
     };

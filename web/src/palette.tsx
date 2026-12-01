@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
-import { cx } from './ui.tsx';
+import { cx, useLayer, useTabInside } from './ui.tsx';
+import { holdFocus } from './panel.ts';
 import { itemUrl, openUrl } from './item-url.ts';
 import { searchNote } from './search-note.ts';
 
@@ -20,6 +21,12 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const [done, setDone] = useState<{ text: string; failed: boolean } | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const input = useRef<HTMLInputElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  // Search can open over a question or a side panel: it is then on top and owns Tab and Escape until it closes.
+  useLayer(dialog, null, open);
+  useTabInside(dialog, open);
+  // When it closes the keyboard goes back to where it was, so the question under it can be answered from the keyboard.
+  useEffect(() => (open ? holdFocus<HTMLElement>({ contains: () => false, focus: () => input.current?.focus() }, document.activeElement as HTMLElement | null) : undefined), [open]);
   useEffect(() => { if (open) { setQ(''); setRows([]); setSel(0); setTimeout(() => input.current?.focus(), 0); api.list({ kind: 'project' }).then((ps) => setNames(Object.fromEntries(ps.map((p) => [p.id, p.title])))).catch(() => {}); } }, [open]);
   useEffect(() => {
     setDone(null);
@@ -35,11 +42,11 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const go = (e: Entity) => { onClose(); nav(searchPath(e)); };
   const note = searchNote({ query: q, busy: done?.text !== q.trim(), failed: !!done?.failed, count: rows.length });
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh]" onClick={onClose} role="dialog" aria-modal="true" aria-label="Search">
+    <div ref={dialog} className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh]" onClick={onClose} role="dialog" aria-modal="true" aria-label="Search">
       <div className="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <input ref={input} aria-label="Search everything" placeholder="Search components, features, decisions…" className="!rounded-none !border-0 !border-b !border-line !py-3" value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') onClose();
+            if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
             else if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, rows.length - 1)); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
             else if ((e.key === 'Enter' || e.code === 'Enter' || e.key === 'Return') && rows[sel]) go(rows[sel]);

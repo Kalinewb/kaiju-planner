@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { copyText, selectAll } from './clipboard.ts';
 import { toast } from './toast.tsx';
-import { Button, cx } from './ui.tsx';
+import { Button, cx, useLayer, useTabInside } from './ui.tsx';
 
 type Props = Omit<ComponentProps<typeof Button>, 'onClick' | 'children' | 'type'> & {
   /** The text to copy. Return it directly when it is already on screen, so every browser allows the copy. */
@@ -49,11 +49,15 @@ export function CopyButton({ load, children, ...button }: Props) {
 
 function CopyByHand({ text, onCopied, onClose }: { text: string; onCopied: () => void; onClose: () => void }) {
   const field = useRef<HTMLTextAreaElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  // Tab stays in this box while it is on top (layers.ts).
+  useLayer(dialog);
+  useTabInside(dialog);
   const [stillRefused, setStillRefused] = useState(false);
   useEffect(() => { if (field.current) selectAll(field.current); }, []);
   return (
     // Escape stops here, so it does not also close the panel underneath.
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 text-left" role="dialog" aria-modal="true" aria-label="Copy by hand"
+    <div ref={dialog} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 text-left" role="dialog" aria-modal="true" aria-label="Copy by hand"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="max-h-full w-full max-w-md overflow-y-auto rounded-xl border border-line bg-panel p-5 text-sm text-fg shadow-xl">
         <h2 className="text-lg font-semibold">Copy by hand</h2>
