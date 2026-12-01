@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { parseElements } from '../../shared/uikit.ts';
 import { api } from './api.ts';
-import { Button, Card, Confirm, Empty, LoadState, PageHeader, cx, fmtDate, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Empty, LoadState, PageHeader, cx, fmtDate, useAsync, useUnsaved } from './ui.tsx';
+import { hasChanges, unsaved } from './unsaved.ts';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { toast } from './toast.tsx';
@@ -84,10 +85,18 @@ function safe(json: string | undefined) { try { return parseElements(json); } ca
 function Lightbox({ shot, parts, onClose }: { shot: Entity; parts: Entity[]; onClose: () => void }) {
   const [title, setTitle] = useState(shot.title); const [caption, setCaption] = useState(shot.data.caption ?? ''); const [source, setSource] = useState(shot.data.source || 'Real screenshot');
   const [part, setPart] = useState(shot.data.part_id ?? ''); const [ask, setAsk] = useState(false);
-  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !ask) onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose, ask]);
-  async function save() { try { await api.update(shot.id, { data: { name: title, caption, source, part_id: part } }); toast('Saved.'); onClose(); } catch (x) { toast((x as Error).message, { tone: 'bad' }); } }
+  const [stored] = useState(() => ({ title, caption, source, part }));
+  const form = useUnsaved(hasChanges(stored, { title, caption, source, part }));
+  // Close, Escape and a click outside all come here, so unsaved changes are asked about first.
+  const close = useCallback(() => unsaved.leave({ by: 'replacing a form', form }, onClose), [form, onClose]);
+  useEffect(() => {
+    // An open question takes Escape itself; the key that opens one stops here, so it cannot also answer it.
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.repeat && !ask && !unsaved.pending()) { e.stopPropagation(); close(); } };
+    window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
+  }, [close, ask]);
+  async function save() { try { await api.update(shot.id, { data: { name: title, caption, source, part_id: part } }); form.dirty = false; toast('Saved.'); onClose(); } catch (x) { toast((x as Error).message, { tone: 'bad' }); } }
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/80 p-4 md:flex-row" role="dialog" aria-modal="true" aria-label={shot.title} onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex flex-col bg-black/80 p-4 md:flex-row" role="dialog" aria-modal="true" aria-label={shot.title} onClick={close}>
       <div className="flex min-h-0 flex-1 items-center justify-center p-2" onClick={(e) => e.stopPropagation()}>{shot.data.file && <img src={`/api/files/${shot.data.file}`} alt={shot.title} className="max-h-full max-w-full rounded-lg object-contain" />}</div>
       <div className="w-full shrink-0 space-y-3 overflow-y-auto rounded-xl bg-panel p-4 md:w-80" onClick={(e) => e.stopPropagation()}>
         <div><label htmlFor="sh-title" className="mb-1 block text-sm font-medium">Title</label><input id="sh-title" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
@@ -95,8 +104,8 @@ function Lightbox({ shot, parts, onClose }: { shot: Entity; parts: Entity[]; onC
         <div><label htmlFor="sh-src" className="mb-1 block text-sm font-medium">What is it?</label><select id="sh-src" value={source} onChange={(e) => setSource(e.target.value)}>{SOURCES.map((o) => <option key={o}>{o}</option>)}</select></div>
         <div><label htmlFor="sh-cap" className="mb-1 block text-sm font-medium">What to look at</label><textarea id="sh-cap" value={caption} onChange={(e) => setCaption(e.target.value)} /></div>
         <div className="text-xs text-muted">{shot.data.taken_on ? `Taken ${shot.data.taken_on}. ` : ''}Added {fmtDate(shot.created_at)}.</div>
-        <div className="flex gap-2"><Button variant="primary" onClick={save}>Save</Button><Button variant="ghost" onClick={onClose}>Close</Button><Button variant="danger" className="ml-auto" onClick={() => setAsk(true)}>Delete</Button></div>
-        {ask && <Confirm danger title="Delete this picture?" confirmLabel="Delete" body="It moves to the trash and you can undo it." onConfirm={async () => { setAsk(false); await removeWithUndo(shot.id, shot.title); onClose(); }} onCancel={() => setAsk(false)} />}
+        <div className="flex gap-2"><Button variant="primary" onClick={save}>Save</Button><Button variant="ghost" onClick={close}>Close</Button><Button variant="danger" className="ml-auto" onClick={() => setAsk(true)}>Delete</Button></div>
+        {ask && <Confirm danger title="Delete this picture?" confirmLabel="Delete" body="It moves to the trash and you can undo it." onConfirm={async () => { setAsk(false); await removeWithUndo(shot.id, shot.title); form.dirty = false; onClose(); }} onCancel={() => setAsk(false)} />}
       </div>
     </div>
   );

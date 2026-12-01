@@ -4,7 +4,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api, setUnauthorizedHandler } from './api.ts';
 import { connection, retryWhileLost, startState } from './connection.ts';
 import type { StartState } from './connection.ts';
-import { Button, LoadState, Logo, cx, useAsync, useTabTitle } from './ui.tsx';
+import { Button, DeletedElsewhere, LoadState, Logo, cx, useAsync, useTabTitle } from './ui.tsx';
 import { Overview, Projects, NewProject, ProjectDashboard, Definition } from './pages-projects.tsx';
 import { FeaturesPage, FeatureDetail, FeatureWizard } from './features.tsx';
 import { Kanban, Roadmap, Dependencies } from './planning.tsx';
@@ -185,8 +185,6 @@ function Shell() {
       {open && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={closeMenu} />}
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <ToastHost />
-      {/* The phone menu gets out of the way, so that "Keep editing" shows the form again. */}
-      <LeaveGuard onAsk={() => { if (open) closeMenu(); }} />
       <div className="min-w-0 flex-1">
         <OfflineBanner />
         <header className="flex items-center gap-2 whitespace-nowrap border-b border-line bg-panel px-2 py-1 sm:justify-between sm:px-4 sm:py-2">
@@ -208,6 +206,9 @@ function Shell() {
           <Outlet context={{ project: project.data?.entity, reload: project.reload, error: project.error, errorStatus: project.errorStatus }} />
         </main>
       </div>
+      {/* Last on the page: Tab goes to the question that comes last, so this one keeps it over Quick add or a picture. */}
+      {/* The phone menu gets out of the way, so that "Keep editing" shows the form again. */}
+      <LeaveGuard onAsk={() => { if (open) closeMenu(); }} />
     </div>
   );
 }
@@ -218,10 +219,12 @@ function QuickAddHost() {
   return <QuickAddDialog open={open} onClose={() => setOpen(false)} />;
 }
 
-function ProjectGate() {
+export function ProjectGate() {
   const { pid } = useParams();
   const ctx = useOutletContext<Omit<ProjectCtx, 'project'> & { project?: Entity }>();
-  if (ctx.errorStatus === 404) return (
+  const deleted = ctx.errorStatus === 404;
+  // Typed text stays on screen even if the project was deleted somewhere else.
+  if (deleted && !(ctx.project?.id === pid && unsaved.mustAsk({ by: 'leaving the app' }))) return (
     <LoadState error="This project is not here any more. It may be in the Trash.">
       <div className="mt-2 flex flex-wrap gap-x-5">
         <Link className="inline-flex min-h-11 items-center text-accent underline" to="/projects">My Projects</Link>
@@ -230,7 +233,7 @@ function ProjectGate() {
     </LoadState>);
   if (!ctx.project || ctx.project.id !== pid) return <LoadState error={ctx.error} onRetry={ctx.reload} />;
   const base = `/p/${pid}`;
-  return <ScopeContext.Provider value={{ nodeId: null, includeInside: false, ids: null, base, projectBase: base }}><Outlet context={ctx} /><QuickAddHost /></ScopeContext.Provider>;
+  return <ScopeContext.Provider value={{ nodeId: null, includeInside: false, ids: null, base, projectBase: base }}>{deleted && <DeletedElsewhere what="project" />}<Outlet context={ctx} /><QuickAddHost /></ScopeContext.Provider>;
 }
 
 export function App() {

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { RefObject } from 'react';
 import { QA_LABEL, QA_STATES, newItem, parseItems, parseRuns, tally, checksFromDesign } from '../../shared/qa.ts';
 import type { QaItem, QaRun, QaState } from '../../shared/qa.ts';
 import { lines } from '../../shared/schema.ts';
@@ -6,7 +7,10 @@ import type { Entity } from '../../shared/schema.ts';
 import { parseElements } from '../../shared/uikit.ts';
 import { pathTo } from '../../shared/tree.ts';
 import { api, ApiError, BAD_ANSWER } from './api.ts';
-import { Button, Card, Confirm, Empty, PageError, PageHeader, Progress, cx, fmtDate, useAsync, LoadState } from './ui.tsx';
+import { Button, Card, Confirm, Empty, PageError, PageHeader, Progress, cx, fmtDate, useAsync, useUnsaved, LoadState } from './ui.tsx';
+import { unsaved } from './unsaved.ts';
+import type { Form } from './unsaved.ts';
+import { qaNotSaved, qaSaves } from './page-saves.ts';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { toast } from './toast.tsx';
@@ -15,7 +19,21 @@ import { removeWithUndo } from './undo.ts';
 const GLYPH: Record<QaState, string> = { todo: '○', pass: '✓', fail: '✕', skip: '–' };
 const TONE: Record<QaState, string> = { todo: 'text-muted', pass: 'bg-ok-soft text-ok', fail: 'bg-bad-soft text-bad', skip: 'bg-warn-soft text-warn' };
 
-function safeItems(json: string | undefined): QaItem[] { try { return parseItems(json); } catch { return []; } }
+// A change that cannot be saved yet (an empty check, say) still has to be shown as typed: showing no checks
+// instead would let the next change replace every stored one.
+function safeItems(json: string | undefined): QaItem[] {
+  try { return parseItems(json); } catch {
+    try { const v: unknown = JSON.parse(json ?? ''); return Array.isArray(v) ? (v as QaItem[]).filter((i) => typeof i?.text === 'string') : []; } catch { return []; }
+  }
+}
+
+/** The form on screen that holds typed text, so that replacing it can ask first. */
+type Typing = RefObject<Form | null>;
+function useTyping(typing: Typing, text: string) {
+  const form = useUnsaved(!!text.trim());
+  useLayoutEffect(() => { typing.current = form; }, [typing, form]);
+  return form;
+}
 
 /** What to say when a change to a checklist failed: what happened, why if the planner said, and what to do next. */
 function failure(x: unknown, what: string, afterRefusal: string, retry: string): string {
@@ -37,22 +55,27 @@ function Summary({ items }: { items: QaItem[] }) {
   );
 }
 
-function Detail({ qa, parts, feats, onChanged }: { qa: Entity; parts: Entity[]; feats: Entity[]; onChanged: () => void }) {
+function Detail({ qa, parts, feats, typing, onChanged }: { qa: Entity; parts: Entity[]; feats: Entity[]; typing: Typing; onChanged: () => void }) {
   const { project } = useProject();
   const [items, setItems] = useState<QaItem[]>(() => safeItems(qa.data.items));
-  const [notes, setNotes] = useState(qa.data.notes ?? ''); const [name, setName] = useState(qa.title);
+  const [notes, setNotes] = useState(qa.data.notes ?? ''); const [name, setName] = useState(qa.data.name ?? qa.title);
   const [open, setOpen] = useState<Set<string>>(new Set()); const [draft, setDraft] = useState('');
-  const [saved, setSaved] = useState<'idle' | 'saving' | 'saved'>('idle'); const [askDelete, setAskDelete] = useState(false); const [askReset, setAskReset] = useState(false);
-  const [failed, setFailed] = useState('');
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [askDelete, setAskDelete] = useState(false); const [askReset, setAskReset] = useState(false);
+  const [failed, setFailed] = useState(''); // what a button could not do, and what to do about it
+  useTyping(typing, draft);
   const latest = useRef(items); latest.current = items; // what is on screen once a save has been answered
-  const waiting = useRef<Record<string, string>>({}); // the autosave that has not been sent yet
   const runs: QaRun[] = parseRuns(qa.data.runs);
-  const save = (patch: Record<string, string>) => {
-    setSaved('saving'); clearTimeout(timer.current); waiting.current = patch;
-    timer.current = setTimeout(async () => { waiting.current = {}; try { await api.update(qa.id, { data: patch }, true); setSaved('saved'); } catch (x) { toast((x as Error).message, { tone: 'bad' }); setSaved('idle'); } }, 500);
-  };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useSyncExternalStore(useCallback((f: () => void) => qaSaves.subscribe(f, qa.id), [qa.id]), qaSaves.version);
+  const saved = qaSaves.state(qa.id);
+  const save = (patch: Record<string, string>) => { qaSaves.save(qa.id, { data: patch }, 500); };
+  const unsentBlocks = (what: string, button: string) => setFailed(`${what}, because your latest change to this checklist is not saved. Fix what the message above names, or check your connection and press “Try again”. Once it is saved, press “${button}” again.`);
+  // An edit still inside the save delay is sent at once when the checklist leaves the screen, or the tab is left or hidden.
+  useEffect(() => {
+    const send = () => qaSaves.flush(qa.id);
+    const events = [[window, 'beforeunload'], [window, 'pagehide'], [document, 'visibilitychange']] as const;
+    for (const [on, type] of events) on.addEventListener(type, send);
+    return () => { for (const [on, type] of events) on.removeEventListener(type, send); send(); };
+  }, [qa.id]);
   const change = (next: QaItem[]) => { setItems(next); save({ items: JSON.stringify(next) }); };
   const set = (id: string, patch: Partial<QaItem>) => change(items.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   const addLines = (text: string) => { const ls = text.split('\n').map((l) => l.trim()).filter(Boolean); if (ls.length) change([...items, ...ls.map(newItem)]); setDraft(''); };
@@ -66,20 +89,22 @@ function Detail({ qa, parts, feats, onChanged }: { qa: Entity; parts: Entity[]; 
     setFailed('');
     const run: QaRun = { at: new Date().toISOString(), pass: t.pass, fail: t.fail, skip: t.skip, total: t.total };
     const next = reset ? items.map((i) => ({ ...i, state: 'todo' as QaState })) : items;
+    // Waiting edits go first, so they cannot arrive afterwards and undo the reset. If they are refused, the run
+    // (which holds the same checks) is refused for the same reason, and that reason is shown under the buttons.
+    await qaSaves.finish(qa.id);
     try {
       await api.update(qa.id, { data: { runs: JSON.stringify([...runs, run].slice(-50)), items: JSON.stringify(next) } }, true);
     } catch (x) {
       const what = reset ? 'Could not save this run, so the checklist was not reset.' : 'Could not save this run. Your checks are still here.';
       return showFailure(x, failure(x, what, 'Fix that, then try again.', 'try again'));
     }
-    if (reset) {
-      // The screen is reset only now. What was typed, added or ticked while saving stays.
-      const was = new Map(items.map((i) => [i.id, i.state]));
-      const fresh = latest.current.map((i) => (i.state === was.get(i.id) ? { ...i, state: 'todo' as QaState } : i));
-      setItems(fresh);
-      // The fresh checks replace any waiting ones. A name or notes still waiting are sent along, not dropped.
-      if (latest.current !== items) save({ ...waiting.current, items: JSON.stringify(fresh) });
-    }
+    // The screen is reset only now. What was typed, added or ticked while saving stays.
+    const was = new Map(items.map((i) => [i.id, i.state]));
+    const after = reset ? latest.current.map((i) => (i.state === was.get(i.id) ? { ...i, state: 'todo' as QaState } : i)) : latest.current;
+    if (reset) setItems(after);
+    // The checks on screen replace any waiting or refused ones, so an older list can never be sent after the run.
+    // A name or notes still waiting stay waiting and are sent with them.
+    if (latest.current !== items || qaSaves.state(qa.id) === 'error') save({ items: JSON.stringify(after) });
     toast(reset ? 'Run saved. The checklist is reset for the next run.' : 'Run saved.'); onChanged();
   }
   // The list on screen shows the saved value, so after a failure it goes back by itself.
@@ -88,6 +113,12 @@ function Detail({ qa, parts, feats, onChanged }: { qa: Entity; parts: Entity[]; 
     try { await api.update(qa.id, { data: { [field]: value } }); }
     catch (x) { return showFailure(x, failure(x, `Could not change the ${field === 'part_id' ? 'component' : 'feature'}.`, 'Reload this page, then choose it again.', 'choose it again')); }
     onChanged();
+  }
+  async function remove() {
+    setAskDelete(false); setFailed('');
+    if (!(await qaSaves.finish(qa.id))) return unsentBlocks('The checklist was not deleted', 'Delete');
+    try { await removeWithUndo(qa.id, qa.title); onChanged(); }
+    catch (x) { setFailed(`The checklist was not deleted. ${(x as Error).message}`); }
   }
   async function reportIssue(i: QaItem) {
     try {
@@ -105,6 +136,11 @@ function Detail({ qa, parts, feats, onChanged }: { qa: Entity; parts: Entity[]; 
           <span role="status" className="text-xs text-muted">{saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved ✓' : ''}</span>
           <Button variant="danger" onClick={() => setAskDelete(true)}>Delete</Button>
         </div>
+        {saved === 'error' && (
+          <div role="alert" className="mt-2 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
+            <p className="break-words">{qaNotSaved(qa.title, qaSaves.error(qa.id))}</p>
+            <Button className="mt-2 min-h-11" onClick={() => { setFailed(''); qaSaves.flush(qa.id); }}>Try again</Button>
+          </div>)}
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           <div><label htmlFor="qa-comp" className="mb-1 block text-sm text-muted">Component</label>
             <select id="qa-comp" value={qa.data.part_id ?? ''} onChange={(e) => choose('part_id', e.target.value)}><option value="">Whole project</option>{parts.map((p) => ({ id: p.id, label: pathTo(parts, p.id).map((x) => x.title).join(' › ') })).sort((a, b) => a.label.localeCompare(b.label)).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>
@@ -151,7 +187,7 @@ function Detail({ qa, parts, feats, onChanged }: { qa: Entity; parts: Entity[]; 
         <Card><h3 className="mb-2 font-semibold">Past runs</h3>
           <ul className="space-y-1 text-sm">{[...runs].reverse().slice(0, 8).map((r) => <li key={r.at} className="flex justify-between gap-2"><span>{fmtDate(r.at)}</span><span className="text-muted"><span className="text-ok">✓ {r.pass}</span> · <span className="text-bad">✕ {r.fail}</span> · – {r.skip} · of {r.total}</span></li>)}</ul></Card>)}
 
-      {askDelete && <Confirm danger title={`Delete "${qa.title}"?`} confirmLabel="Delete" body="It moves to the trash and you can undo it." onConfirm={async () => { setAskDelete(false); await removeWithUndo(qa.id, qa.title); onChanged(); }} onCancel={() => setAskDelete(false)} />}
+      {askDelete && <Confirm danger title={`Delete "${qa.title}"?`} confirmLabel="Delete" body="It moves to the trash and you can undo it." onConfirm={remove} onCancel={() => setAskDelete(false)} />}
       {askReset && <Confirm title="Save this run and reset?" confirmLabel="Save and reset" body="The result of every check goes back to Not tested. This run's totals are kept under Past runs." onConfirm={async () => { setAskReset(false); await finishRun(true); }} onCancel={() => setAskReset(false)} />}
     </div>
   );
@@ -165,36 +201,46 @@ export function QaPage() {
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const [sel, setSel] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const typing = useRef<Form | null>(null);
+  useEffect(() => { qaSaves.forgetAnswers(); }, []); // answers from an earlier visit must not hide what is read now
+  const swap = (go: () => void) => (typing.current ? unsaved.leave({ by: 'replacing a form', form: typing.current }, go) : go());
+  const startNew = () => { if (!creating) swap(() => setCreating(true)); };
   const P = parts.data ?? []; const F = feats.data ?? [];
-  const list = (all.data ?? []).filter((q) => !scope.ids || scope.ids.has(q.data.part_id) || (!q.data.part_id && !!q.data.feature_id && scope.ids.has(F.find((f) => f.id === q.data.feature_id)?.data.part_id ?? '')));
+  // Checklists as last changed here, even where the list was read before that.
+  const list = (all.data ?? []).map((q) => qaSaves.current(q)).filter((q) => !scope.ids || scope.ids.has(q.data.part_id) || (!q.data.part_id && !!q.data.feature_id && scope.ids.has(F.find((f) => f.id === q.data.feature_id)?.data.part_id ?? '')));
   const current = list.find((q) => q.id === sel) ?? list[0] ?? null;
+  // The checklist on screen stays on screen, even if one made somewhere else comes first in a newer list.
+  if (!sel && current) setSel(current.id);
   if (!all.data) return <LoadState error={all.error} onRetry={() => { all.reload(); parts.reload(); feats.reload(); }} />;
+  const newChecklist = <NewChecklist parts={P} feats={F} typing={typing} onCreated={(id) => { setCreating(false); setSel(id); all.reload(); }} onCancel={() => setCreating(false)} />;
   return (
     <>
       <PageHeader title="QA" help="Checklists for testing: one per feature, one per plugin, whatever fits. Tick each check as pass, fail or skip, and report a failure as an issue with one click."
-        actions={<Button variant="primary" onClick={() => setCreating(true)}>New checklist</Button>} />
-      {list.length === 0 && !creating ? <Empty><p className="mb-3">No checklists yet. Start one from a feature's acceptance criteria, from a design, or from scratch.</p><Button variant="primary" onClick={() => setCreating(true)}>New checklist</Button></Empty> : (
-        <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-          <ul className="space-y-2">
+        actions={<Button variant="primary" onClick={startNew}>New checklist</Button>} />
+      {list.length === 0 && !creating && <Empty><p className="mb-3">No checklists yet. Start one from a feature's acceptance criteria, from a design, or from scratch.</p><Button variant="primary" onClick={startNew}>New checklist</Button></Empty>}
+      {(list.length > 0 || creating) && (
+        // The new checklist form keeps this one place, also when a first checklist appears: moving it would empty it.
+        <div className={cx('grid gap-4', list.length > 0 && 'lg:grid-cols-[260px_minmax(0,1fr)]')}>
+          {list.length > 0 && <ul className="space-y-2">
             {list.map((q) => { const t = tally(safeItems(q.data.items)); const comp = P.find((p) => p.id === q.data.part_id)?.title; return (
-              <li key={q.id}><button onClick={() => { setSel(q.id); setCreating(false); }} className={cx('w-full rounded-xl border p-3 text-left', q.id === current?.id && !creating ? 'border-accent bg-accent-soft' : 'border-line bg-panel hover:border-accent')}>
+              <li key={q.id}><button onClick={() => { if (q.id !== current?.id || creating) swap(() => { setSel(q.id); setCreating(false); }); }} className={cx('w-full rounded-xl border p-3 text-left', q.id === current?.id && !creating ? 'border-accent bg-accent-soft' : 'border-line bg-panel hover:border-accent')}>
                 <div className="font-medium">{q.title || 'Untitled'}</div><div className="text-xs text-muted">{comp ?? 'Whole project'}</div>
                 <div className="mt-2"><Progress value={t.total ? Math.round(((t.pass + t.fail + t.skip) / t.total) * 100) : 0} /></div>
                 <div className="mt-1 text-xs text-muted"><span className="text-ok">✓ {t.pass}</span> · <span className="text-bad">✕ {t.fail}</span> · ○ {t.todo}</div>
               </button></li>); })}
-          </ul>
-          <div>{creating ? <NewChecklist parts={P} feats={F} onCreated={(id) => { setCreating(false); setSel(id); all.reload(); }} onCancel={() => setCreating(false)} /> : current ? <Detail key={current.id} qa={current} parts={P} feats={F} onChanged={() => all.reload()} /> : null}</div>
+          </ul>}
+          <div>{creating ? newChecklist : current ? <Detail key={current.id} qa={current} parts={P} feats={F} typing={typing} onChanged={() => all.reload()} /> : null}</div>
         </div>)}
-      {creating && list.length === 0 && <NewChecklist parts={P} feats={F} onCreated={(id) => { setCreating(false); setSel(id); all.reload(); }} onCancel={() => setCreating(false)} />}
     </>
   );
 }
 
-function NewChecklist({ parts, feats, onCreated, onCancel }: { parts: Entity[]; feats: Entity[]; onCreated: (id: string) => void; onCancel: () => void }) {
+function NewChecklist({ parts, feats, typing, onCreated, onCancel }: { parts: Entity[]; feats: Entity[]; typing: Typing; onCreated: (id: string) => void; onCancel: () => void }) {
   const { project } = useProject();
   const scope = useScope();
   const [name, setName] = useState(''); const [part, setPart] = useState(scope.nodeId ?? ''); const [feature, setFeature] = useState('');
   const [template, setTemplate] = useState<'blank' | 'acceptance' | 'design' | 'retest'>('blank'); const [busy, setBusy] = useState(false);
+  const form = useTyping(typing, name);
   const options = useMemo(() => parts.map((p) => ({ id: p.id, label: pathTo(parts, p.id).map((x) => x.title).join(' › ') })).sort((a, b) => a.label.localeCompare(b.label)), [parts]);
   async function create() {
     setBusy(true);
@@ -215,7 +261,7 @@ function NewChecklist({ parts, feats, onCreated, onCancel }: { parts: Entity[]; 
         texts = iss.map((i) => `Retest: ${i.title}`);
       }
       const q = await api.create({ kind: 'qa', project_id: project.id, data: { name: name.trim() || (f ? `QA: ${f.title}` : options.find((o) => o.id === part)?.label.split(' › ').pop() ? `QA: ${options.find((o) => o.id === part)!.label.split(' › ').pop()}` : 'QA checklist'), part_id: part || (f?.data.part_id ?? ''), feature_id: feature, items: JSON.stringify(texts.map(newItem)) } });
-      onCreated(q.id);
+      form.dirty = false; onCreated(q.id);
     } catch (x) { toast((x as Error).message, { tone: 'bad' }); } finally { setBusy(false); }
   }
   return (
@@ -231,7 +277,7 @@ function NewChecklist({ parts, feats, onCreated, onCancel }: { parts: Entity[]; 
           {([['blank', 'Nothing: I will write the checks'], ['acceptance', 'The feature\'s acceptance criteria and requirements'], ['design', 'The design pages of the component (one check per control)'], ['retest', 'Issues marked "Fixed (needs retest)"']] as const).map(([k, l]) => (
             <label key={k} className="flex items-center gap-2 py-0.5 text-sm"><input type="radio" className="!w-auto" name="tpl" checked={template === k} onChange={() => setTemplate(k)} /> {l}</label>))}
         </fieldset>
-        <div className="flex gap-2"><Button variant="primary" onClick={create} disabled={busy}>Create checklist</Button><Button variant="ghost" onClick={onCancel}>Cancel</Button></div>
+        <div className="flex gap-2"><Button variant="primary" onClick={create} disabled={busy}>Create checklist</Button><Button variant="ghost" onClick={() => unsaved.leave({ by: 'replacing a form', form }, onCancel)}>Cancel</Button></div>
       </div>
     </Card>
   );

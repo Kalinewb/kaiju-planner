@@ -4,7 +4,7 @@ import { descendantIds, pathTo } from '../../shared/tree.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import { Button, CategoryBadge, Confirm, cx, fmtDate, useUnsaved } from './ui.tsx';
-import { hasChanges, unsaved } from './unsaved.ts';
+import { hasChanges, rebase, unsaved } from './unsaved.ts';
 import { StatusControl } from './status.tsx';
 import { Comments } from './comments.tsx';
 import { removeWithUndo } from './undo.ts';
@@ -35,10 +35,27 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
   // What is saved, to compare with what is on screen: typing something and then undoing it is not a change.
   const [stored, setStored] = useState(() => ({ data, flags }));
   const [commentTyped, setCommentTyped] = useState(false);
+  const [dropped, setDropped] = useState(0);
+  // Only called once the person has agreed to lose a typed comment: it empties the comment box.
+  const dropComment = () => { if (commentTyped) setDropped((n) => n + 1); };
   const defaults = Object.fromEntries(def.fields.filter((f) => f.type === 'select').map((f) => [f.key, f.options![0]]));
   const dirty = hasChanges(stored.data, data, defaults) || hasChanges(stored.flags, flags);
   const [gone, setGone] = useState(false); // deleted: nothing here is left to keep
   const form = useUnsaved(!gone && (dirty || commentTyped));
+
+  // The record can be read again while the form is open, after a change here or one made somewhere else.
+  const [seen, setSeen] = useState(entity?.updated_at);
+  const [clash, setClash] = useState<string[]>([]);
+  if (entity && entity.updated_at !== seen) {
+    const d = rebase(stored.data, data, entity.data, defaults);
+    const f = rebase(stored.flags, flags, entity.flags);
+    setSeen(entity.updated_at); setData(d.values); setFlags(f.values); setStored({ data: entity.data, flags: entity.flags });
+    setClash([...new Set([...clash, ...d.clashed, ...f.clashed])]);
+  }
+  /** Replaces everything in the fields with the record as it is. */
+  const show = (e: Entity) => { setData({ ...e.data }); setFlags({ ...e.flags }); setStored({ data: e.data, flags: e.flags }); setClash([]); };
+  const clashing = clash.filter((k) => hasChanges({ v: entity?.data[k], f: entity?.flags[k] }, { v: data[k], f: flags[k] }, { v: defaults[k] }))
+    .map((k) => def.fields.find((f) => f.key === k)?.label ?? k);
 
   const set = (k: string, v: string) => setData((d) => ({ ...d, [k]: v }));
   const setFlag = (k: string, v: string) => setFlags((f) => { const n = { ...f }; if (v) n[k] = v; else delete n[k]; return n; });
@@ -54,7 +71,7 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
         e = await api.create({ kind, project_id: projectId, data, flags });
       }
       if (!quiet) toast(saveMessage(entity ? 'save' : 'create', e));
-      setStored({ data, flags }); form.dirty = commentTyped; onSaved(e); return e;
+      setStored({ data, flags }); setClash([]); dropComment(); form.dirty = commentTyped; onSaved(e); return e;
     } catch (x) { setErr((x as Error).message); return null; } finally { setBusy(false); }
   }
 
@@ -64,6 +81,7 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
     if (!saved) return;
     try {
       const e = await api.approve(saved.id);
+      dropComment();
       toast(saveMessage('approve', e));
       onSaved(e);
     } catch (x) { setErr((x as Error).message); }
@@ -147,8 +165,8 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
           You have changes that are not approved yet. The approved version ({fmtDate(entity.approved_at)}) is unchanged until you approve these edits.
         </div>
       )}
-      {/* A new status reads the record again, which replaces what is typed here. */}
-      {entity && def.statuses && <StatusControl entity={entity} onChanged={(e) => onSaved(e)} guard={(go) => unsaved.leave({ by: 'replacing a form', form }, go)} />}
+      {/* A new status shows the record afresh, which replaces what is typed here, so it asks first. */}
+      {entity && def.statuses && <StatusControl entity={entity} onChanged={(e) => { show(e); dropComment(); onSaved(e); }} guard={(go) => unsaved.leave({ by: 'replacing a form', form }, go)} />}
       {essential.map((f) => <div key={f.key}>{renderField(f)}</div>)}
       {advanced.length > 0 && (
         <details open={advancedHasContent} className="rounded-lg border border-line p-3">
@@ -157,6 +175,11 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
         </details>
       )}
 
+      {entity && clashing.length > 0 && (
+        <div role="alert" className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+          <p className="break-words">Also changed somewhere else while you were editing: {clashing.join(', ')}. What you typed is still here, and saving it replaces the newer text.</p>
+          <Button type="button" className="mt-2 min-h-11" onClick={() => unsaved.leave({ by: 'replacing a form', form }, () => show(entity))}>Show the newer version</Button>
+        </div>)}
       {err && <div role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
@@ -165,7 +188,7 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
         {extraActions}
         {entity && <Button type="button" variant="danger" className="ml-auto" onClick={() => setAskDelete({ references: [] })}>Delete</Button>}
       </div>
-      {entity && <Comments entityId={entity.id} onTyped={setCommentTyped} />}
+      {entity && <Comments key={dropped} entityId={entity.id} onTyped={setCommentTyped} />}
 
       {askApprove && entity && (
         <Confirm title={`Approve this ${def.label.toLowerCase()}?`} confirmLabel="Yes, approve"

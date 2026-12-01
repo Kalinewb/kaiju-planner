@@ -5,7 +5,7 @@ import { unsaved } from './unsaved.ts';
 import type { Form, Panel } from './unsaved.ts';
 import type { ReactNode, ComponentProps } from 'react';
 import { CATEGORY_LABEL } from '../../shared/schema.ts';
-import type { Category } from '../../shared/schema.ts';
+import type { Category, Entity } from '../../shared/schema.ts';
 import { NO_FEATURES, progressText } from '../../shared/progress.ts';
 import type { FeatureProgress } from '../../shared/progress.ts';
 
@@ -79,6 +79,24 @@ export function LoadState({ error, onRetry, children }: { error: string | null; 
       {children}
     </div>
   );
+}
+
+/**
+ * The record a side panel was opened with, kept as new as the list that is read again, so that the form in it
+ * sees changes made elsewhere. A record that is deleted stays as it was last read.
+ */
+export function useNewest(opened: Entity | undefined, list: Entity[] | null): Entity | undefined {
+  const [kept, setKept] = useState(opened);
+  const base = kept && opened && kept.id === opened.id && kept.updated_at >= opened.updated_at ? kept : opened;
+  const read = base && list?.find((e) => e.id === base.id);
+  const newest = read && read.updated_at > base.updated_at ? read : base;
+  if (newest !== kept) setKept(newest);
+  return newest;
+}
+
+/** Shown above a form that is kept because it holds typed text, after its record was deleted somewhere else. */
+export function DeletedElsewhere({ what }: { what: string }) {
+  return <div role="alert" className="mb-4 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">This {what} was deleted somewhere else, so it cannot be saved now. Copy any text you want to keep, or restore the {what} from the Trash page and then save.</div>;
 }
 
 export function Progress({ value, label }: { value: number; label?: string }) {
@@ -168,10 +186,10 @@ const PanelContext = createContext<Panel | null>(null);
  * A form says here whether it holds unsaved changes, so that closing or leaving it asks first (unsaved.ts).
  * Set `dirty` on the returned form to false when its content is saved or deleted, before moving on.
  */
-export function useUnsaved(dirty: boolean): Form {
+export function useUnsaved(dirty: boolean, discard?: () => void): Form {
   const panel = useContext(PanelContext);
   const [form] = useState<Form>(() => ({ panel, dirty: false }));
-  useLayoutEffect(() => { form.dirty = dirty; });
+  useLayoutEffect(() => { form.dirty = dirty; form.discard = discard; });
   useLayoutEffect(() => unsaved.add(form), [form]);
   return form;
 }

@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FEATURE_STATUSES, KINDS, LINK_TYPES, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import { briefState, briefSummary, openSavedBrief } from './saved-brief.ts';
 import type { ShownBrief } from './saved-brief.ts';
-import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, fmtDate, useAsync, cx, LoadState } from './ui.tsx';
+import { Button, Card, Confirm, DeletedElsewhere, Empty, PageHeader, StatusBadge, fmtDate, useAsync, useUnsaved, cx, LoadState } from './ui.tsx';
+import { hasChanges, unsaved } from './unsaved.ts';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -49,12 +50,17 @@ function BriefPanel({ target, projectId }: { target: Entity; projectId: string }
   const [brief, setBrief] = useState<ShownBrief | null>(null);
   const [text, setText] = useState('');
   const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const [kept, setKept] = useState(''); // the text as it was generated, opened or saved
+  const form = useUnsaved(!!brief && text !== kept);
+  const show = (b: ShownBrief) => { setBrief(b); setText(b.markdown); setKept(b.markdown); };
+  const replacing = (go: () => void) => unsaved.leave({ by: 'replacing a form', form }, go);
   const saved = useAsync(() => api.list({ project: projectId, kind: 'brief' }), [projectId, msg]);
   const mine = (saved.data ?? []).filter((b) => b.data.source_id === target.id);
-  async function gen() { setErr(''); setMsg(''); try { const b = await api.brief(target.id); setBrief(b); setText(b.markdown); } catch (x) { setErr((x as Error).message); } }
+  async function gen() { setErr(''); setMsg(''); try { show(await api.brief(target.id)); } catch (x) { setErr((x as Error).message); } }
   async function save(approve: boolean) {
     try {
       const b = await api.create({ kind: 'brief', project_id: projectId, data: { name: `Brief: ${target.title} (${new Date().toLocaleDateString()})`, text, source_id: target.id, ...briefState(brief!) } });
+      setKept(text);
       if (approve) await api.approve(b.id);
       setMsg(approve ? 'Brief approved and saved.' : 'Draft saved.');
     } catch (x) { setErr((x as Error).message); }
@@ -73,7 +79,7 @@ function BriefPanel({ target, projectId }: { target: Entity; projectId: string }
           <label htmlFor="brief-text" className="mb-1 block text-sm font-medium">Preview (you can edit it before approving)</label>
           <textarea id="brief-text" value={text} onChange={(e) => setText(e.target.value)} className="min-h-96 font-mono text-xs" />
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={gen}>Regenerate (discards edits)</Button><CopyButton load={() => text}>Copy as Markdown</CopyButton><Button onClick={download}>Export as file</Button>
+            <Button onClick={() => replacing(gen)}>Regenerate (discards edits)</Button><CopyButton load={() => text}>Copy as Markdown</CopyButton><Button onClick={download}>Export as file</Button>
             <Button onClick={() => save(false)}>Save draft</Button><Button variant="primary" onClick={() => save(true)}>Approve this brief</Button>
           </div>
           {msg && <div className="mt-2 text-sm text-ok" role="status">{msg}</div>}
@@ -81,7 +87,7 @@ function BriefPanel({ target, projectId }: { target: Entity; projectId: string }
       )}
       {mine.length > 0 && (
         <div className="mt-4 border-t border-line pt-3"><div className="mb-1 text-sm font-medium">Saved briefs</div>
-          <ul className="space-y-1 text-sm">{mine.map((b) => <li key={b.id} className="flex items-center justify-between gap-2"><span>{b.title} <StatusBadge status={b.status} /></span><Button variant="ghost" onClick={() => { const saved = openSavedBrief(b.data); setBrief(saved); setText(saved.markdown); setMsg(''); setErr(''); }}>Open</Button></li>)}</ul></div>)}
+          <ul className="space-y-1 text-sm">{mine.map((b) => <li key={b.id} className="flex items-center justify-between gap-2"><span>{b.title} <StatusBadge status={b.status} /></span><Button variant="ghost" onClick={() => replacing(() => { show(openSavedBrief(b.data)); setMsg(''); setErr(''); })}>Open</Button></li>)}</ul></div>)}
     </Card>
   );
 }
@@ -99,13 +105,17 @@ export function FeatureDetail() {
   const phases = useAsync(() => api.list({ project: project.id, kind: 'phase' }), [project.id]);
   const [newTask, setNewTask] = useState(''); const [err, setErr] = useState(''); const [confirmDone, setConfirmDone] = useState(false);
   const e = f.data?.entity;
+  useUnsaved(!!newTask.trim());
+  useEffect(() => setNewTask(''), [fid]); // a task name typed for one feature does not follow to the next
   const rel = useMemo(() => {
     if (!e) return { confirmed: [] as any[], possible: [] as any[] };
     const mk = (l: any) => ({ l, other: (all.data ?? []).find((x) => x.id === (l.from_id === e.id ? l.to_id : l.from_id)), dir: l.from_id === e.id ? 'out' : 'in' });
     const mine = (links.data ?? []).filter((l) => (l.from_id === e.id || l.to_id === e.id) && l.type !== 'phase_feature').map(mk).filter((x) => x.other);
     return { confirmed: mine.filter((x) => x.l.confirmed), possible: mine.filter((x) => !x.l.confirmed) };
   }, [e, links.data, all.data]);
-  if (f.errorStatus === 404) return (
+  const deleted = f.errorStatus === 404;
+  // Typed text stays on screen even if the feature was deleted somewhere else.
+  if (deleted && !(e?.id === fid && unsaved.mustAsk({ by: 'leaving the app' }))) return (
     <LoadState error="This feature is not here any more. It may be in the Trash.">
       <div className="mt-2 flex flex-wrap gap-x-5">
         <Link className="inline-flex min-h-11 items-center text-accent underline" to={`${scope.base}/features`}>All features</Link>
@@ -125,12 +135,13 @@ export function FeatureDetail() {
     <>
       <PageHeader title={e.title || 'Untitled feature'} help={e.data.origin ? `Started in: ${e.data.origin}` : undefined}
         actions={<><ReportIssueButton partId={e.data.part_id ?? ''} featureId={e.id} label="Report an issue with this" /><Link to={`${scope.base}/features`}><Button variant="ghost">← All features</Button></Link></>} />
+      {deleted && <DeletedElsewhere what="feature" />}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card>
             {!e.approved && <p className="mb-3 text-sm text-warn">Not approved yet. Press Approve below when the details are right.</p>}
             {err && <div role="alert" className="mb-3 text-bad">{err}</div>}
-            <EntityEditor key={e.updated_at} entity={e} kind="feature" options={{ part: parts.data ?? [] }} onSaved={() => f.reload()} onDeleted={() => nav(`${scope.base}/features`)} />
+            <EntityEditor key={e.id} entity={e} kind="feature" options={{ part: parts.data ?? [] }} onSaved={() => f.reload()} onDeleted={() => nav(`${scope.base}/features`)} />
           </Card>
           <BriefPanel target={e} projectId={project.id} />
         </div>
@@ -198,6 +209,10 @@ export function FeatureWizard({ future }: { future?: boolean }) {
   const [flags, setFlags] = useState<Record<string, string>>({});
   const [part, setPart] = useState(scope.nodeId ?? ''); const [phase, setPhase] = useState('');
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [askReject, setAskReject] = useState(false);
+  // What the planner already has, so leaving only asks when something here is not saved.
+  const [stored, setStored] = useState(() => ({ data, flags, part }));
+  const form = useUnsaved(hasChanges(stored.data, data) || hasChanges(stored.flags, flags) || part !== stored.part || !!phase);
+  const leaveFor = (to: string) => { form.dirty = false; nav(to); };
   const s = steps[step];
   const F = KINDS.feature.fields;
   const label = (k: string) => F.find((f) => f.key === k)!.label;
@@ -208,13 +223,13 @@ export function FeatureWizard({ future }: { future?: boolean }) {
       const payload = { ...data, part_id: part };
       const fl = Object.fromEntries(F.map((f) => [f.key, flags[f.key] ?? null]).filter(([k, v]) => v || entity?.flags[k as string]));
       const e = entity ? await api.update(entity.id, { data: payload, flags: fl }) : await api.create({ kind: 'feature', project_id: project.id, data: payload, flags: Object.fromEntries(Object.entries(flags).filter(([, v]) => v)) });
-      setEntity(e); return e;
+      setEntity(e); setStored({ data, flags, part }); return e;
     } catch (x) { setErr((x as Error).message); return null; } finally { setBusy(false); }
   }
   async function next() { if ('fields' in s && s.fields.includes('name') && !data.name?.trim()) { setErr('Please give it a short name first.'); return; } if (await persist()) setStep(step + 1); }
   async function approve() {
     const e = await persist(); if (!e) return;
-    try { const a = await api.approve(e.id); if (phase) await api.addLink({ project_id: project.id, from_id: a.id, to_id: phase, type: 'phase_feature' }); nav(`${scope.base}/features/${a.id}`); } catch (x) { setErr((x as Error).message); }
+    try { const a = await api.approve(e.id); if (phase) await api.addLink({ project_id: project.id, from_id: a.id, to_id: phase, type: 'phase_feature' }); leaveFor(`${scope.base}/features/${a.id}`); } catch (x) { setErr((x as Error).message); }
   }
 
   const answered = F.filter((f) => !f.hidden && (data[f.key] ?? '').trim());
@@ -246,7 +261,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
             <div className="flex flex-wrap gap-2">
               {step > 0 && <Button onClick={() => setStep(step - 1)}>Back</Button>}
               <Button variant="primary" onClick={next} disabled={busy}>{(data[s.fields[s.fields.length - 1]] ?? '').trim() ? 'Next' : 'Skip for now'}</Button>
-              <Button variant="ghost" disabled={busy || !data.name?.trim()} onClick={async () => { const e = await persist(); if (e) nav(`${scope.base}/features/${e.id}`); }}>Save and finish later</Button>
+              <Button variant="ghost" disabled={busy || !data.name?.trim()} onClick={async () => { const e = await persist(); if (e) leaveFor(`${scope.base}/features/${e.id}`); }}>Save and finish later</Button>
             </div>
           </>
         )}
@@ -278,14 +293,14 @@ export function FeatureWizard({ future }: { future?: boolean }) {
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" onClick={approve} disabled={busy}>Approve</Button>
               <Button onClick={() => setStep(0)}>Edit</Button>
-              <Button onClick={async () => { const e = await persist(); if (e) nav(`${scope.base}/features/${e.id}`); }}>Save as an idea for later</Button>
+              <Button onClick={async () => { const e = await persist(); if (e) leaveFor(`${scope.base}/features/${e.id}`); }}>Save as an idea for later</Button>
               <Button variant="danger" onClick={() => setAskReject(true)}>Reject</Button>
             </div>
           </>
         )}
       </Card>
       {askReject && <Confirm danger title="Reject this idea?" confirmLabel="Reject" body="It is kept and marked Rejected, so you can still see it later. Nothing is deleted."
-        onConfirm={async () => { const e = await persist(); if (e) { await api.setStatus(e.id, 'Rejected'); nav(`${scope.base}/features`); } }} onCancel={() => setAskReject(false)} />}
+        onConfirm={async () => { const e = await persist(); if (e) { await api.setStatus(e.id, 'Rejected'); leaveFor(`${scope.base}/features`); } }} onCancel={() => setAskReject(false)} />}
     </div>
   );
 }

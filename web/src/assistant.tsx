@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { Proposal } from './api.ts';
-import { Button, Card, Confirm, PageHeader, useAsync, LoadState } from './ui.tsx';
+import { Button, Card, Confirm, PageHeader, useAsync, useUnsaved, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 
 interface Msg { role: 'user' | 'assistant'; content: string; proposals?: Proposal[] }
@@ -40,6 +40,7 @@ export function Assistant() {
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [askClear, setAskClear] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  useUnsaved(!!text.trim());
   const msgs: Msg[] = [...(hist.data ?? []).map((m) => ({ role: m.role, content: m.content })), ...local];
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs.length, busy]);
 

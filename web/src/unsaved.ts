@@ -3,8 +3,8 @@
 
 /** A side panel, as the forms inside it know it. */
 export interface Panel { close: () => void }
-/** One form on screen. `panel` is the side panel it sits in, or null on a page. */
-export interface Form { panel: Panel | null; dirty: boolean }
+/** One form on screen. `panel` is the side panel it sits in, or null on a page. `discard` empties a form that stays on screen after a move. */
+export interface Form { panel: Panel | null; dirty: boolean; discard?: () => void }
 
 export type Leaving =
   | { by: 'closing a panel'; panel: Panel }
@@ -30,12 +30,28 @@ export function hasChanges(saved: Values, now: Values, defaults: Values = {}): b
   return Object.keys({ ...saved, ...now }).some((k) => (saved[k] ?? defaults[k] ?? '') !== (now[k] ?? defaults[k] ?? ''));
 }
 
+/**
+ * A record was read again while its form was open. Fields the person had not changed take the newer value; what they
+ * typed is kept. `clashed` lists the fields that were changed in both places, where saving would replace the newer one.
+ */
+export function rebase(saved: Values, now: Values, newer: Values, defaults: Values = {}) {
+  const values: Record<string, string> = {}; const clashed: string[] = [];
+  for (const k of Object.keys({ ...saved, ...now, ...newer })) {
+    const read = (v: Values) => v[k] ?? defaults[k] ?? '';
+    const typed = read(now) !== read(saved);
+    const value = typed ? now[k] : newer[k];
+    if (value !== undefined) values[k] = value;
+    if (typed && read(newer) !== read(saved) && read(newer) !== read(now)) clashed.push(k);
+  }
+  return { values, clashed };
+}
+
 export interface Words { title: string; body: string; stay: string; leave: string }
 
 /** The words of the question asked before leaving. */
 export const QUESTION: Words = {
   title: 'Discard unsaved changes?',
-  body: 'What you typed has not been saved. To keep it, choose “Keep editing”. If you typed a comment, press “Add comment” first. Then press “Save” or “Create” for any other changes.',
+  body: 'What you typed has not been saved. To keep it, choose “Keep editing”, then press the button that saves, adds or sends it, such as “Save” or “Create”. If you typed a comment, press “Add comment” first.',
   stay: 'Keep editing',
   leave: 'Discard changes',
 };
@@ -72,8 +88,15 @@ export function createUnsaved() {
     leave(leaving: Leaving, go: () => void) { if (mustAsk(forms, leaving)) ask(go); else go(); },
     /** Runs `go` (save, or ask to approve) at once, unless that would lose a typed comment: then only if the person says so. */
     keepComment(typed: boolean, action: 'save' | 'approve', go: () => void) { if (typed) ask(go, undefined, commentQuestion(action)); else go(); },
-    /** Closes the side panels holding changes that are being discarded: some pages would keep them open on the next address. */
-    closeEdited() { for (const panel of new Set([...forms].filter((f) => f.dirty).map((f) => f.panel))) panel?.close(); },
+    /**
+     * After "Discard changes": closes the side panels holding them and empties the forms that would stay on screen on the
+     * next address (a dialog over every page, say), so the next move does not ask about text that is gone.
+     */
+    closeEdited() {
+      const edited = [...forms].filter((f) => f.dirty);
+      for (const f of edited) { f.dirty = false; f.discard?.(); }
+      for (const panel of new Set(edited.map((f) => f.panel))) panel?.close();
+    },
     /** For leaving on purpose after the person has already answered, so the browser does not ask again. */
     discardAll() { forms.clear(); },
     pending: () => question,

@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { pathTo } from '../../shared/tree.ts';
 import { api } from './api.ts';
-import { Button, cx, useAsync } from './ui.tsx';
+import { Button, cx, useAsync, useUnsaved } from './ui.tsx';
 import { toast } from './toast.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -26,6 +26,7 @@ export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, classNa
   const nav = useNavigate();
   const [kind, setKind] = useState<QuickKind>(kinds[0]);
   const [title, setTitle] = useState(''); const [busy, setBusy] = useState(false);
+  useUnsaved(!!title.trim());
   const part = partId ?? scope.nodeId ?? '';
   const note = useId();
   async function add() {
@@ -59,6 +60,8 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
   const [kind, setKind] = useState<QuickKind>('feature'); const [title, setTitle] = useState(''); const [part, setPart] = useState(scope.nodeId ?? '');
   const nav = useNavigate();
   const note = useId();
+  // Closing the dialog keeps the title for next time; choosing "Discard changes" when a page is left empties and closes it.
+  useUnsaved(open && !!title.trim(), () => { setTitle(''); onClose(); });
   if (!open) return null;
   const P = parts.data ?? [];
   const options = P.map((p) => ({ id: p.id, label: pathTo(P, p.id).map((x) => x.title).join(' › ') })).sort((a, b) => a.label.localeCompare(b.label));

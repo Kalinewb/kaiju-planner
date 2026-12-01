@@ -4,7 +4,7 @@ import { ISSUE_CLOSED, ISSUE_OPEN, ISSUE_RETEST, KINDS, SEVERITIES } from '../..
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { IssueRow } from './api.ts';
-import { Button, Card, Drawer, Empty, LoadState, PageHeader, StatusBadge, cx, useAsync } from './ui.tsx';
+import { Button, Card, Drawer, Empty, LoadState, PageHeader, StatusBadge, cx, useAsync, useNewest } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -51,6 +51,7 @@ export function IssuesPage() {
   const [sev, setSev] = useState(''); const [q, setQ] = useState('');
   const [drawer, setDrawer] = useState<null | IssueRow | 'new'>(null);
   const all = rows.data ?? [];
+  const opened = useNewest(drawer && drawer !== 'new' ? drawer.issue : undefined, all.map((r) => r.issue));
   // A link such as the ones in Search or on Needs you (?issue=…) opens that issue. The address is then cleared, so closing stays closed.
   const [search, setSearch] = useSearchParams();
   const linked = search.get('issue');
@@ -96,7 +97,7 @@ export function IssuesPage() {
         </Card>)}
       {drawer && (
         <Drawer key={drawer === 'new' ? 'new' : drawer.issue.id} title={drawer === 'new' ? 'Report an issue' : drawer.issue.title || 'Issue'} onClose={() => setDrawer(null)}>
-          <EntityEditor key={drawer === 'new' ? 'new' : drawer.issue.updated_at} kind="issue" projectId={project.id} entity={drawer === 'new' ? undefined : drawer.issue}
+          <EntityEditor key={drawer === 'new' ? 'new' : drawer.issue.id} kind="issue" projectId={project.id} entity={opened}
             initial={drawer === 'new' ? { part_id: scope.nodeId ?? '', type: 'Bug', severity: 'Not set' } : undefined} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
             extraActions={drawer !== 'new' ? <CopyButton load={async () => (await api.issueBrief(drawer.issue.id)).markdown}>Copy for Claude Code</CopyButton> : undefined}
             onSaved={(e) => { if (drawer === 'new') done(); else { rows.reload(); setDrawer({ ...drawer, issue: e }); } }} onDeleted={done} />

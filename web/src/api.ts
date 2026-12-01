@@ -49,10 +49,13 @@ async function exportFile(project?: string): Promise<Blob> {
 }
 
 async function req<T>(method: string, path: string, body?: unknown, silent = false): Promise<T> {
+  const text = body === undefined ? undefined : JSON.stringify(body);
   const { res, json } = await send('/api' + path, {
     method, credentials: 'same-origin',
     headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: text,
+    // A quiet save may be sent while the tab is closing, so let it finish. Browsers refuse this above 64 KB.
+    keepalive: silent && !!text && text.length < 20_000,
   });
   if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized();
   if (!res.ok) throw new ApiError(res.status, json);

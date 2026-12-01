@@ -1,6 +1,6 @@
-// The designer saves its pages quietly, without reading every list again. So each change is kept here
-// until the server has it, together with the server's answer: switching pages can then never bring back
-// old values, and a change that could not be saved is not lost.
+// The designer and the QA checklists save quietly, without reading every list again. So each change is
+// kept here until the server has it, together with the server's answer: switching pages or checklists can
+// then never bring back old values, and a change that could not be saved is not lost.
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import { toast } from './toast.tsx';
@@ -18,12 +18,14 @@ interface PageSave {
 /** Said when a save fails while the designer is not on screen. */
 export const UNSEEN = 'A change to a design page is not saved yet. Keep this tab open, go back to that component’s Design tab and press “Try again”.';
 export const notSaved = (title: string, why: string) => `Your latest change to the page “${title || 'Untitled'}” is not saved yet. Keep this tab open and press “Try again”. What went wrong: ${why}`;
+export const QA_UNSEEN = 'A change to a QA checklist is not saved yet. Keep this tab open, go back to that checklist on the QA page and press “Try again”.';
+export const qaNotSaved = (title: string, why: string) => `Your latest change to the checklist “${title || 'Untitled'}” is not saved yet. Keep this tab open and press “Try again”. What went wrong: ${why}`;
 
 export function createPageSaves(send: (id: string, body: { data: Data }) => Promise<Entity>, unseen: () => void = () => {}) {
   const pages = new Map<string, PageSave>();
-  const subs = new Set<() => void>();
+  const subs = new Map<() => void, string | undefined>(); // with the one record each shows, if only one
   let version = 0;
-  const changed = () => { version++; subs.forEach((f) => f()); };
+  const changed = () => { version++; subs.forEach((_shown, f) => f()); };
   const unsent = (p: PageSave) => Object.keys(p.edits).length > 0;
 
   // One request at a time for each page, so an older value can never arrive after a newer one.
@@ -36,7 +38,7 @@ export function createPageSaves(send: (id: string, body: { data: Data }) => Prom
         for (const [k, v] of Object.entries(data)) if (p.edits[k] === v) delete p.edits[k];
       } catch (x) {
         p.error = (x as Error).message;
-        if (!subs.size) unseen();
+        if (![...subs.values()].some((shown) => !shown || shown === id)) unseen();
         break;
       }
       changed();
@@ -90,8 +92,11 @@ export function createPageSaves(send: (id: string, body: { data: Data }) => Prom
     /** Whether closing the tab now would lose a change (see warnBeforeUnload in unsaved.ts). */
     mustAsk: () => [...pages.values()].some(unsent),
     version: () => version,
-    subscribe(f: () => void) { subs.add(f); return () => { subs.delete(f); }; },
+    /** `shows` names the one record on screen; without it, a failure of any record counts as seen. */
+    subscribe(f: () => void, shows?: string) { subs.set(f, shows); return () => { subs.delete(f); }; },
   };
 }
 
-export const pageSaves = createPageSaves((id, body) => api.update(id, body, true), () => { toast(UNSEEN, { tone: 'bad', ms: 15000 }); });
+const quietly = (id: string, body: { data: Data }) => api.update(id, body, true);
+export const pageSaves = createPageSaves(quietly, () => { toast(UNSEEN, { tone: 'bad', ms: 15000 }); });
+export const qaSaves = createPageSaves(quietly, () => { toast(QA_UNSEEN, { tone: 'bad', ms: 15000 }); });

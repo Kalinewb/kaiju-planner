@@ -4,7 +4,7 @@ import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { Summary } from './api.ts';
-import { Button, Card, Empty, FeatureBar, LoadState, PageHeader, StatusBadge, cx, fmtDate, useAsync } from './ui.tsx';
+import { Button, Card, Empty, FeatureBar, LoadState, PageHeader, StatusBadge, cx, fmtDate, useAsync, useUnsaved } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { StatusControl } from './status.tsx';
@@ -93,10 +93,11 @@ export function NewProject() {
   const [step, setStep] = useState(0);
   const [data, setData] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
+  const form = useUnsaved(Object.values(data).some((v) => v.trim()));
   const s = STEPS[step];
   const field = (k: string) => KINDS.project.fields.find((f) => f.key === k)!;
   async function finish() {
-    try { const p = await api.create({ kind: 'project', data }); nav(`/p/${p.id}/definition`); } catch (x) { setErr((x as Error).message); }
+    try { const p = await api.create({ kind: 'project', data }); form.dirty = false; nav(`/p/${p.id}/definition`); } catch (x) { setErr((x as Error).message); }
   }
   return (
     <div className="mx-auto max-w-2xl">
@@ -188,7 +189,6 @@ export function ProjectDashboard() {
 
 export function Definition() {
   const { project, reload } = useProject();
-  const [saved, setSaved] = useState(0);
   const answered = KINDS.project.fields.filter((f) => (project.data[f.key] ?? '').trim()).length;
   return (
     <>
@@ -200,7 +200,7 @@ export function Definition() {
         </div>
         <p className="mt-1 text-sm text-muted">Review your answers below, then press Approve when they are right. Only approved information is passed to Claude Code as instructions.</p>
       </Card>
-      <Card><EntityEditor key={saved + project.updated_at} entity={project} kind="project" onSaved={() => { setSaved((n) => n + 1); reload(); }} onDeleted={() => { location.href = '/projects'; }} /></Card>
+      <Card><EntityEditor key={project.id} entity={project} kind="project" onSaved={() => reload()} onDeleted={() => { location.href = '/projects'; }} /></Card>
     </>
   );
 }

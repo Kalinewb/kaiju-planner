@@ -5,7 +5,7 @@ import { api, ApiError } from './api.ts';
 import type { TokenInfo } from './api.ts';
 import { deleteForGood, trashLabel } from './purge-confirm.ts';
 import type { Question } from './purge-confirm.ts';
-import { Button, Card, Confirm, Drawer, Empty, LoadState, PageHeader, StatusBadge, fmtDate, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, LoadState, PageHeader, StatusBadge, fmtDate, useAsync, useNewest } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -33,6 +33,7 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
   const [open, setOpen] = useState<Entity | 'new' | null>(null);
   const [q, setQ] = useState('');
   useLinkedItem(items.data, open, setOpen, items.reload);
+  const opened = useNewest(open && open !== 'new' ? open : undefined, items.data);
   const list = (items.data ?? []).filter((e) => (!scope.ids || scope.ids.has(e.data.part_id)) && (!q || (e.title + JSON.stringify(e.data)).toLowerCase().includes(q.toLowerCase())));
   const groups = kind === 'doc' ? DOC_SECTIONS.map((s) => ({ name: s, items: list.filter((e) => (e.data.section || 'General') === s) })).filter((g) => g.items.length) : [{ name: '', items: list }];
   const reload = () => { setOpen(null); items.reload(); };
@@ -58,7 +59,7 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
         </div>))}
       {open && (
         <Drawer key={open === 'new' ? 'new' : open.id} title={open === 'new' ? `New ${def.label.toLowerCase()}` : open.title || def.label} onClose={() => setOpen(null)}>
-          <EntityEditor key={open === 'new' ? 'new' : open.updated_at} kind={kind} entity={open === 'new' ? undefined : open} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
+          <EntityEditor key={open === 'new' ? 'new' : open.id} kind={kind} entity={opened} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
             onSaved={(e) => { if (open === 'new') reload(); else { items.reload(); setOpen(e); } }} onDeleted={reload} />
         </Drawer>)}
     </>

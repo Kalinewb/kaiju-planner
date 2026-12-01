@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { LINK_TYPES, PHASE_STATUSES, TASK_STATUSES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
-import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, Progress, StatusBadge, cx, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, Progress, StatusBadge, cx, useAsync, useUnsaved, useNewest } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -20,6 +20,7 @@ export function Kanban() {
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const [open, setOpen] = useState<Entity | 'new' | null>(null);
   useLinkedItem(tasks.data, open, setOpen, tasks.reload);
+  const opened = useNewest(open && open !== 'new' ? open : undefined, tasks.data);
   const [filter, setFilter] = useState('');
   const [pending, setPending] = useState<{ t: Entity; to: string } | null>(null);
   const [err, setErr] = useState('');
@@ -58,7 +59,7 @@ export function Kanban() {
         </>)}
       {open && (
         <Drawer key={open === 'new' ? 'new' : open.id} title={open === 'new' ? 'New task' : open.title || 'Task'} onClose={() => setOpen(null)}>
-          <EntityEditor kind="task" entity={open === 'new' ? undefined : open} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ feature: feats.data ?? [], part: parts.data ?? [] }}
+          <EntityEditor key={open === 'new' ? 'new' : open.id} kind="task" entity={opened} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ feature: feats.data ?? [], part: parts.data ?? [] }}
             onSaved={() => { setOpen(null); tasks.reload(); }} onDeleted={() => { setOpen(null); tasks.reload(); }} />
         </Drawer>)}
       {pending && <Confirm title="Mark task as completed?" confirmLabel="Yes, completed" body={`Please confirm that "${pending.t.title}" is really finished. Nothing is marked completed on assumption.`} onConfirm={() => move(pending.t, pending.to, true)} onCancel={() => setPending(null)} />}
@@ -76,7 +77,9 @@ export function Roadmap() {
   const links = useAsync(() => api.links(project.id), [project.id]);
   const docs = useAsync(() => api.list({ project: project.id, kind: 'doc' }), [project.id]);
   const [edit, setEdit] = useState<Entity | 'new' | null>(null);
+  const edited = useNewest(edit && edit !== 'new' ? edit : undefined, phases.data);
   const [newTask, setNewTask] = useState<Record<string, string>>({});
+  useUnsaved(Object.values(newTask).some((v) => v.trim()));
   const [err, setErr] = useState('');
   const [askPhase, setAskPhase] = useState<{ p: Entity; to: string } | null>(null);
   const reload = () => { phases.reload(); links.reload(); };
@@ -154,7 +157,7 @@ export function Roadmap() {
               {pDocs.length > 0 && (
                 <div className="mt-3"><div className="mb-1 text-xs font-semibold uppercase text-muted">Plans and documents</div>
                   <ul className="space-y-1">{pDocs.map((d) => <li key={d.id} className="break-words"><Link className="tap-link text-sm text-accent hover:underline" to={`${scope.base || `/p/${project.id}`}/docs`}>📄 {d.title}</Link></li>)}</ul></div>)}
-              <form className="mt-3 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const name = (newTask[p.id] ?? '').trim(); if (!name) return; try { await api.create({ kind: 'task', project_id: project.id, data: { name, phase_id: p.id, part_id: scope.nodeId ?? '' } }); setNewTask({ ...newTask, [p.id]: '' }); } catch (x) { setErr((x as Error).message); } }}>
+              <form className="mt-3 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const name = (newTask[p.id] ?? '').trim(); if (!name) return; try { await api.create({ kind: 'task', project_id: project.id, data: { name, phase_id: p.id, part_id: scope.nodeId ?? '' } }); setNewTask((typed) => ({ ...typed, [p.id]: '' })); } catch (x) { setErr((x as Error).message); } }}>
                 <input aria-label={`Add a task to ${p.title}`} placeholder="+ Add a task to this phase…" value={newTask[p.id] ?? ''} onChange={(e) => setNewTask({ ...newTask, [p.id]: e.target.value })} /><Button>Add</Button></form>
               {candidates.length > 0 && (
                 <select aria-label={`Add feature to ${p.title}`} className="mt-3 max-w-xs" value="" onChange={async (e) => { if (!e.target.value) return; try { await api.addLink({ project_id: project.id, from_id: e.target.value, to_id: p.id, type: 'phase_feature' }); links.reload(); } catch (x) { setErr((x as Error).message); } }}>
@@ -165,7 +168,7 @@ export function Roadmap() {
       {askPhase && <Confirm title="Mark phase as completed?" confirmLabel="Yes, completed" body={`Please confirm that "${askPhase.p.title}" is really finished.`} onConfirm={() => completePhase(askPhase)} onCancel={() => setAskPhase(null)} />}
       {edit && (
         <Drawer title={edit === 'new' ? 'New phase' : edit.title || 'Phase'} onClose={() => setEdit(null)}>
-          <EntityEditor kind="phase" entity={edit === 'new' ? undefined : edit} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} options={{ part: allParts.data ?? [] }} projectId={project.id} onSaved={() => { setEdit(null); reload(); }} onDeleted={() => { setEdit(null); reload(); }} />
+          <EntityEditor key={edit === 'new' ? 'new' : edit.id} kind="phase" entity={edited} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} options={{ part: allParts.data ?? [] }} projectId={project.id} onSaved={() => { setEdit(null); reload(); }} onDeleted={() => { setEdit(null); reload(); }} />
         </Drawer>)}
     </>
   );

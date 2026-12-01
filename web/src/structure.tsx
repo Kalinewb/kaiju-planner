@@ -7,7 +7,7 @@ import { buildTree, descendantIds, nodeStats, pathTo } from '../../shared/tree.t
 import { NO_FEATURES } from '../../shared/progress.ts';
 import type { TreeNode } from '../../shared/tree.ts';
 import { api, ApiError } from './api.ts';
-import { Button, Card, Confirm, Drawer, Empty, FeatureBar, LoadState, PageHeader, StatusBadge, TypeBadge, cx, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, FeatureBar, LoadState, PageHeader, StatusBadge, TypeBadge, cx, useAsync, useNewest } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { StatusControl } from './status.tsx';
 import { removeWithUndo } from './undo.ts';
@@ -29,11 +29,11 @@ function useStructureData(pid: string) {
 
 /** Add or edit a component in a side drawer. */
 function ComponentDrawer({ pid, parts, target, onClose, onDone }: { pid: string; parts: Entity[]; target: Entity | { initial: Record<string, string> }; onClose: () => void; onDone: () => void }) {
-  const existing = 'id' in target ? target : undefined;
+  const existing = useNewest('id' in target ? target : undefined, parts);
   const initial = 'initial' in target ? target.initial : undefined;
   return (
     <Drawer title={existing ? existing.title || 'Component' : initial?.type ? `New ${initial.type.toLowerCase()}` : 'New component'} onClose={onClose}>
-      <EntityEditor kind="part" entity={existing} initial={initial} projectId={pid} options={{ part: parts }} onSaved={onDone} onDeleted={onDone} />
+      <EntityEditor key={existing?.id ?? 'new'} kind="part" entity={existing} initial={initial} projectId={pid} options={{ part: parts }} onSaved={onDone} onDeleted={onDone} />
     </Drawer>
   );
 }
@@ -289,7 +289,8 @@ export function NodeLayout() {
         <button className={cx('ml-auto whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm', showMore ? 'text-fg' : 'text-muted hover:text-fg')} aria-expanded={showMore} onClick={() => setMoreOpen((o) => { try { localStorage.setItem('kaiju-more-tabs', o ? '0' : '1'); } catch { /* ignore */ } return !o; })}>More {showMore ? '▴' : '▾'}</button>
         {showMore && <>{tab('/tasks', 'Tasks', nT)}{tab('/decisions', 'Decisions')}{tab('/docs', 'Docs')}{tab('/debt', 'Debt')}</>}
       </div>
-      <Outlet context={{ ...ctx, node, parts: d.P, features: d.F, tasks: d.T, reloadStructure: d.reload }} />
+      {/* Each component's pages start afresh: text typed for one component never stays on screen for the next, or is filed under it. */}
+      <Outlet key={node.id} context={{ ...ctx, node, parts: d.P, features: d.F, tasks: d.T, reloadStructure: d.reload }} />
       {editing && <ComponentDrawer pid={project.id} parts={d.P} target={node} onClose={() => setEditing(false)} onDone={() => { setEditing(false); d.reload(); }} />}
     </ScopeContext.Provider>
   );
