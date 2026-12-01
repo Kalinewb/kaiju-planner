@@ -5,8 +5,8 @@ import { lines } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { parseElements } from '../../shared/uikit.ts';
 import { pathTo } from '../../shared/tree.ts';
-import { api } from './api.ts';
-import { Button, Card, Confirm, Empty, PageHeader, Progress, cx, fmtDate, useAsync, LoadState } from './ui.tsx';
+import { api, ApiError, BAD_ANSWER } from './api.ts';
+import { Button, Card, Confirm, Empty, PageError, PageHeader, Progress, cx, fmtDate, useAsync, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { toast } from './toast.tsx';
@@ -16,6 +16,15 @@ const GLYPH: Record<QaState, string> = { todo: '○', pass: '✓', fail: '✕', 
 const TONE: Record<QaState, string> = { todo: 'text-muted', pass: 'bg-ok-soft text-ok', fail: 'bg-bad-soft text-bad', skip: 'bg-warn-soft text-warn' };
 
 function safeItems(json: string | undefined): QaItem[] { try { return parseItems(json); } catch { return []; } }
+
+/** What to say when a change to a checklist failed: what happened, why if the planner said, and what to do next. */
+function failure(x: unknown, what: string, afterRefusal: string, retry: string): string {
+  const status = x instanceof ApiError ? x.status : 0;
+  if (status === 404) return `${what} This checklist is no longer there. If it was deleted, restore it from the Trash, then reload this page.`;
+  // The planner was reached and said why not, so the connection is not what to check.
+  if (x instanceof ApiError && status >= 400 && status < 500 && x.message !== BAD_ANSWER) return `${what} ${x.message.replace(/([^.!?])$/, '$1.')} ${afterRefusal}`;
+  return `${what} Check your connection and ${retry}.`;
+}
 
 function Summary({ items }: { items: QaItem[] }) {
   const t = tally(items);
@@ -34,11 +43,14 @@ function Detail({ qa, parts, feats, onChanged }: { qa: Entity; parts: Entity[]; 
   const [notes, setNotes] = useState(qa.data.notes ?? ''); const [name, setName] = useState(qa.title);
   const [open, setOpen] = useState<Set<string>>(new Set()); const [draft, setDraft] = useState('');
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved'>('idle'); const [askDelete, setAskDelete] = useState(false); const [askReset, setAskReset] = useState(false);
+  const [failed, setFailed] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latest = useRef(items); latest.current = items; // what is on screen once a save has been answered
+  const waiting = useRef<Record<string, string>>({}); // the autosave that has not been sent yet
   const runs: QaRun[] = parseRuns(qa.data.runs);
   const save = (patch: Record<string, string>) => {
-    setSaved('saving'); clearTimeout(timer.current);
-    timer.current = setTimeout(async () => { try { await api.update(qa.id, { data: patch }, true); setSaved('saved'); } catch (x) { toast((x as Error).message, { tone: 'bad' }); setSaved('idle'); } }, 500);
+    setSaved('saving'); clearTimeout(timer.current); waiting.current = patch;
+    timer.current = setTimeout(async () => { waiting.current = {}; try { await api.update(qa.id, { data: patch }, true); setSaved('saved'); } catch (x) { toast((x as Error).message, { tone: 'bad' }); setSaved('idle'); } }, 500);
   };
   useEffect(() => () => clearTimeout(timer.current), []);
   const change = (next: QaItem[]) => { setItems(next); save({ items: JSON.stringify(next) }); };
@@ -47,12 +59,35 @@ function Detail({ qa, parts, feats, onChanged }: { qa: Entity; parts: Entity[]; 
   const move = (i: number, d: number) => { const n = [...items]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; change(n); };
   const t = tally(items);
 
+  // After a failure the checklist is read again: the change may have reached the planner although its answer did not reach us.
+  // A checklist that is gone is not read again, as that would take it, and the message, off the screen.
+  const showFailure = (x: unknown, message: string) => { setFailed(message); if (!(x instanceof ApiError && x.status === 404)) onChanged(); };
   async function finishRun(reset: boolean) {
+    setFailed('');
     const run: QaRun = { at: new Date().toISOString(), pass: t.pass, fail: t.fail, skip: t.skip, total: t.total };
     const next = reset ? items.map((i) => ({ ...i, state: 'todo' as QaState })) : items;
-    setItems(next);
-    await api.update(qa.id, { data: { runs: JSON.stringify([...runs, run].slice(-50)), items: JSON.stringify(next) } }, true);
+    try {
+      await api.update(qa.id, { data: { runs: JSON.stringify([...runs, run].slice(-50)), items: JSON.stringify(next) } }, true);
+    } catch (x) {
+      const what = reset ? 'Could not save this run, so the checklist was not reset.' : 'Could not save this run. Your checks are still here.';
+      return showFailure(x, failure(x, what, 'Fix that, then try again.', 'try again'));
+    }
+    if (reset) {
+      // The screen is reset only now. What was typed, added or ticked while saving stays.
+      const was = new Map(items.map((i) => [i.id, i.state]));
+      const fresh = latest.current.map((i) => (i.state === was.get(i.id) ? { ...i, state: 'todo' as QaState } : i));
+      setItems(fresh);
+      // The fresh checks replace any waiting ones. A name or notes still waiting are sent along, not dropped.
+      if (latest.current !== items) save({ ...waiting.current, items: JSON.stringify(fresh) });
+    }
     toast(reset ? 'Run saved. The checklist is reset for the next run.' : 'Run saved.'); onChanged();
+  }
+  // The list on screen shows the saved value, so after a failure it goes back by itself.
+  async function choose(field: 'part_id' | 'feature_id', value: string) {
+    setFailed('');
+    try { await api.update(qa.id, { data: { [field]: value } }); }
+    catch (x) { return showFailure(x, failure(x, `Could not change the ${field === 'part_id' ? 'component' : 'feature'}.`, 'Reload this page, then choose it again.', 'choose it again')); }
+    onChanged();
   }
   async function reportIssue(i: QaItem) {
     try {
@@ -72,14 +107,15 @@ function Detail({ qa, parts, feats, onChanged }: { qa: Entity; parts: Entity[]; 
         </div>
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           <div><label htmlFor="qa-comp" className="mb-1 block text-sm text-muted">Component</label>
-            <select id="qa-comp" value={qa.data.part_id ?? ''} onChange={async (e) => { await api.update(qa.id, { data: { part_id: e.target.value } }); onChanged(); }}><option value="">Whole project</option>{parts.map((p) => ({ id: p.id, label: pathTo(parts, p.id).map((x) => x.title).join(' › ') })).sort((a, b) => a.label.localeCompare(b.label)).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>
+            <select id="qa-comp" value={qa.data.part_id ?? ''} onChange={(e) => choose('part_id', e.target.value)}><option value="">Whole project</option>{parts.map((p) => ({ id: p.id, label: pathTo(parts, p.id).map((x) => x.title).join(' › ') })).sort((a, b) => a.label.localeCompare(b.label)).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>
           <div><label htmlFor="qa-feat" className="mb-1 block text-sm text-muted">Feature (optional)</label>
-            <select id="qa-feat" value={qa.data.feature_id ?? ''} onChange={async (e) => { await api.update(qa.id, { data: { feature_id: e.target.value } }); onChanged(); }}><option value="">None</option>{feats.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select></div>
+            <select id="qa-feat" value={qa.data.feature_id ?? ''} onChange={(e) => choose('feature_id', e.target.value)}><option value="">None</option>{feats.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select></div>
         </div>
         <details className="mt-3"><summary className="cursor-pointer text-sm text-muted">Notes: how to set up the test{notes ? '' : ' (empty)'}</summary>
           <textarea aria-label="Notes" className="mt-2" value={notes} onChange={(e) => { setNotes(e.target.value); save({ notes: e.target.value }); }} /></details>
         <div className="mt-3"><Summary items={items} /></div>
         <div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => finishRun(false)} disabled={!t.total}>Save this run</Button><Button onClick={() => setAskReset(true)} disabled={!t.total}>Save and start a new run</Button></div>
+        {failed && <PageError className="mt-3 text-bad" text={failed} />}
       </Card>
 
       <Card className="!p-0">

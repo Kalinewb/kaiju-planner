@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LINK_TYPES, PHASE_STATUSES, TASK_STATUSES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
-import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageHeader, Progress, StatusBadge, cx, useAsync } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, Progress, StatusBadge, cx, useAsync } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -64,13 +64,6 @@ export function Kanban() {
       {pending && <Confirm title="Mark task as completed?" confirmLabel="Yes, completed" body={`Please confirm that "${pending.t.title}" is really finished. Nothing is marked completed on assumption.`} onConfirm={() => move(pending.t, pending.to, true)} onCancel={() => setPending(null)} />}
     </>
   );
-}
-
-/** What went wrong. It scrolls into sight, because the button that failed can be far down the page on a phone. */
-function PageError({ text, className }: { text: string; className: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { box.current?.scrollIntoView({ block: 'center' }); }, [text]);
-  return <div ref={box} role="alert" className={className}>{text}</div>;
 }
 
 export function Roadmap() {

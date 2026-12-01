@@ -29,6 +29,13 @@ export function Card({ children, className }: { children: ReactNode; className?:
   return <div className={cx('rounded-xl border border-line bg-panel p-4', className)}>{children}</div>;
 }
 
+/** What went wrong. It scrolls into sight, because the button that failed can be far down the page on a phone. */
+export function PageError({ text, className }: { text: string; className: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.scrollIntoView({ block: 'center' }); }, [text]);
+  return <div ref={box} role="alert" className={className}>{text}</div>;
+}
+
 export function PageHeader({ title, help, actions }: { title: string; help?: string; actions?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
