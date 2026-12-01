@@ -134,7 +134,7 @@ export function FeatureDetail() {
   }
   return (
     <>
-      <PageHeader title={e.title || 'Untitled feature'} help={e.data.origin ? `Started in: ${e.data.origin}` : undefined}
+      <PageHeader title={e.title || 'Untitled feature'}
         actions={<><ReportIssueButton partId={e.data.part_id ?? ''} featureId={e.id} label="Report an issue with this" /><LinkButton to={`${scope.base}/features`} variant="ghost">← All features</LinkButton></>} />
       {deleted && <DeletedElsewhere what="feature" />}
       <div className="grid gap-4 lg:grid-cols-3">

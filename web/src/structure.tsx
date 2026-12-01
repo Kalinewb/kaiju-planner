@@ -348,7 +348,7 @@ export function NodeLayout() {
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="primary" onClick={() => setEditing(true)}>✎ Edit</Button>
           <ReportIssueButton partId={node.id} onDone={() => d.reload()} />
-          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="!w-auto" checked={inside} onChange={(e) => setInsidePersist(e.target.checked)} /> Include everything inside it</label>
+          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="!w-auto" checked={inside} onChange={(e) => setInsidePersist(e.target.checked)} /> Also show what is in the components inside this one</label>
           <StatusControl entity={node} label={false} onChanged={() => d.reload()} />
         </div>
       </div>
