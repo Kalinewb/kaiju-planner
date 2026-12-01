@@ -633,7 +633,9 @@ export class Store {
     if (pictures) for (const e of keep) for (const d of [e.data, e.approved])
       if (e.kind === 'shot' && typeof d?.file === 'string' && pictures.list.has(d.file) && !pics.has(d.file)) pics.set(d.file, randomUUID());
     if (pictures) skipped += pictures.list.size - pics.size;
-    const pic = (d: Record<string, unknown> | null) => { if (d && typeof d.file === 'string' && pics.has(d.file)) d.file = pics.get(d.file); };
+    // A screenshot's data pointed at the new id. An id this import did not restore is left as it is.
+    const pic = (d: any) => (typeof d?.file === 'string' && pics.has(d.file) ? { ...d, file: pics.get(d.file) } : d);
+    const shots = new Set<string>(keep.filter((e: any) => e.kind === 'shot').map((e: any) => e.id));
     const written: string[] = [];
     let madeDir = false, began = false, committed = false;
     try {
@@ -656,7 +658,7 @@ export class Store {
       for (const e of keep) {
         const def = KINDS[e.kind];
         if (!def) throw new HttpError(400, `Unknown record type "${e.kind}" in file`);
-        const data = { ...e.data };
+        let data = { ...e.data };
         for (const f of def.fields) if (f.type === 'ref' && data[f.key]) data[f.key] = map.get(data[f.key]) ?? '';
         if (e.kind === 'project') data.name = (data.name || 'Untitled') + suffix;
         let approved = e.approved ? { ...e.approved } : null;
@@ -664,7 +666,7 @@ export class Store {
         if (e.kind === 'project' && approved) approved.name = (approved.name || 'Untitled') + suffix;
         // "When pressed, open page" links sit inside a page's elements, so they need the new ids too.
         if (e.kind === 'page') for (const d of [data, approved]) if (typeof d?.elements === 'string') d.elements = remapPageLinks(d.elements, map);
-        if (e.kind === 'shot') { pic(data); pic(approved); }
+        if (e.kind === 'shot') { data = pic(data); approved = pic(approved); }
         let prov = e.prov ?? {};
         if (by) {
           approved = null;
@@ -678,7 +680,7 @@ export class Store {
       }
       if (!by) for (const r of file.revisions ?? []) {
         if (!m(r.entity_id)) { skipped++; continue; }
-        this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(randomUUID(), m(r.entity_id)!, r.approved_at, J(r.data));
+        this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(randomUUID(), m(r.entity_id)!, r.approved_at, J(shots.has(r.entity_id) ? pic(r.data) : r.data));
       }
       for (const l of file.links ?? []) {
         if (!mp(l.project_id) || !m(l.from_id) || !m(l.to_id)) { skipped++; continue; }
@@ -693,7 +695,9 @@ export class Store {
       if (!by) for (const h of file.history ?? []) {
         if (!mp(h.project_id)) { skipped++; continue; }
         // a history row may name something that no longer exists (a deleted record, a relationship); it then points at nothing
-        this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after,via) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), mp(h.project_id)!, m(h.entity_id) ?? null, h.kind, h.action, h.summary, h.actor, h.at, h.before ? J(h.before) : null, h.after ? J(h.after) : null, typeof h.via === 'string' ? h.via : null);
+        // by kind, so that the rows of a screenshot deleted before the export are covered too
+        const [before, after] = h.kind === 'shot' ? [pic(h.before), pic(h.after)] : [h.before, h.after];
+        this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after,via) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), mp(h.project_id)!, m(h.entity_id) ?? null, h.kind, h.action, h.summary, h.actor, h.at, before ? J(before) : null, after ? J(after) : null, typeof h.via === 'string' ? h.via : null);
       }
       for (const [from, id] of pics) {
         const p = pictures!.list.get(from)!;

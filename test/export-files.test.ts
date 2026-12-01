@@ -150,6 +150,79 @@ test('export files: an import restores pictures for an admin token too', async (
   assert.deepEqual(readFileSync(join(p.filesDir, shot.data.file)), PNG);
 });
 
+/**
+ * An export of one screenshot, changed twice, with two earlier approved versions of the same picture. Screenshots
+ * cannot be approved in the app, so the approved versions are added to the export file; the history is real.
+ */
+async function withEarlierVersions(p: Planner) {
+  const pid = p.project('Shop');
+  const old = await p.upload(PNG);
+  const id = p.shot(pid, 'Checkout', old).id;
+  for (const name of ['Checkout page', 'Checkout screen']) assert.equal((await p.call('PATCH', `/api/entities/${id}`, { data: { name } })).status, 200);
+  const file = (await p.call('GET', `/api/export?project=${pid}`)).json;
+  const shot = file.entities.find((e: any) => e.kind === 'shot');
+  shot.approved = { ...shot.data }; shot.approved_at = '2026-03-01T00:00:00.000Z';
+  file.revisions = ['Checkout', 'Checkout page'].map((name, i) => ({ id: `r${i}`, entity_id: id, approved_at: `2026-0${i + 1}-01T00:00:00.000Z`, data: { name, file: old } }));
+  return { old, file };
+}
+
+test("export files: an imported screenshot's earlier versions show its restored picture", async () => {
+  const p = await planner();
+  const { old, file } = await withEarlierVersions(p);
+  const r = await p.call('POST', '/api/import', file);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const shot = p.store.list({ project_id: r.json.projects[0], kind: 'shot' })[0];
+  assert.notEqual(shot.data.file, old);
+  const { revisions } = (await p.call('GET', `/api/entities/${shot.id}`)).json;
+  assert.deepEqual(revisions.map((v: any) => v.data.file), [shot.data.file, shot.data.file]);
+  assert.deepEqual(revisions.map((v: any) => v.data.name), ['Checkout page', 'Checkout']); // only the picture id changed
+  assert.equal(shot.approved!.file, shot.data.file);
+  const got = await p.call('GET', `/api/files/${shot.data.file}`);
+  assert.equal(got.status, 200); assert.deepEqual(got.bytes, PNG);
+});
+
+test("export files: the history of a screenshot's earlier versions holds no old picture id", async () => {
+  const p = await planner();
+  const { old, file } = await withEarlierVersions(p);
+  const r = await p.call('POST', '/api/import', file);
+  const pid = r.json.projects[0];
+  const shot = p.store.list({ project_id: pid, kind: 'shot' })[0];
+  const rows = (await p.call('GET', `/api/projects/${pid}/history`)).json.filter((h: any) => h.kind === 'shot');
+  const ids = rows.flatMap((h: any) => [h.before?.file, h.after?.file]).filter(Boolean);
+  assert.ok(rows.some((h: any) => h.before?.file) && rows.some((h: any) => h.after?.file));
+  assert.deepEqual([...new Set(ids)], [shot.data.file]);
+  assert.ok(!JSON.stringify(rows).includes(old));
+});
+
+test('export files: the history of a deleted screenshot follows a restored picture, and earlier versions keep an unknown id', async () => {
+  const p = await planner();
+  const { old, file } = await withEarlierVersions(p);
+  const shot = file.entities.find((e: any) => e.kind === 'shot');
+  file.entities.push({ ...shot, id: 'twin' }); // shows the same picture, so it is still restored
+  file.entities.splice(file.entities.indexOf(shot), 1); // the first one is gone, its history remains
+  const unknown = '00000000-0000-4000-8000-000000000000';
+  file.revisions = [{ ...file.revisions[0], entity_id: 'twin', data: { ...file.revisions[0].data, file: unknown } }];
+  const r = await p.call('POST', '/api/import', file);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const pid = r.json.projects[0];
+  const twin = p.store.list({ project_id: pid, kind: 'shot' })[0];
+  assert.equal(p.store.revisions(twin.id)[0].data.file, unknown);
+  assert.ok(!JSON.stringify(p.store.history(pid)).includes(old));
+});
+
+test("export files: a token import still copies no earlier versions and no history", async () => {
+  const p = await planner();
+  const { file } = await withEarlierVersions(p);
+  const token = (await p.call('POST', '/api/tokens', { name: 'Mover', scope: 'admin' })).json.token as string;
+  const res = await (createApp({ store: p.store, auth: new Auth(p.db), trustProxy: true, filesDir: p.filesDir }))
+    .request('/api/import', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'x-forwarded-for': '192.168.1.5' }, body: JSON.stringify(file) });
+  const r = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(r));
+  const shot = p.store.list({ project_id: r.projects[0], kind: 'shot' })[0];
+  assert.deepEqual(p.store.revisions(shot.id), []);
+  assert.deepEqual(p.store.history(r.projects[0]).map((h: any) => h.action), ['imported']);
+});
+
 test('export files: an older file without pictures imports exactly as before', async () => {
   const p = await planner();
   const { id, file } = await exported(p);
