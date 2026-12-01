@@ -108,7 +108,9 @@ for (const component of [false, true]) {
   for (const [at, heading] of [['features/new', 'Describe a new feature'], ['features/future', 'Plan a future feature']]) {
     test(`one way to add a feature: ${at} still opens its questions in ${component ? 'a component' : 'a project'}`, async (t) => {
       const view = await open(t, { component, at });
-      assert.deepEqual(view.named('H1').map((n) => n.textContent), [heading]);
+      // Inside a component its name is the one h1, so the question page's title is a second-level heading.
+      assert.deepEqual(view.named('H1').map((n) => n.textContent), component ? [] : [heading]);
+      assert.deepEqual(view.all().filter((n) => n.attributes.role === 'heading' && n.attributes['aria-level'] === '2').map((n) => n.textContent), component ? [heading] : []);
       assert.match(view.text(), /Step 1 of /);
     });
   }

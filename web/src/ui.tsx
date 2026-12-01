@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { Link } from 'react-router-dom';
 import { mutations } from './api.ts';
 import { closesPanel, holdFocus, keepTabInside } from './panel.ts';
+import { useScope } from './scope.tsx';
 import { unsaved } from './unsaved.ts';
 import type { Form, Panel } from './unsaved.ts';
 import type { ReactNode, ComponentProps } from 'react';
@@ -50,11 +51,19 @@ export function PageError({ text, className }: { text: string; className: string
   return <div ref={box} role="alert" className={className}>{text}</div>;
 }
 
+/**
+ * A page's title. On its own page it is the one top-level heading. Inside a component the component's
+ * name is that heading (see NodeLayout), so the page title is a second-level heading instead. It is not
+ * an <h2> tag, because other screens count the <h2> tags on a page as its sections.
+ */
 export function PageHeader({ title, help, actions }: { title: string; help?: string; actions?: ReactNode }) {
+  const inComponent = useScope().nodeId !== null;
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="break-words text-xl font-semibold tracking-tight">{title}</h1>
+        {inComponent
+          ? <div role="heading" aria-level={2} className="break-words text-xl font-semibold tracking-tight">{title}</div>
+          : <h1 className="break-words text-xl font-semibold tracking-tight">{title}</h1>}
         {help && <p className="mt-1 max-w-2xl text-muted">{help}</p>}
       </div>
       <div className="flex flex-wrap gap-2">{actions}</div>
