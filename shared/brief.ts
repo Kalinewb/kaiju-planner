@@ -82,8 +82,11 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   out.push(section(4, 'Approved requirements (instructions)', fa ? bullets(lines(fa.requirements)) : '_None approved._'));
   out.push(section(5, 'Expected behavior', fa ? [fa.behavior && `**How it should work:** ${fa.behavior}`, fa.expected_result && `**Expected result:** ${fa.expected_result}`].filter(Boolean).join('\n\n') || NONE : NONE));
   const trail = part ? pathTo(inp.parts, part.id) : [];
+  // A purpose that was never approved is context, kept on one line under its label.
+  const purpose = part?.approved?.purpose?.trim() ? `: ${part.approved.purpose}`
+    : part?.data.purpose?.trim() ? `\n  - Purpose (not approved, context only): ${lines(part.data.purpose).join(' ')}` : '';
   out.push(section(6, 'Related parts of the application', part
-    ? `- **${part.title}**${part.data.type ? ` (${part.data.type})` : ''}${part.approved?.purpose || part.data.purpose ? `: ${part.approved?.purpose ?? part.data.purpose}` : ''}${trail.length > 1 ? `\n- Where it sits: ${trail.map((p) => `${p.title}${p.data.type ? ` (${p.data.type})` : ''}`).join(' > ')}` : ''}`
+    ? `- **${part.title}**${part.data.type ? ` (${part.data.type})` : ''}${purpose}${trail.length > 1 ? `\n- Where it sits: ${trail.map((p) => `${p.title}${p.data.type ? ` (${p.data.type})` : ''}`).join(' > ')}` : ''}`
     : NONE));
   out.push(section(7, 'Confirmed dependencies', bullets(confirmedDeps.map((id) => `${nameOf(id)}`))
     + (possibleDeps.length ? `\n\n**Not confirmed (possible relationships, do not treat as facts):**\n${bullets(possibleDeps.map(nameOf))}` : '')));
@@ -91,11 +94,16 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   out.push(section(9, 'Things that must not be changed', fa ? bullets(lines(fa.must_not_change)) : NONE));
 
   const tasks = isTask ? [target] : inp.tasks.filter((t) => t.data.feature_id === target.id);
+  const notes = (t: Entity) => `Technical notes (${t.prov.technical_notes === 'ai' ? 'written by Claude, not approved' : 'from the owner'}): ${t.data.technical_notes.replace(/\n/g, '\n    ')}`;
   out.push(section(10, 'Implementation tasks', tasks.length
-    ? tasks.map((t) => `- [${t.status === 'Completed' ? 'x' : ' '}] **${t.title}**${t.data.description ? `: ${t.data.description}` : ''}${t.data.technical_notes ? `\n  - Technical notes (from the owner): ${t.data.technical_notes}` : ''}`).join('\n')
+    ? tasks.map((t) => `- [${t.status === 'Completed' ? 'x' : ' '}] **${t.title}**${t.data.description ? `: ${t.data.description}` : ''}${t.data.technical_notes ? `\n  - ${notes(t)}` : ''}`).join('\n')
     : '_No tasks have been created for this yet._'));
-  const accept = [...(fa ? lines(fa.acceptance) : []), ...(isTask ? lines(target.data.acceptance) : [])];
-  out.push(section(11, 'Acceptance criteria', bullets(accept)));
+  const accept = fa ? lines(fa.acceptance) : [];
+  const fromTask = isTask ? lines(target.data.acceptance) : [];
+  out.push(section(11, 'Acceptance criteria', [
+    accept.length && bullets(accept),
+    fromTask.length && `**From the task (not approved, context only):**\n${bullets(fromTask)}`,
+  ].filter(Boolean).join('\n\n') || NONE));
   out.push(section(12, 'Testing requirements', fa?.testing_plan?.trim() ? fa.testing_plan : '_No testing requirements were approved. See questions._'));
   out.push(section(13, 'Documentation requirements', fa?.docs_notes?.trim() ? fa.docs_notes : '_No documentation requirements were approved._'));
 

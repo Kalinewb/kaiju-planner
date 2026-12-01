@@ -11,7 +11,7 @@ It is not a to-do list. It covers the path from an idea to features, tasks, a ro
 - A feature can only become Approved, Planned, In development, Testing or Completed after **you** approve it. Editing an approved feature keeps the approved version until you approve the change. Older approved versions are kept.
 - Completing a task, feature or phase always asks for your confirmation.
 - Your original words for a feature are stored once and never rewritten.
-- The Claude Code brief uses **approved text only**. Everything else is listed as context, and gaps go under "Questions Before Implementation". A brief says plainly when it is not complete. To see a saved brief again, press **Open** next to it under *Saved briefs* on the feature's page: it shows the open questions it had when it was saved. A brief saved by an earlier version did not keep them, so it asks you to press **Regenerate** to check.
+- The Claude Code brief uses **approved text only**. Everything else is listed as context, and gaps go under "Questions Before Implementation". A brief says plainly when it is not complete. Anything not approved is marked as context. To see a saved brief again, press **Open** next to it under *Saved briefs* on the feature's page: it shows the open questions it had when it was saved. A brief saved by an earlier version did not keep them, so it asks you to press **Regenerate** to check.
 - Dates are never made up. Relationships are *possible* until you confirm them.
 
 ## What is in this version
