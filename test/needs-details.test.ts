@@ -151,7 +151,7 @@ test('needs details: a draft that was deleted elsewhere says where it may be', a
   assert.ok(!s.text().includes('Loading…'));
 });
 
-test('needs details: when it works, Loading… gives way to the fields, which are read only once', async (t) => {
+test('needs details: when it works, Loading… gives way to the fields', async (t) => {
   const s = await screen(t);
   s.server.details = 'waits';
   await s.toggle();
@@ -165,5 +165,5 @@ test('needs details: when it works, Loading… gives way to the fields, which ar
   assert.doesNotMatch(s.text(), /Easy on the eyes at night/);
   await s.toggle();
   assert.match(s.text(), /Easy on the eyes at night/);
-  assert.equal(s.server.asked, 1);
+  assert.equal(s.server.asked, 2);
 });

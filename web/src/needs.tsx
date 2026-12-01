@@ -100,6 +100,8 @@ export function NeedsYou() {
   const [limits, setLimits] = useState<Record<string, number>>({});
   const [details, setDetails] = useState<Record<string, Record<string, string>>>({});
   const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
+  // The number of the newest read of each draft's details, so that an older answer arriving late changes nothing.
+  const reads = useRef(new Map<string, number>());
   const [kindFilter, setKindFilter] = useState(''); const [compFilter, setCompFilter] = useState(''); const [q, setQ] = useState('');
   const [ask, setAsk] = useState(false); const [askReject, setAskReject] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const { busy, start, finish } = useBusyDrafts(att.data, att.error);
@@ -122,17 +124,27 @@ export function NeedsYou() {
   }
   function expand(id: string) {
     setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-    if (!open.has(id) && !details[id]) loadDetails(id);
+    if (!open.has(id)) loadDetails(id);
   }
+  // Read on every opening, and again below: the text on screen must be the text that Approve approves.
   async function loadDetails(id: string) {
-    // An empty message shows "Loading…" again while the new request runs.
+    const read = (reads.current.get(id) ?? 0) + 1;
+    reads.current.set(id, read);
+    // Without a message, text read earlier stays on screen while this runs; a draft with none shows "Loading…".
     setDetailErrors((s) => ({ ...s, [id]: '' }));
-    try { const r = await api.get(id); setDetails((d) => ({ ...d, [id]: r.entity.data })); }
-    catch (x) {
+    try {
+      const r = await api.get(id);
+      if (reads.current.get(id) === read) setDetails((d) => ({ ...d, [id]: r.entity.data }));
+    } catch (x) {
+      if (reads.current.get(id) !== read) return;
       const gone = x instanceof ApiError && x.status === 404;
+      // The text of a deleted draft is not kept. After any other failure it is.
+      if (gone) setDetails(({ [id]: _, ...rest }) => rest);
       setDetailErrors((s) => ({ ...s, [id]: gone ? 'This item is not here any more. It may be in the Trash.' : 'Could not load the details. Check your connection, then try again.' }));
     }
   }
+  // The list has been read again, so an open draft may have changed too.
+  useEffect(() => { for (const d of att.data?.drafts ?? []) if (open.has(d.id)) loadDetails(d.id); }, [att.data]);
   async function approve() {
     setAsk(false);
     const ids = selected.items.map((d) => d.id);
@@ -233,7 +245,7 @@ export function NeedsYou() {
                     {d.kind !== 'project' && <Button variant="ghost" className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => reject([d], 'reject')} aria-label={busy.get(d.id) === 'reject' ? `Saying no… ${d.title}` : `Say no to ${d.title}`} title={d.kind === 'feature' ? 'Mark it Rejected (kept so you remember). Undo is offered.' : 'Move it to the Trash. Undo is offered.'}>{busy.get(d.id) === 'reject' ? 'Saying no…' : '✕ No'}</Button>}
                     <Link className="tap-link px-1 text-xs text-accent" to={pathOf(d)}>Open</Link>
                   </div>
-                  {open.has(d.id) && !details[d.id] && (
+                  {open.has(d.id) && (!details[d.id] || detailErrors[d.id]) && (
                     <div className="mt-2 text-sm"><LoadState error={detailErrors[d.id] || null} onRetry={() => loadDetails(d.id)} /></div>)}
                   {open.has(d.id) && details[d.id] && (
                     <dl className={cx('mt-2 space-y-1 rounded-lg bg-sunken p-3 text-sm')}>
