@@ -3,11 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { act, createElement } from 'react';
+import { createElement } from 'react';
+import type { TestContext } from 'node:test';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import ts from 'typescript';
 import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
+import { draw } from './fake-page.ts';
 
 // West of Greenwich, a date read as midnight UTC would show as the day before.
 process.env.TZ = 'America/Los_Angeles';
@@ -21,29 +23,6 @@ registerHooks({
   },
 });
 
-// Just enough of a page for React to draw the screen.
-class Node_ {
-  childNodes: Node_[] = []; parentNode: Node_ | null = null; style = { setProperty() {} }; attributes: Record<string, string> = {};
-  namespaceURI = 'http://www.w3.org/1999/xhtml'; value = ''; nodeValue = ''; nodeType: number; nodeName: string; ownerDocument: any;
-  constructor(nodeType: number, nodeName: string, ownerDocument: any) { this.nodeType = nodeType; this.nodeName = nodeName; this.ownerDocument = ownerDocument; }
-  get tagName() { return this.nodeName; }
-  get firstChild() { return this.childNodes[0] ?? null; }
-  get options(): Node_[] { return this.all().filter((n) => n.nodeName === 'OPTION'); }
-  set textContent(text: string) { this.childNodes = []; this.nodeValue = text; }
-  get textContent(): string { return this.childNodes.length ? this.childNodes.map((n) => n.textContent).join('') : this.nodeValue; }
-  all(): Node_[] { return this.childNodes.flatMap((n) => [n, ...n.all()]); }
-  appendChild(n: Node_) { return this.insertBefore(n, null); }
-  insertBefore(n: Node_, before: Node_ | null) { n.parentNode?.removeChild(n); this.childNodes.splice(before ? this.childNodes.indexOf(before) : this.childNodes.length, 0, n); n.parentNode = this; return n; }
-  removeChild(n: Node_) { this.childNodes.splice(this.childNodes.indexOf(n), 1); n.parentNode = null; return n; }
-  setAttribute(k: string, v: string) { this.attributes[k] = String(v); }
-  removeAttribute(k: string) { delete this.attributes[k]; }
-  addEventListener() {} removeEventListener() {} scrollIntoView() {} focus() {}
-}
-const page: any = new Node_(9, '#document', null);
-page.createElement = page.createElementNS = (a: string, b?: string) => new Node_(1, (typeof b === 'string' ? b : a).toUpperCase(), page);
-page.createTextNode = (text: string) => { const n = new Node_(3, '#text', page); n.nodeValue = text; return n; };
-Object.assign(globalThis, { document: page, window: { document: page, HTMLIFrameElement: class {}, addEventListener() {}, removeEventListener() {} }, IS_REACT_ACT_ENVIRONMENT: true });
-
 const projectsFile: string = '../web/src/pages-projects.tsx';
 const { ProjectDashboard } = await import(projectsFile);
 const uiFile: string = '../web/src/ui.tsx';
@@ -52,8 +31,7 @@ const urlFile: string = '../web/src/item-url.ts';
 const { openUrl } = await import(urlFile);
 
 /** Draws the Dashboard of a project with a dated phase, a task in progress and a new relationship. */
-async function dashboard(t: { after(f: () => unknown): void }) {
-  const { createRoot } = await import('react-dom/client');
+async function dashboard(t: TestContext) {
   const store = new Store(openDb(':memory:'));
   const project = store.create({ kind: 'project', data: { name: 'Garden' } });
   const make = (kind: string, data: Record<string, string>) => store.create({ kind, project_id: project.id, data });
@@ -64,21 +42,16 @@ async function dashboard(t: { after(f: () => unknown): void }) {
   const task = make('task', { name: 'Draw the login screen' });
   store.approve(first.id);
   store.setStatus(task.id, 'In progress', true);
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (url: string) => {
+  const box = await draw(t, createElement(MemoryRouter, null, createElement(Routes, null,
+    createElement(Route, { element: createElement(Outlet, { context: { project, reload() {} } }) }, createElement(Route, { path: '*', element: createElement(ProjectDashboard) })))),
+  (url) => {
     const { pathname, searchParams } = new URL(url, 'http://planner');
-    if (pathname.endsWith('/summary')) return new Response(JSON.stringify(store.summary(project.id)));
-    if (pathname === '/api/entities') return new Response(JSON.stringify(store.list({ project_id: project.id, kind: searchParams.get('kind')! })));
-    return new Response('[]');
-  }) as typeof fetch;
-  const box = page.createElement('div');
-  const root = createRoot(box);
-  t.after(async () => { await act(async () => root.unmount()); globalThis.fetch = realFetch; });
-  await act(async () => root.render(createElement(MemoryRouter, null, createElement(Routes, null,
-    createElement(Route, { element: createElement(Outlet, { context: { project, reload() {} } }) }, createElement(Route, { path: '*', element: createElement(ProjectDashboard) }))))));
-  await act(async () => new Promise((done) => setTimeout(done, 0)));
+    if (pathname.endsWith('/summary')) return store.summary(project.id);
+    if (pathname === '/api/entities') return store.list({ project_id: project.id, kind: searchParams.get('kind')! });
+    return [];
+  });
   /** The words in the card with this heading. */
-  const card = (heading: string): string => box.all().find((n: any) => n.nodeName === 'H2' && n.textContent === heading).parentNode.textContent;
+  const card = (heading: string): string => box.all().find((n: any) => n.nodeName === 'H2' && n.textContent === heading)!.parentNode!.textContent;
   const links: any[] = box.all().filter((n: any) => n.nodeName === 'A');
   return { task, card, links, text: (): string => box.textContent };
 }
