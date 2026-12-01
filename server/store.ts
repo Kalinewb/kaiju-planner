@@ -37,6 +37,8 @@ const J = (v: unknown) => JSON.stringify(v);
 /**
  * What a trash entry holds. `chat` is only there for projects, and not for ones deleted before it was kept.
  * A removed comment (kind "comment") holds just that comment, and a removed relationship (kind "link") just that link.
+ * A record's `links` and `affected` can also hold connections that a restore could not make because this record was
+ * still in the trash; they are made when it comes back.
  */
 interface TrashPayload { entities: Row[]; comments: Row[]; revisions: Row[]; links: Row[]; affected: { id: string; key: string; value: string }[]; chat?: Row[] }
 
@@ -128,6 +130,22 @@ export class Store {
     try { parseElements(data.elements); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }
 
+  /** The component this record lives in, if any. */
+  private parentOf(id: string): string | undefined {
+    const row = this.db.prepare('SELECT data FROM entities WHERE id = ?').get(id) as { data: string } | undefined;
+    return row ? (JSON.parse(row.data).parent_id as string | undefined) || undefined : undefined;
+  }
+
+  /** Whether living inside "parent" would put the component "id" inside itself or inside something it contains. */
+  private wouldLoop(id: string, parent: string): boolean {
+    const seen = new Set<string>();
+    for (let cur: string | undefined = parent; cur && !seen.has(cur); cur = this.parentOf(cur)) {
+      if (cur === id) return true;
+      seen.add(cur);
+    }
+    return false;
+  }
+
   /** A component cannot live inside itself or inside something it contains, and the tree stays a sensible depth. */
   private checkParent(id: string | null, data: Record<string, string>) {
     const parent = data.parent_id;
@@ -139,8 +157,7 @@ export class Store {
       if (id && cur === id) throw new HttpError(400, 'That would put it inside something it contains. Choose a different place.');
       if (seen.has(cur)) break;
       seen.add(cur);
-      const row = this.db.prepare('SELECT data FROM entities WHERE id = ?').get(cur) as { data: string } | undefined;
-      cur = row ? (JSON.parse(row.data).parent_id as string | undefined) || undefined : undefined;
+      cur = this.parentOf(cur);
       if (++depth > 12) throw new HttpError(400, 'Components can be nested at most 12 levels deep.');
     }
   }
@@ -194,6 +211,8 @@ export class Store {
     for (const [k, v] of Object.entries(patch.flags ?? {})) { if (v) flags[k] = v; else delete flags[k]; }
     const title = data[def.titleField] ?? '';
     this.db.prepare('UPDATE entities SET data=?, prov=?, flags=?, title=?, updated_at=? WHERE id=?').run(J(data), J(prov), J(flags), title, now(), id);
+    const rechosen = def.fields.filter((f) => f.type === 'ref' && (before[f.key] ?? '') !== (data[f.key] ?? '')).map((f) => f.key);
+    if (rechosen.length) this.stopWaiting(e.project_id!, id, rechosen);
     // Autosaving a design would flood the history, so the elements of a page are not logged one save at a time.
     const changed = Object.keys(incoming).filter((k) => (before[k] ?? '') !== (data[k] ?? '') && !(e.kind === 'page' && (k === 'elements' || k === 'width' || k === 'height' || k === 'surface' || k === 'samples')) && !(e.kind === 'qa' && (k === 'items' || k === 'runs')));
     if (changed.length) {
@@ -354,7 +373,36 @@ export class Store {
     return rows.filter((r) => !r.restored_at);
   }
 
-  /** Puts a deleted record back with its comments, revisions, relationships, the references that pointed at it and, for a project, its assistant chat. */
+  /**
+   * Keeps a connection that cannot be made yet in the trash entry of the record it is waiting for, so that restoring
+   * that record makes it. If the record was deleted for good there is nothing to wait for, and the connection is dropped.
+   */
+  private waitFor(id: string, keep: (payload: TrashPayload) => void) {
+    const t = this.db.prepare("SELECT id, payload FROM trash WHERE entity_id = ? AND kind NOT IN ('comment','link') AND restored_at IS NULL ORDER BY deleted_at DESC LIMIT 1").get(id) as { id: string; payload: string } | undefined;
+    if (!t) return;
+    const payload = JSON.parse(t.payload) as TrashPayload;
+    keep(payload);
+    this.db.prepare('UPDATE trash SET payload = ? WHERE id = ?').run(J(payload), t.id);
+  }
+
+  private waitForReference(missing: string, a: TrashPayload['affected'][number]) {
+    this.waitFor(missing, (p) => { p.affected = [...p.affected.filter((x) => x.id !== a.id || x.key !== a.key), a]; });
+  }
+
+  /** Forgets older values waiting to be put back into these references, because a newer value is known. */
+  private stopWaiting(project_id: string, id: string, keys: string[]) {
+    const rows = this.db.prepare("SELECT id, payload FROM trash WHERE project_id = ? AND kind NOT IN ('project','comment','link') AND restored_at IS NULL AND instr(payload, ?) > 0").all(project_id, id) as { id: string; payload: string }[];
+    for (const t of rows) {
+      const payload = JSON.parse(t.payload) as TrashPayload;
+      const still = payload.affected.filter((a) => a.id !== id || !keys.includes(a.key));
+      if (still.length < payload.affected.length) this.db.prepare('UPDATE trash SET payload = ? WHERE id = ?').run(J({ ...payload, affected: still }), t.id);
+    }
+  }
+
+  /**
+   * Puts a deleted record back with its comments, revisions, relationships, the references that pointed at it and, for a
+   * project, its assistant chat. A relationship or reference whose other record is still in the trash waits there.
+   */
   restore(trashId: string, actor = 'You'): Entity {
     const t = this.db.prepare('SELECT * FROM trash WHERE id = ?').get(trashId) as Row | undefined;
     if (!t) throw new HttpError(404, 'That item is not in the trash.');
@@ -367,22 +415,39 @@ export class Store {
     const exists = (id: string) => !!this.db.prepare('SELECT 1 FROM entities WHERE id = ?').get(id);
     this.db.exec('BEGIN');
     try {
+      // references saved on the restored records themselves that have to wait: newer than anything else waiting for that field
+      const ownWaiting = new Set<string>();
       for (const r of payload.entities) {
-        // references to things that are gone now are cleared, so the restored record never points at nothing
+        // references to things that are not here now are cleared, so the restored record never points at nothing
         const data = JSON.parse(r.data) as Record<string, string>;
-        for (const f of KINDS[r.kind]?.fields ?? []) if (f.type === 'ref' && data[f.key] && data[f.key] !== r.id && !exists(data[f.key]) && !payload.entities.some((x) => x.id === data[f.key])) data[f.key] = '';
+        for (const f of KINDS[r.kind]?.fields ?? []) if (f.type === 'ref' && data[f.key] && data[f.key] !== r.id && !exists(data[f.key]) && !payload.entities.some((x) => x.id === data[f.key])) {
+          this.stopWaiting(r.project_id, r.id, [f.key]);
+          this.waitForReference(data[f.key], { id: r.id, key: f.key, value: data[f.key] });
+          ownWaiting.add(`${r.id} ${f.key}`);
+          data[f.key] = '';
+        }
         this.db.prepare('INSERT INTO entities (id,project_id,kind,status,title,data,prov,flags,approved,approved_at,sort,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
           .run(r.id, r.project_id, r.kind, r.status, r.title, J(data), r.prov, r.flags, r.approved, r.approved_at, r.sort, r.created_at, now());
       }
       for (const c of payload.comments) this.db.prepare('INSERT INTO comments (id,entity_id,project_id,author,body,at) VALUES (?,?,?,?,?,?)').run(c.id, c.entity_id, c.project_id, c.author, c.body, c.at);
       for (const v of payload.revisions) this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(v.id, v.entity_id, v.approved_at, v.data);
-      for (const l of payload.links) if (exists(l.from_id) && exists(l.to_id)) this.db.prepare('INSERT OR IGNORE INTO links (id,project_id,from_id,to_id,type,confirmed,source,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(l.id, l.project_id, l.from_id, l.to_id, l.type, l.confirmed, l.source, l.note, l.created_at);
+      for (const l of payload.links) {
+        const missing = [l.from_id, l.to_id].find((x) => !exists(x));
+        if (missing) this.waitFor(missing, (p) => { p.links.push(l); });
+        else this.db.prepare('INSERT OR IGNORE INTO links (id,project_id,from_id,to_id,type,confirmed,source,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(l.id, l.project_id, l.from_id, l.to_id, l.type, l.confirmed, l.source, l.note, l.created_at);
+      }
       for (const m of payload.chat ?? []) this.db.prepare('INSERT INTO ai_messages (id,project_id,role,content,at) VALUES (?,?,?,?,?)').run(m.id, m.project_id, m.role, m.content, m.at);
       for (const a of payload.affected) {
-        const row = this.db.prepare('SELECT data FROM entities WHERE id = ?').get(a.id) as { data: string } | undefined;
-        if (!row) continue;
-        const data = JSON.parse(row.data) as Record<string, string>;
-        if (!data[a.key]) { data[a.key] = a.value; this.db.prepare('UPDATE entities SET data=?, updated_at=? WHERE id=?').run(J(data), now(), a.id); }
+        if (ownWaiting.has(`${a.id} ${a.key}`)) continue;
+        const missing = [a.id, a.value].find((x) => !exists(x));
+        if (missing) { this.waitForReference(missing, a); continue; }
+        const data = JSON.parse((this.db.prepare('SELECT data FROM entities WHERE id = ?').get(a.id) as { data: string }).data) as Record<string, string>;
+        if (data[a.key]) continue; // something else was chosen since
+        // components may have been moved since: never put one inside itself. The depth limit does not apply here, because
+        // undoing a delete has to give back the tree as it was.
+        if (a.key === 'parent_id' && this.wouldLoop(a.id, a.value)) continue;
+        data[a.key] = a.value;
+        this.db.prepare('UPDATE entities SET data=?, updated_at=? WHERE id=?').run(J(data), now(), a.id);
       }
       this.db.prepare('UPDATE trash SET restored_at = ? WHERE id = ?').run(now(), trashId);
       this.db.exec('COMMIT');
