@@ -84,11 +84,44 @@ save_data_copy() { # data_dir app_user label
   printf '%s' "$dest"
 }
 
+# Unpacks one version and builds it, and fails if any step does, so the caller can put the previous version back.
+# Chained with &&, because set -e does not apply inside an "if". In a subshell, so that whatever the engine's $STD
+# does on a failure (return it, or end its shell) and the shell options it changes stay inside.
+install_version() { # commit
+  (
+    $STD git reset --hard "$1" &&
+      $STD npm ci &&
+      $STD npm run build &&
+      $STD npm prune --omit=dev
+  )
+}
+
+# After a failed update: puts the previous version back, starts the app whether or not that worked, says in plain
+# words where things stand, and ends the script. It never touches the data folder or the copy.
+put_previous_version_back() { # commit copy
+  local previous="$1" copy="$2" restored=yes started=yes data="Your data was not changed."
+  local manual="in the README, follow \"Go back by hand\" and use $previous as the <commit>."
+  [[ -z "$copy" ]] || data="$data A copy of it from before the update is in $copy."
+
+  msg_info "The update did not work. Putting the previous version back"
+  install_version "$previous" || restored=no
+  systemctl start kaiju-planner || started=no
+
+  if [[ "$restored" == no ]]; then
+    msg_error "The update did not work, and the previous version could not be put back, so ${APP} may not run. It needs a manual fix: $manual $data"
+  elif [[ "$started" == no ]]; then
+    msg_error "The update did not work. The previous version was put back, but ${APP} could not be started. It needs a manual fix: restart the container, and if it still does not open, $manual $data"
+  else
+    msg_error "The update did not work, so the previous version was put back and started. $data Try the update again later. If it keeps failing, see \"Update\" in the README."
+  fi
+  exit 1
+}
+
 function update_script() {
   # The paths can be changed with environment variables so deploy/test-ct-update.sh can test this without root.
   local app_dir="${KAIJU_APP_DIR:-/opt/kaiju-planner}" data_dir="${KAIJU_DATA:-/var/lib/kaiju-planner}"
   local lock="${KAIJU_UPDATE_LOCK:-/run/kaiju-planner-update.lock}" app_user="${KAIJU_USER:-kaiju}"
-  local problem copy label
+  local problem copy label previous
 
   header_info
   check_container_storage
@@ -141,10 +174,10 @@ function update_script() {
   fi
 
   msg_info "Updating ${APP}"
-  $STD git reset --hard FETCH_HEAD
-  $STD npm ci
-  $STD npm run build
-  $STD npm prune --omit=dev
+  previous="$(git rev-parse HEAD)"
+  if ! install_version FETCH_HEAD; then
+    put_previous_version_back "$previous" "$copy"
+  fi
   msg_ok "Updated ${APP}"
 
   msg_info "Starting ${APP}"

@@ -253,6 +253,8 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/Kalinewb/kaiju-planner/m
 
 On an existing container it detects the install and updates. Before updating it saves a copy of your database in `/var/lib/kaiju-planner/pre-update-copies/` (never overwriting an earlier copy). The copy is made as the `kaiju` user. If `kaiju.db` or `pre-update-copies` is a link to somewhere else, or does not belong to the `kaiju` user, the update stops before changing anything, the planner keeps running, and the message says what to fix before you run the update again.
 
+If the update itself fails, it puts the previous version back and starts it without changing your data; try again later, or, if the message says it needs a manual fix, follow **Go back by hand** below.
+
 ### Deploying from the build loop (over SSH)
 
 The build loop on the laptop can push a tested version to the container itself. Nothing runs on a timer inside the container; the laptop starts each deploy.

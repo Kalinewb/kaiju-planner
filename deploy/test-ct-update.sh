@@ -22,11 +22,24 @@ new_env() {
 
   # The engine: only what update_script uses. catch_errors turns on the same strict mode as the real one.
   cat >"$FAKE/build.func" <<'ENGINE'
-variables() { :; }; color() { :; }; catch_errors() { set -Eeuo pipefail; }; _cs_clear() { :; }
+variables() { :; }; color() { :; }; _cs_clear() { :; }
+catch_errors() { set -Eeuo pipefail; trap 'echo "ERROR the engine stopped the script"; exit 1' ERR; }
 msg_info() { echo "INFO $*"; }; msg_ok() { echo "OK $*"; }; msg_error() { echo "ERROR $*"; }
 check_container_storage() { :; }; check_container_resources() { :; }; description() { :; }
 start() { update_script; }; build_container() { echo "build_container must not run"; exit 99; }
-STD=""
+# Like the real one (core/core.func): runs the command quietly outside strict mode, turns strict mode back on and
+# returns the failure. FAKE_SILENT_EXITS=1 ends the shell instead; FAKE_STD= runs the commands with no wrapper.
+silent() {
+  local rc strict=no trap_was
+  [[ "$-" == *e* ]] && strict=yes
+  trap_was="$(trap -p ERR)"
+  set +Eeuo pipefail; trap - ERR
+  "$@" >>"$FAKE/log" 2>&1; rc=$?
+  if [[ $strict == yes ]]; then set -Eeuo pipefail; eval "$trap_was"; fi
+  [[ $rc -ne 0 && -n "${FAKE_SILENT_EXITS:-}" ]] && exit "$rc"
+  return "$rc"
+}
+STD="${FAKE_STD-silent}"
 ENGINE
   cat >"$FAKE/bin/curl" <<'CURL'
 #!/usr/bin/env bash
@@ -40,17 +53,28 @@ case "$1" in
       HEAD) cat "$FAKE/head" ;;
       FETCH_HEAD) cat "$FAKE/remote" ;;
       --short) cut -c1-7 "$FAKE/head" ;; esac ;;
-  reset) cat "$FAKE/remote" >"$FAKE/head" ;;
+  reset)
+    [[ "$3" == FETCH_HEAD && -f "$FAKE/reset_fails" ]] && exit 1
+    if [[ "$3" == FETCH_HEAD ]]; then cat "$FAKE/remote"; else echo "$3"; fi >"$FAKE/head" ;;
 esac
 exit 0
 GIT
   cat >"$FAKE/bin/npm" <<'NPM'
 #!/usr/bin/env bash
 echo "npm $*" >>"$FAKE/calls"
+# npm_fails: fails only while the new commit is checked out (for the command named in the file, or for all).
+if [[ -f "$FAKE/npm_fails" && "$(cat "$FAKE/head")" == "$(cat "$FAKE/remote")" ]]; then
+  only="$(cat "$FAKE/npm_fails")"
+  [[ -z "$only" || "$*" == "$only" ]] && exit 1
+fi
+[[ -f "$FAKE/npm_always_fails" ]] && exit 1
+exit 0
 NPM
   cat >"$FAKE/bin/systemctl" <<'SYS'
 #!/usr/bin/env bash
 echo "systemctl $*" >>"$FAKE/calls"
+[[ "$1" == start && -f "$FAKE/start_fails" ]] && exit 1
+exit 0
 SYS
   cat >"$FAKE/bin/chown" <<'CHOWN'
 #!/usr/bin/env bash
@@ -75,6 +99,7 @@ run() { bash "$SCRIPT" >"$T/out" 2>&1; RC=$?; OUT="$(cat "$T/out")"; }
 calls() { cat "$FAKE/calls"; }
 count() { calls | grep -c -- "$1"; }
 files() { find "$1" -type f | wc -l | tr -d ' '; }
+line() { calls | grep -n -m1 -- "$1" | cut -d: -f1; }
 
 echo "1. normal update: the copy is made as the app user, nothing is chowned"
 new_env; run
@@ -85,7 +110,6 @@ expect "copy holds the data" "$(cat "$T/data/pre-update-copies/kaiju-20260101-00
 expect "nothing chowned" "$(count chown)" 0
 expect "stopped once" "$(count 'systemctl stop')" 1; expect "started once" "$(count 'systemctl start')" 1
 expect "running the new version" "$(cat "$FAKE/head")" "$N"
-line() { calls | grep -n -m1 -- "$1" | cut -d: -f1; }
 (( $(line 'systemctl stop') < $(line 'runuser .* cp ') && $(line 'runuser .* cp ') < $(line 'git reset') )) && ok \
   || bad "order: stop, then copy, then unpack the new version"
 
@@ -132,6 +156,68 @@ expect "exit" "$RC" 0; has "says no data yet" "$OUT" "No data to copy yet"; expe
 echo "8. already up to date: nothing stopped"
 new_env; echo $P >"$FAKE/remote"; run
 expect "exit" "$RC" 0; has "says up to date" "$OUT" "already up to date"; expect "not stopped" "$(count 'systemctl stop')" 0
+
+# What must hold after any failed update: nonzero exit, back on the old commit, one start after the rollback, data as it was.
+rolled_back() { # label
+  local copy="$T/data/pre-update-copies/kaiju-20260101-000000-1111111.db"
+  expect "$1: exit nonzero" "$((RC != 0))" 1
+  local back new; back="$(line "git reset --hard $P")"; new="$(line 'git reset --hard FETCH_HEAD')"
+  (( ${back:-0} > ${new:-0} && ${new:-0} > 0 )) && ok || bad "$1: reset back after the update"
+  expect "$1: old version checked out" "$(cat "$FAKE/head")" "$P"
+  expect "$1: stopped once" "$(count 'systemctl stop')" 1; expect "$1: started once" "$(count 'systemctl start')" 1
+  expect "$1: start comes last" "$(calls | tail -n 1)" "systemctl start kaiju-planner"
+  expect "$1: data unchanged" "$(cat "$T/data/kaiju.db")" "live data"
+  expect "$1: copy unchanged" "$(cat "$copy")" "live data"
+  expect "$1: only the copy touched the data folder" "$(count runuser)" 2
+  expect "$1: nothing chowned" "$(count chown)" 0
+  has "$1: says data unchanged" "$OUT" "Your data was not changed"; has "$1: names the copy" "$OUT" "$copy"
+  if grep -q "Updated successfully\|engine stopped" <<<"$OUT"; then bad "$1: wrong ending: $OUT"; else ok; fi
+}
+
+echo "9. a step of the update fails: the previous version is put back and started"
+# The three ways $STD can behave: "silent exits" is a quiet wrapper that ends its shell on a failure.
+std_mode() { # mode
+  export FAKE_STD=silent FAKE_SILENT_EXITS=
+  case "$1" in verbose) FAKE_STD= ;; "silent exits") FAKE_SILENT_EXITS=1 ;; esac
+}
+MODES=(silent "silent exits" verbose)
+for mode in "${MODES[@]}"; do
+  for step in "" "run build" "prune --omit=dev" reset; do
+    new_env
+    if [[ "$step" == reset ]]; then touch "$FAKE/reset_fails"; else echo "$step" >"$FAKE/npm_fails"; fi
+    std_mode "$mode"; run
+    label="${step:-npm ci} fails ($mode)"
+    rolled_back "$label"
+    has "$label: says put back" "$OUT" "previous version was put back and started"
+    has "$label: says try again" "$OUT" "Try the update again later"
+    # The old version is built again in full after going back to it.
+    expect "$label: rebuilt" "$(calls | sed -n "/git reset --hard $P/,\$ p" | grep '^npm' | paste -sd,)" \
+      "npm ci,npm run build,npm prune --omit=dev"
+  done
+done
+
+echo "10. putting the previous version back fails too: still started, says it needs a manual fix"
+for mode in "${MODES[@]}"; do
+  new_env; touch "$FAKE/npm_always_fails"; std_mode "$mode"; run
+  rolled_back "both fail ($mode)"
+  has "says manual fix" "$OUT" "needs a manual fix"; has "points to the README" "$OUT" "Go back by hand"
+  has "gives the version to use" "$OUT" "$P"
+  if grep -q "put back and started" <<<"$OUT"; then bad "must not claim it was put back: $OUT"; else ok; fi
+done
+
+std_mode silent
+
+echo "11. the previous version is put back but does not start"
+new_env; touch "$FAKE/npm_fails" "$FAKE/start_fails"; run
+rolled_back "start fails"
+has "says not started" "$OUT" "could not be started"; has "says manual fix" "$OUT" "needs a manual fix"
+new_env; touch "$FAKE/npm_always_fails" "$FAKE/start_fails"; run
+rolled_back "nothing works"; has "says manual fix" "$OUT" "needs a manual fix"
+
+echo "12. a failed update without a database names no copy"
+new_env; rm "$T/data/kaiju.db"; touch "$FAKE/npm_fails"; run
+expect "exit nonzero" "$((RC != 0))" 1; has "says put back" "$OUT" "put back"; expect "started" "$(count 'systemctl start')" 1
+if grep -q "A copy of it" <<<"$OUT"; then bad "names a copy that was not made: $OUT"; else ok; fi
 
 echo "passed: $PASS  failed: $FAIL"
 [[ $FAIL -eq 0 ]]
