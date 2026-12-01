@@ -4,6 +4,36 @@ A personal planning tool for software projects. You describe what you want, it h
 
 It is not a to-do list. It covers the path from an idea to features, tasks, a roadmap, decisions and documentation, without assuming you know how software development works.
 
+## Run it on your own computer
+
+For Windows, macOS and Linux. Only this computer can open it. (To run it as a server for your home network, see [Install on Proxmox](#install-on-proxmox).)
+
+1. **Install Node.js 24 or newer** from [nodejs.org](https://nodejs.org).
+2. **Download Kaiju:** on [its GitHub page](https://github.com/Kalinewb/kaiju-planner) press **Code**, then **Download ZIP**, and unpack the file somewhere you will find it again.
+3. **Open a terminal in the Kaiju folder** (the one that contains `package.json`):
+   - **Windows:** open the folder, click the address bar, type `cmd` and press Enter.
+   - **macOS:** open **Terminal**, type `cd ` (with the space), drag the folder into the window and press Enter.
+   - **Linux:** right-click inside the folder and choose **Open in Terminal**.
+4. Type this and press Enter:
+
+   ```
+   npm run local
+   ```
+
+   The first time, it downloads what it needs (this needs the internet and can take a few minutes) and asks you to choose a password of at least 12 characters. What you type shows on screen.
+5. Open the address it shows, usually `http://127.0.0.1:3210`, and log in with your password.
+
+**To stop Kaiju**, press **Ctrl+C** in the terminal (**Control+C** on a Mac) or close the window. **To start it again**, do steps 3 to 5; it keeps your password and your projects. If something goes wrong, the terminal says what happened and what to do next. Forgot your password? Stop Kaiju, run `npm run set-password` in the same folder, then start it again.
+
+**Your data** is in the `data` folder inside the Kaiju folder. Do not delete it.
+
+**To update** without losing anything:
+
+1. In Kaiju, open **Settings** and press **Export everything** (see [Backups](#backups) if your file is very large). Then stop Kaiju.
+2. Download the new version and unpack it into a **new** folder. Do not delete the old folder yet.
+3. Copy the `data` folder from the old Kaiju folder into the new one, **before** you start the new version.
+4. Run `npm run local` in the new folder. Delete the old folder only after you have seen your projects. If it asks you to choose a password, it did not find your data: stop it and check step 3.
+
 ## The one rule: no assumptions
 
 - Nothing is invented. Empty fields say **"Not answered yet"**.
@@ -354,7 +384,7 @@ Do not forward a router port straight to the container. Keep the system up to da
 
 ## Develop locally
 
-Needs Node 24 or newer.
+Needs Node 24 or newer. To just use Kaiju, see [Run it on your own computer](#run-it-on-your-own-computer).
 
 ```bash
 npm install

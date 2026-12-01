@@ -13,6 +13,7 @@
     "dev:web": "vite",
     "build": "vite build --configLoader runner",
     "start": "node server/index.ts",
+    "local": "node scripts/run-local.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/",
     "set-password": "node server/cli.ts set-password"

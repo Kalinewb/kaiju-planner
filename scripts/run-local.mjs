@@ -1,0 +1,242 @@
+// Usage: npm run local — gets Kaiju ready and runs it on this computer (Windows, macOS, Linux).
+// Only Node's own modules are imported here: this runs before any package is installed, and it must be able to
+// explain itself on an old Node. The server's own files are imported after the version check.
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO = fileURLToPath(new URL('..', import.meta.url));
+const MIN_NODE = 24;
+const AGAIN = 'npm run local';
+
+/** A step that failed, in words for the person running it. */
+class Problem extends Error {}
+
+/** Where Kaiju listens and keeps its data. Anything you set yourself wins; otherwise only this computer can open it. */
+export function settingsFrom(env, root = REPO) {
+  const port = Number(env.PORT || 3210);
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Problem(`PORT is set to "${env.PORT}", which is not a port number. Set PORT to a number from 1 to 65535, or remove it, then run ${AGAIN} again.`);
+  return { host: env.HOST || '127.0.0.1', port, dataDir: resolve(env.KAIJU_DATA || join(root, 'data')) };
+}
+
+function readJson(path) {
+  try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return undefined; }
+}
+
+/** True when packages are missing, half installed, or not the versions package-lock.json asks for. */
+export function needsInstall(root) {
+  // npm writes this file last, so without it an install never finished.
+  if (!existsSync(join(root, 'node_modules', '.package-lock.json'))) return true;
+  const wanted = readJson(join(root, 'package-lock.json'))?.packages;
+  if (!wanted) return true;
+  // Packages made for one kind of computer are skipped on the others, so they are not looked for.
+  return Object.entries(wanted).some(([path, p]) => path !== '' && !p.optional && !p.devOptional && !p.os && !p.cpu
+    && readJson(join(root, path, 'package.json'))?.version !== p.version);
+}
+
+async function needsPassword(dataDir) {
+  const file = join(dataDir, 'kaiju.db');
+  if (!existsSync(file)) return true;
+  try {
+    const { openDb } = await import('../server/db.ts');
+    const { Auth } = await import('../server/auth.ts');
+    const db = openDb(file);
+    try { return !new Auth(db).hasPassword(); } finally { db.close(); }
+  } catch (e) {
+    throw new Problem(`Kaiju could not open its data file ${file} (${e.message}). Nothing was changed. Check that your user may read and write that folder and that the disk is not full, then run ${AGAIN} again.`);
+  }
+}
+
+/** The steps this folder needs, in order. */
+export async function chooseSteps({ root, dataDir }) {
+  return [
+    ...(needsInstall(root) ? ['install'] : []),
+    'build',
+    ...(await needsPassword(dataDir) ? ['password'] : []),
+    'start',
+  ];
+}
+
+/**
+ * How to start npm. Under "npm run", npm says where its own program is, and running that with this Node works
+ * everywhere. Windows cannot start "npm" directly (it is a .cmd file), so without that it goes through the shell.
+ */
+export function npmCommand(args, env = process.env, platform = process.platform) {
+  const own = env.npm_execpath;
+  if (own && /^npm(-cli)?\.[cm]?js$/.test(basename(own))) return { file: process.execPath, args: [own, ...args], shell: false };
+  if (platform === 'win32') return { file: ['npm', ...args].join(' '), args: [], shell: true };
+  return { file: 'npm', args, shell: false };
+}
+
+/** Runs npm without showing its output; if it fails, the output is saved to a file and the problem says where. */
+function npm(args, { root, env }, failed) {
+  const command = npmCommand(args, env);
+  return new Promise((done, fail) => {
+    let output = '';
+    const stop = (reason) => {
+      let details = '';
+      try {
+        const log = join(mkdtempSync(join(tmpdir(), 'kaiju-')), 'run-local.log');
+        writeFileSync(log, `${output}\n${reason}\n`);
+        details = ` Full details are in ${log}`;
+      } catch { /* the advice still helps without the file */ }
+      fail(new Problem(failed + details));
+    };
+    const child = spawn(command.file, command.args, { cwd: root, env, shell: command.shell, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.on('data', (d) => { output += d; });
+    child.stderr.on('data', (d) => { output += d; });
+    child.on('error', (e) => stop(e.message));
+    child.on('close', (code) => (code === 0 ? done() : stop(`npm ${args.join(' ')} ended with code ${code}`)));
+  });
+}
+
+const installPackages = (context) => npm(['ci', '--include=dev'], context,
+  `Kaiju could not download the parts it needs. Check that this computer is connected to the internet and has free disk space, then run ${AGAIN} again.`);
+
+const buildWebApp = (context) => npm(['run', 'build'], context,
+  `Kaiju could not build its web page. Check that the disk is not full, delete the "node_modules" folder inside the Kaiju folder, then run ${AGAIN} again.`);
+
+/** Why the server cannot listen, and what to do about it. */
+function listenProblem(code, { host, port }, platform = process.platform) {
+  const other = port === 65535 ? port - 1 : port + 1;
+  const withPort = platform === 'win32'
+    ? `in Command Prompt, type "set PORT=${other}", press Enter, then type "${AGAIN}" (in PowerShell: $env:PORT=${other}; ${AGAIN})`
+    : `run: PORT=${other} ${AGAIN}`;
+  if (code === 'EADDRINUSE')
+    return new Problem(`Port ${port} is already in use on this computer, so Kaiju did not start. Kaiju may already be running: try opening ${address(host, port)} in your browser. Otherwise close the program that uses the port, or choose another one: ${withPort}`);
+  if (code === 'EACCES')
+    return new Problem(`This computer does not let Kaiju use port ${port}. Choose another one: ${withPort}`);
+  if (code === 'EADDRNOTAVAIL' || code === 'ENOTFOUND' || code === 'EAI_AGAIN')
+    return new Problem(`HOST is set to "${host}", which is not an address of this computer. Remove HOST, then run ${AGAIN} again.`);
+  return new Problem(`Kaiju could not start (${code}). Restart the computer, then run ${AGAIN} again.`);
+}
+
+const everywhere = (host) => host === '0.0.0.0' || host === '::';
+
+/** The address to type in a browser on this computer. */
+function address(host, port) {
+  const name = everywhere(host) ? 'localhost' : host.includes(':') ? `[${host}]` : host;
+  return `http://${name}:${port}`;
+}
+
+/** Finds a taken port before anything is installed or rebuilt under a Kaiju that may be running. */
+async function checkPort(settings) {
+  const { host, port } = settings;
+  const code = await new Promise((done) => {
+    const probe = createServer();
+    probe.once('error', (e) => done(e.code));
+    probe.listen(port, host, () => probe.close(() => done(undefined)));
+  });
+  if (code) throw listenProblem(code, settings);
+  // macOS and Windows can let two programs listen on one port, so also see whether something answers.
+  const answers = await new Promise((done) => {
+    const socket = connect({ port, host: everywhere(host) ? 'localhost' : host });
+    const end = (yes) => { socket.destroy(); done(yes); };
+    socket.setTimeout(1000, () => end(false));
+    socket.once('connect', () => end(true));
+    socket.once('error', () => end(false));
+  });
+  if (answers) throw listenProblem('EADDRINUSE', settings);
+}
+
+/** Asks for a password with the server's own prompt, again for as long as the answer is refused. */
+async function choosePassword({ root, env }, { dataDir }, say) {
+  const { MIN_PASSWORD } = await import('../server/auth.ts');
+  say(`\nChoose a password for Kaiju, at least ${MIN_PASSWORD} characters. You will use it to log in. It shows on screen as you type.`);
+  if (!existsSync(join(dataDir, 'kaiju.db')))
+    say(`(No saved Kaiju data was found in ${dataDir}. If you are updating and want your old projects, press Ctrl+C now and copy your old "data" folder there first.)`);
+  const childEnv = { ...env };
+  for (;;) {
+    const { code, errors } = await new Promise((done) => {
+      let errors = '';
+      const child = spawn(process.execPath, [join(root, 'server', 'cli.ts'), 'set-password'], { cwd: root, env: childEnv, stdio: ['inherit', 'inherit', 'pipe'] });
+      child.stderr.on('data', (d) => { errors += d; });
+      child.on('error', (e) => done({ code: 1, errors: e.message }));
+      child.on('close', (code) => done({ code, errors }));
+    });
+    if (code === 0) return;
+    if (!errors.includes('Password must ')) throw new Problem(`\nNo password was saved, so Kaiju did not start. Run ${AGAIN} again to choose one.`);
+    say(`That password is too short: it needs at least ${MIN_PASSWORD} characters. Please try a longer one.`);
+    delete childEnv.KAIJU_NEW_PASSWORD; // a refused password given this way would be refused for ever: ask instead
+  }
+}
+
+/** Runs the server until you stop it. */
+function startServer({ root, env }, settings, say) {
+  const { host, port, dataDir } = settings;
+  return new Promise((done, fail) => {
+    const child = spawn(process.execPath, [join(root, 'server', 'index.ts')], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let running = false, stopping = false, output = '', errors = '';
+    child.stdout.on('data', (d) => {
+      if (running) return void process.stdout.write(d);
+      output += d;
+      if (!output.includes('listening on ')) return;
+      running = true;
+      say([
+        '',
+        'Kaiju is running.',
+        `  Open this address in your browser: ${address(host, port)}`,
+        everywhere(host) ? '  Other devices on your network can reach it too.'
+          : host === '127.0.0.1' ? '  Only this computer can open it.' : '',
+        `  Your projects are saved in: ${dataDir}`,
+        `  To stop Kaiju, press Ctrl+C in this window (Control+C on a Mac). To start it again: ${AGAIN}`,
+      ].filter((line, i) => i === 0 || line).join('\n'));
+    });
+    // Until it is running, errors are kept back and explained below.
+    child.stderr.on('data', (d) => { if (running) process.stderr.write(d); else errors += d; });
+    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+    const stop = (signal) => { stopping = true; child.kill(signal); };
+    const leave = () => child.kill();
+    for (const s of signals) process.on(s, stop);
+    process.on('exit', leave);
+    const tidy = () => { for (const s of signals) process.off(s, stop); process.off('exit', leave); };
+    child.on('error', (e) => { tidy(); fail(new Problem(`Kaiju could not start (${e.message}). Run ${AGAIN} again.`)); });
+    child.on('close', (_code, signal) => {
+      tidy();
+      if (stopping || signals.includes(signal)) { say(`\nKaiju has stopped. Your projects are saved in ${dataDir}`); return done(); }
+      if (running) return fail(new Problem(`Kaiju stopped unexpectedly. Your saved projects are in ${dataDir}. Run ${AGAIN} to start it again.`));
+      const listen = /(?:listen|getaddrinfo) (E[A-Z_]+)/.exec(errors);
+      if (listen) return fail(listenProblem(listen[1], settings));
+      const reason = /^\w*Error[^:\n]*: (.+)$/m.exec(errors)?.[1] ?? 'no reason was given';
+      fail(new Problem(`Kaiju could not start (${reason}). Check that the disk is not full and that your user may write to ${dataDir}, then run ${AGAIN} again.`));
+    });
+  });
+}
+
+/** The whole command. Returns the exit code. Tests replace `install` and `build`. */
+export async function runLocal({
+  root = REPO, env = process.env, nodeVersion = process.versions.node,
+  install = installPackages, build = buildWebApp, say = console.log, complain = console.error,
+} = {}) {
+  try {
+    if (!(Number(nodeVersion.split('.')[0]) >= MIN_NODE))
+      throw new Problem(`Kaiju needs Node.js ${MIN_NODE} or newer, and this computer has ${nodeVersion}. Install the current version from https://nodejs.org, close this window, open a new one and run ${AGAIN} again.`);
+    const settings = settingsFrom(env, root);
+    await checkPort(settings);
+    const context = { root, env: { ...env, HOST: settings.host, PORT: String(settings.port), KAIJU_DATA: settings.dataDir } };
+    const steps = await chooseSteps({ root, dataDir: settings.dataDir });
+    if (steps.includes('install')) {
+      say('Downloading the parts Kaiju needs. This can take a few minutes…');
+      // npm gets your own settings only: Kaiju's are for the server.
+      await install({ root, env });
+    }
+    say('Preparing the web page…');
+    await build({ root, env });
+    if (steps.includes('password')) await choosePassword(context, settings, say);
+    say('Starting Kaiju…');
+    await startServer(context, settings, say);
+    return 0;
+  } catch (e) {
+    complain(e instanceof Problem ? e.message : `Something went wrong (${e.message}). Run ${AGAIN} again.`);
+    return 1;
+  }
+}
+
+function startedDirectly() {
+  try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
+}
+if (startedDirectly()) process.exitCode = await runLocal();
