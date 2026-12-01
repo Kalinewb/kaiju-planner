@@ -223,7 +223,8 @@ test('admin and full tokens still need HTTPS over the internet, and bad tokens a
   const on = await call('GET', '/api/whoami', undefined, { authorization: `Bearer ${full.token}`, 'x-forwarded-for': '8.8.8.8', 'x-forwarded-proto': 'https' });
   assert.equal(on.status, 200);
   for (let i = 0; i < 5; i++) await call('GET', '/api/entities', undefined, { authorization: `Bearer kpt_${'x'.repeat(40)}`, 'x-forwarded-for': '8.8.4.4', 'x-forwarded-proto': 'https' });
-  assert.equal((await call('GET', '/api/whoami', undefined, { authorization: `Bearer ${full.token}`, 'x-forwarded-for': '8.8.4.4', 'x-forwarded-proto': 'https' })).status, 429);
+  assert.equal((await call('GET', '/api/whoami', undefined, { authorization: `Bearer ${full.token}`, 'x-forwarded-for': '8.8.4.4', 'x-forwarded-proto': 'https' })).status, 200);
+  assert.equal((await call('GET', '/api/whoami', undefined, { authorization: `Bearer kpt_${'x'.repeat(40)}`, 'x-forwarded-for': '8.8.4.4', 'x-forwarded-proto': 'https' })).status, 429);
 });
 
 test('older databases gain the history "via" column and keep their tokens\' power levels', () => {

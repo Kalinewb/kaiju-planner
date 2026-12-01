@@ -47,6 +47,7 @@ const COOKIE = 'kaiju_session';
 const CONNECTOR_FILE = new URL('../mcp/server.ts', import.meta.url);
 const tokenPwKey = (id: string) => `pw-token:${id}`; // wrong current passwords sent with one token
 const ipPwKey = (ip: string) => `pw-ip:${ip}`;       // ... and from one address, whatever the token
+const badTokenKey = (ip: string) => `bad-token:${ip}`; // unknown or revoked tokens from one address (the login counts on the bare address)
 // Wrong current passwords sent with a token: each token has 5 free tries, like login. The address has 15, looser
 // than login's 5 on purpose: several agents (Claude Code sessions, the build loops) usually share one address, and
 // each already has its own 5, so a cap of 5 would let one mistaken agent lock every other agent out of the password.
@@ -199,10 +200,16 @@ export function createApp(o: AppOptions) {
       // Access token for Claude Code. What each power level may call is decided in one place: tokenMay() in auth.ts.
       const ip = clientIp(c);
       if (!isHttps(c) && !isPrivateIp(ip)) return c.json({ error: 'Tokens are only accepted over HTTPS when you are not on your home network.' }, 403);
-      const wait = limiter.retryAfter(ip);
-      if (wait) return c.json({ error: 'Too many bad attempts. Try again later.' }, 429);
+      // The token is checked first: a token that verifies is never refused by a lockout (256-bit tokens cannot be
+      // guessed). Unknown tokens count on their own key, so they never lock the login, and wrong passwords never
+      // lock tokens. A try refused while locked does not count, as at the login.
       const tok = tokens.verify(authz.slice(7).trim());
-      if (!tok) { limiter.fail(ip); return c.json({ error: 'Invalid or revoked token.' }, 401); }
+      if (!tok) {
+        const wait = limiter.retryAfter(badTokenKey(ip));
+        if (wait) return c.json({ error: `Too many unknown or revoked access tokens came from this address, so they are refused for now. Try again in ${minutesLeft(wait)}. Check the token you gave Claude Code, or make a new one in Settings → Claude Code access.` }, 429);
+        limiter.fail(badTokenKey(ip));
+        return c.json({ error: 'Invalid or revoked token.' }, 401);
+      }
       const m = c.req.method; const path = c.req.path;
       if (!tokenMay(tok.scope, m, path)) {
         const need = scopeNeeded(m, path);

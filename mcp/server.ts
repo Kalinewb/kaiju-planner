@@ -330,7 +330,7 @@ rl.on('line', async (line) => {
   try {
     // The connect command in Settings sets KAIJU_CHECK for one start, so the planner sees the token being used and can
     // show "Connected". Not on every start: a revoked token would count as a failed attempt each time, and enough of
-    // those lock every token on this address out (the build loops too). So the check start reads the token's power
+    // those make the planner refuse unknown tokens from this address for a while. So the check start reads the token's power
     // level (5 s at most) and remembers it, and an ordinary start words its instructions from what it remembered.
     // Nothing read or remembered: the cautious instructions, and kaiju_get_schema gives the rules for the level.
     if (method === 'initialize') {
