@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
@@ -52,6 +52,44 @@ export function RetestList({ items, to, where }: { items: AttentionItem[]; to: (
   );
 }
 
+/** Why a draft is busy: its own button was pressed, or one of the buttons for the ticked drafts. */
+type Press = 'approve' | 'reject' | 'selected';
+
+/**
+ * The drafts that have a request running, so that nothing is sent twice for one. A draft that was dealt with stays
+ * busy until the list has been read again (new `list`), or that failed (`listError`), because its row is on
+ * screen until then.
+ */
+function useBusyDrafts(list: unknown, listError: string | null) {
+  const [busy, setBusy] = useState<ReadonlyMap<string, Press>>(new Map());
+  // Also kept outside the state: a second press can arrive before the screen is drawn again.
+  const taken = useRef(new Set<string>());
+  const dealtWith = useRef<string[]>([]);
+  function free(ids: string[]) {
+    for (const id of ids) taken.current.delete(id);
+    setBusy((s) => { const n = new Map(s); for (const id of ids) n.delete(id); return n; });
+  }
+  const release = () => free(dealtWith.current.splice(0));
+  useEffect(() => { release(); }, [list]);
+  // Only a new failure counts: an old one being cleared means the list is only now being asked for.
+  useEffect(() => { if (listError) release(); }, [listError]);
+  return {
+    busy,
+    /** Marks these drafts as busy. Says no, and marks nothing, if one of them is busy already. */
+    start(ids: string[], press: Press) {
+      if (ids.some((id) => taken.current.has(id))) return false;
+      for (const id of ids) taken.current.add(id);
+      setBusy((s) => { const n = new Map(s); for (const id of ids) n.set(id, press); return n; });
+      return true;
+    },
+    /** The requests for `ids` have ended. Those in `done` wait for the new list; the rest can be pressed again now. */
+    finish(ids: string[], done: string[]) {
+      dealtWith.current.push(...done);
+      free(ids.filter((id) => !done.includes(id)));
+    },
+  };
+}
+
 export function NeedsYou() {
   const { project } = useProject();
   const att = useAsync(() => api.attention(project.id), [project.id]);
@@ -64,6 +102,9 @@ export function NeedsYou() {
   const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
   const [kindFilter, setKindFilter] = useState(''); const [compFilter, setCompFilter] = useState(''); const [q, setQ] = useState('');
   const [ask, setAsk] = useState(false); const [askReject, setAskReject] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const { busy, start, finish } = useBusyDrafts(att.data, att.error);
+  // Which of the two buttons for the ticked drafts is working.
+  const [working, setWorking] = useState({ approve: false, reject: false });
   const P = parts.data ?? [];
   const where = (id: string) => (id ? pathTo(P, id).map((x) => x.title).join(' › ') : '');
   const inComp = useMemo(() => (compFilter ? new Set([compFilter, ...descendantIds(P, compFilter)]) : null), [compFilter, P]);
@@ -93,12 +134,18 @@ export function NeedsYou() {
     }
   }
   async function approve() {
-    setAsk(false); setErr(''); setMsg('');
+    setAsk(false);
+    const ids = selected.items.map((d) => d.id);
+    if (!start(ids, 'selected')) return;
+    setErr(''); setMsg(''); setWorking((w) => ({ ...w, approve: true }));
+    let done: string[] = [];
     try {
       const r = await api.approveMany(project.id, selected.items.map((d) => d.id));
+      done = r.ids;
       setMsg(`Approved ${r.approved}.${r.skipped.length ? ' Not approved: ' + r.skipped.map((s) => `${s.title || 'Untitled'} (${s.reason})`).join('; ') : ''}`);
       setPicked(new Set()); att.reload();
     } catch (x) { setErr((x as Error).message); }
+    finish(ids, done); setWorking((w) => ({ ...w, approve: false }));
   }
 
   /** Saying no: a feature is marked Rejected (kept, so you remember you said no); anything else goes to the Trash. Both can be undone. */
@@ -114,17 +161,27 @@ export function NeedsYou() {
     if (problem) toast(problem, { tone: 'bad', ms: 60_000 });
     else toast(undos.length === 1 ? `Brought back "${undos[0].title}"` : `Brought back ${undos.length} items`);
   }
-  async function reject(items: AttentionItem[]) {
-    setAskReject(false); setErr(''); setMsg('');
-    const undo: (Undo & { feature: boolean })[] = []; const failed: string[] = [];
-    for (const d of items) { try { undo.push(await rejectOne(d)); } catch (x) { failed.push(`${d.title || 'Untitled'} (${(x as Error).message})`); } }
+  /** `press` is 'reject' for a row's own No button; otherwise it was the button for the ticked drafts. */
+  async function reject(items: AttentionItem[], press: 'reject' | 'selected' = 'selected') {
+    setAskReject(false);
+    const ids = items.map((d) => d.id);
+    if (!start(ids, press)) return;
+    setErr(''); setMsg('');
+    if (press === 'selected') setWorking((w) => ({ ...w, reject: true }));
+    const undo: (Undo & { feature: boolean })[] = []; const failed: string[] = []; const done: string[] = [];
+    for (const d of items) { try { undo.push(await rejectOne(d)); done.push(d.id); } catch (x) { failed.push(`${d.title || 'Untitled'} (${(x as Error).message})`); } }
+    finish(ids, done);
+    if (press === 'selected') setWorking((w) => ({ ...w, reject: false }));
     setPicked((s) => { const n = new Set(s); for (const d of items) n.delete(d.id); return n; }); att.reload();
     if (undo.length) toast(saidNoMessage(undo.map((u) => u.title)), { action: { label: 'Undo', run: () => undoNo(undo) } });
     if (failed.length) setErr('Could not reject: ' + failed.join('; '));
   }
   async function approveOne(d: AttentionItem) {
+    if (!start([d.id], 'approve')) return;
     setErr(''); setMsg('');
-    try { const r = await api.approveMany(project.id, [d.id]); if (r.skipped.length) setErr(`Not approved: ${r.skipped.map((x) => x.reason).join('; ')}`); else toast(`Approved "${d.title || 'Untitled'}"`); att.reload(); } catch (x) { setErr((x as Error).message); }
+    let done: string[] = [];
+    try { const r = await api.approveMany(project.id, [d.id]); done = r.ids; if (r.skipped.length) setErr(`Not approved: ${r.skipped.map((x) => x.reason).join('; ')}`); else toast(`Approved "${d.title || 'Untitled'}"`); att.reload(); } catch (x) { setErr((x as Error).message); }
+    finish([d.id], done);
   }
 
   if (!att.data) return <LoadState error={att.error} onRetry={() => { att.reload(); parts.reload(); }} />;
@@ -172,8 +229,8 @@ export function NeedsYou() {
                       <span className="ml-2 text-xs text-muted">{where(d.part_id) || ''}{where(d.part_id) ? ' · ' : ''}{d.why}</span>
                     </button>
                     <StatusBadge status={d.status} />
-                    <Button className="!px-2 !py-1 text-xs" onClick={() => approveOne(d)} aria-label={`Approve ${d.title}`}>✓ Approve</Button>
-                    {d.kind !== 'project' && <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => reject([d])} aria-label={`Say no to ${d.title}`} title={d.kind === 'feature' ? 'Mark it Rejected (kept so you remember). Undo is offered.' : 'Move it to the Trash. Undo is offered.'}>✕ No</Button>}
+                    <Button className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => approveOne(d)} aria-label={busy.get(d.id) === 'approve' ? `Approving… ${d.title}` : `Approve ${d.title}`}>{busy.get(d.id) === 'approve' ? 'Approving…' : '✓ Approve'}</Button>
+                    {d.kind !== 'project' && <Button variant="ghost" className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => reject([d], 'reject')} aria-label={busy.get(d.id) === 'reject' ? `Saying no… ${d.title}` : `Say no to ${d.title}`} title={d.kind === 'feature' ? 'Mark it Rejected (kept so you remember). Undo is offered.' : 'Move it to the Trash. Undo is offered.'}>{busy.get(d.id) === 'reject' ? 'Saying no…' : '✕ No'}</Button>}
                     <Link className="tap-link px-1 text-xs text-accent" to={pathOf(d)}>Open</Link>
                   </div>
                   {open.has(d.id) && !details[d.id] && (
@@ -193,7 +250,7 @@ export function NeedsYou() {
 
           <div className="sticky bottom-3 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
             <span role="status" className="text-sm text-muted">{selected.items.length} selected{selected.hidden ? `, including ${selected.hidden} not shown in the list right now` : ''}.{selected.items.length ? '' : ' Nothing is ticked by default.'}</span>
-            <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={!rejectable.items.length} onClick={() => setAskReject(true)}>Say no to selected</Button><Button variant="primary" disabled={!selected.items.length} onClick={() => setAsk(true)}>Approve selected</Button></div>
+            <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={working.reject || !rejectable.items.length || rejectable.items.some((d) => busy.has(d.id))} onClick={() => setAskReject(true)}>{working.reject ? 'Saying no…' : 'Say no to selected'}</Button><Button variant="primary" disabled={working.approve || !selected.items.length || selected.items.some((d) => busy.has(d.id))} onClick={() => setAsk(true)}>{working.approve ? 'Approving…' : 'Approve selected'}</Button></div>
           </div>
         </>)}
       <RetestList items={a.retest} to={pathOf} where={where} />
