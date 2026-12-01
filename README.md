@@ -4,6 +4,13 @@ A personal planning tool for software projects. You describe what you want, it h
 
 It is not a to-do list. It covers the path from an idea to features, tasks, a roadmap, decisions and documentation, without assuming you know how software development works.
 
+## Start Kaiju
+
+Choose one of two ways:
+
+- **[Run it on your own computer](#run-it-on-your-own-computer):** needs only Node.js. Pick this if you are not sure.
+- **[Run it with Docker](#run-it-with-docker):** if you use Docker; Kaiju then starts again whenever Docker does.
+
 ## Run it on your own computer
 
 For Windows, macOS and Linux. Only this computer can open it. (To run it as a server for your home network, see [Install on Proxmox](#install-on-proxmox).)
@@ -33,6 +40,44 @@ For Windows, macOS and Linux. Only this computer can open it. (To run it as a se
 2. Download the new version and unpack it into a **new** folder. Do not delete the old folder yet.
 3. Copy the `data` folder from the old Kaiju folder into the new one, **before** you start the new version.
 4. Run `npm run local` in the new folder. Delete the old folder only after you have seen your projects. If it asks you to choose a password, it did not find your data: stop it and check step 3.
+
+## Run it with Docker
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS) or Docker Engine with Compose (Linux). Only this computer can open Kaiju. Its projects are separate from those of `npm run local`.
+
+1. Start Docker. Download Kaiju and open a terminal in its folder (steps 2 and 3 above).
+2. Start Kaiju. The first time needs the internet and can take a few minutes:
+
+   ```
+   docker compose up -d --build
+   ```
+
+3. Choose a password of at least 12 characters (what you type shows on screen):
+
+   ```
+   docker compose exec kaiju node server/cli.ts set-password
+   ```
+
+4. Open `http://127.0.0.1:3210` and log in.
+
+**To stop Kaiju:** `docker compose stop`. **To start it again:** `docker compose up -d`. Forgot your password? Do step 3 again. On Linux, if you see *permission denied*, put `sudo ` in front of the command. If you see *port is already allocated*, another program (often Kaiju started with `npm run local`) is using port 3210: stop it, then try again.
+
+**Your data** is kept by Docker (in a volume called `kaiju_kaiju-data`), not in the Kaiju folder, and stays when you update. **Never run `docker compose down -v` and never delete that volume:** both erase your projects.
+
+**To update:**
+
+1. Copy your data out first. In the Kaiju folder, run these two commands:
+
+   ```
+   docker compose stop
+   docker compose cp kaiju:/data ./kaiju-backup
+   ```
+
+   Use a name that does not exist yet each time (for example `kaiju-backup-2`). The copy holds your projects, pictures, logins and any AI key, so keep it private.
+2. Download the new version and unpack it into a **new** folder. If you made a file called `.env` for an HTTPS proxy, copy it into the new folder.
+3. In the new folder, run `docker compose up -d --build`. If that fails, run `docker compose up -d` in the old folder to start Kaiju again. Delete the old folder only after you have seen your projects, and move your `kaiju-backup` folder out of it first.
+
+**Phones and other computers:** do not change the port line in `compose.yaml` to open Kaiju to them. Behind Docker, a visitor from outside can look as if they are on your home network, so your password or access token could be accepted over an unprotected connection. Set up an HTTPS proxy instead: see [Using it on the internet](#using-it-on-the-internet-https--nginx) and, below it, [An HTTPS proxy with Docker](#an-https-proxy-with-docker).
 
 ## The one rule: no assumptions
 
@@ -374,9 +419,25 @@ What this gives you:
 
 Do not forward a router port straight to the container. Keep the system up to date.
 
+### An HTTPS proxy with Docker
+
+For [Run it with Docker](#run-it-with-docker) on Linux. Install the proxy directly on the same computer, because Kaiju answers only there. In the Nginx example above, use `proxy_pass http://127.0.0.1:3210;` and do not add a plain `http` (port 80) block that forwards to Kaiju. Then tell Kaiju to trust the proxy, in place of the `/etc/kaiju-planner.env` step:
+
+1. Find the address Kaiju sees the proxy as:
+
+   ```
+   docker network inspect kaiju_default --format "{{range .IPAM.Config}}{{.Gateway}}{{end}}"
+   ```
+
+2. In the Kaiju folder, make a file called `.env` with this one line, using that address: `KAIJU_TRUSTED_PROXIES=<address>`
+3. Run `docker compose up -d`.
+
+Until these steps are done, Kaiju treats everyone who comes through the proxy as being on your home network. If you ever run `docker compose down`, check the address again.
+
 ## Backups
 
 - **Proxmox backups** of the container are the main backup. Use **Snapshot** or **Stop** mode so the database file is copied in a consistent state.
+- **With Docker**, copy your data out as shown under **To update** in [Run it with Docker](#run-it-with-docker).
 - **Export** (Settings) saves your projects to a file you can keep or move, with the pictures of their screenshots inside it.
 - **Import** adds the file's projects as *new* projects. It never replaces or merges with existing ones. In the new copy, buttons and rows that open another page still open it, and screenshots show their pictures again, also in the change history and earlier versions the file carries for the same picture (files from older planners, without pictures, still import as before). If a picture in the file is damaged or is not a PNG, JPEG, GIF or WEBP image, nothing is imported and Settings says so. The file is checked first: a file that is not a Kaiju Planner export, or an export that is damaged (for example a record with no date or no name text), is refused with nothing imported, and Settings says to export it again from the planner it came from and import the new file. A file with a kind of record this planner does not know may come from a newer Kaiju Planner: update this planner first, then import it again. A refused file leaves no safety copy behind. Before importing a file that passed the check, it saves a safety copy (below). If a file cannot be imported, Settings says why in plain words and what to do next. Import takes files up to 50 MB, pictures included, and each picture up to 10 MB; behind Nginx, keep `client_max_body_size 50m;` (above), or Nginx refuses larger files than it allows first.
 - **The safety copy before an import** is in `pre-import-copies/` inside the planner's data folder (`/var/lib/kaiju-planner/` on a Proxmox install), and never overwrites an earlier one. It holds two things with the same date and time in their names: `kaiju-<time>.db`, the database (your projects, settings and logins), and `kaiju-<time>-files/`, your uploaded pictures (no folder if you have never uploaded one). Links inside the pictures folder are not followed or copied. If the pictures cannot be copied, nothing is imported, the database copy stays, and Settings says what to do: usually free up disk space, or check that `files` is an ordinary folder the planner can read, then import again. Each import makes a full new copy, so delete old ones you no longer need if the disk fills up. To go back to a copy, stop the planner, copy the `.db` file over `kaiju.db` and the pictures into `files/`, make both belong to the `kaiju` user (`chown -R kaiju:kaiju`), and start it again; this loses what you wrote since that copy.

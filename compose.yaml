@@ -1,0 +1,28 @@
+# Kaiju Planner with Docker: docker compose up -d --build   (see "Run it with Docker" in README.md)
+
+# A fixed name, so a new version unpacked into another folder still finds your data.
+name: kaiju
+
+services:
+  kaiju:
+    build: .
+    init: true # lets "docker compose stop" end the server at once
+    restart: unless-stopped
+    # Only this computer can open Kaiju. Do not change this line to reach it from other devices:
+    # see "Using it on the internet" in README.md.
+    ports:
+      - "127.0.0.1:3210:3210"
+    environment:
+      # Only for an HTTPS proxy on this computer; empty means no proxy is trusted.
+      KAIJU_TRUSTED_PROXIES: ${KAIJU_TRUSTED_PROXIES:-}
+    volumes:
+      - kaiju-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3210/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  kaiju-data:

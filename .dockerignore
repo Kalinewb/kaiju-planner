@@ -1,0 +1,13 @@
+# What Docker must never read from this folder: your data, passwords and keys, and files it makes again itself.
+data
+kaiju-backup*
+**/*.db
+**/*.db-*
+**/.env
+**/.env.*
+**/*.env
+.mcp.json
+.claude
+.git
+**/node_modules
+dist
