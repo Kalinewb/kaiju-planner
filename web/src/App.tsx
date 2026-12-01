@@ -143,7 +143,7 @@ function Shell() {
         <div className="mb-4 flex items-center gap-2 px-1"><Logo /><span className="font-semibold">Kaiju Planner</span>
           <Button ref={closeButton} variant="ghost" className="ml-auto h-11 w-11 md:hidden" onClick={closeMenu} aria-label="Close menu"><span aria-hidden>✕</span></Button>
         </div>
-        {pid && <Button variant="primary" className="mb-3 min-h-11 shrink-0 sm:hidden" onClick={() => { closeMenu(); quickAdd(); }} aria-label="Quick add a feature, issue or task">＋ Quick add</Button>}
+        {pid && <Button variant="primary" className="mb-3 min-h-11 shrink-0 sm:hidden" onClick={() => { closeMenu(); quickAdd(); }} aria-label="Quick add an idea, issue or task">＋ Quick add</Button>}
         <nav className="space-y-0.5" aria-label="Main">
           <NavLink to="/" end className={linkCls}>Overview</NavLink>
           <NavLink to="/projects" className={linkCls}>My Projects</NavLink>
@@ -194,7 +194,7 @@ function Shell() {
           {pid
             ? <Link to={`/p/${pid}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold sm:hidden"><span className="truncate" title={title}>{title}</span></Link>
             : <span className="min-w-0 flex-1 truncate font-semibold sm:hidden" title={title}>{title}</span>}
-          {pid && <Button variant="primary" className="max-sm:hidden" onClick={quickAdd} aria-label="Quick add a feature, issue or task">＋ Quick add</Button>}
+          {pid && <Button variant="primary" className="max-sm:hidden" onClick={quickAdd} aria-label="Quick add an idea, issue or task">＋ Quick add</Button>}
           <Button variant="ghost" className="shrink-0 max-sm:h-11 max-sm:w-11" onClick={() => setSearchOpen(true)} aria-label="Search everything">
             <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
             <span className="max-sm:hidden">Search</span>

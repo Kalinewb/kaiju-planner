@@ -65,7 +65,8 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
 
 ## Adding things fast, QA and Looks
 
-- **Quick add:** one line adds a feature, an issue or a task, inline on lists or from the *Quick add* dialog in the top bar (on a phone: inside the menu). Tasks can go on any feature.
+- **Quick add:** one line adds an idea, an issue or a task, inline on lists or from the *Quick add* dialog in the top bar (on a phone: inside the menu). Tasks can go on any feature.
+- **Jot down an idea:** choose **Idea** in *Quick add* (it is already chosen on the Features page), type a few words and press **+ Add idea** (**Add idea** in the dialog). It is saved as a new feature with the status *Idea*, so it is not counted as an open issue. Press **Open** in the message that appears to add more detail. Use **Issue** only when something is wrong.
 - **QA** (sidebar): checklists per component or feature, with pass/fail/skip per check, run history and *Report an issue* on a failure. Start from acceptance criteria, a design page or issues that need a retest.
 - **Looks** (sidebar): upload, paste or drop real screenshots next to the planned design and compare them.
 - **Confirmation:** after you press *Save*, *Create* or *Approve* on a record, a short message in the bottom left corner says it worked (for example "Saved."). It disappears after a few seconds. If something goes wrong, the form shows what happened instead.

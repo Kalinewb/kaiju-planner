@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { pathTo } from '../../shared/tree.ts';
 import { api } from './api.ts';
@@ -8,8 +8,10 @@ import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 
 export type QuickKind = 'feature' | 'issue' | 'task';
-const LABEL: Record<QuickKind, string> = { feature: 'Feature', issue: 'Issue', task: 'Task' };
-const HINT: Record<QuickKind, string> = { feature: 'Something it should be able to do…', issue: 'What is wrong…', task: 'A piece of work to do…' };
+// An idea is a new feature that nobody has approved yet, so people see the word "Idea" for it.
+const LABEL: Record<QuickKind, string> = { feature: 'Idea', issue: 'Issue', task: 'Task' };
+const HINT: Record<QuickKind, string> = { feature: 'Something it could do…', issue: 'What is wrong…', task: 'A piece of work to do…' };
+const IDEA_NOTE = 'Your idea is saved as a new feature, so it is not counted as an open issue.';
 
 async function createQuick(projectId: string, kind: QuickKind, title: string, partId: string) {
   const name = title.trim();
@@ -17,7 +19,7 @@ async function createQuick(projectId: string, kind: QuickKind, title: string, pa
   return api.create({ kind, project_id: projectId, data: { name, part_id: partId } });
 }
 
-/** One line to add a feature, an issue or a task. Enter adds it. */
+/** One line to add an idea (a new feature), an issue or a task. Enter adds it. */
 export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, className }: { kinds?: QuickKind[]; partId?: string; className?: string }) {
   const { project } = useProject();
   const scope = useScope();
@@ -25,6 +27,7 @@ export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, classNa
   const [kind, setKind] = useState<QuickKind>(kinds[0]);
   const [title, setTitle] = useState(''); const [busy, setBusy] = useState(false);
   const part = partId ?? scope.nodeId ?? '';
+  const note = useId();
   async function add() {
     if (!title.trim() || busy) return;
     setBusy(true);
@@ -41,8 +44,9 @@ export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, classNa
         <div className="flex gap-1 rounded-lg bg-sunken p-1" role="radiogroup" aria-label="What to add">
           {kinds.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={cx('rounded-md px-2.5 py-1 text-sm', kind === k ? 'bg-panel font-medium shadow-sm' : 'text-muted hover:text-fg')}>{LABEL[k]}</button>)}
         </div>)}
-      <input aria-label={`New ${LABEL[kind].toLowerCase()} title`} className="min-w-48 flex-1" placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} />
+      <input aria-label={`New ${LABEL[kind].toLowerCase()} title`} className="min-w-48 flex-1" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} />
       <Button variant="primary" disabled={busy || !title.trim()}>+ Add {LABEL[kind].toLowerCase()}</Button>
+      {kind === 'feature' && <p id={note} className="w-full px-1 text-sm text-muted">{IDEA_NOTE}</p>}
     </form>
   );
 }
@@ -54,6 +58,7 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
   const parts = useAsync(() => (open ? api.list({ project: project.id, kind: 'part' }) : Promise.resolve([])), [open, project.id]);
   const [kind, setKind] = useState<QuickKind>('feature'); const [title, setTitle] = useState(''); const [part, setPart] = useState(scope.nodeId ?? '');
   const nav = useNavigate();
+  const note = useId();
   if (!open) return null;
   const P = parts.data ?? [];
   const options = P.map((p) => ({ id: p.id, label: pathTo(P, p.id).map((x) => x.title).join(' › ') })).sort((a, b) => a.label.localeCompare(b.label));
@@ -69,7 +74,8 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[14vh]" onClick={onClose} role="dialog" aria-modal="true" aria-label="Quick add">
       <form className="w-full max-w-lg space-y-3 rounded-xl border border-line bg-panel p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); add(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
         <div className="flex gap-1 rounded-lg bg-sunken p-1" role="radiogroup" aria-label="What to add">{(['feature', 'issue', 'task'] as QuickKind[]).map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={cx('flex-1 rounded-md px-3 py-1.5 text-sm', kind === k ? 'bg-panel font-medium shadow-sm' : 'text-muted')}>{LABEL[k]}</button>)}</div>
-        <input autoFocus aria-label="Title" placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input autoFocus aria-label="Title" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} />
+        {kind === 'feature' && <p id={note} className="text-sm text-muted">{IDEA_NOTE}</p>}
         <div><label htmlFor="qa-part" className="mb-1 block text-sm text-muted">Where does it belong?</label>
           <select id="qa-part" value={part} onChange={(e) => setPart(e.target.value)}><option value="">The whole project</option>{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>
         <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!title.trim()}>Add {LABEL[kind].toLowerCase()}</Button></div>
