@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { headerTitle } from '../web/src/phone-header.ts';
 import { CRASH_TITLE, LOGIN_TITLE, OFFLINE_TITLE, pageTitle, recordName, routeParts } from '../web/src/page-title.ts';
 
 const src = (file: string) => readFileSync(join(import.meta.dirname, '..', 'web', 'src', file), 'utf8');
@@ -102,4 +103,10 @@ test('record name: only the record asked for, of the right kind and project, tha
   assert.equal(recordName({ data }, { ...want, id: 'other' }), undefined);
   assert.equal(recordName({ data }, { ...want, kind: 'feature' }), undefined);
   assert.equal(recordName({ data }, { ...want, projectId: 'other' }), undefined);
+});
+
+test('phone title says the same word as the tab title for the same address', () => {
+  for (const path of ['/projects', '/settings', '/trash', '/']) {
+    assert.equal(pageTitle(path), `${headerTitle(path)} · Kaiju Planner`, path);
+  }
 });

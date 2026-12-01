@@ -18,7 +18,7 @@ export function useReloadForLink(linked: string | null, missing: boolean, reload
   useEffect(() => { if (linked && missing) reload(); }, [linked]);
 }
 
-/** A link such as one in Search or the Change History (?item=…) opens that record. The address is then cleared, so closing stays closed. */
+/** A link such as one in Search or the Change history (?item=…) opens that record. The address is then cleared, so closing stays closed. */
 export function useLinkedItem(list: Entity[] | null, shown: Entity | 'new' | null, show: (e: Entity) => void, reload: () => void) {
   const [search, setSearch] = useSearchParams();
   const linked = search.get('item');

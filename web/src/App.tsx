@@ -168,7 +168,7 @@ function Shell() {
         {pid && <Button variant="primary" className="mb-3 min-h-11 shrink-0 sm:hidden" onClick={() => { closeMenu(); quickAdd(); }} aria-label="Quick add an idea, issue or task">＋ Quick add</Button>}
         <nav className="space-y-0.5" aria-label="Main">
           <NavLink to="/" end className={linkCls}>Overview</NavLink>
-          <NavLink to="/projects" className={linkCls}>My Projects</NavLink>
+          <NavLink to="/projects" className={linkCls}>My projects</NavLink>
           <NavLink to="/trash" className={linkCls}>Trash</NavLink>
           <NavLink to="/settings" className={linkCls}>Settings</NavLink>
         </nav>
@@ -184,7 +184,7 @@ function Shell() {
             <NavLink to={`/p/${pid}/structure`} className={linkCls}>Structure</NavLink>
             {/* One scroll area: the whole sidebar. Branches without the open component start folded, so the links below stay near. */}
             <div className="mb-1 ml-1 py-1 pr-1"><SidebarTree pid={pid} menuOpen={open} /></div>
-            <NavLink to={`/p/${pid}/definition`} className={linkCls}>Project Definition</NavLink>
+            <NavLink to={`/p/${pid}/definition`} className={linkCls}>Project definition</NavLink>
             <details className="border-t border-line pt-2" open={/^\/p\/[^/]+\/(features|roadmap|tasks|decisions|docs)/.test(loc.pathname)}>
               <summary className="cursor-pointer select-none px-3 py-1 text-xs font-semibold uppercase tracking-wide text-muted">Whole project</summary>
               {[['features', 'Features'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['decisions', 'Decisions'], ['docs', 'Documentation']].map(([to, label]) => (
@@ -193,7 +193,7 @@ function Shell() {
             </details>
             <details className="pt-1" open={/^\/p\/[^/]+\/(dependencies|debt|history|assistant)/.test(loc.pathname)}>
               <summary className="cursor-pointer select-none px-3 py-1 text-xs font-semibold uppercase tracking-wide text-muted">More</summary>
-              {[['dependencies', 'Dependencies'], ['debt', 'Technical Debt'], ['history', 'Change History'], ['assistant', 'Planning Assistant']].map(([to, label]) => (
+              {[['dependencies', 'Dependencies'], ['debt', 'Technical debt'], ['history', 'Change history'], ['assistant', 'Planning assistant']].map(([to, label]) => (
                 <NavLink key={to} to={`/p/${pid}/${to}`} className={linkCls}>{label}</NavLink>
               ))}
             </details>
@@ -249,7 +249,7 @@ export function ProjectGate() {
   if (deleted && !(ctx.project?.id === pid && unsaved.mustAsk({ by: 'leaving the app' }))) return (
     <LoadState error="This project is not here any more. It may be in the Trash.">
       <div className="mt-2 flex flex-wrap gap-x-5">
-        <Link className="inline-flex min-h-11 items-center text-accent underline" to="/projects">My Projects</Link>
+        <Link className="inline-flex min-h-11 items-center text-accent underline" to="/projects">My projects</Link>
         <Link className="inline-flex min-h-11 items-center text-accent underline" to="/trash">Trash</Link>
       </div>
     </LoadState>);

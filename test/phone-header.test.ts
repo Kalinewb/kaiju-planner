@@ -38,7 +38,7 @@ test('search shortcut: Windows, Linux, Android and unknown systems get Ctrl', ()
 
 test('phone title: pages outside a project show the page name', () => {
   assert.equal(headerTitle('/'), 'Overview');
-  assert.equal(headerTitle('/projects'), 'My Projects');
+  assert.equal(headerTitle('/projects'), 'My projects');
   assert.equal(headerTitle('/projects/new'), 'New project');
   assert.equal(headerTitle('/settings/'), 'Settings');
   assert.equal(headerTitle('/trash'), 'Trash');

@@ -73,7 +73,7 @@ export function HistoryPage() {
   const items = useAsync(() => api.list({ project: project.id }), [project.id]);
   return (
     <>
-      <PageHeader title="Change History" help="Every important change, who made it, and when. Previous approved versions are kept on each feature page." />
+      <PageHeader title="Change history" help="Every important change, who made it, and when. Previous approved versions are kept on each feature page." />
       {h.data && items.data
         ? <HistoryList key={project.id} items={h.data} entities={[project, ...items.data]} />
         : <LoadState error={h.error ?? items.error} onRetry={() => { h.reload(); items.reload(); }} />}
@@ -114,7 +114,7 @@ function TokenSettings() {
           <p className="mb-1"><strong>{scope === 'full' ? 'A full token is the same as giving someone your password.' : 'An admin token can do almost everything you can.'}</strong></p>
           <p className="mb-1">Whoever has it can approve anything, mark issues Verified or Won't fix, confirm relationships, create briefs, change settings and the AI key, import files, delete whole projects and empty the Trash (which cannot be undone){scope === 'full' ? <>, <strong>and</strong> change your password and create or revoke tokens</> : <>. It cannot change your password or create, see or revoke tokens</>}.</p>
           <p className="mb-1">Only give it to a tool you trust completely, on a computer you control. For importing and day-to-day updates, a drafts or manager token is enough.</p>
-          <p className="mb-2">Everything it does is shown in the Change History with this token's name. If something looks wrong, come back here and press <strong>Revoke</strong> next to it: it stops working at once. Changing your password does <strong>not</strong> switch tokens off, so if you change it because something leaked, revoke the tokens here too.</p>
+          <p className="mb-2">Everything it does is shown in the Change history with this token's name. If something looks wrong, come back here and press <strong>Revoke</strong> next to it: it stops working at once. Changing your password does <strong>not</strong> switch tokens off, so if you change it because something leaked, revoke the tokens here too.</p>
           <label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} /> I understand and I trust the tool I am giving this to</label>
         </div>)}
       {err && <div ref={alert} role="alert" className="mb-2 break-words text-bad">{err}</div>}

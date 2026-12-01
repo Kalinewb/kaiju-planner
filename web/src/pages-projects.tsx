@@ -70,7 +70,7 @@ export function Projects() {
   const items = (ov.data ?? []).filter((x) => !q || (x.project.title + x.project.data.description).toLowerCase().includes(q.toLowerCase()));
   return (
     <>
-      <PageHeader title="My Projects" actions={<LinkButton to="/projects/new" variant="primary">New project</LinkButton>} />
+      <PageHeader title="My projects" actions={<LinkButton to="/projects/new" variant="primary">New project</LinkButton>} />
       <input aria-label="Search projects" placeholder="Search projects…" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 max-w-sm" />
       {!ov.data ? <LoadState error={ov.error} onRetry={ov.reload} />
         : ov.data.length === 0 && !q ? <Empty><p className="mb-3">You have no projects yet. Start one for the thing you want to build.</p><Button variant="primary" className="min-h-11" onClick={() => nav('/projects/new')}>New project</Button></Empty>
@@ -156,7 +156,7 @@ export function ProjectDashboard() {
   };
   return (
     <>
-      <PageHeader title={project.title} help={project.data.vision || project.data.description || 'No description yet. Add one in Project Definition.'}
+      <PageHeader title={project.title} help={project.data.vision || project.data.description || 'No description yet. Add one in Project definition.'}
         actions={<StatusControl entity={project} label={false} onChanged={() => reload()} />} />
       {!project.approved && <div className="mb-4 rounded-lg bg-warn-soft px-3 py-2 text-warn">The project definition has not been approved yet. <Link className="underline" to={`/p/${project.id}/definition`}>Review it</Link></div>}
       {project.approved && hasUnapprovedChanges(project) && <div className="mb-4 rounded-lg bg-warn-soft px-3 py-2 text-warn">The project definition has edits you have not approved. <Link className="underline" to={`/p/${project.id}/definition`}>Review them</Link></div>}
@@ -205,7 +205,7 @@ export function Definition() {
   const answered = KINDS.project.fields.filter((f) => (project.data[f.key] ?? '').trim()).length;
   return (
     <>
-      <PageHeader title="Project Definition" help="The foundation of the project. Leave anything you do not know yet empty. It will show as 'Not answered yet'." />
+      <PageHeader title="Project definition" help="The foundation of the project. Leave anything you do not know yet empty. It will show as 'Not answered yet'." />
       <Card className="mb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div><span className="font-medium">{answered} of {KINDS.project.fields.length} questions answered.</span>{' '}

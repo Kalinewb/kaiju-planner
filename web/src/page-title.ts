@@ -22,6 +22,9 @@ const PAGES: Record<string, string> = {
 /** The name a project page goes by, so that links to it say the same as its tab. */
 export const pageName = (page: string): string => PAGES[page] ?? page;
 
+/** The name a page outside a project goes by ("/projects", "/trash/", "/"), or undefined when there is none. */
+export const appPageName = (pathname: string): string | undefined => APP_PAGES[pathname.split('/').filter(Boolean).join('/')];
+
 /** Which records an address is about, so that their names can be looked up. */
 export function routeParts(pathname: string): { pid?: string; nid?: string; fid?: string; page: string } {
   const path = pathname.split('/').filter(Boolean);

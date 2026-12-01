@@ -25,7 +25,7 @@ test('the sidebar is the only scroll area: the tree has no box with its own scro
 test('every link below the tree is still in the sidebar, which scrolls on phones and desktops', () => {
   const aside = app.slice(app.indexOf('<aside'), app.indexOf('</aside>'));
   const after = aside.slice(aside.indexOf('<SidebarTree'));
-  for (const w of ['Project Definition', 'Whole project', 'Features', 'Roadmap', 'Technical Debt', 'Change History', 'Planning Assistant', 'Log out']) assert.ok(after.includes(w), `${w} comes after the tree`);
+  for (const w of ['Project definition', 'Whole project', 'Features', 'Roadmap', 'Technical debt', 'Change history', 'Planning assistant', 'Log out']) assert.ok(after.includes(w), `${w} comes after the tree`);
   const open = aside.split('\n')[0];
   for (const c of ['fixed', 'inset-y-0', 'overflow-y-auto', 'md:h-screen']) assert.ok(open.split(/[\s"']+/).includes(c), `sidebar has ${c}`);
 });

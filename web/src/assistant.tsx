@@ -101,7 +101,7 @@ function Conversation() {
   if (!st.data) return <LoadState error={st.error} onRetry={() => { st.reload(); hist.reload(); }} />;
   return (
     <>
-      <PageHeader title="Planning Assistant" help="Talk through an idea with Claude. It asks questions and makes suggestions. It cannot approve or change anything. You decide what to keep."
+      <PageHeader title="Planning assistant" help="Talk through an idea with Claude. It asks questions and makes suggestions. It cannot approve or change anything. You decide what to keep."
         actions={msgs.length > 0 && <Button variant="ghost" onClick={() => setAskClear(true)}>Clear conversation</Button>} />
       {!st.data.enabled ? (
         <Card><p className="mb-2">The assistant is switched off. The planner works fully without it.</p><p className="text-sm text-muted">To use it you need your own Anthropic API key. Add it in <Link className="text-accent underline" to="/settings">Settings</Link>, where you can also see what is sent to Anthropic.</p></Card>
