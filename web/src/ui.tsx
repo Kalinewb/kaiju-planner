@@ -89,7 +89,7 @@ export function LoadState({ error, onRetry, children }: { error: string | null; 
   return (
     <div role="alert" className="rounded-xl border border-line bg-panel p-5">
       <p>{error}</p>
-      {onRetry && <Button variant="primary" className="mt-3 min-h-11" onClick={onRetry}>Try again</Button>}
+      {onRetry && <Button type="button" variant="primary" className="mt-3 min-h-11" onClick={onRetry}>Try again</Button>}
       {children}
     </div>
   );

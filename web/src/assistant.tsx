@@ -5,6 +5,7 @@ import { api } from './api.ts';
 import type { Proposal } from './api.ts';
 import { Button, Card, Confirm, PageHeader, useAsync, useUnsaved, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
+import { dismiss as closeToast, toast } from './toast.tsx';
 
 /** `proposals` keeps its places: a dismissed one becomes null, so the cards after it keep what they know. */
 interface Msg { id: string; role: 'user' | 'assistant'; content: string; proposals?: (Proposal | null)[] }
@@ -50,6 +51,7 @@ function Conversation() {
   const unsentCount = useRef(0);
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [askClear, setAskClear] = useState(false);
+  const clearing = useRef(false); const clearFailure = useRef(0);
   const end = useRef<HTMLDivElement>(null);
   useUnsaved(!!text.trim());
   // Each message once: the saved history sets the order, and the copy held here wins, as it has the proposals.
@@ -69,6 +71,19 @@ function Conversation() {
       setLocal((l) => [...l.filter((x) => x !== unsent), { ...unsent, id: r.user_id }, { id: r.reply_id, role: 'assistant', content: r.reply, proposals: r.proposals }]);
     } catch (x) { setErr((x as Error).message); setLocal((l) => l.filter((y) => y !== unsent)); setText(m); }
     finally { setBusy(false); }
+  }
+
+  /** If it fails, the question stays open and every message stays on screen. */
+  async function clear() {
+    if (clearing.current) return;
+    clearing.current = true;
+    closeToast(clearFailure.current); // the message about an earlier try
+    try {
+      await api.aiClear(project.id);
+      setCleared((c) => new Set([...c, ...msgs.map((m) => m.id)])); hist.reload(); setAskClear(false);
+    } catch (x) {
+      clearFailure.current = toast(`The conversation was not cleared. ${(x as Error).message} If it keeps happening, reload the page and try again.`, { tone: 'bad' });
+    } finally { clearing.current = false; }
   }
 
   const dismiss = (id: string, n: number) => setLocal((l) => l.map((x) => (x.id === id ? { ...x, proposals: x.proposals!.map((p, i) => (i === n ? null : p)) } : x)));
@@ -102,7 +117,7 @@ function Conversation() {
           </form>
           <p className="mt-1 text-xs text-muted">Ctrl+Enter sends.</p>
         </>)}
-      {askClear && <Confirm danger title="Clear this conversation?" confirmLabel="Clear" body="Only the chat is removed. Features you kept as drafts stay." onConfirm={async () => { await api.aiClear(project.id); setCleared((c) => new Set([...c, ...msgs.map((m) => m.id)])); hist.reload(); setAskClear(false); }} onCancel={() => setAskClear(false)} />}
+      {askClear && <Confirm danger title="Clear this conversation?" confirmLabel="Clear" body="Only the chat is removed. Features you kept as drafts stay." onConfirm={clear} onCancel={() => setAskClear(false)} />}
     </>
   );
 }

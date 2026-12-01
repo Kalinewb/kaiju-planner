@@ -1,9 +1,9 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { pathTo } from '../../shared/tree.ts';
 import { api } from './api.ts';
-import { Button, cx, useAsync, useUnsaved } from './ui.tsx';
-import { toast } from './toast.tsx';
+import { Button, cx, LoadState, useAsync, useUnsaved } from './ui.tsx';
+import { dismiss, toast } from './toast.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 
@@ -56,8 +56,12 @@ export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, classNa
 export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { project } = useProject();
   const scope = useScope();
-  const parts = useAsync(() => (open ? api.list({ project: project.id, kind: 'part' }) : Promise.resolve([])), [open, project.id]);
+  // Null until the list has been read, so that a failed read is not taken for a project without components.
+  const parts = useAsync(() => (open ? api.list({ project: project.id, kind: 'part' }) : Promise.resolve(null)), [open, project.id]);
   const [kind, setKind] = useState<QuickKind>('feature'); const [title, setTitle] = useState(''); const [part, setPart] = useState(scope.nodeId ?? '');
+  const [busy, setBusy] = useState(false);
+  // A second Enter can arrive before the screen shows that the first is being saved.
+  const sending = useRef(false); const failure = useRef(0);
   const nav = useNavigate();
   const note = useId();
   // Closing the dialog keeps the title for next time; choosing "Discard changes" when a page is left empties and closes it.
@@ -66,22 +70,27 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
   const P = parts.data ?? [];
   const options = P.map((p) => ({ id: p.id, label: pathTo(P, p.id).map((x) => x.title).join(' › ') })).sort((a, b) => a.label.localeCompare(b.label));
   async function add() {
-    if (!title.trim()) return;
+    if (!title.trim() || sending.current) return;
+    sending.current = true; setBusy(true);
+    dismiss(failure.current); // the message about an earlier try
     try {
       const e = await createQuick(project.id, kind, title, part);
       toast(`Added ${LABEL[kind].toLowerCase()} "${e.title}"`, { action: { label: 'Open', run: () => nav(kind === 'feature' ? `/p/${project.id}/features/${e.id}` : kind === 'issue' ? `/p/${project.id}/issues` : `/p/${project.id}/tasks`) } });
       setTitle(''); onClose();
-    } catch (x) { toast((x as Error).message, { tone: 'bad' }); }
+    } catch (x) { failure.current = toast((x as Error).message, { tone: 'bad' }); } finally { sending.current = false; setBusy(false); }
   }
+  const unlisted = !parts.data;
+  const failed = unlisted && !!parts.error;
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[14vh]" onClick={onClose} role="dialog" aria-modal="true" aria-label="Quick add">
       <form className="w-full max-w-lg space-y-3 rounded-xl border border-line bg-panel p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); add(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
         <div className="flex gap-1 rounded-lg bg-sunken p-1" role="radiogroup" aria-label="What to add">{(['feature', 'issue', 'task'] as QuickKind[]).map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={cx('flex-1 rounded-md px-3 py-1.5 text-sm', kind === k ? 'bg-panel font-medium shadow-sm' : 'text-muted')}>{LABEL[k]}</button>)}</div>
-        <input autoFocus aria-label="Title" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input autoFocus readOnly={busy} aria-label="Title" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} />
         {kind === 'feature' && <p id={note} className="text-sm text-muted">{IDEA_NOTE}</p>}
-        <div><label htmlFor="qa-part" className="mb-1 block text-sm text-muted">Where does it belong?</label>
-          <select id="qa-part" value={part} onChange={(e) => setPart(e.target.value)}><option value="">The whole project</option>{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>
-        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!title.trim()}>Add {LABEL[kind].toLowerCase()}</Button></div>
+        {failed && <LoadState error={`Could not load the list of components. ${parts.error}`} onRetry={parts.reload}>{!part && <p className="mt-2 text-sm text-muted">You can still add this to the whole project.</p>}</LoadState>}
+        {(!failed || part) && <div><label htmlFor="qa-part" className="mb-1 block text-sm text-muted">Where does it belong?</label>
+          <select id="qa-part" value={part} onChange={(e) => setPart(e.target.value)}><option value="">The whole project</option>{unlisted && part && <option value={part}>The component you chose</option>}{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>}
+        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !title.trim()}>Add {LABEL[kind].toLowerCase()}</Button></div>
       </form>
     </div>
   );
