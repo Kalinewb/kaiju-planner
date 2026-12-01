@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
-import { QA_LABEL, QA_STATES, newItem, parseItems, parseRuns, tally, checksFromDesign } from '../../shared/qa.ts';
-import type { QaItem, QaRun, QaState } from '../../shared/qa.ts';
+import { QA_LABEL, QA_STATES, newItem, parseItems, parseRuns, tally, checksFromDesign, removeCheck, restoreCheck } from '../../shared/qa.ts';
+import type { QaItem, QaRun, QaState, RemovedCheck } from '../../shared/qa.ts';
 import { lines } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { parseElements } from '../../shared/uikit.ts';
@@ -68,6 +68,24 @@ async function markReported(qaId: string, checkId: string) {
   onScreen.get(qaId)!(checkId);
 }
 
+/** How to bring back a removed check in the checklist that is on screen, by checklist id. */
+const putBackOnScreen = new Map<string, (r: RemovedCheck) => void>();
+
+/** Undo for a removed check: into the newest version of its checklist, which may have changed or left the screen since. */
+async function putBack(qaId: string, removed: RemovedCheck) {
+  try {
+    const here = putBackOnScreen.get(qaId);
+    if (here) { here(removed); toast('Check restored.'); return; }
+    await qaSaves.finish(qaId);
+    const read = (await api.get(qaId)).entity;
+    const items = safeItems(qaSaves.current(read).data.items);
+    qaSaves.save(qaId, { data: { items: JSON.stringify(restoreCheck(items, removed)) } });
+    toast('Check restored.');
+  } catch (x) {
+    toast(x instanceof ApiError && x.status === 404 ? 'The check could not be restored, because this checklist is no longer there. If it was deleted, restore it from the Trash.' : 'The check could not be restored. Check your connection and press Undo again, or add it as a new check.', { tone: 'bad' });
+  }
+}
+
 /** The form on screen that holds typed text, so that replacing it can ask first. */
 type Typing = RefObject<Form | null>;
 function useTyping(typing: Typing, text: string) {
@@ -122,10 +140,17 @@ function Detail({ qa, parts, feats, typing, onChanged }: { qa: Entity; parts: En
   const set = (id: string, patch: Partial<QaItem>) => change(items.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   const addLines = (text: string) => { const ls = text.split('\n').map((l) => l.trim()).filter(Boolean); if (ls.length) change([...items, ...ls.map(newItem)]); setDraft(''); };
   const move = (i: number, d: number) => { const n = [...items]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; change(n); };
+  const removeOne = (id: string) => {
+    const r = removeCheck(items, id);
+    if (!r) return;
+    change(r.items);
+    toast('Check removed.', { action: { label: 'Undo', run: () => putBack(qa.id, r.removed) } });
+  };
   const t = tally(items);
   useLayoutEffect(() => {
     onScreen.set(qa.id, (checkId) => { const next = withIssueNote(latest.current, checkId); if (next) change(next); });
-    return () => { onScreen.delete(qa.id); };
+    putBackOnScreen.set(qa.id, (r) => change(restoreCheck(latest.current, r)));
+    return () => { onScreen.delete(qa.id); putBackOnScreen.delete(qa.id); };
   });
 
   // After a failure the checklist is read again: the change may have reached the planner although its answer did not reach us.
@@ -221,7 +246,7 @@ function Detail({ qa, parts, feats, typing, onChanged }: { qa: Entity; parts: En
                   <button className={cx('px-1 text-sm pointer-coarse:min-w-11', it.note ? 'text-accent' : 'text-muted')} aria-label="Note" title="Note" onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; })}>💬</button>
                   <button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button>
                   <button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === items.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
-                  <button className="px-1 text-muted hover:text-bad pointer-coarse:min-w-11" aria-label="Remove check" onClick={() => change(items.filter((x) => x.id !== it.id))}>×</button>
+                  <button className="px-1 text-muted hover:text-bad pointer-coarse:min-w-11" aria-label="Remove check" onClick={() => removeOne(it.id)}>×</button>
                 </div>
               </div>
               {(open.has(it.id) || it.note) && <input aria-label="Note for this check" className="mt-1 text-sm" placeholder="What happened, what you saw…" value={it.note} onChange={(e) => set(it.id, { note: e.target.value })} />}

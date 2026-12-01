@@ -79,3 +79,21 @@ export function checksFromDesign(pageName: string, els: El[], nameOfPage: (v: st
   }
   return out;
 }
+
+/** A check taken out of a list, with the place it had. */
+export interface RemovedCheck { item: QaItem; index: number }
+
+/** The list without one check, and what is needed to put it back; nothing if there is no such check. */
+export function removeCheck(items: QaItem[], id: string): { items: QaItem[]; removed: RemovedCheck } | undefined {
+  const index = items.findIndex((i) => i.id === id);
+  if (index < 0) return;
+  return { items: items.filter((_, n) => n !== index), removed: { item: items[index], index } };
+}
+
+/** The list with a removed check back at its old place (or last, if the list has become shorter). Already there: unchanged. */
+export function restoreCheck(items: QaItem[], removed: RemovedCheck): QaItem[] {
+  if (items.some((i) => i.id === removed.item.id)) return items;
+  const next = [...items];
+  next.splice(Math.min(removed.index, next.length), 0, { ...removed.item });
+  return next;
+}
