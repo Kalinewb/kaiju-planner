@@ -205,8 +205,13 @@ export class Store {
     if (e.kind === 'page') this.checkElements(data);
     if (e.kind === 'qa') this.checkItems(data);
     if (e.kind === 'shot') this.checkFile(data);
+    // The app's editor sends every field, so who wrote one changes only when its value does, or when the caller says so
     const prov = { ...e.prov };
-    for (const k of Object.keys(incoming)) prov[k] = patch.prov?.[k] ?? 'user';
+    for (const k of Object.keys(incoming)) {
+      const said = patch.prov?.[k];
+      if (said) prov[k] = said;
+      else if ((before[k] ?? '') !== data[k]) prov[k] = 'user';
+    }
     const flags = { ...e.flags };
     for (const [k, v] of Object.entries(patch.flags ?? {})) { if (v) flags[k] = v; else delete flags[k]; }
     const title = data[def.titleField] ?? '';
