@@ -36,3 +36,36 @@ export function hiddenWarning(hidden: number): string {
   if (!hidden) return '';
   return `${hidden} of them ${hidden === 1 ? 'is' : 'are'} not shown in the list right now. To check ${hidden === 1 ? 'it' : 'them'} first, press Cancel, then use Show more, or clear the search and filters.`;
 }
+
+/** One thing to put back after saying no. */
+export type Undo = { title: string; run: () => Promise<unknown> };
+
+// The server's answer when the item is back already (server/store.ts): nothing is left to do for it.
+const alreadyBack = (x: unknown) => (x as { status?: unknown } | null)?.status === 409 && (x as Error).message === 'That item was already restored.';
+
+/** Runs every undo, in order, even after one fails. Returns the titles of those that could not be put back. */
+export async function runUndos(undos: Undo[]): Promise<string[]> {
+  const failed: string[] = [];
+  for (const u of undos) { try { await u.run(); } catch (x) { if (!alreadyBack(x)) failed.push(u.title); } }
+  return failed;
+}
+
+const named = (titles: string[]) => {
+  const q = titles.map((t) => `"${t}"`);
+  return q.length > 1 ? `${q.slice(0, -1).join(', ')} and ${q[q.length - 1]}` : q[0];
+};
+
+/**
+ * Said when Undo did not bring everything back: which items, and what to do next. `trashed` went to the Trash;
+ * `rejected` are features, which are only marked Rejected and so are not in the Trash. Empty when nothing failed.
+ */
+export function undoProblem(trashed: string[], rejected: string[]): string {
+  const all = [...trashed, ...rejected];
+  if (!all.length) return '';
+  // Items are named again in a step only when the two kinds need different steps.
+  const these = (t: string[]) => (t.length < all.length ? named(t) : t.length === 1 ? 'it' : 'them');
+  const steps: string[] = [];
+  if (trashed.length) steps.push(`restore ${these(trashed)} from the Trash`);
+  if (rejected.length) steps.push(`open ${these(rejected)} in Features and change the status back from Rejected`);
+  return `Could not bring back ${named(all)}. Check your connection, then ${steps.join(', and ')}.`;
+}

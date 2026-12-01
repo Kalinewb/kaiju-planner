@@ -3,9 +3,10 @@ import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
-import { DRAFTS_PER_PAGE, allPicked, hiddenWarning, pageGroup, selection, toggleShown } from '../../shared/needsPage.ts';
+import { DRAFTS_PER_PAGE, allPicked, hiddenWarning, pageGroup, runUndos, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
 import { api } from './api.ts';
 import type { AttentionItem } from './api.ts';
+import type { Undo } from '../../shared/needsPage.ts';
 import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, cx, useAsync, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { toast } from './toast.tsx';
@@ -94,16 +95,24 @@ export function NeedsYou() {
   }
 
   /** Saying no: a feature is marked Rejected (kept, so you remember you said no); anything else goes to the Trash. Both can be undone. */
-  async function rejectOne(d: AttentionItem): Promise<() => Promise<void>> {
-    if (d.kind === 'feature') { const before = d.status; await api.setStatus(d.id, 'Rejected'); return async () => { await api.setStatus(d.id, before); }; }
-    const r = await api.remove(d.id, false, 'Not wanted (from Needs you)'); return async () => { await api.restore(r.trash_id); };
+  async function rejectOne(d: AttentionItem): Promise<Undo & { feature: boolean }> {
+    const title = d.title || 'Untitled';
+    if (d.kind === 'feature') { const before = d.status; await api.setStatus(d.id, 'Rejected'); return { title, feature: true, run: () => api.setStatus(d.id, before) }; }
+    const r = await api.remove(d.id, false, 'Not wanted (from Needs you)'); return { title, feature: false, run: () => api.restore(r.trash_id) };
+  }
+  // The message is a toast because Undo can be pressed after leaving this page.
+  async function undoNo(undos: (Undo & { feature: boolean })[]) {
+    const problem = undoProblem(await runUndos(undos.filter((u) => !u.feature)), await runUndos(undos.filter((u) => u.feature)));
+    att.reload();
+    if (problem) toast(problem, { tone: 'bad', ms: 60_000 });
+    else toast(undos.length === 1 ? `Brought back "${undos[0].title}"` : `Brought back ${undos.length} items`);
   }
   async function reject(items: AttentionItem[]) {
     setAskReject(false); setErr(''); setMsg('');
-    const undo: (() => Promise<void>)[] = []; const failed: string[] = [];
+    const undo: (Undo & { feature: boolean })[] = []; const failed: string[] = [];
     for (const d of items) { try { undo.push(await rejectOne(d)); } catch (x) { failed.push(`${d.title || 'Untitled'} (${(x as Error).message})`); } }
     setPicked((s) => { const n = new Set(s); for (const d of items) n.delete(d.id); return n; }); att.reload();
-    if (undo.length) toast(undo.length === 1 ? `Said no to "${items[0].title || 'Untitled'}"` : `Said no to ${undo.length} items`, { action: { label: 'Undo', run: async () => { for (const u of undo) { try { await u(); } catch { /* already restored */ } } att.reload(); } } });
+    if (undo.length) toast(undo.length === 1 ? `Said no to "${items[0].title || 'Untitled'}"` : `Said no to ${undo.length} items`, { action: { label: 'Undo', run: () => undoNo(undo) } });
     if (failed.length) setErr('Could not reject: ' + failed.join('; '));
   }
   async function approveOne(d: AttentionItem) {
