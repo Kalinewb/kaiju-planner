@@ -17,10 +17,7 @@ const KIND_LABEL: Record<string, string> = { project: 'Project definition', part
 
 /** Where a row on Needs you leads: to the record itself. */
 export function needsPath(pid: string, it: Pick<AttentionItem, 'id' | 'kind' | 'part_id'>): string {
-  // A screen page that belongs to no component has no page of its own.
-  if (it.kind === 'page' && !it.part_id) return `/p/${pid}`;
-  // test/needs-retest.test.ts reads the issue address from this file.
-  return it.kind === 'issue' ? `/p/${pid}/issues?issue=${it.id}` : openUrl({ id: it.id, kind: it.kind, project_id: pid, data: { part_id: it.part_id } });
+  return openUrl({ id: it.id, kind: it.kind, project_id: pid, data: { part_id: it.part_id } });
 }
 
 /** One row under "Decisions and questions", here and on the Dashboard. The title opens the record itself. */
@@ -39,7 +36,7 @@ export function RetestList({ items, to, where }: { items: AttentionItem[]; to: (
   return (
     <section className="mt-8" aria-labelledby="retest-heading">
       <h2 id="retest-heading" className="font-semibold">Fixes to retest <span className="text-muted">({items.length})</span></h2>
-      <p className="mb-2 mt-1 max-w-2xl text-sm text-muted">These problems are marked as fixed, but not checked yet. Open one and try again what went wrong. If it works now, set its status to Verified. If not, set it back to Open. Only you can verify a fix.</p>
+      <p className="mb-2 mt-1 max-w-2xl text-sm text-muted">These problems are marked as fixed, but not checked yet. To check one, open it and try again what went wrong. Anyone who has tried it can set its status to Verified if it works now, or back to Open if it does not. Nothing else waits on this.</p>
       {items.length === 0 ? <Card><p className="text-muted">No fixes are waiting for your retest.</p></Card> : (
         <Card className="!p-0">
           <ul className="divide-y divide-line">{items.map((d) => (

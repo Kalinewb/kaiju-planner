@@ -4,12 +4,13 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import ts from 'typescript';
 import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
+import { draw } from './fake-page.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -68,7 +69,7 @@ test('retest group: explains itself and says when nothing is waiting', () => {
   const html = render([]);
   assert.match(html, /Fixes to retest/);
   assert.match(html, /marked as fixed, but not checked yet/);
-  assert.match(html, /Only you can verify a fix/);
+  assert.match(html, /Anyone who has tried it can set its status to Verified if it works now, or back to Open if it does not\. Nothing else waits on this\./);
   assert.match(html, /No fixes are waiting for your retest\./);
   assert.ok(!html.includes('<a '));
 });
@@ -84,10 +85,23 @@ test('retest group: each issue is a finger-sized link that opens it, with no id 
   assert.ok(!html.includes('No fixes are waiting'));
 });
 
-test('retest group: Needs you shows it, and the Issues page opens the issue a link names', () => {
+test('retest group: Needs you shows it, and the Issues page opens the issue a link names', async (t) => {
+  const { store, pid } = mk();
+  const part = store.create({ kind: 'part', project_id: pid, data: { name: 'Core' } });
+  const issue = (name: string, status: string, part_id: string) => { const i = store.create({ kind: 'issue', project_id: pid, data: { name, part_id } }); store.setStatus(i.id, status); return i; };
+  const inPart = issue('Crash on start', 'Fixed (needs retest)', part.id);
+  const loose = issue('Typo on login', 'Fixed (needs retest)', '');
+  issue('Still broken', 'Open', part.id);
+  const { NeedsYou } = await import(page);
+  const screen = createElement(MemoryRouter, null, createElement(Routes, null,
+    createElement(Route, { element: createElement(Outlet, { context: { project: store.get(pid) } }) }, createElement(Route, { path: '*', element: createElement(NeedsYou) }))));
+  const box = await draw(t, screen, (url) => (url.includes('/attention') ? store.attention(pid) : store.list({ project_id: pid, kind: 'part' })));
+  const group = box.all().find((n) => n.attributes['aria-labelledby'] === 'retest-heading');
+  assert.ok(group, 'Needs you shows the retest group');
+  const links = group.all().filter((n) => n.nodeName === 'A');
+  assert.deepEqual(links.map((n) => n.attributes.href).sort(), [inPart, loose].map((i) => `/p/${pid}/issues?issue=${i.id}`).sort());
+  assert.match(links.find((n) => n.attributes.href.endsWith(inPart.id))!.textContent, /Crash on start.*Core/);
   const src = (f: string) => readFileSync(new URL(`../web/src/${f}`, import.meta.url), 'utf8');
-  assert.match(src('needs.tsx'), /<RetestList items=\{a\.retest\} to=\{pathOf\}/);
-  assert.match(src('needs.tsx'), /it\.kind === 'issue' \? `\/p\/\$\{pid\}\/issues\?issue=\$\{it\.id\}`/);
   assert.match(src('issues.tsx'), /search\.get\('issue'\)/);
   assert.match(src('issues.tsx'), /setDrawer\(found\)/);
 });

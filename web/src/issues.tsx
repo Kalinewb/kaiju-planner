@@ -71,7 +71,7 @@ export function IssuesPage() {
   if (!rows.data || !parts.data || !feats.data) return <LoadState error={rows.error ?? parts.error ?? feats.error} onRetry={() => { for (const x of [rows, parts, feats]) x.reload(); }} />;
   return (
     <>
-      <PageHeader title="Issues" help="Something wrong, with what happened and a suggested fix. Claude can read these when you ask it to, and can report issues it finds. Only you can verify a fix."
+      <PageHeader title="Issues" help="Something wrong, with what happened and a suggested fix. Claude can read these when you ask it to, and can report issues it finds. A fix marked Fixed (needs retest) is not checked yet. Anyone who has tried it can set the issue to Verified if it works now, or back to Open if it does not. Nothing else waits on this."
         actions={<><CopyButton load={async () => (await api.issuesBrief(project.id, briefParams)).markdown}>Copy as Markdown for Claude Code</CopyButton><Button variant="primary" onClick={() => setDrawer('new')}>Report an issue</Button></>} />
       {linked && !found && <div role="alert" className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">That issue is not here any more. It may be in the <Link className="inline-flex min-h-11 items-center underline" to="/trash">Trash</Link>.</div>}
       <QuickAdd kinds={['issue']} className="mb-3" />
