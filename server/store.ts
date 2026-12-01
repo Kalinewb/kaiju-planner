@@ -512,9 +512,16 @@ export class Store {
   }
 
   // ---------- ordering ----------
+  /** All or nothing: if one of the ids is not a record any more, no position changes. */
   reorder(ids: string[]) {
     const st = this.db.prepare('UPDATE entities SET sort=? WHERE id=?');
-    ids.forEach((id, i) => st.run(i + 1, id));
+    this.db.exec('BEGIN');
+    try {
+      ids.forEach((id, i) => {
+        if (!st.run(i + 1, id).changes) throw new HttpError(400, 'Some of these items no longer exist. Reload the page and try again.');
+      });
+      this.db.exec('COMMIT');
+    } catch (err) { this.db.exec('ROLLBACK'); throw err; }
   }
 
   // ---------- what needs the owner ----------

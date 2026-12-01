@@ -62,6 +62,8 @@ Removing a single **comment** or **relationship** (*Remove* on the Dependencies 
 
 On the **Roadmap**, **✕** beside a feature takes it out of that phase (the feature itself stays). *Undo* puts it back, and so does *Restore* on the Trash page. If confirming or removing a relationship, or marking a phase as completed, does not work (for example on a weak phone connection), the page says what failed: check your connection, then try again.
 
+A change of order (moving a roadmap phase or a design page) is saved completely or not at all. If something in that list was deleted elsewhere in the meantime, for example in another tab or by Claude Code, the order stays as it was: reload the page and try again.
+
 Deleting a project also keeps its **Planning Assistant** chat: restore the project and the conversation is back. Emptying the trash removes it for good. Projects deleted before this was added come back without their chat.
 
 ## Adding things fast, QA and Looks
