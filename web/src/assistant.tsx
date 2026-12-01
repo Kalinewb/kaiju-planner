@@ -6,7 +6,8 @@ import type { Proposal } from './api.ts';
 import { Button, Card, Confirm, PageHeader, useAsync, useUnsaved, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 
-interface Msg { role: 'user' | 'assistant'; content: string; proposals?: Proposal[] }
+/** `proposals` keeps its places: a dismissed one becomes null, so the cards after it keep what they know. */
+interface Msg { id: string; role: 'user' | 'assistant'; content: string; proposals?: (Proposal | null)[] }
 const label = (k: string) => KINDS.feature.fields.find((f) => f.key === k)?.label ?? k;
 
 function ProposalCard({ p, pid, onDismiss }: { p: Proposal; pid: string; onDismiss: () => void }) {
@@ -34,24 +35,43 @@ function ProposalCard({ p, pid, onDismiss }: { p: Proposal; pid: string; onDismi
 
 export function Assistant() {
   const { project } = useProject();
+  // Another project starts afresh, so nothing held on screen can show under it.
+  return <Conversation key={project.id} />;
+}
+
+function Conversation() {
+  const { project } = useProject();
   const st = useAsync(() => api.aiStatus(), []);
   const hist = useAsync(() => api.aiHistory(project.id), [project.id]);
+  // What was sent since this page opened. The planner saves it too, under the same ids.
   const [local, setLocal] = useState<Msg[]>([]);
+  // Cleared messages stay hidden even if reading the history again fails.
+  const [cleared, setCleared] = useState<ReadonlySet<string>>(new Set());
+  const unsentCount = useRef(0);
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [askClear, setAskClear] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   useUnsaved(!!text.trim());
-  const msgs: Msg[] = [...(hist.data ?? []).map((m) => ({ role: m.role, content: m.content })), ...local];
+  // Each message once: the saved history sets the order, and the copy held here wins, as it has the proposals.
+  const saved: Msg[] = hist.data ?? [];
+  const held = new Map(local.map((m) => [m.id, m]));
+  const savedIds = new Set(saved.map((m) => m.id));
+  const msgs = [...saved.map((m) => held.get(m.id) ?? m), ...local.filter((m) => !savedIds.has(m.id))].filter((m) => !cleared.has(m.id));
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs.length, busy]);
 
   async function send() {
     const m = text.trim(); if (!m || busy) return;
     setBusy(true); setErr(''); setText('');
-    setLocal((l) => [...l, { role: 'user', content: m }]);
-    try { const r = await api.aiChat(project.id, m); setLocal((l) => [...l, { role: 'assistant', content: r.reply, proposals: r.proposals }]); }
-    catch (x) { setErr((x as Error).message); setLocal((l) => l.slice(0, -1)); setText(m); }
+    const unsent: Msg = { id: `unsent-${++unsentCount.current}`, role: 'user', content: m };
+    setLocal((l) => [...l, unsent]);
+    try {
+      const r = await api.aiChat(project.id, m);
+      setLocal((l) => [...l.filter((x) => x !== unsent), { ...unsent, id: r.user_id }, { id: r.reply_id, role: 'assistant', content: r.reply, proposals: r.proposals }]);
+    } catch (x) { setErr((x as Error).message); setLocal((l) => l.filter((y) => y !== unsent)); setText(m); }
     finally { setBusy(false); }
   }
+
+  const dismiss = (id: string, n: number) => setLocal((l) => l.map((x) => (x.id === id ? { ...x, proposals: x.proposals!.map((p, i) => (i === n ? null : p)) } : x)));
 
   if (!st.data) return <LoadState error={st.error} onRetry={() => { st.reload(); hist.reload(); }} />;
   return (
@@ -65,11 +85,11 @@ export function Assistant() {
           <p className="mb-3 rounded-lg bg-sunken px-3 py-2 text-xs text-muted">Your messages and a summary of this project are sent to Anthropic to get an answer. Claude's replies are suggestions, not decisions. Draft proposals that you do not keep disappear when you leave this page.</p>
           <div className="mb-4 space-y-3">
             {msgs.length === 0 && <Card><p className="text-muted">Try: "I want to add a notification system." Claude will ask what you have in mind before suggesting anything.</p></Card>}
-            {msgs.map((m, i) => (
-              <div key={i} className={m.role === 'user' ? 'ml-8' : 'mr-8'}>
+            {msgs.map((m) => (
+              <div key={m.id} className={m.role === 'user' ? 'ml-8' : 'mr-8'}>
                 <div className="mb-0.5 text-xs text-muted">{m.role === 'user' ? 'You' : 'Claude (suggestions only)'}</div>
                 <div className={m.role === 'user' ? 'whitespace-pre-wrap rounded-xl bg-accent-soft px-4 py-2.5' : 'whitespace-pre-wrap rounded-xl border border-line bg-panel px-4 py-2.5'}>{m.content}</div>
-                {m.proposals?.map((p, j) => <ProposalCard key={j} p={p} pid={project.id} onDismiss={() => setLocal((l) => l.map((x) => (x === m ? { ...x, proposals: x.proposals!.filter((_, n) => n !== j) } : x)))} />)}
+                {m.proposals?.map((p, j) => p && <ProposalCard key={j} p={p} pid={project.id} onDismiss={() => dismiss(m.id, j)} />)}
               </div>))}
             {busy && <p className="mr-8 text-sm text-muted" role="status">Claude is thinking…</p>}
             <div ref={end} />
@@ -82,7 +102,7 @@ export function Assistant() {
           </form>
           <p className="mt-1 text-xs text-muted">Ctrl+Enter sends.</p>
         </>)}
-      {askClear && <Confirm danger title="Clear this conversation?" confirmLabel="Clear" body="Only the chat is removed. Features you kept as drafts stay." onConfirm={async () => { await api.aiClear(project.id); setLocal([]); hist.reload(); setAskClear(false); }} onCancel={() => setAskClear(false)} />}
+      {askClear && <Confirm danger title="Clear this conversation?" confirmLabel="Clear" body="Only the chat is removed. Features you kept as drafts stay." onConfirm={async () => { await api.aiClear(project.id); setCleared((c) => new Set([...c, ...msgs.map((m) => m.id)])); hist.reload(); setAskClear(false); }} onCancel={() => setAskClear(false)} />}
     </>
   );
 }

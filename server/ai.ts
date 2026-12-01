@@ -198,9 +198,11 @@ export async function chat(db: DatabaseSync, store: Store, f: FetchLike, project
   if (!text) text = 'I did not manage to answer that. Could you rephrase it?';
   const ins = db.prepare('INSERT INTO ai_messages (id,project_id,role,content,at) VALUES (?,?,?,?,?)');
   const t = new Date().toISOString();
-  ins.run(randomUUID(), project_id, 'user', message.trim(), t);
-  ins.run(randomUUID(), project_id, 'assistant', text + (proposals.length ? `\n\n[Proposal shown: ${proposals.map((p) => p.data.name).join(', ')}]` : ''), new Date(Date.now() + 1).toISOString());
-  return { reply: text, proposals };
+  const user_id = randomUUID(), reply_id = randomUUID();
+  ins.run(user_id, project_id, 'user', message.trim(), t);
+  ins.run(reply_id, project_id, 'assistant', text + (proposals.length ? `\n\n[Proposal shown: ${proposals.map((p) => p.data.name).join(', ')}]` : ''), new Date(Date.now() + 1).toISOString());
+  // The ids let the screen tell these two apart from the rest of the saved history.
+  return { reply: text, proposals, user_id, reply_id };
 }
 
 export async function suggestLinks(db: DatabaseSync, store: Store, f: FetchLike, project_id: string) {
