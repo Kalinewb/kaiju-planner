@@ -49,4 +49,6 @@ test('README: it no longer says that only you sign off a fix', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   assert.doesNotMatch(readme, /only you (can )?(verify|sign)/i);
   assert.match(readme, /Checking a fix:.*not checked yet, and nothing else waits on it/);
+  // A manager token may reopen an issue; only Verified (and Won't fix) are refused for it.
+  assert.match(readme, /needs an \*admin\* or \*full\* token to set \*Verified\*; a \*manager\* token can set it back to \*Open\*/);
 });
