@@ -4,7 +4,7 @@ import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { AttentionItem, Summary } from './api.ts';
-import { Button, Card, Empty, FeatureBar, LinkButton, LoadState, PageHeader, StatusBadge, cx, fmtDate, useAsync, useUnsaved } from './ui.tsx';
+import { Button, Card, Empty, FeatureBar, LinkButton, LoadState, PageHeader, StatusBadge, cx, fmtDate, fmtDay, useAsync, useUnsaved } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { StatusControl } from './status.tsx';
@@ -13,6 +13,7 @@ import { progressText } from '../../shared/progress.ts';
 import { TypeBadge } from './ui.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { historyEntries } from './history-view.ts';
+import { openUrl } from './item-url.ts';
 import { DecideRow, needsPath } from './needs.tsx';
 
 function Stat({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
@@ -183,16 +184,16 @@ export function ProjectDashboard() {
           <p className="mb-2 text-xs text-muted">Taken from your own data. Nothing here is a recommendation.</p>
           <ul className="space-y-1">
             {attention.inDev.map((f) => <li key={f.id}>In development: <Link className="tap-link text-accent" to={`/p/${project.id}/features/${f.id}`}>{f.title}</Link></li>)}
-            {attention.inProgress.map((t) => <li key={t.id}>Task in progress: {t.title}</li>)}
+            {attention.inProgress.map((t) => <li key={t.id}>Task in progress: <Link className="tap-link text-accent" to={openUrl(t)}>{t.title}</Link></li>)}
             {attention.noTasks.map((f) => <li key={f.id}>Approved, no tasks yet: <Link className="tap-link text-accent" to={`/p/${project.id}/features/${f.id}`}>{f.title}</Link></li>)}
             {!attention.inDev.length && !attention.inProgress.length && !attention.noTasks.length && <li className="text-muted">Nothing right now.</li>}
           </ul>
         </Card>
         <Card><h2 className="mb-2 font-semibold">Upcoming milestones</h2>
-          {upcoming.length ? <ul>{upcoming.map((p) => <li key={p.id}>{p.title}: ends {p.data.end}</li>)}</ul> : <p className="text-muted">No dates entered. Dates only appear when you add them to a roadmap phase.</p>}
+          {upcoming.length ? <ul>{upcoming.map((p) => <li key={p.id} className="wrap-anywhere">{p.title}: ends {fmtDay(p.data.end)}</li>)}</ul> : <p className="text-muted">No dates entered. Dates only appear when you add them to a roadmap phase.</p>}
         </Card>
         <Card><h2 className="mb-2 font-semibold">Recent activity</h2>
-          {s.recent.length ? <ul className="space-y-1">{s.recent.map((h) => <li key={h.id}>{h.summary} <span className="text-xs text-muted">{fmtDate(h.at)}</span></li>)}</ul> : <p className="text-muted">Nothing yet.</p>}
+          {s.recent.length ? <ul className="space-y-1">{historyEntries(s.recent).map((h) => <li key={h.id} className="wrap-anywhere">{h.text} <span className="text-xs text-muted">{h.count > 1 ? 'latest ' : ''}{fmtDate(h.at)}</span></li>)}</ul> : <p className="text-muted">Nothing yet.</p>}
         </Card>
       </div>
     </>

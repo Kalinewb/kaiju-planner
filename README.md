@@ -157,6 +157,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
 - **Screenshots** (sidebar): upload, paste or drop real screenshots next to the planned design and compare them. This page used to be called *Looks*: old links and bookmarks still open it, and checklists made earlier may still use the old name.
 - **Confirmation:** after you press *Save*, *Create* or *Approve* on a record, a short message in the bottom left corner says it worked (for example "Saved."). It disappears after a few seconds. If something goes wrong, the form shows what happened instead.
 - **Change History** (sidebar of a project, under **More**): what changed, grouped by day (*Today*, *Yesterday*, then the date), with who did it and the time. Type in the search box to find a name, a person or a day, or pick one kind of change, such as *Approved* or *Restored*; **Show everything** clears both. Tap an underlined entry to open its item (a roadmap phase, screen page, QA checklist or screenshot opens the page it is on). Entries about deleted items and relationships have no link. The page lists the 200 newest changes. Under **Recent activity** on the Overview, the AI team reports received on one day show as one line, so they do not push your own changes out.
+- **Project Dashboard:** **Needs your attention** lists work under way (tap a feature or task name to open it), **Upcoming milestones** shows roadmap phases with an end date still to come, and **Recent activity** says in plain words what changed last.
 - **Live lists:** every change refreshes all lists and counts. *Approved* (outlined) and *Completed* (solid with a tick) look different, so approved work no longer looks done.
 
 ## Keeping it clear
@@ -208,7 +209,7 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 - **Possible relationships** (Dependencies page): Claude suggests which features may be related, with its reasoning.
 - **Claude can only suggest.** Proposals are shown to you and save nothing. If you keep one it becomes a **draft** (status "Proposed", labelled *AI suggestion*, not your original words). Suggested relationships stay *possible* until you confirm them. Claude cannot approve, complete, decide, or delete anything. Changing the text of an AI-written field makes it yours; a field you save without changing stays Claude's.
 - **What is sent to Anthropic:** your messages and a summary of the current project (definition, parts, feature names and descriptions). Project text is passed as data, with instructions telling Claude to ignore any commands inside it.
-- **The key** lives in the app's database on your server, is never sent back to the browser, and is not part of exports. It *is* in the database file, so it is also in Proxmox backups of the container. Use a key with a spending limit and remove it in Settings if you stop using the assistant.
+- **The key** lives in the app's database on your server, is never sent back to the browser, and is not part of exports. It *is* in the database file, so it is also in any backup of that database, such as a Proxmox backup of the container. Use a key with a spending limit and remove it in Settings if you stop using the assistant.
 
 ## Experimental settings
 

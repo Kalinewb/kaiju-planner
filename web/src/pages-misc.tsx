@@ -143,7 +143,7 @@ function AiSettings() {
       <p className="mb-3 text-sm text-muted">The planner works fully without it. When on, Claude asks questions and makes <strong>suggestions</strong>. It cannot approve, complete, or change anything. You decide what to keep.</p>
       <div className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
         <strong>What leaves your server:</strong> the messages you write to the assistant plus a summary of the current project (definition, parts, feature names and descriptions) go to Anthropic to get an answer.
-        <strong> The key:</strong> it is stored in this app's database file on your server and never shown in the browser again. Anyone who can read the database or a Proxmox backup of this container could read it, so use a key with a spending limit and delete it here if you stop using the assistant.
+        <strong> The key:</strong> it is stored in this app's database file on your server and never shown in the browser again. Anyone who can read the database or a backup of it could read it, so use a key with a spending limit and delete it here if you stop using the assistant.
       </div>
       {a && (
         <div className="grid gap-4 md:grid-cols-2">
@@ -211,7 +211,7 @@ export function SettingsPage() {
             }} />
             {imp && <p role="status" className="w-full text-sm [overflow-wrap:anywhere]">{imp}</p>}
           </ExportButtons>
-          <p className="mt-3 text-xs text-muted">Regular backups of the whole server are done by Proxmox. Exports are for moving or keeping individual copies.</p>
+          <p className="mt-3 text-xs text-muted">Exports are your own copies, for moving or safekeeping. Keep one somewhere safe, or use your server’s own backups if it has them.</p>
         </Card>
         <Card><h2 className="mb-2 font-semibold">Change password</h2>
           <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); setMsg(''); setErr(''); try { await api.changePassword(cur, next); setMsg('Password changed. Other devices were logged out.'); setCur(''); setNext(''); } catch (x) { setErr((x as Error).message); } }}>
