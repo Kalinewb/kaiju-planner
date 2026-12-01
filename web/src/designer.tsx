@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { COND_OPS_BY_TYPE, ELEMENTS, ELEMENT_BY_TYPE, ICONS, buildDesignSpec, cleanConditions, iconGlyph, iconOf, isShown, newEl, parseElements, splitOptions, fillTokens, parseSamples, LOOKS, foldedIds, specPage } from '../../shared/uikit.ts';
 import type { El, ElementDef, Prop } from '../../shared/uikit.ts';
 import type { Entity } from '../../shared/schema.ts';
-import { api } from './api.ts';
+import { api, ApiError } from './api.ts';
 import { DEFAULT_WIDTH, loadSize, shownWidth, sizeFields } from './page-size.ts';
 import type { PageSize } from './page-size.ts';
 import { changedElsewhere, notSaved, pageSaves } from './page-saves.ts';
@@ -355,7 +355,11 @@ export function DesignPage() {
   async function movePage(d: number) {
     setMenu(null);
     const ids = pages.map((p) => p.id); const i = ids.indexOf(page!.id); const j = i + d; if (j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]]; await api.reorder(ids); all.reload();
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    setErr('');
+    // Read the pages again also after a failure: the move may have reached the planner although its answer did not reach us.
+    try { await api.reorder(ids); } catch (x) { setErr(`Could not move the page “${page!.title || 'Untitled'}”. ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}`); }
+    all.reload();
   }
   async function deletePage() { setAskDelete(false); setMenu(null); if (!page) return; try { if (!(await pageSaves.finish(page.id))) { setErr(`The page was not deleted, because your latest change to it is not saved. Press “${pageSaves.state(page.id) === 'conflict' ? 'Save mine as a copy' : 'Try again'}”, then delete the page.`); return; } await removeWithUndo(page.id, page.title); setSel(null); all.reload(); } catch (x) { setErr((x as Error).message); } }
 

@@ -92,7 +92,8 @@ export function Roadmap() {
     // The two phases trade places in the whole project's order. A component lists only some phases, so numbering just those would move the others.
     const ids = (phases.data ?? []).map((p) => p.id);
     const a = ids.indexOf(list[i].id), b = ids.indexOf(list[i + d].id); [ids[a], ids[b]] = [ids[b], ids[a]];
-    await fetch('/api/reorder', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids }) });
+    setErr('');
+    try { await api.reorder(ids); } catch (x) { setErr(`Could not move the phase "${list[i].title}". ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}`); }
     phases.reload();
   }
   // After a failure the list is read again: the change may have reached the planner although its answer did not reach us.

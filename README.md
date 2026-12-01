@@ -142,7 +142,7 @@ Removing a single **comment** or **relationship** (*Remove* on the Dependencies 
 
 On the **Roadmap**, **✕** beside a feature takes it out of that phase (the feature itself stays). *Undo* puts it back, and so does *Restore* on the Trash page. If confirming or removing a relationship, or marking a phase as completed, does not work (for example on a weak phone connection), the page says what failed: check your connection, then try again.
 
-A change of order (moving a roadmap phase or a design page) is saved completely or not at all. If something in that list was deleted elsewhere in the meantime, for example in another tab or by Claude Code, the order stays as it was: reload the page and try again.
+A change of order (moving a roadmap phase or a design page) is saved completely or not at all. If a move does not work, a message names the phase or page and says what to do, and the list is read again so that you see the order your planner has. On a weak connection, check your connection, then try again. If something in that list was deleted elsewhere in the meantime, for example in another tab or by Claude Code, the order stays as it was: reload the page and try again.
 
 Moving a phase on a component's roadmap swaps it with the neighbour shown there and leaves other phases where they were.
 
