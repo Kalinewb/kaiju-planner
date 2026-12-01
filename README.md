@@ -30,6 +30,7 @@ A project is a **tree of components**. Each component has a type you choose (Plu
 
 - **Sidebar:** the tree sits under *Structure*. Pick a component and you see **only its own** records, in tabs: *Overview*, *Features*, *Issues*, *Design*, *QA* and *Roadmap*, with *Tasks*, *Decisions*, *Docs* and *Debt* behind *More*. The rarely-needed project-wide pages are folded under *Whole project*.
 - **Roll-up:** tick *Include everything inside it* to see a component together with everything nested in it. Progress and counts on the Structure page include what is inside.
+- **Loading and long names:** if the Structure page cannot load, it says what happened and offers *Try again*. The *Map* shortens long names; hover over a box to see the full name, type and status, or open the box.
 - **Safe moves:** a component cannot be placed inside itself or its own contents. Deleting one asks first and moves what was inside it to the top level. Nothing is deleted with it.
 - **Claude Code import:** `parts` accept `type` and `parent` (by name, in any order), and phases, decisions and docs accept `part`.
 

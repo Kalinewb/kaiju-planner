@@ -172,9 +172,11 @@ function MapView({ parts, features, links, base }: { parts: Entity[]; features: 
           <defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="var(--muted)" /></marker></defs>
           {[...layout.pos.entries()].map(([id, { x, y, n }]) => {
             const p = n.part; const drafts = draftsIn(parts, features, id);
+            const full = `${p.title || 'Untitled'}, ${p.data.type || 'component'}, ${p.status}`;
             return (
-              <g key={id} transform={`translate(${x},${y})`} tabIndex={0} role="link" aria-label={`${p.title}, ${p.data.type || 'component'}, ${p.status}`} style={{ cursor: 'pointer' }}
+              <g key={id} transform={`translate(${x},${y})`} tabIndex={0} role="link" aria-label={full} style={{ cursor: 'pointer' }}
                 onClick={() => nav(`${base}/n/${id}`)} onKeyDown={(e) => { if (e.key === 'Enter') nav(`${base}/n/${id}`); }}>
+                <title>{full}</title>
                 <rect width={BW} height={BH} rx="8" fill="var(--panel)" stroke="var(--line)" />
                 <rect width="5" height={BH} rx="2" fill={DOT_FILL[p.status] ?? 'var(--line)'} />
                 <text x="14" y="15" fontSize="12.5" fontWeight="600" fill="var(--fg)">{p.title.length > 24 ? p.title.slice(0, 23) + '…' : p.title}</text>
@@ -206,13 +208,14 @@ export function Structure() {
   }
   const tab = (v: 'tree' | 'table' | 'map', label: string) => (
     <button key={v} role="tab" aria-selected={view === v} onClick={() => setViewP(v)} className={cx('rounded-md px-3 py-1 text-sm', view === v ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:text-fg')}>{label}</button>);
+  if (!d.loaded || !links.data) return <LoadState error={d.error ?? links.error} onRetry={() => { d.reload(); links.reload(); }} />;
   return (
     <>
       <PageHeader title="Structure" help="The building blocks of your project, nested as deeply as you need: for example a plugin, its subplugins, and their addons and integrations. Open one to see only its own features, tasks and roadmap."
         actions={<Button variant="primary" onClick={() => setDrawer({ initial: { type: 'Plugin' } })}>Add top-level component</Button>} />
       <div className="mb-3 flex items-center gap-1 rounded-lg bg-sunken p-1 w-fit" role="tablist" aria-label="View">{tab('tree', 'Tree')}{tab('table', 'Table')}{tab('map', 'Map')}</div>
       {err && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
-      {d.loaded && d.P.length === 0 && <Empty>Nothing here yet. Add your first component, for example a plugin. You can then add subplugins, addons or integrations inside it.</Empty>}
+      {d.P.length === 0 && <Empty>Nothing here yet. Add your first component, for example a plugin. You can then add subplugins, addons or integrations inside it.</Empty>}
       {d.P.length > 0 && view === 'tree' && (
         <>
           <Card className="!p-2">
@@ -226,7 +229,7 @@ export function Structure() {
           <p className="mt-3 text-xs text-muted">Counts include everything inside each component. Drag a row onto another to move it inside that one.</p>
         </>)}
       {d.P.length > 0 && view === 'table' && <TableView parts={d.P} features={d.F} tasks={d.T} base={base} />}
-      {view === 'map' && <MapView parts={d.P} features={d.F} links={links.data ?? []} base={base} />}
+      {view === 'map' && <MapView parts={d.P} features={d.F} links={links.data} base={base} />}
       {drawer && <ComponentDrawer pid={project.id} parts={d.P} target={drawer} onClose={() => setDrawer(null)} onDone={() => { setDrawer(null); d.reload(); }} />}
     </>
   );
