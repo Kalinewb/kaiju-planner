@@ -3,7 +3,8 @@ import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { parseElements } from '../../shared/uikit.ts';
 import { api } from './api.ts';
-import { Button, Card, Confirm, Empty, LoadState, PageHeader, cx, fmtDate, useAsync, useUnsaved } from './ui.tsx';
+import { Button, Card, Confirm, Empty, LoadState, PageHeader, cx, fmtDate, tabStops, useAsync, useUnsaved } from './ui.tsx';
+import { holdFocus, keepTabInside } from './panel.ts';
 import { hasChanges, unsaved } from './unsaved.ts';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -94,12 +95,27 @@ function Lightbox({ shot, parts, onClose }: { shot: Entity; parts: Entity[]; onC
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.repeat && !ask && !unsaved.pending()) { e.stopPropagation(); close(); } };
     window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
   }, [close, ask]);
+  const dialog = useRef<HTMLDivElement>(null);
+  const titleField = useRef<HTMLInputElement>(null);
+  // Read while drawing, so the picture that opened the viewer gets the keyboard back when it closes.
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => holdFocus<HTMLElement>({ contains: () => false, focus: () => (titleField.current ?? dialog.current?.querySelector<HTMLElement>('button'))?.focus() }, before), [before]);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      // A question opened from the viewer (Delete) is on top of it and owns Tab.
+      if ([...document.querySelectorAll('[aria-modal="true"]')].at(-1) !== dialog.current) return;
+      const next = keepTabInside(e, tabStops(dialog.current!), document.activeElement);
+      if (next) { e.preventDefault(); next.focus(); }
+    };
+    window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
+  }, []);
   async function save() { try { await api.update(shot.id, { data: { name: title, caption, source, part_id: part } }); form.dirty = false; toast('Saved.'); onClose(); } catch (x) { toast((x as Error).message, { tone: 'bad' }); } }
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/80 p-4 md:flex-row" role="dialog" aria-modal="true" aria-label={shot.title} onClick={close}>
+    <div ref={dialog} className="fixed inset-0 z-50 flex flex-col bg-black/80 p-4 md:flex-row" role="dialog" aria-modal="true" aria-label={shot.title} onClick={close}>
       <div className="flex min-h-0 flex-1 items-center justify-center p-2" onClick={(e) => e.stopPropagation()}>{shot.data.file && <img src={`/api/files/${shot.data.file}`} alt={shot.title} className="max-h-full max-w-full rounded-lg object-contain" />}</div>
       <div className="w-full shrink-0 space-y-3 overflow-y-auto rounded-xl bg-panel p-4 md:w-80" onClick={(e) => e.stopPropagation()}>
-        <div><label htmlFor="sh-title" className="mb-1 block text-sm font-medium">Title</label><input id="sh-title" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+        <div><label htmlFor="sh-title" className="mb-1 block text-sm font-medium">Title</label><input ref={titleField} id="sh-title" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
         <div><label htmlFor="sh-part" className="mb-1 block text-sm font-medium">Component</label><select id="sh-part" value={part} onChange={(e) => setPart(e.target.value)}><option value="">None</option>{parts.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>
         <div><label htmlFor="sh-src" className="mb-1 block text-sm font-medium">What is it?</label><select id="sh-src" value={source} onChange={(e) => setSource(e.target.value)}>{SOURCES.map((o) => <option key={o}>{o}</option>)}</select></div>
         <div><label htmlFor="sh-cap" className="mb-1 block text-sm font-medium">What to look at</label><textarea id="sh-cap" value={caption} onChange={(e) => setCaption(e.target.value)} /></div>

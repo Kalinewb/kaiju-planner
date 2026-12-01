@@ -132,7 +132,7 @@ export function Explain({ term, children }: { term: string; children: ReactNode 
 }
 
 /** What Tab can reach in a dialog: not what is switched off, hidden or folded away. */
-const tabStops = (dialog: HTMLElement) => [...dialog.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex=\'-1\'])')]
+export const tabStops = (dialog: HTMLElement) => [...dialog.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex=\'-1\'])')]
   .filter((el) => !el.matches(':disabled') && el.tabIndex !== -1 && (el.checkVisibility?.({ visibilityProperty: true }) ?? el.getClientRects().length > 0));
 
 /** `focusCancel` starts the keyboard on the cancel button, for a question where Enter must not be the risky answer. */
