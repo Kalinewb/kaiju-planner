@@ -263,6 +263,13 @@ export const KINDS: Record<string, KindDef> = {
   },
 };
 
+/**
+ * The definition of a kind of record, or nothing if there is no such kind. Use this for a name that came from a request
+ * or a file: KINDS[name] also finds built-ins every object has, such as "constructor".
+ */
+export const kindDef = (kind: unknown): KindDef | undefined =>
+  typeof kind === 'string' && Object.hasOwn(KINDS, kind) ? KINDS[kind] : undefined;
+
 const ADVANCED: Record<string, string[]> = {
   project: ['vision', 'scope', 'core_functionality', 'out_of_scope', 'constraints', 'success'],
   part: ['commit', 'facts_verified_on', 'purpose', 'responsibilities', 'notes'],

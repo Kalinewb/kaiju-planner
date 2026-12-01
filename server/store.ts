@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { KINDS, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST, LINK_TYPES } from '../shared/schema.ts';
+import { KINDS, kindDef, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST, LINK_TYPES } from '../shared/schema.ts';
 import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements, remapPageLinks } from '../shared/uikit.ts';
 import { parseItems } from '../shared/qa.ts';
@@ -174,8 +174,11 @@ export class Store {
   }
 
   create(input: { kind: string; project_id?: string | null; data?: Record<string, unknown>; status?: string; prov?: Record<string, 'user' | 'ai'>; flags?: Record<string, 'clarify' | 'undecided'>; actor?: string }): Entity {
-    const def = KINDS[input.kind];
-    if (!def) throw new HttpError(400, 'Unknown kind');
+    const def = kindDef(input.kind);
+    if (!def) {
+      const what = typeof input.kind === 'string' && input.kind ? `There is no record type called "${input.kind.slice(0, 40)}".` : 'No record type was given.';
+      throw new HttpError(400, `${what} Use one of: ${Object.keys(KINDS).join(', ')}.`);
+    }
     const project_id = input.kind === 'project' ? null : input.project_id ?? null;
     if (input.kind !== 'project') {
       if (!project_id) throw new HttpError(400, 'project_id is required');
@@ -751,7 +754,7 @@ export class Store {
       this.db.exec('BEGIN'); began = true;
       let n = 0;
       for (const e of keep) {
-        const def = KINDS[e.kind];
+        const def = kindDef(e.kind);
         if (!def) throw new HttpError(400, `Unknown record type "${e.kind}" in file`);
         let data = { ...e.data };
         for (const f of def.fields) if (f.type === 'ref' && data[f.key]) data[f.key] = map.get(data[f.key]) ?? '';
