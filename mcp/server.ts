@@ -153,9 +153,17 @@ async function api(method: string, path: string, body?: unknown, signal?: AbortS
   return json;
 }
 
+/** Same rule as hasUnapprovedChanges in shared/schema.ts: a missing value counts as empty, and key order does not matter. */
+const hasEdits = (data: any, approved: any): boolean => {
+  if (!approved) return false;
+  const d = data ?? {};
+  for (const k of new Set([...Object.keys(d), ...Object.keys(approved)])) if ((d[k] ?? '') !== (approved[k] ?? '')) return true;
+  return false;
+};
+
 const slim = (e: any) => ({
   id: e.id, title: e.title, status: e.status, approved: !!e.approved,
-  has_unapproved_edits: !!e.approved && JSON.stringify(e.approved) !== JSON.stringify(e.data),
+  has_unapproved_edits: hasEdits(e.data, e.approved),
   data: Object.fromEntries(Object.entries(e.data ?? {}).filter(([, v]) => v !== '')),
   needs_clarification: Object.keys(e.flags ?? {}),
   // Only on an add or update that named fields the record does not have.
