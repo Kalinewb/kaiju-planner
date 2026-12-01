@@ -28,6 +28,7 @@ test('places: every project route has exactly one place, and a component page is
     definition: 'project', structure: 'project', needs: 'chat', team: 'progress', issues: 'issues', qa: 'project', looks: 'project',
     parts: 'project', features: 'progress', 'features/new': 'progress', 'features/future': 'progress', 'features/:fid': 'progress',
     assistant: 'project', roadmap: 'progress', tasks: 'progress', dependencies: 'project', docs: 'project', decisions: 'project', debt: 'project', history: 'project',
+    chat: 'chat',
   };
   assert.ok(projectRoutes.length > 15, 'App.tsx routes were not found');
   for (const r of projectRoutes) {

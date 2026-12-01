@@ -15,6 +15,7 @@ import { QuickAdd } from './quickadd.tsx';
 import { historyEntries } from './history-view.ts';
 import { openUrl } from './item-url.ts';
 import { DecideRow, needsPath } from './needs.tsx';
+import { ChatWaitingLine } from './chat.tsx';
 
 function Stat({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
   return <div><div className="text-xl font-semibold">{value}</div><div className="text-xs text-muted">{label}</div>{hint && <div className="mt-1 text-xs text-warn">{hint}</div>}</div>;
@@ -124,13 +125,14 @@ export function NewProject() {
 }
 
 /** The Dashboard's copy of "Decisions and questions": the same rows and count as Needs you. */
-export function QuestionsCard({ pid, items, where }: { pid: string; items: AttentionItem[]; where: (partId: string) => string }) {
+export function QuestionsCard({ pid, items, where, chatWaiting = 0 }: { pid: string; items: AttentionItem[]; where: (partId: string) => string; chatWaiting?: number }) {
   return (
     <Card className="min-w-0 !p-0">
       <div className="flex flex-wrap items-center justify-between gap-x-2 px-4 pt-3">
         <h2 className="font-semibold">Decisions and questions <span className="text-muted">({items.length})</span></h2>
         <Link className="tap-link text-sm text-accent" to={`/p/${pid}/needs`}>Open Needs you</Link>
       </div>
+      {chatWaiting > 0 && <div className="px-4 pt-2"><ChatWaitingLine pid={pid} count={chatWaiting} /></div>}
       {items.length === 0 ? <p className="px-4 pb-4 pt-2 text-muted">Nothing is waiting on a decision.</p>
         : <ul className="divide-y divide-line">{items.map((d) => <DecideRow key={d.id + d.why} d={d} to={needsPath(pid, d)} where={where} />)}</ul>}
     </Card>
@@ -179,7 +181,7 @@ export function ProjectDashboard() {
           </div>
         </Card>)}
       <div className="grid gap-4 md:grid-cols-2">
-        <QuestionsCard pid={project.id} items={s.questions} where={(id) => (id ? pathTo(parts.data ?? [], id).map((x) => x.title).join(' › ') : '')} />
+        <QuestionsCard pid={project.id} items={s.questions} chatWaiting={s.chat_waiting?.length ?? 0} where={(id) => (id ? pathTo(parts.data ?? [], id).map((x) => x.title).join(' › ') : '')} />
         <Card><h2 className="mb-2 font-semibold">Needs your attention</h2>
           <p className="mb-2 text-xs text-muted">Taken from your own data. Nothing here is a recommendation.</p>
           <ul className="space-y-1">

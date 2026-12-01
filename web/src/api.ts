@@ -91,6 +91,12 @@ export interface Attention {
   /** Only while Chat is on: the questions Chat shows. They are left out of `decide` and `count`. */
   chat_waiting?: AttentionItem[];
 }
+/** One line of the Chat conversation, as the planner sends it (server/chat.ts). */
+export type ChatEntry =
+  | { type: 'card'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'waiting' | 'suggested'; chosen: string; at: string }
+  | { type: 'answered'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'answered'; chosen: string; note: string; latest: boolean; at: string }
+  | { type: 'comment'; author: string; body: string; at: string; decision_id?: string; decision_title?: string };
+export interface ChatPageData { entries: ChatEntry[]; has_more: boolean; waiting: number; unread: number }
 export interface IssueRow { issue: Entity; where: string; comment_count: number }
 
 export const api = {
@@ -112,6 +118,9 @@ export const api = {
   setExperimental: (b: Partial<Experimental>) => req<Experimental>('POST', '/experimental', b),
   aiStatus: () => req<AiStatus>('GET', '/ai/status'),
   aiSettings: (b: { apiKey?: string; enabled?: boolean; model?: string }) => req<AiStatus>('POST', '/ai/settings', b),
+  chat: (pid: string, before?: string) => req<ChatPageData>('GET', `/projects/${pid}/chat${before ? `?before=${encodeURIComponent(before)}` : ''}`),
+  chatSeen: (pid: string) => req<{ ok: true }>('POST', `/projects/${pid}/chat/seen`),
+  answerQuestion: (id: string, body: { choice?: string; text?: string }) => req<unknown>('POST', `/entities/${id}/answer`, body),
   aiHistory: (pid: string) => req<{ id: string; role: 'user' | 'assistant'; content: string; at: string }[]>('GET', `/ai/chat/${pid}`),
   aiClear: (pid: string) => req('DELETE', `/ai/chat/${pid}`),
   aiChat: (project_id: string, message: string) => req<{ reply: string; proposals: Proposal[]; user_id: string; reply_id: string }>('POST', '/ai/chat', { project_id, message }),

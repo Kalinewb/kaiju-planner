@@ -15,6 +15,7 @@ import { DesignTab } from './design-tab.tsx';
 import { QaPage } from './qa.tsx';
 import { LooksPage } from './looks.tsx';
 import { TeamPage } from './team.tsx';
+import { ChatPage, chatBadge } from './chat.tsx';
 import { CommandPalette } from './palette.tsx';
 import { Structure, NodeLayout, NodeOverview, SidebarTree } from './structure.tsx';
 import { ScopeContext } from './scope.tsx';
@@ -134,6 +135,10 @@ function Shell() {
   const project = useAsync(() => (pid ? api.get(pid) : Promise.resolve(null)), [pid]);
   const attn = useAsync(() => (pid ? api.attention(pid) : Promise.resolve(null)), [pid, loc.pathname]);
   const experimental = useAsync(() => (pid ? api.experimental() : Promise.resolve(null)), [pid, loc.pathname]);
+  // The number in the Chat menu item: questions waiting plus new messages. Only read while Chat is on.
+  const chatOn = experimental.data?.chat === true;
+  const chat = useAsync(() => (pid && chatOn ? api.chat(pid) : Promise.resolve(null)), [pid, chatOn, loc.pathname]);
+  const chatCount = chatBadge(chat.data);
   const [searchOpen, setSearchOpen] = useState(false);
   const theme = useTheme();
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -175,6 +180,7 @@ function Shell() {
         {pid && project.data && (
           <nav className="mt-5 space-y-0.5 border-t border-line pt-4" aria-label="Project">
             <div className="mb-1 break-words px-3 text-sm font-semibold text-muted">{project.data.entity.title}</div>
+            {chatOn && <NavLink to={`/p/${pid}/chat`} className={linkCls}><span className="flex items-center justify-between">Chat{chatCount && <span className="rounded-full bg-accent-soft px-2 text-xs text-accent">{chatCount}</span>}</span></NavLink>}
             <NavLink to={`/p/${pid}`} end className={linkCls}>Dashboard</NavLink>
             <NavLink to={`/p/${pid}/needs`} className={linkCls}><span className="flex items-center justify-between">Needs you{(attn.data?.count ?? 0) > 0 && <span className="rounded-full bg-warn-soft px-2 text-xs text-warn">{attn.data!.count}</span>}</span></NavLink>
             {experimental.data?.team_page && <NavLink to={`/p/${pid}/team`} className={linkCls}>AI team</NavLink>}
@@ -277,6 +283,7 @@ export function App() {
           <Route index element={<ProjectDashboard />} />
           <Route path="definition" element={<Definition />} />
           <Route path="structure" element={<Structure />} />
+          <Route path="chat" element={<ChatPage />} />
           <Route path="needs" element={<NeedsYou />} />
           <Route path="team" element={<TeamPage />} />
           <Route path="issues" element={<IssuesPage />} />

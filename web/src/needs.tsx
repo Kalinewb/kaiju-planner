@@ -11,6 +11,7 @@ import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, cx, useAsync, Lo
 import { useProject } from './App.tsx';
 import { toast } from './toast.tsx';
 import { openUrl } from './item-url.ts';
+import { ChatWaitingLine } from './chat.tsx';
 
 const KIND_ORDER = ['project', 'part', 'feature', 'decision'];
 const KIND_LABEL: Record<string, string> = { project: 'Project definition', part: 'Components', feature: 'Features', decision: 'Decisions' };
@@ -206,6 +207,7 @@ export function NeedsYou() {
       {msg && <div role="status" className="mb-3 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{msg}</div>}
       {err && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
 
+      {(a.chat_waiting?.length ?? 0) > 0 && <div className="mb-4"><ChatWaitingLine pid={project.id} count={a.chat_waiting!.length} /></div>}
       <h2 className="mb-2 font-semibold">Decisions and questions <span className="text-muted">({a.decide.length})</span></h2>
       {a.decide.length === 0 ? <Card className="mb-6"><p className="text-muted">Nothing is waiting on a decision.</p></Card> : (
         <Card className="mb-6 !p-0">

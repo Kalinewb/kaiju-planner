@@ -174,6 +174,15 @@ export function TeamPageSwitch({ on, busy, onChange }: { on: boolean; busy: bool
   );
 }
 
+export function ChatSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-3">
+      <input type="checkbox" role="switch" className="!h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>Chat.</strong> Adds a Chat page, first in each project’s menu: your AI team’s questions become cards you answer with one tap, and you can send Claude Code a message. Turning it off deletes nothing.</span>
+    </label>
+  );
+}
+
 export function ReadFirstSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="flex min-h-11 cursor-pointer items-center gap-3">
@@ -186,7 +195,7 @@ export function ReadFirstSwitch({ on, busy, onChange }: { on: boolean; busy: boo
 function ExperimentalSettings() {
   const st = useAsync(() => api.experimental(), []);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
-  async function save(change: { team_page: boolean } | { read_first: boolean }, name: string) {
+  async function save(change: { team_page: boolean } | { chat: boolean } | { read_first: boolean }, name: string) {
     const on = Object.values(change)[0];
     setBusy(true); setErr(''); setMsg('');
     try { await api.setExperimental(change); setMsg(`${name} switched ${on ? 'on' : 'off'}.`); }
@@ -196,7 +205,7 @@ function ExperimentalSettings() {
   return (
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Experimental</h2>
       <p className="mb-3 text-sm text-muted">Features that are still being tried out. They are off until you switch them on.</p>
-      {st.data && !st.error ? <><TeamPageSwitch on={st.data.team_page} busy={busy} onChange={(team_page) => save({ team_page }, 'AI team page')} /><ReadFirstSwitch on={st.data.read_first} busy={busy} onChange={(read_first) => save({ read_first }, 'Read first')} /></> : <LoadState error={st.error} onRetry={st.reload} />}
+      {st.data && !st.error ? <><TeamPageSwitch on={st.data.team_page} busy={busy} onChange={(team_page) => save({ team_page }, 'AI team page')} /><ChatSwitch on={st.data.chat} busy={busy} onChange={(chat) => save({ chat }, 'Chat')} /><ReadFirstSwitch on={st.data.read_first} busy={busy} onChange={(read_first) => save({ read_first }, 'Read first')} /></> : <LoadState error={st.error} onRetry={st.reload} />}
       {err && <div role="alert" className="mt-2 break-words text-bad">{err}</div>}{msg && <div role="status" className="mt-2 text-ok">{msg}</div>}
     </Card>
   );

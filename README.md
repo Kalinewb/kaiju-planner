@@ -214,7 +214,7 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form.
 
 ### Read first
 
@@ -224,6 +224,16 @@ Switch on **Read first** in **Settings → Experimental** and a feature opens as
 - **Below** are what the feature does, why, and how you will know it works, as plain text, followed by its tasks (with a box to add one), its open issues, a **Design** link when its component has screens, and the relationships you have confirmed. **Details** and **History** are folded: tap them to open.
 - **Edit** opens the form you know. Press **Done** to come back to the page. If you have typed something that is not saved, it asks before it lets go of it.
 - A field you marked as unclear shows a line with a link that opens the form at that field.
+
+### Chat
+
+Switch **Chat** on and each project gets a **Chat** page, first in its menu, with a number for the questions waiting and the new messages. It is one conversation, newest at the bottom, and works on a phone.
+
+- Each question from Claude Code is a card with one big button per option. Tap one and it is answered: the card says *You chose: …* with the time, and **Change my answer** lets you pick again. When Claude has already suggested an answer, **Agree** comes first. **Or write your answer…** sends your own words. **Open the full question** shows the whole decision.
+- Messages from Claude Code are marked *Claude Code*, yours *You*. Write to Claude Code in the box at the bottom and press **Send**; it says *Sent*, or *Not sent* and keeps your text. Claude reads it the next time it checks in. The page reloads when you open it, when you come back to it and once a minute.
+- **Needs you** and the Dashboard no longer list these questions; they show one line, *N questions are waiting in Chat*, with **Open Chat**.
+- **How it differs from the Planning Assistant:** Chat is between you and Claude Code, the tool that works on your project, and needs no API key. The Planning Assistant is the built-in Claude assistant for brainstorming an idea, and needs the key in Settings.
+- Only you, signed in to the app, can answer. Turning Chat off deletes nothing: questions and messages stay on their pages.
 
 ### The AI team page
 
