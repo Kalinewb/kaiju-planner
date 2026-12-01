@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { FEATURE_STATUSES, KINDS, LINK_TYPES, hasUnapprovedChanges } from '../../shared/schema.ts';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { FEATURE_STATUSES, ISSUE_OPEN, KINDS, LINK_TYPES, hasUnapprovedChanges } from '../../shared/schema.ts';
+import { featureMode } from '../../shared/readView.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import { briefState, briefSummary, openSavedBrief } from './saved-brief.ts';
@@ -13,6 +14,8 @@ import { useScope } from './scope.tsx';
 import { ReportIssueButton } from './issues.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { CopyButton } from './copy-button.tsx';
+import { ApprovedVersions, FeatureHistory, ReadView, useFocusFlagged } from './read-view.tsx';
+import { openUrl } from './item-url.ts';
 
 export function FeaturesPage() {
   const { project } = useProject();
@@ -104,10 +107,21 @@ export function FeatureDetail() {
   const links = useAsync(() => api.links(project.id), [project.id, f.data?.entity.updated_at]);
   const all = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const phases = useAsync(() => api.list({ project: project.id, kind: 'phase' }), [project.id]);
+  // Read first (Settings → Experimental). Off, or not known, the page is the form, as it always was.
+  const exp = useAsync(() => api.experimental(), []);
+  const loc = useLocation();
+  const reading = featureMode(exp.data?.read_first === true, loc.search) === 'read';
+  const editingFirst = exp.data?.read_first === true && !reading;
+  // Only the read page needs these two lists.
+  const issues = useAsync(() => reading ? api.list({ project: project.id, kind: 'issue' }) : Promise.resolve(null), [project.id, reading, f.data?.entity.updated_at]);
+  const pages = useAsync(() => reading ? api.list({ project: project.id, kind: 'page' }) : Promise.resolve(null), [project.id, reading]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [newTask, setNewTask] = useState(''); const [err, setErr] = useState(''); const [confirmDone, setConfirmDone] = useState(false);
   const e = f.data?.entity;
   useUnsaved(!!newTask.trim());
   useEffect(() => setNewTask(''), [fid]); // a task name typed for one feature does not follow to the next
+  useEffect(() => setHistoryOpen(false), [fid]);
+  useFocusFlagged(editingFirst && !!e);
   const rel = useMemo(() => {
     if (!e) return { confirmed: [] as any[], possible: [] as any[] };
     const mk = (l: any) => ({ l, other: (all.data ?? []).find((x) => x.id === (l.from_id === e.id ? l.to_id : l.from_id)), dir: l.from_id === e.id ? 'out' : 'in' });
@@ -125,6 +139,8 @@ export function FeatureDetail() {
     </LoadState>);
   // A failed refresh keeps the feature (and anything being typed) on screen.
   if (!e || e.id !== fid) return <LoadState error={f.error} onRetry={() => { for (const x of [f, parts, tasks, links, all, phases]) x.reload(); }} />;
+  // Not known yet: drawing the form first would flash it and then replace it.
+  if (!exp.data && !exp.error) return <LoadState error={null} />;
   const myTasks = (tasks.data ?? []).filter((t) => t.data.feature_id === e.id);
   const inPhases = (links.data ?? []).filter((l) => l.type === 'phase_feature' && l.from_id === e.id).map((l) => (phases.data ?? []).find((p) => p.id === l.to_id)).filter(Boolean) as Entity[];
   async function setStatus(s: string, confirmed = false) {
@@ -132,10 +148,65 @@ export function FeatureDetail() {
     try { await api.setStatus(e!.id, s, confirmed); f.reload(); setConfirmDone(false); }
     catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setConfirmDone(true); else setErr((x as Error).message); }
   }
+  const tasksCard = (
+    <Card><h2 className="mb-2 font-semibold">Tasks</h2>
+      {!e.approved ? <p className="text-sm text-muted">Tasks can be added after you approve this feature.</p> : (
+        <>
+          <ul className="mb-3 space-y-1">{myTasks.map((t) => <li key={t.id} className="flex items-center justify-between gap-2"><span>{t.title}</span><StatusBadge status={t.status} /></li>)}{!myTasks.length && <li className="text-sm text-muted">No tasks yet.</li>}</ul>
+          <form className="flex gap-2" onSubmit={async (ev) => { ev.preventDefault(); if (!newTask.trim()) return; try { await api.create({ kind: 'task', project_id: project.id, data: { name: newTask, feature_id: e.id, part_id: e.data.part_id ?? '' } }); setNewTask(''); tasks.reload(); } catch (x) { setErr((x as Error).message); } }}>
+            <input aria-label="New task name" placeholder="New task…" value={newTask} onChange={(ev) => setNewTask(ev.target.value)} /><Button>Add</Button>
+          </form>
+        </>)}
+    </Card>);
+  // The read page lists only the confirmed relationships; the form page also lists the possible ones.
+  const relationshipsCard = (
+    <Card><h2 className="mb-2 font-semibold">Relationships</h2>
+      <div className="text-xs font-medium uppercase text-muted">Confirmed</div>
+      <ul className="mb-2 text-sm">{rel.confirmed.map((x) => <li key={x.l.id}>{x.dir === 'out' ? `This ${LINK_TYPES[x.l.type]}` : `${x.other.title} ${LINK_TYPES[x.l.type]} this`} {x.dir === 'out' && <Link className="text-accent" to={`${scope.base}/features/${x.other.id}`}>{x.other.title}</Link>}</li>)}{!rel.confirmed.length && <li className="text-muted">None confirmed.</li>}</ul>
+      {!reading && <>
+        <div className="text-xs font-medium uppercase text-muted">Possible (not confirmed)</div>
+        <ul className="text-sm">{rel.possible.map((x) => <li key={x.l.id}>{x.other.title}</li>)}{!rel.possible.length && <li className="text-muted">None.</li>}</ul>
+      </>}
+      <Link className="tap-link mt-2 block text-sm text-accent" to={`${scope.projectBase}/dependencies`}>Manage relationships</Link>
+    </Card>);
+  const heading = <PageHeader title={e.title || 'Untitled feature'}
+    actions={<><ReportIssueButton partId={e.data.part_id ?? ''} featureId={e.id} label="Report an issue with this" />
+      {reading && <LinkButton to={{ pathname: loc.pathname, search: '?edit=1' }} variant="primary">Edit</LinkButton>}
+      {editingFirst && <LinkButton to={{ pathname: loc.pathname, search: '' }} variant="primary">Done</LinkButton>}
+      <LinkButton to={`${scope.base}/features`} variant="ghost">← All features</LinkButton></>} />;
+  const confirmDoneDialog = confirmDone && <Confirm title="Mark as completed?" confirmLabel="Yes, it is completed" body="Nothing is marked completed automatically. Please confirm that this feature is really finished and tested." onConfirm={() => setStatus('Completed', true)} onCancel={() => setConfirmDone(false)} />;
+
+  if (reading) {
+    const openIssues = (issues.data ?? []).filter((i) => i.data.feature_id === e.id && ISSUE_OPEN.includes(i.status));
+    const hasDesign = !!e.data.part_id && (pages.data ?? []).some((p) => p.data.part_id === e.data.part_id);
+    return (
+      <>
+        {heading}
+        {deleted && <DeletedElsewhere what="feature" />}
+        <div className="max-w-3xl space-y-4">
+          {err && <div role="alert" className="text-bad">{err}</div>}
+          <ReadView entity={e} openIssues={openIssues.length} onChanged={() => f.reload()} />
+          {tasksCard}
+          <Card><h2 className="mb-2 font-semibold">Open issues</h2>
+            {issues.data ? (openIssues.length
+              ? <ul className="space-y-1 text-sm">{openIssues.map((i) => <li key={i.id} className="flex flex-wrap items-center justify-between gap-2"><Link className="tap-link min-w-0 break-words text-accent underline" to={openUrl(i)}>{i.title || 'Untitled issue'}</Link><StatusBadge status={i.status} /></li>)}</ul>
+              : <p className="text-sm text-muted">No open issues.</p>)
+              : <p role="status" className="text-sm text-muted">{issues.error ? 'Could not load the issues. Reload the page to try again.' : 'Loading…'}</p>}
+          </Card>
+          {hasDesign && <Link className="tap-link block text-sm text-accent underline" to={`${scope.projectBase}/n/${e.data.part_id}/design`}>Design</Link>}
+          {relationshipsCard}
+          <details className="rounded-xl border border-line bg-panel p-4" onToggle={(ev) => setHistoryOpen(ev.currentTarget.open)}>
+            <summary className="cursor-pointer select-none font-semibold pointer-coarse:min-h-11">History</summary>
+            {historyOpen && <FeatureHistory entity={e} projectId={project.id} revisions={f.data!.revisions} />}
+          </details>
+        </div>
+        {confirmDoneDialog}
+      </>
+    );
+  }
   return (
     <>
-      <PageHeader title={e.title || 'Untitled feature'}
-        actions={<><ReportIssueButton partId={e.data.part_id ?? ''} featureId={e.id} label="Report an issue with this" /><LinkButton to={`${scope.base}/features`} variant="ghost">← All features</LinkButton></>} />
+      {heading}
       {deleted && <DeletedElsewhere what="feature" />}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
@@ -147,31 +218,16 @@ export function FeatureDetail() {
           <BriefPanel target={e} projectId={project.id} />
         </div>
         <div className="space-y-4">
-          <Card><h2 className="mb-2 font-semibold">Tasks</h2>
-            {!e.approved ? <p className="text-sm text-muted">Tasks can be added after you approve this feature.</p> : (
-              <>
-                <ul className="mb-3 space-y-1">{myTasks.map((t) => <li key={t.id} className="flex items-center justify-between gap-2"><span>{t.title}</span><StatusBadge status={t.status} /></li>)}{!myTasks.length && <li className="text-sm text-muted">No tasks yet.</li>}</ul>
-                <form className="flex gap-2" onSubmit={async (ev) => { ev.preventDefault(); if (!newTask.trim()) return; try { await api.create({ kind: 'task', project_id: project.id, data: { name: newTask, feature_id: e.id, part_id: e.data.part_id ?? '' } }); setNewTask(''); tasks.reload(); } catch (x) { setErr((x as Error).message); } }}>
-                  <input aria-label="New task name" placeholder="New task…" value={newTask} onChange={(ev) => setNewTask(ev.target.value)} /><Button>Add</Button>
-                </form>
-              </>)}
-          </Card>
-          <Card><h2 className="mb-2 font-semibold">Relationships</h2>
-            <div className="text-xs font-medium uppercase text-muted">Confirmed</div>
-            <ul className="mb-2 text-sm">{rel.confirmed.map((x) => <li key={x.l.id}>{x.dir === 'out' ? `This ${LINK_TYPES[x.l.type]}` : `${x.other.title} ${LINK_TYPES[x.l.type]} this`} {x.dir === 'out' && <Link className="text-accent" to={`${scope.base}/features/${x.other.id}`}>{x.other.title}</Link>}</li>)}{!rel.confirmed.length && <li className="text-muted">None confirmed.</li>}</ul>
-            <div className="text-xs font-medium uppercase text-muted">Possible (not confirmed)</div>
-            <ul className="text-sm">{rel.possible.map((x) => <li key={x.l.id}>{x.other.title}</li>)}{!rel.possible.length && <li className="text-muted">None.</li>}</ul>
-            <Link className="tap-link mt-2 block text-sm text-accent" to={`${scope.projectBase}/dependencies`}>Manage relationships</Link>
-          </Card>
+          {tasksCard}
+          {relationshipsCard}
           <Card><h2 className="mb-2 font-semibold">Roadmap</h2>
             {inPhases.length ? <ul>{inPhases.map((p) => <li key={p.id}>{p.title}</li>)}</ul> : <p className="text-sm text-muted">Not on the roadmap. Add it from the Roadmap page when you decide.</p>}</Card>
           <Card><h2 className="mb-2 font-semibold">Approved versions</h2>
-            {e.approved ? <p className="text-sm">Current: approved {fmtDate(e.approved_at)}</p> : <p className="text-sm text-muted">Not approved yet.</p>}
-            {f.data!.revisions.map((r) => <details key={r.id} className="mt-1 text-sm"><summary className="cursor-pointer">Earlier: {fmtDate(r.approved_at)}</summary><pre className="mt-1 whitespace-pre-wrap rounded bg-sunken p-2 text-xs">{Object.entries(r.data).filter(([, v]) => v).map(([k, v]) => `${KINDS.feature.fields.find((x) => x.key === k)?.label ?? k}: ${v}`).join('\n\n')}</pre></details>)}
+            <ApprovedVersions entity={e} revisions={f.data!.revisions} />
           </Card>
         </div>
       </div>
-      {confirmDone && <Confirm title="Mark as completed?" confirmLabel="Yes, it is completed" body="Nothing is marked completed automatically. Please confirm that this feature is really finished and tested." onConfirm={() => setStatus('Completed', true)} onCancel={() => setConfirmDone(false)} />}
+      {confirmDoneDialog}
     </>
   );
 }

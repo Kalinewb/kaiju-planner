@@ -214,7 +214,16 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form: with it on, a feature opens as a short page, with an **Edit** button for the form (the page itself arrives in a later update, so for now the switch only saves your choice).
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form.
+
+### Read first
+
+Switch on **Read first** in **Settings → Experimental** and a feature opens as a short page to read, not as a form. It is off until you switch it on, and switching it off brings the form back at once.
+
+- **At the top** are the feature's **Status** picker, one plain line under it (for example *Being built · 1 open issue*) and **Approve** when something waits for your approval. Approve asks the same question as in the form.
+- **Below** are what the feature does, why, and how you will know it works, as plain text, followed by its tasks (with a box to add one), its open issues, a **Design** link when its component has screens, and the relationships you have confirmed. **Details** and **History** are folded: tap them to open.
+- **Edit** opens the form you know. Press **Done** to come back to the page. If you have typed something that is not saved, it asks before it lets go of it.
+- A field you marked as unclear shows a line with a link that opens the form at that field.
 
 ### The AI team page
 

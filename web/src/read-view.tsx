@@ -1,0 +1,104 @@
+// Read first: a feature as a short page to read, before any form. Pure rules are in shared/readView.ts.
+import { useEffect, useId, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
+import type { Entity } from '../../shared/schema.ts';
+import { readSections, statusLine } from '../../shared/readView.ts';
+import { api } from './api.ts';
+import { ApproveConfirm } from './EntityEditor.tsx';
+import { StatusControl } from './status.tsx';
+import { saveMessage } from './save-feedback.ts';
+import { toast } from './toast.tsx';
+import { Button, Card, fmtDate, useAsync } from './ui.tsx';
+
+/** The first field the owner marked as unclear or not decided, in the order the form shows them. */
+export function firstFlagged(entity: Pick<Entity, 'flags'>): { key: string; label: string; count: number } | null {
+  const flagged = KINDS.feature.fields.filter((f) => !f.hidden && entity.flags[f.key]);
+  return flagged.length ? { key: flagged[0].key, label: flagged[0].label, count: flagged.length } : null;
+}
+
+/** In edit mode, an address ending in #f-<field> scrolls to that field and puts the keyboard in it. */
+export function useFocusFlagged(active: boolean) {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (!active || !hash.startsWith('#f-')) return;
+    const field = document.getElementById(hash.slice(1));
+    if (!field) return;
+    field.scrollIntoView({ block: 'center' });
+    field.focus();
+  }, [active, hash]);
+}
+
+/** Plain text as written: line breaks kept, long words wrapped, nothing cut off and no inner scroll box. */
+const TEXT = 'whitespace-pre-wrap break-words';
+
+export function ReadView({ entity, openIssues, onChanged }: { entity: Entity; openIssues: number; onChanged: (e: Entity) => void }) {
+  const lineId = `status-line-${useId()}`;
+  const { pathname } = useLocation();
+  const [ask, setAsk] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const view = readSections('feature', entity);
+  const flagged = firstFlagged(entity);
+  const unapproved = hasUnapprovedChanges(entity);
+  async function approve() {
+    setAsk(false); setBusy(true); setErr('');
+    try { const e = await api.approve(entity.id); toast(saveMessage('approve', e)); onChanged(e); }
+    catch (x) { setErr((x as Error).message); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <StatusControl entity={entity} onChanged={onChanged} describedBy={lineId} />
+          <p id={lineId} className="mt-1 text-sm text-muted">{statusLine(entity, openIssues)}</p>
+        </div>
+        {(!entity.approved || unapproved) && <Button variant="primary" disabled={busy} onClick={() => setAsk(true)}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>}
+      </div>
+      {!entity.approved && <p className="mt-3 text-sm text-warn">Not approved yet. Press Approve when the text below is right.</p>}
+      {entity.approved && unapproved && <p className="mt-3 text-sm text-warn">You have changes that are not approved yet. The approved version ({fmtDate(entity.approved_at)}) stays until you approve these edits.</p>}
+      {err && <div role="alert" className="mt-3 break-words text-bad">{err}</div>}
+      {flagged && (
+        <p className="mt-3 text-sm">
+          {flagged.count === 1 ? 'One field is marked as unclear.' : `${flagged.count} fields are marked as unclear.`}{' '}
+          <Link className="tap-link text-accent underline" to={`${pathname}?edit=1#f-${flagged.key}`}>Open “{flagged.label}” to fix it</Link>
+        </p>)}
+      {view.sections.map((s) => (
+        <section key={s.title} className="mt-4">
+          <h2 className="mb-1 font-semibold">{s.title}</h2>
+          {s.list ? <ul className="list-disc space-y-1 pl-5">{s.list.map((l, i) => <li key={i} className={TEXT}>{l}</li>)}</ul> : <p className={TEXT}>{s.text}</p>}
+        </section>))}
+      {view.missingImportant.length > 0 && <p className="mt-4 text-sm text-muted">Not written yet: {view.missingImportant.join(', ')}. Press Edit to add {view.missingImportant.length === 1 ? 'it' : 'them'}.</p>}
+      {view.details.length > 0 && (
+        <details className="mt-4 rounded-lg border border-line p-3">
+          <summary className="cursor-pointer select-none text-sm font-medium text-muted pointer-coarse:min-h-11">Details ({view.details.length})</summary>
+          <div className="mt-3 space-y-3">{view.details.map((d) => <div key={d.key}><div className="text-sm font-medium">{d.label}</div><p className={TEXT}>{d.text}</p></div>)}</div>
+        </details>)}
+      {ask && <ApproveConfirm label={KINDS.feature.label} onConfirm={approve} onCancel={() => setAsk(false)} />}
+    </Card>
+  );
+}
+
+/** What was approved before, newest first. Shown in the edit page's side card and under History on the read page. */
+export function ApprovedVersions({ entity, revisions }: { entity: Entity; revisions: { id: string; approved_at: string; data: Record<string, string> }[] }) {
+  return (
+    <>
+      {entity.approved ? <p className="text-sm">Current: approved {fmtDate(entity.approved_at)}</p> : <p className="text-sm text-muted">Not approved yet.</p>}
+      {revisions.map((r) => <details key={r.id} className="mt-1 text-sm"><summary className="cursor-pointer">Earlier: {fmtDate(r.approved_at)}</summary><pre className="mt-1 whitespace-pre-wrap rounded bg-sunken p-2 text-xs">{Object.entries(r.data).filter(([, v]) => v).map(([k, v]) => `${KINDS.feature.fields.find((x) => x.key === k)?.label ?? k}: ${v}`).join('\n\n')}</pre></details>)}
+    </>
+  );
+}
+
+/** Rendered only while History is open, so the list is asked for only when someone looks. */
+export function FeatureHistory({ entity, projectId, revisions }: { entity: Entity; projectId: string; revisions: { id: string; approved_at: string; data: Record<string, string> }[] }) {
+  const h = useAsync(() => api.history(projectId), [projectId, entity.updated_at]);
+  const mine = (h.data ?? []).filter((i) => i.entity_id === entity.id);
+  return (
+    <div className="mt-3 space-y-3">
+      <ApprovedVersions entity={entity} revisions={revisions} />
+      {h.data ? (
+        mine.length ? <ul className="space-y-1 text-sm">{mine.map((i) => <li key={i.id} className="break-words">{i.summary} <span className="text-xs text-muted">· {i.actor} · {fmtDate(i.at)}</span></li>)}</ul>
+          : <p className="text-sm text-muted">No changes recorded yet.</p>
+      ) : <p role="status" className="text-sm text-muted">{h.error ? 'Could not load the changes. Close History and open it again to retry.' : 'Loading…'}</p>}
+    </div>
+  );
+}

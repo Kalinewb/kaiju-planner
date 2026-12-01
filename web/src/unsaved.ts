@@ -10,6 +10,7 @@ export type Leaving =
   | { by: 'closing a panel'; panel: Panel }
   | { by: 'opening a page'; from: string; to: string }  // paths, without what follows "?"
   | { by: 'replacing a form'; form: Form }              // for example a status change, which reads the record again
+  | { by: 'leaving edit mode' }                         // the page stays, its form goes (Done on a read-first page)
   | { by: 'opening another record' }                    // in the side panel, for example one picked in Search
   | { by: 'leaving the app' };                          // closing or reloading the tab, logging out
 
@@ -106,10 +107,14 @@ export function createUnsaved() {
 
 export const unsaved = createUnsaved();
 
-interface Move { currentLocation: { pathname: string }; nextLocation: { pathname: string } }
+interface Place { pathname: string; search?: string }
+interface Move { currentLocation: Place; nextLocation: Place }
+const editing = (p: Place) => new URLSearchParams(p.search ?? '').get('edit') === '1';
 /** For the router: whether a link, the Back button or any other move inside the app has to wait for an answer. */
 export const blocksPage = ({ currentLocation, nextLocation }: Move) =>
-  unsaved.mustAsk({ by: 'opening a page', from: currentLocation.pathname, to: nextLocation.pathname });
+  unsaved.mustAsk(currentLocation.pathname === nextLocation.pathname && editing(currentLocation) && !editing(nextLocation)
+    ? { by: 'leaving edit mode' }
+    : { by: 'opening a page', from: currentLocation.pathname, to: nextLocation.pathname });
 
 interface UnloadTarget {
   addEventListener(type: 'beforeunload', listener: (e: BeforeUnloadEvent) => void): void;
