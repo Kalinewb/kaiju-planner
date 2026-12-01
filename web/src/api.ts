@@ -119,7 +119,8 @@ export const api = {
   list: (p: { project?: string; kind?: string; q?: string }) => req<Entity[]>('GET', '/entities?' + new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][])),
   get: (id: string) => req<{ entity: Entity; revisions: { id: string; approved_at: string; data: Record<string, string> }[]; referencedBy: { id: string; kind: string; title: string; field: string }[] }>('GET', `/entities/${id}`),
   create: (b: { kind: string; project_id?: string; data?: Record<string, string>; status?: string; flags?: Record<string, string> }) => req<Entity>('POST', '/entities', b),
-  update: (id: string, b: { data?: Record<string, string>; flags?: Record<string, string | null> }, silent = false) => req<Entity>('PATCH', `/entities/${id}`, b, silent),
+  /** `if_updated_at` names the version being changed: a newer one on the server is then refused, not written over. */
+  update: (id: string, b: { data?: Record<string, string>; flags?: Record<string, string | null>; if_updated_at?: string }, silent = false) => req<Entity>('PATCH', `/entities/${id}`, b, silent),
   setStatus: (id: string, status: string, confirmed = false) => req<Entity>('POST', `/entities/${id}/status`, { status, confirmed }),
   approve: (id: string) => req<Entity>('POST', `/entities/${id}/approve`, {}),
   remove: (id: string, force = false, reason = '') => req<{ ok: true; trash_id: string }>('DELETE', `/entities/${id}?${new URLSearchParams({ ...(force ? { force: '1' } : {}), ...(reason ? { reason } : {}) })}`),

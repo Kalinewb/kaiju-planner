@@ -6,7 +6,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import { DEFAULT_WIDTH, loadSize, shownWidth, sizeFields } from './page-size.ts';
 import type { PageSize } from './page-size.ts';
-import { notSaved, pageSaves } from './page-saves.ts';
+import { changedElsewhere, notSaved, pageSaves } from './page-saves.ts';
 import { Button, Confirm, Empty, cx, useAsync, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -229,16 +229,32 @@ function CopyToPage({ pages, current, onPick }: { pages: Entity[]; current?: str
 }
 
 // ---------------------------------------------------------------- the page
+/** How often an open design page looks for changes made elsewhere. */
+const LOOK_EVERY_MS = 10_000;
+/** How long a message about a change made elsewhere stays up. */
+const READ_MS = 8000;
+
 export function DesignPage() {
   const { project } = useProject();
   const scope = useScope();
   const partId = scope.nodeId!;
-  const all = useAsync(() => api.list({ project: project.id, kind: 'page' }), [project.id]);
+  const reading = useRef(false);
+  const all = useAsync(() => { reading.current = true; return api.list({ project: project.id, kind: 'page' }).finally(() => { reading.current = false; }); }, [project.id]);
   const comp = useAsync(() => api.get(partId), [partId]);
   const partsList = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const issues = useAsync(() => api.list({ project: project.id, kind: 'issue' }), [project.id]);
   useSyncExternalStore(pageSaves.subscribe, pageSaves.version);
   useEffect(() => { pageSaves.forgetAnswers(); }, []);
+  useEffect(() => { if (all.data) pageSaves.seen(project.id, all.data); }, [all.data]);
+  // Changes made elsewhere (another tab, Claude Code) show up by themselves, and when you come back to this tab.
+  useEffect(() => {
+    const look = () => { if (!reading.current && document.visibilityState !== 'hidden') all.reload(); };
+    const timer = setInterval(look, LOOK_EVERY_MS);
+    window.addEventListener('focus', look); document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(timer); window.removeEventListener('focus', look); document.removeEventListener('visibilitychange', look); };
+    // reload only sets state, so the first one keeps working
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const pages = (all.data ?? []).filter((p) => p.data.part_id === partId).map(pageSaves.current);
   const [sel, setSel] = useState<string | null>(null);
   const page: Entity | null = pages.find((p) => p.id === sel) ?? pages[0] ?? null;
@@ -257,13 +273,20 @@ export function DesignPage() {
   const [stack, setStack] = useState<string[]>([]);
   const [renaming, setRenaming] = useState<string | null>(null); const [pendingRename, setPendingRename] = useState<string | null>(null);
 
+  const reloads = page ? pageSaves.reloads(page.id) : 0;
+  const loaded = useRef('');
+  useEffect(() => { setSelEl(null); setMulti([]); setDemo({}); }, [page?.id]);
   useEffect(() => {
+    const again = !!page && loaded.current === page.id;
+    loaded.current = page?.id ?? '';
     if (!page) { setEls([]); return; }
     try { setEls(parseElements(page.data.elements)); } catch { setEls([]); }
-    setSelEl(null); setMulti([]); setDemo({}); undoRef.current = []; redoRef.current = [];
+    // Undo must not bring back what was there before a change made elsewhere.
+    undoRef.current = []; redoRef.current = [];
     setSize(loadSize(page.data)); setSurface(page.data.surface || ''); setSamples(page.data.samples || '');
-    // Only another page loads: what is on screen is newer than anything read about the same page.
-  }, [page?.id]);
+    if (again) flash(`“${page.title || 'Untitled'}” was changed somewhere else. You now see the newer version.`, READ_MS);
+    // Only another page, or a newer version from elsewhere, loads: otherwise what is on screen is the newest.
+  }, [page?.id, reloads]);
   // Leaving a page, or the designer, saves what is still waiting.
   useEffect(() => { const id = page?.id; return () => { if (id) pageSaves.flush(id); }; }, [page?.id]);
   useEffect(() => { if (pendingRename && pages.some((p) => p.id === pendingRename)) { setRenaming(pendingRename); setPendingRename(null); } }, [pendingRename, pages]);
@@ -292,7 +315,7 @@ export function DesignPage() {
   const spec = useMemo(() => buildDesignSpec(comp.data?.entity.title ?? '', pages.map((p) => p.id === page?.id ? specPage(p, els, { ...sizeFields(size), surface, samples }) : specPage(p, safe(p.data.elements)))), [pages, els, page?.id, comp.data, surface, size, samples]);
   const selected = els.find((e) => e.id === selEl) ?? null;
   const idx = selected ? els.indexOf(selected) : -1;
-  const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 2600); };
+  const flash = (m: string, ms = 2600) => { setMsg(m); setTimeout(() => setMsg(''), ms); };
 
   const saveSize = (w: string | null, h: string) => { setSize({ w, h }); if (page) pageSaves.save(page.id, { data: sizeFields({ w, h }) }); };
   const SURFACES: [string, string][] = [['Notch panel', '423'], ['Face-size panel', '370'], ['Menu card', '318'], ['Card under the camera', ''], ['Lock screen', ''], ['Popup (OSD)', ''], ['Window', '']];
@@ -313,13 +336,26 @@ export function DesignPage() {
     for (const e of copy) { if (e.props.if_el) e.props.if_el = ids.get(e.props.if_el) ?? ''; if (e.props.if2_el) e.props.if2_el = ids.get(e.props.if2_el) ?? ''; }
     try { const p = await api.create({ kind: 'page', project_id: project.id, data: { name: `${page.title} copy`, part_id: partId, elements: JSON.stringify(cleanConditions(copy)), ...sizeFields(size), surface, samples } }); all.reload(); setSel(p.id); flash('Page duplicated.'); } catch (x) { setErr((x as Error).message); }
   }
-  async function rename(name: string) { if (!page || !name.trim() || name === page.title) return; try { await api.update(page.id, { data: { name } }); all.reload(); } catch (x) { setErr((x as Error).message); } }
+  const nameBefore = useRef(''); // the name when you started typing a new one
+  async function rename(name: string) {
+    if (!page || !name.trim() || name === page.title || name === nameBefore.current) return;
+    if (page.title !== nameBefore.current) { setErr(`This page was renamed to “${page.title}” somewhere else while you were typing, so “${name}” was not saved. Rename it again if you still want your name.`); return; }
+    pageSaves.save(page.id, { data: { name } });
+    if (await pageSaves.finish(page.id)) all.reload();
+  }
+  async function keepMine(id: string, deleted: boolean) {
+    setErr('');
+    const copy = await pageSaves.keepCopy(id, (data) => api.create({ kind: 'page', project_id: project.id, data }));
+    if (!copy) return;
+    all.reload(); setSel(copy.id); setStack([]);
+    flash(deleted ? `Saved your version as “${copy.title}”.` : `Saved your version as “${copy.title}”. The version changed elsewhere is kept too, as its own page.`, READ_MS);
+  }
   async function movePage(d: number) {
     setMenu(null);
     const ids = pages.map((p) => p.id); const i = ids.indexOf(page!.id); const j = i + d; if (j < 0 || j >= ids.length) return;
     [ids[i], ids[j]] = [ids[j], ids[i]]; await api.reorder(ids); all.reload();
   }
-  async function deletePage() { setAskDelete(false); setMenu(null); if (!page) return; try { if (!(await pageSaves.finish(page.id))) { setErr('The page was not deleted, because your latest change to it is not saved. Press “Try again”, then delete the page.'); return; } await removeWithUndo(page.id, page.title); setSel(null); all.reload(); } catch (x) { setErr((x as Error).message); } }
+  async function deletePage() { setAskDelete(false); setMenu(null); if (!page) return; try { if (!(await pageSaves.finish(page.id))) { setErr(`The page was not deleted, because your latest change to it is not saved. Press “${pageSaves.state(page.id) === 'conflict' ? 'Save mine as a copy' : 'Try again'}”, then delete the page.`); return; } await removeWithUndo(page.id, page.title); setSel(null); all.reload(); } catch (x) { setErr((x as Error).message); } }
 
   const addEl = (type: string) => { const e = newEl(type); const n = [...els]; n.splice(idx >= 0 ? idx + 1 : n.length, 0, e); change(n); setSelEl(e.id); setMenu(null); setQuery(''); };
   const moveEl = (i: number, d: number) => { const n = [...els]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; change(n); };
@@ -365,11 +401,18 @@ export function DesignPage() {
   const groups = ['Layout', 'Controls', 'Feedback', 'Not in the kit yet'].map((g) => ({ g, items: matches.filter((e) => e.group === g) })).filter((x) => x.items.length);
   const nameOf = (e: El) => e.props.label || e.props.title || e.props.text || ELEMENT_BY_TYPE[e.type].label;
 
+  // Shown for every page of the project, also one that was deleted elsewhere and so has no tab any more.
+  const heldPages = pageSaves.held(project.id).map((h) => (
+    <div key={h.id} role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
+      <span className="min-w-0 flex-1 basis-60 break-words">{changedElsewhere(h.title, h.deleted)}{pageSaves.error(h.id) && ` The copy could not be saved: ${pageSaves.error(h.id)}`}</span>
+      <Button className="min-h-11" disabled={pageSaves.busy(h.id)} onClick={() => keepMine(h.id, h.deleted)}>Save mine as a copy</Button>
+    </div>));
+
   if (!all.data) return <LoadState error={all.error} onRetry={() => { for (const x of [all, comp, partsList, issues]) x.reload(); }} />;
   if (pages.length === 0) return (
-    <Empty><p className="mb-1 font-medium">Design the screens of {comp.data?.entity.title ?? 'this component'}</p>
+    <>{heldPages}<Empty><p className="mb-1 font-medium">Design the screens of {comp.data?.entity.title ?? 'this component'}</p>
       <p className="mb-3 text-sm">Build each page from the UI kit's elements, then hand Claude Code a written spec. A page is one screen, for example "Main" or "Settings".</p>
-      <Button variant="primary" onClick={addPage}>Add the first page</Button></Empty>);
+      <Button variant="primary" onClick={addPage}>Add the first page</Button></Empty></>);
 
   return (
     <div className="flex flex-col gap-3">
@@ -377,7 +420,7 @@ export function DesignPage() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex w-full min-w-0 items-center gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]" role="tablist" aria-label="Pages">
           {pages.map((p) => renaming === p.id
-            ? <input key={p.id} autoFocus aria-label="Page name" className="!w-36 !py-1" defaultValue={p.title} onFocus={(e) => e.currentTarget.select()} onBlur={(e) => { rename(e.target.value); setRenaming(null); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setRenaming(null); }} />
+            ? <input key={p.id} autoFocus aria-label="Page name" className="!w-36 !py-1" defaultValue={p.title} onFocus={(e) => { nameBefore.current = p.title; e.currentTarget.select(); }} onBlur={(e) => { rename(e.target.value); setRenaming(null); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setRenaming(null); }} />
             : <button key={p.id} role="tab" aria-selected={p.id === page?.id} title="Double-click to rename" onClick={() => { setSel(p.id); setStack([]); }} onDoubleClick={() => { setSel(p.id); setRenaming(p.id); }} className={cx('whitespace-nowrap rounded-lg px-3 py-1.5 text-sm', p.id === page?.id ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-sunken')}>{p.title || 'Untitled'}</button>)}
           <Button variant="ghost" onClick={addPage} aria-label="Add page">+ Page</Button>
         </div>
@@ -385,7 +428,7 @@ export function DesignPage() {
           <Button onClick={() => setMenu(menu === 'page' ? null : 'page')} aria-haspopup="menu" aria-expanded={menu === 'page'}>Page ▾</Button>
           <Popover open={menu === 'page'} onClose={() => setMenu(null)} className="right-0 top-full mt-1 w-60">
             <label htmlFor="page-name" className="mb-1 block text-xs text-muted">Rename this page (or double-click its tab)</label>
-            <input id="page-name" key={page!.id} defaultValue={page!.title} onBlur={(e) => rename(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+            <input id="page-name" key={page!.id} defaultValue={page!.title} onFocus={(e) => { e.currentTarget.value = nameBefore.current = page!.title; }} onBlur={(e) => rename(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
             <div className="mt-2 grid gap-1">
               <Button onClick={duplicatePage}>Duplicate page</Button>
               <select aria-label="Copy this page to another component" value="" onChange={(e) => copyPageTo(e.target.value)}><option value="">Copy page to component…</option>{(partsList.data ?? []).filter((x) => x.id !== partId).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select>
@@ -419,13 +462,14 @@ export function DesignPage() {
             </Popover>
           </div>)}
         <div className="ml-auto flex items-center gap-2"><CopyButton load={() => spec.markdown}>Copy spec</CopyButton><Button onClick={download}>Download .md</Button></div>
-        <span role="status" className="text-xs text-muted">{saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved ✓' : saved === 'error' ? 'Could not save' : ''}</span>
+        <span role="status" className="text-xs text-muted">{saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved ✓' : saved === 'error' ? 'Could not save' : saved === 'conflict' ? 'Not saved' : ''}</span>
       </div>
       {pages.filter((p) => pageSaves.state(p.id) === 'error').map((p) => (
         <div key={p.id} role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
           <span className="min-w-0 flex-1 basis-60 break-words">{notSaved(p.title, pageSaves.error(p.id))}</span>
           <Button className="min-h-11" disabled={pageSaves.busy(p.id)} onClick={() => pageSaves.flush(p.id)}>Try again</Button>
         </div>))}
+      {heldPages}
       {(msg || err) && <div role={err ? 'alert' : 'status'} className={cx('fixed bottom-4 right-4 z-40 max-w-sm rounded-lg px-3 py-2 text-sm shadow-lg', err ? 'bg-bad-soft text-bad' : 'bg-ok-soft text-ok')}>{err || msg}{err && <button className="ml-2 underline" onClick={() => setErr('')}>dismiss</button>}</div>}
 
       {/* workspace: the preview on the left, outline and properties on the right. Each scrolls by itself, so the page does not. */}

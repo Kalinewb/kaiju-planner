@@ -206,8 +206,11 @@ export class Store {
     return e;
   }
 
-  update(id: string, patch: { data?: Record<string, unknown>; flags?: Record<string, 'clarify' | 'undecided' | null>; prov?: Record<string, 'user' | 'ai'>; actor?: string }): Entity {
+  update(id: string, patch: { data?: Record<string, unknown>; flags?: Record<string, 'clarify' | 'undecided' | null>; prov?: Record<string, 'user' | 'ai'>; actor?: string; ifUpdatedAt?: unknown }): Entity {
     const e = this.get(id);
+    // A screen that stayed open says which version it was changing, so it cannot write over a newer one unnoticed
+    if (patch.ifUpdatedAt !== undefined && patch.ifUpdatedAt !== e.updated_at)
+      throw new HttpError(409, 'This was changed somewhere else after you opened it, so nothing was saved. Reload the page, then make your change again.', { changed: true, entity: e });
     const def = KINDS[e.kind];
     const before = { ...e.data };
     const incoming = this.cleanData(e.kind, patch.data ?? {});
@@ -229,7 +232,10 @@ export class Store {
     const flags = { ...e.flags };
     for (const [k, v] of Object.entries(patch.flags ?? {})) { if (v) flags[k] = v; else delete flags[k]; }
     const title = data[def.titleField] ?? '';
-    this.db.prepare('UPDATE entities SET data=?, prov=?, flags=?, title=?, updated_at=? WHERE id=?').run(J(data), J(prov), J(flags), title, now(), id);
+    // Later than the version it replaces, even within the same millisecond, so the two can be told apart
+    const last = Date.parse(e.updated_at);
+    const at = new Date(Math.max(Date.now(), Number.isFinite(last) ? last + 1 : 0)).toISOString();
+    this.db.prepare('UPDATE entities SET data=?, prov=?, flags=?, title=?, updated_at=? WHERE id=?').run(J(data), J(prov), J(flags), title, at, id);
     const rechosen = def.fields.filter((f) => f.type === 'ref' && (before[f.key] ?? '') !== (data[f.key] ?? '')).map((f) => f.key);
     if (rechosen.length) this.stopWaiting(e.project_id!, id, rechosen);
     // Autosaving a design would flood the history, so the elements of a page are not logged one save at a time.

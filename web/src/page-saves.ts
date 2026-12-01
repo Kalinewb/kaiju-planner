@@ -1,44 +1,89 @@
 // The designer and the QA checklists save quietly, without reading every list again. So each change is
 // kept here until the server has it, together with the server's answer: switching pages or checklists can
 // then never bring back old values, and a change that could not be saved is not lost.
+// A design page can also be changed somewhere else (another tab, Claude Code) while it is open here. The
+// designer says which versions it has read (`seen`); a change is then only saved onto the version it was
+// made on, and one that would write over a newer version is held until you save it as a copy.
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import { toast } from './toast.tsx';
 
 type Data = Record<string, string>;
-export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+export type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'conflict';
+type Body = { data: Data; if_updated_at?: string };
 interface PageSave {
   edits: Data;                      // what the server does not have yet
   timer?: ReturnType<typeof setTimeout>;
   sending: Promise<void> | null;
   error: string;                    // why the last try failed; empty after a try that worked
-  answer?: Entity;                  // the page as the server last returned it
+  base?: Entity;                    // the newest saved version known here, which `edits` are made on
+  saved: boolean;                   // the server has taken a change since the pages were last read afresh
+  checked: boolean;                 // seen by the designer, so a newer version must not be written over
+  other?: Entity | 'deleted';       // what happened elsewhere, while that stops `edits` from being saved
+  tried: Data[];                    // sent without a good answer, so the server may have them all the same
+  keeping: boolean;                 // a copy is being made of this version
+  reloads: number;                  // goes up when the designer must read the page again
+}
+const fresh = (): PageSave => ({ edits: {}, sending: null, error: '', saved: false, checked: false, tried: [], keeping: false, reloads: 0 });
+
+/** What a refused save says about the page: it was changed (here is the newer one) or deleted elsewhere. */
+function elsewhere(x: unknown): Entity | 'deleted' | undefined {
+  const { status, body } = x as { status?: number; body?: { error?: string; changed?: boolean; entity?: Entity } };
+  if (status === 404 && body?.error === 'Not found') return 'deleted';
+  return status === 409 && body?.changed ? body.entity : undefined;
 }
 
 /** Said when a save fails while the designer is not on screen. */
 export const UNSEEN = 'A change to a design page is not saved yet. Keep this tab open, go back to that component’s Design tab and press “Try again”.';
 export const notSaved = (title: string, why: string) => `Your latest change to the page “${title || 'Untitled'}” is not saved yet. Keep this tab open and press “Try again”. What went wrong: ${why}`;
+export const CHANGED_UNSEEN = 'A design page was changed somewhere else, so your latest change to it is not saved. Keep this tab open, go to a Design tab in this project and press “Save mine as a copy”.';
+export const changedElsewhere = (title: string, deleted: boolean) => deleted
+  ? `The page “${title || 'Untitled'}” was deleted somewhere else while you had it open, so your latest change is not saved. Keep this tab open and press “Save mine as a copy” to keep your version.`
+  : `The page “${title || 'Untitled'}” was changed somewhere else (another tab, or Claude Code) while you had it open. Your latest change is not saved, so nothing was written over. Keep this tab open and press “Save mine as a copy” to keep both versions.`;
 export const QA_UNSEEN = 'A change to a QA checklist is not saved yet. Keep this tab open, go back to that checklist on the QA page and press “Try again”.';
 export const qaNotSaved = (title: string, why: string) => `Your latest change to the checklist “${title || 'Untitled'}” is not saved yet. Keep this tab open and press “Try again”. What went wrong: ${why}`;
 
-export function createPageSaves(send: (id: string, body: { data: Data }) => Promise<Entity>, unseen: () => void = () => {}) {
+export function createPageSaves(send: (id: string, body: Body) => Promise<Entity>, unseen: (changedElsewhere: boolean) => void = () => {}) {
   const pages = new Map<string, PageSave>();
   const subs = new Map<() => void, string | undefined>(); // with the one record each shows, if only one
   let version = 0;
   const changed = () => { version++; subs.forEach((_shown, f) => f()); };
   const unsent = (p: PageSave) => Object.keys(p.edits).length > 0;
 
+  const announce = (id: string, changedElsewhere: boolean) => { if (![...subs.values()].some((shown) => !shown || shown === id)) unseen(changedElsewhere); };
+
+  /** Whether saving what is waiting would write over something in `newer` that was never on screen here. */
+  const clashes = (p: PageSave, newer: Entity) => Object.entries(p.edits).some(([k, mine]) => {
+    const theirs = newer.data[k] ?? '';
+    return theirs !== (p.base?.data[k] ?? '') && theirs !== mine && !p.tried.some((d) => d[k] === theirs);
+  });
+  /** Takes a newer saved version as the one to work on. The name is shown live; anything else must be read again. */
+  function adopt(p: PageSave, newer: Entity) {
+    const keys = Object.keys({ ...p.base?.data, ...newer.data });
+    if (keys.some((k) => k !== 'name' && !(k in p.edits) && (newer.data[k] ?? '') !== (p.base?.data[k] ?? ''))) p.reloads++;
+    p.base = newer;
+  }
+
   // One request at a time for each page, so an older value can never arrive after a newer one.
   async function run(id: string, p: PageSave) {
     while (unsent(p)) {
       const data = { ...p.edits };
       try {
-        p.answer = await send(id, { data });
-        p.error = '';
+        p.base = await send(id, p.checked && p.base ? { data, if_updated_at: p.base.updated_at } : { data });
+        p.saved = true; p.error = ''; p.tried = [];
         for (const [k, v] of Object.entries(data)) if (p.edits[k] === v) delete p.edits[k];
       } catch (x) {
+        const other = p.checked ? elsewhere(x) : undefined;
+        if (other && (other === 'deleted' || clashes(p, other))) {
+          p.other = other; p.error = '';
+          announce(id, true);
+          break;
+        }
+        // Changed elsewhere, but not in what is being saved here: save again, onto the newer version.
+        if (other) { adopt(p, other); changed(); continue; }
+        p.tried.push(data);
         p.error = (x as Error).message;
-        if (![...subs.values()].some((shown) => !shown || shown === id)) unseen();
+        announce(id, false);
         break;
       }
       changed();
@@ -51,14 +96,35 @@ export function createPageSaves(send: (id: string, body: { data: Data }) => Prom
     const p = pages.get(id);
     if (!p) return;
     clearTimeout(p.timer);
-    if (!p.sending && unsent(p)) { p.sending = run(id, p); changed(); }
+    if (!p.sending && !p.keeping && !p.other && unsent(p)) { p.sending = run(id, p); changed(); }
+  }
+  /** Compares a page just read from the server with what is being worked on here. */
+  function compare(p: PageSave, page: Entity) {
+    if (!p.base) { p.base = page; return; }
+    if (p.sending || p.keeping) return; // what is on its way, a save or a copy, settles this first
+    const held = p.other === 'deleted' ? undefined : p.other;
+    const latest = held && held.updated_at > page.updated_at ? held : page;
+    const newer = latest.updated_at > p.base.updated_at;
+    if (!p.other && !newer) return;
+    if (newer && unsent(p) && clashes(p, latest)) {
+      if (held?.updated_at === latest.updated_at) return;
+      clearTimeout(p.timer);
+      p.other = latest; p.error = '';
+      changed();
+      return;
+    }
+    const wasHeld = !!p.other;
+    delete p.other;
+    if (newer) adopt(p, latest);
+    changed();
+    if (wasHeld) flush(page.id);
   }
 
   return {
     /** Keeps a change and saves it, after `wait` milliseconds without another one (for dragging and typing). */
     save(id: string, { data }: { data: Data }, wait = 0) {
       let p = pages.get(id);
-      if (!p) pages.set(id, p = { edits: {}, sending: null, error: '' });
+      if (!p) pages.set(id, p = fresh());
       Object.assign(p.edits, data);
       clearTimeout(p.timer);
       if (wait) { p.timer = setTimeout(() => flush(id), wait); changed(); } else { flush(id); changed(); }
@@ -71,23 +137,80 @@ export function createPageSaves(send: (id: string, body: { data: Data }) => Prom
       await p?.sending;
       return !p || !unsent(p);
     },
+    /** Takes in every page of a project, as just read from the server. */
+    seen(projectId: string, list: Entity[]) {
+      for (const page of list) {
+        let p = pages.get(page.id);
+        if (!p) pages.set(page.id, p = fresh());
+        p.checked = true;
+        compare(p, page);
+      }
+      const there = new Set(list.map((page) => page.id));
+      for (const [id, p] of pages) {
+        if (there.has(id) || p.base?.project_id !== projectId || !p.checked || p.sending || p.other === 'deleted' || !unsent(p)) continue;
+        clearTimeout(p.timer);
+        p.other = 'deleted'; p.error = '';
+        changed();
+      }
+    },
+    /** The pages of a project whose latest change is held because of what happened to them elsewhere. */
+    held(projectId: string) {
+      return [...pages].flatMap(([id, p]) => p.other && p.base?.project_id === projectId
+        ? [{ id, title: p.edits.name ?? p.base.title, deleted: p.other === 'deleted' }] : []);
+    },
+    /**
+     * Saves the version held here as a new page, made by `make`, so that neither version is lost. The page it
+     * came from then shows what was saved elsewhere. Returns the new page, or nothing if it could not be made.
+     */
+    async keepCopy(id: string, make: (data: Data) => Promise<Entity>): Promise<Entity | undefined> {
+      const p = pages.get(id);
+      if (!p?.other || !p.base || p.keeping) return;
+      const mine = { ...p.edits };
+      const data = { ...p.base.data, ...mine };
+      p.keeping = true; p.error = '';
+      changed();
+      try {
+        const copy = await make({ ...data, name: `${data.name || 'Untitled'} (my version)` });
+        // Anything changed while the copy was being made belongs to the copy too.
+        const since = Object.fromEntries(Object.entries(p.edits).filter(([k, v]) => mine[k] !== v));
+        const other = p.other;
+        p.edits = {}; p.tried = []; delete p.other;
+        if (!other || other === 'deleted') pages.delete(id); else { p.base = other; p.reloads++; }
+        pages.set(copy.id, { ...fresh(), checked: true, base: copy, edits: since });
+        flush(copy.id);
+        return copy;
+      } catch (x) {
+        p.error = (x as Error).message;
+      } finally {
+        p.keeping = false;
+        changed();
+      }
+    },
     /** A page from the list, brought up to date with what was changed here since the list was read. */
     current(page: Entity): Entity {
       const p = pages.get(page.id);
       if (!p) return page;
-      const base = p.answer && p.answer.updated_at >= page.updated_at ? p.answer : page;
-      return unsent(p) ? { ...base, data: { ...base.data, ...p.edits } } : base;
+      const newest = p.base && p.base.updated_at >= page.updated_at ? p.base : page;
+      if (!unsent(p)) return newest;
+      // Waiting changes are shown on the version they were made on, until `seen` has compared a newer one.
+      const data = { ...(p.checked && p.base ? p.base : newest).data, ...p.edits };
+      return { ...newest, title: data.name ?? newest.title, data };
     },
     state(id: string): SaveState {
       const p = pages.get(id);
       if (!p) return 'idle';
-      return p.error ? 'error' : unsent(p) ? 'saving' : p.answer ? 'saved' : 'idle';
+      return p.other ? 'conflict' : p.error ? 'error' : unsent(p) ? 'saving' : p.saved ? 'saved' : 'idle';
     },
     error: (id: string) => pages.get(id)?.error ?? '',
-    busy: (id: string) => !!pages.get(id)?.sending,
+    busy: (id: string) => !!pages.get(id)?.sending || !!pages.get(id)?.keeping,
+    reloads: (id: string) => pages.get(id)?.reloads ?? 0,
     /** For when the pages are about to be read afresh: earlier answers must not hide what is read (after an import, say). */
     forgetAnswers() {
-      for (const [id, p] of pages) { delete p.answer; if (!unsent(p) && !p.sending) pages.delete(id); }
+      for (const [id, p] of pages) {
+        p.saved = false;
+        if (!p.checked) delete p.base; // a design page keeps it: it says which version the unsaved change is for
+        if (!unsent(p) && !p.sending) pages.delete(id);
+      }
     },
     /** Whether closing the tab now would lose a change (see warnBeforeUnload in unsaved.ts). */
     mustAsk: () => [...pages.values()].some(unsent),
@@ -97,6 +220,6 @@ export function createPageSaves(send: (id: string, body: { data: Data }) => Prom
   };
 }
 
-const quietly = (id: string, body: { data: Data }) => api.update(id, body, true);
-export const pageSaves = createPageSaves(quietly, () => { toast(UNSEEN, { tone: 'bad', ms: 15000 }); });
+const quietly = (id: string, body: Body) => api.update(id, body, true);
+export const pageSaves = createPageSaves(quietly, (changedElsewhere) => { toast(changedElsewhere ? CHANGED_UNSEEN : UNSEEN, { tone: 'bad', ms: 15000 }); });
 export const qaSaves = createPageSaves(quietly, () => { toast(QA_UNSEEN, { tone: 'bad', ms: 15000 }); });
