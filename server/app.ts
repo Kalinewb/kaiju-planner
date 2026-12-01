@@ -344,7 +344,8 @@ export function createApp(o: AppOptions) {
   });
   app.post('/api/bulk', bodyLimit({ maxSize: 5 * 1024 * 1024 }), async (c) => {
     const b = await c.req.json().catch(() => null);
-    return c.json(bulkImport(store, b, { dry_run: b?.dry_run === true, setStatus: c.get('principal') === 'owner' || c.get('scope') === 'manager' }));
+    // Verified and Won't fix on an issue stay with you (login, or an admin/full token), as on the single status route.
+    return c.json(bulkImport(store, b, { dry_run: b?.dry_run === true, setStatus: c.get('principal') === 'owner' || c.get('scope') === 'manager', ownerStatuses: c.get('principal') === 'owner' }));
   });
   // ---------- uploaded pictures (screenshots) ----------
   const filesDir = o.filesDir;

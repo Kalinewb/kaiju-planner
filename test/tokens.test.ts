@@ -132,10 +132,29 @@ test('bulk import: drafts only, by-name references, duplicates skipped, tasks an
 });
 
 test('bulk import with a manager token can set statuses, with the reason recorded', async () => {
-  const { owner } = await withToken();
-  const t = (await owner('POST', '/api/tokens', { name: 'm', scope: 'manager' })).json.token; const mgr = (m: string, p: string, b?: unknown) => ({ m, p, b });
-  void mgr;
-  const call = (await import('../server/app.ts')); void call;
+  const { owner, as } = await withToken();
+  const mgr = as((await owner('POST', '/api/tokens', { name: 'm', scope: 'manager' })).json.token);
+  const r = (await mgr('POST', '/api/bulk', {
+    project: { name: 'Managed' },
+    tasks: [{ name: 'Ship it', status: 'Completed', status_note: 'Merged in commit 1a2b3c' }, { name: 'Plan it', status: 'Planned' }],
+    issues: [{ name: 'Crash', status: 'Fixed (needs retest)', status_note: 'Fixed in commit 4d5e6f' }],
+  })).json;
+  assert.doesNotMatch(r.warnings.join('\n'), /status/); // every status applied
+  const pid = r.project_id;
+  const tasks = Object.fromEntries((await owner('GET', `/api/entities?project=${pid}&kind=task`)).json.map((e: any) => [e.title, e]));
+  assert.equal(tasks['Ship it'].status, 'Completed');
+  assert.equal(tasks['Plan it'].status, 'Planned');
+  const issue = (await owner('GET', `/api/entities?project=${pid}&kind=issue`)).json[0];
+  assert.equal(issue.status, 'Fixed (needs retest)');
+  // the stated reason is in the Change History and a comment; without one, a default reason is recorded
+  const hist = (await owner('GET', `/api/projects/${pid}/history`)).json.map((h: any) => h.summary).join('\n');
+  assert.match(hist, /"Ship it": Backlog → Completed \(reason: Merged in commit 1a2b3c\)/);
+  assert.match(hist, /"Crash": Open → Fixed \(needs retest\) \(reason: Fixed in commit 4d5e6f\)/);
+  assert.match(hist, /"Plan it": Backlog → Planned \(reason: Set from the owner's documents during import\)/);
+  const comments = (await owner('GET', `/api/entities/${tasks['Ship it'].id}/comments`)).json;
+  assert.equal(comments.length, 1);
+  assert.equal(comments[0].body, 'Status Backlog → Completed. Reason: Merged in commit 1a2b3c');
+  assert.equal(comments[0].author, 'Claude Code (import)');
 });
 
 test('bulk import: a failure rolls everything back; limits and bad input are refused', async () => {

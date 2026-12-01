@@ -1,6 +1,6 @@
 // Bulk import for Claude Code. Everything lands as UNAPPROVED drafts labelled as written by Claude.
 // Nothing is approved, completed, confirmed or overwritten. Existing records with the same name are skipped.
-import { KINDS } from '../shared/schema.ts';
+import { KINDS, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
 import { newItem } from '../shared/qa.ts';
 import type { Entity } from '../shared/schema.ts';
 import { HttpError } from './store.ts';
@@ -53,7 +53,12 @@ function orderParts(items: any[]): [number, any][] {
   return [...out, ...pending];
 }
 
-export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean; setStatus?: boolean } = {}): BulkReport {
+/**
+ * setStatus: the caller may change statuses (manager, admin, full, or you).
+ * ownerStatuses: the caller may also set an issue to Verified or Won't fix (you, or an admin or full token). Off by
+ * default, so a manager token's issue still lands as "Open", with a warning, like the single status route refuses it.
+ */
+export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean; setStatus?: boolean; ownerStatuses?: boolean } = {}): BulkReport {
   if (!payload || typeof payload !== 'object') throw new HttpError(400, 'Send a JSON object.');
   const report: BulkReport = { dry_run: !!opts.dry_run, project_id: null, created: [], skipped: [], warnings: [] };
   const total = SECTIONS.reduce((n, s) => n + (Array.isArray(payload[s.key]) ? payload[s.key].length : 0), 0) + (Array.isArray(payload.links) ? payload.links.length : 0);
@@ -133,7 +138,9 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
         byName.set(`${kind}:${norm(title)}`, e); isNew.add(e.id);
         if (raw.status !== undefined) {
           if (!opts.setStatus) report.warnings.push(`${label} "${title}": status not set (this token cannot change statuses; the owner does that in the app)`);
-          else {
+          else if (kind === 'issue' && ISSUE_OWNER_ONLY.includes(String(raw.status)) && !opts.ownerStatuses) {
+            report.warnings.push(`${label} "${title}": added as "${e.status}", not "${raw.status}". Only the owner, or an "admin" or "full" token, can set an issue to "${raw.status}". Claude can set "Fixed (needs retest)" and the owner verifies it.`);
+          } else {
             try { store.setStatus(e.id, String(raw.status), true, ACTOR, typeof raw.status_note === 'string' && raw.status_note.trim().length >= 3 ? raw.status_note.trim().slice(0, 1000) : 'Set from the owner\'s documents during import'); }
             catch (x) { report.warnings.push(`${label} "${title}": status "${raw.status}" not set: ${(x as Error).message}`); }
           }
