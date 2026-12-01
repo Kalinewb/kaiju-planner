@@ -10,6 +10,7 @@ import { cardState, parseOptions, questionWaiting } from '../shared/chatView.ts'
 export const CHAT_PAGE = 50;
 export const CHAT_OFF = 'Chat is turned off. Turn it on in Settings, Experimental.';
 export const CHAT_OWNER_ONLY = "Only you can answer your AI team's questions, in the app.";
+export const NOT_AN_OPTION = 'That is not one of the options. Pick one of the buttons, or write your answer.';
 const CHOSE = /^Chose:\s*/;
 
 type Card = { type: 'card'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'waiting' | 'suggested'; chosen: string; at: string };
@@ -65,4 +66,41 @@ export function markChatSeen(store: Store, pid: string) {
   requireChat(store, pid);
   setS(store.db, seenKey(pid), new Date().toISOString());
   return { ok: true, unread: 0 };
+}
+
+/**
+ * The owner answers a question: `choice` (one of the buttons, or Agree with what Claude suggested) and/or `text`.
+ * A choice fills in the chosen solution and the date as the owner's own text, approves the decision (the earlier
+ * approved version stays in its revisions) and adds the comment "Chose: <choice>", with the text on the next line.
+ * Text alone only adds a comment. All of it is saved, or nothing is. "Change my answer" is the same call again.
+ */
+export function answerQuestion(store: Store, id: string, body: { choice?: unknown; text?: unknown }) {
+  if (!chatIsOn(store.db)) throw new HttpError(404, CHAT_OFF, { code: 'off' });
+  const d = store.get(id);
+  if (d.kind !== 'decision') throw new HttpError(400, 'Only a question from your AI team can be answered here. Open it from Chat and try again.');
+  if (body.choice != null && typeof body.choice !== 'string') throw new HttpError(400, NOT_AN_OPTION);
+  if (body.text != null && typeof body.text !== 'string') throw new HttpError(400, 'Write your answer as text, then send it again.');
+  const choice = (body.choice ?? '').trim();
+  const text = (body.text ?? '').trim();
+  if (!choice && !text) throw new HttpError(400, 'Nothing was sent. Pick one of the buttons, or write your answer.');
+  if (choice) {
+    const { options, buttons } = parseOptions(d.data.options);
+    const agree = cardState(d) === 'suggested' && choice === (d.data.chosen ?? '').trim();
+    if (!(buttons && options.includes(choice)) && !agree) throw new HttpError(400, NOT_AN_OPTION);
+  }
+  // One savepoint, so it also holds inside a transaction that is already open.
+  store.db.exec('SAVEPOINT answer');
+  try {
+    if (choice) {
+      const today = new Date().toISOString().slice(0, 10);
+      store.update(id, { data: { chosen: choice, decided_on: today }, prov: { chosen: 'user', decided_on: 'user' }, actor: 'You' });
+      store.approve(id, 'You');
+    }
+    const comment = store.addComment(id, choice ? `Chose: ${choice}${text ? `\n${text}` : ''}` : text, 'You');
+    store.db.exec('RELEASE answer');
+    return { decision: store.get(id), comment };
+  } catch (err) {
+    store.db.exec('ROLLBACK TO answer'); store.db.exec('RELEASE answer');
+    throw err;
+  }
 }

@@ -70,6 +70,8 @@ export interface Summary {
   /** What waits for the owner's answer: the same rows as `Attention.decide`. */
   questions: AttentionItem[];
   recent: HistoryItem[];
+  /** Only while Chat is on: the questions Chat shows, left out of `questions`. */
+  chat_waiting?: AttentionItem[];
 }
 export interface HistoryItem { id: string; project_id: string; entity_id: string; kind: string; action: string; summary: string; actor: string; via?: string | null; at: string }
 export interface Brief { markdown: string; complete: boolean; questions: string[] }
@@ -84,7 +86,11 @@ export interface TokenInfo { id: string; name: string; scope: string; created_at
 export interface CommentRow { id: string; entity_id: string; author: string; body: string; at: string }
 
 export interface AttentionItem { id: string; kind: string; title: string; status: string; why: string; part_id: string }
-export interface Attention { decide: AttentionItem[]; drafts: AttentionItem[]; retest: AttentionItem[]; count: number; issues_open: number }
+export interface Attention {
+  decide: AttentionItem[]; drafts: AttentionItem[]; retest: AttentionItem[]; count: number; issues_open: number;
+  /** Only while Chat is on: the questions Chat shows. They are left out of `decide` and `count`. */
+  chat_waiting?: AttentionItem[];
+}
 export interface IssueRow { issue: Entity; where: string; comment_count: number }
 
 export const api = {

@@ -661,9 +661,21 @@ export class Store {
     });
   }
 
-  attention(project_id: string) {
+  /**
+   * The rows of `decide` that Chat shows instead (questionWaiting), and the rest. With Chat off nothing moves,
+   * so the caller's output stays exactly as it was.
+   */
+  private splitForChat(rows: AttentionRow[], records: Entity[], chat: boolean) {
+    if (!chat) return { decide: rows };
+    const asked = new Set(records.filter(questionWaiting).map((e) => e.id));
+    return { decide: rows.filter((r) => !asked.has(r.id)), chat_waiting: rows.filter((r) => asked.has(r.id)) };
+  }
+
+  /** With { chat: true } (the Chat setting is on), questions for Chat move from `decide` to `chat_waiting` and leave `count`. */
+  attention(project_id: string, opts: { chat?: boolean } = {}) {
     const all = [this.get(project_id), ...this.list({ project_id })];
-    const decide = this.decisionsAndQuestions(all);
+    const asked = this.decisionsAndQuestions(all);
+    const { decide, chat_waiting } = this.splitForChat(asked, all, !!opts.chat);
     const drafts: AttentionRow[] = [];
     const retest: AttentionRow[] = [];
     for (const e of all) {
@@ -675,10 +687,10 @@ export class Store {
       const dirty = !!e.approved && Object.keys({ ...e.data, ...e.approved }).some((k) => (e.data[k] ?? '') !== (e.approved![k] ?? ''));
       if (!e.approved || dirty) drafts.push(attentionRow(e, e.approved ? 'Edited since it was approved' : 'Not approved yet', { has_text: !!e.title.trim() }));
     }
-    const dec = new Set(decide.map((d) => d.id));
+    const dec = new Set(asked.map((d) => d.id));
     const shown = drafts.filter((d) => !(d.kind === 'decision' && dec.has(d.id)));
     const issues_open = all.filter((e) => e.kind === 'issue' && ['Open', 'Confirmed', 'In progress'].includes(e.status)).length;
-    return { decide, drafts: shown, retest, count: decide.length + shown.length + retest.length, issues_open };
+    return { decide, drafts: shown, retest, count: decide.length + shown.length + retest.length, issues_open, ...(chat_waiting ? { chat_waiting } : {}) };
   }
 
   /** Approve several things at once. Only on the owner's explicit say-so. Decisions without a chosen solution are never approved this way. */
@@ -702,8 +714,11 @@ export class Store {
   }
 
   // ---------- summaries ----------
-  summary(project_id: string) {
+  /** With { chat: true }, the questions Chat shows leave `questions` and are listed in `chat_waiting`, as in attention(). */
+  summary(project_id: string, opts: { chat?: boolean } = {}) {
     const all = this.list({ project_id });
+    const asked = [...this.db.prepare("SELECT * FROM entities WHERE id = ? AND kind = 'project'").all(project_id).map(toEntity), ...all];
+    const { decide: questions, chat_waiting } = this.splitForChat(this.decisionsAndQuestions(asked), asked, !!opts.chat);
     const by = (k: string) => all.filter((e) => e.kind === k);
     const features = by('feature').filter((f) => f.status !== 'Rejected');
     const tasks = by('task');
@@ -726,8 +741,9 @@ export class Store {
       progress: done.progress,
       openQuestions: open,
       // The same list as Needs you, which also counts the project definition itself.
-      questions: this.decisionsAndQuestions([...this.db.prepare("SELECT * FROM entities WHERE id = ? AND kind = 'project'").all(project_id).map(toEntity), ...all]),
+      questions,
       recent: this.history(project_id, 8),
+      ...(chat_waiting ? { chat_waiting } : {}),
     };
   }
 

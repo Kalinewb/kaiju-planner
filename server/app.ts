@@ -22,8 +22,8 @@ import { descendantIds, pathTo } from '../shared/tree.ts';
 import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
-import { experimentalSettings, saveExperimentalSettings } from './experimental.ts';
-import { chatFeed, markChatSeen, CHAT_OWNER_ONLY } from './chat.ts';
+import { experimentalSettings, saveExperimentalSettings, chatIsOn } from './experimental.ts';
+import { chatFeed, markChatSeen, answerQuestion, CHAT_OWNER_ONLY } from './chat.ts';
 import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage } from './team.ts';
 import { TEAM_REPORT_MAX_BYTES, TEAM_REPORT_HISTORY } from '../shared/teamReport.ts';
 import { LOOP_USAGE_MAX_BYTES } from '../shared/loopUsage.ts';
@@ -355,8 +355,8 @@ export function createApp(o: AppOptions) {
   app.post('/api/trash/empty', (c) => { store.purgeTrash(); return c.json({ ok: true }); });
   app.post('/api/reorder', async (c) => { const b = await jsonObject(c); store.reorder(b.ids); return c.json({ ok: true }); });
 
-  app.get('/api/overview', (c) => c.json(store.list({ kind: 'project' }).map((p) => ({ project: p, summary: store.summary(p.id) }))));
-  app.get('/api/projects/:id/summary', (c) => c.json(store.summary(c.req.param('id'))));
+  app.get('/api/overview', (c) => c.json(store.list({ kind: 'project' }).map((p) => ({ project: p, summary: store.summary(p.id, { chat: chatIsOn(store.db) }) }))));
+  app.get('/api/projects/:id/summary', (c) => c.json(store.summary(c.req.param('id'), { chat: chatIsOn(store.db) })));
   app.get('/api/projects/:id/links', (c) => c.json(store.links(c.req.param('id'))));
   app.get('/api/projects/:id/history', (c) => c.json(store.history(c.req.param('id'))));
   // As many as a project's history: team reports are folded into one line a day on screen and must not push your changes out.
@@ -444,7 +444,7 @@ export function createApp(o: AppOptions) {
     const all = store.list({ project_id: pid });
     return c.json({ count: 1, markdown: buildIssueBrief({ issues: [i], parts: all.filter((e) => e.kind === 'part'), features: all.filter((e) => e.kind === 'feature'), comments: store.commentsFor(pid), title: `Issue: ${i.title}`, reader: c.get('agent') ? c.get('scope') : undefined }) });
   });
-  app.get('/api/projects/:id/attention', (c) => c.json(store.attention(c.req.param('id'))));
+  app.get('/api/projects/:id/attention', (c) => c.json(store.attention(c.req.param('id'), { chat: chatIsOn(store.db) })));
   app.post('/api/projects/:id/approve-many', async (c) => {
     const b = await c.req.json().catch(() => ({}));
     if (!Array.isArray(b.ids) || b.ids.some((x: unknown) => typeof x !== 'string')) throw new HttpError(400, 'Send a list of ids.');
@@ -455,7 +455,7 @@ export function createApp(o: AppOptions) {
     const id = c.req.param('id');
     const all = store.list({ project_id: id });
     const pick = (k: string) => all.filter((e) => e.kind === k);
-    return c.json({ project: store.get(id), parts: pick('part'), features: pick('feature'), tasks: pick('task'), phases: pick('phase'), decisions: pick('decision'), docs: pick('doc'), debt: pick('debt'), issues: pick('issue'), pages: pick('page'), qa: pick('qa'), shots: pick('shot'), links: store.links(id), summary: store.summary(id) });
+    return c.json({ project: store.get(id), parts: pick('part'), features: pick('feature'), tasks: pick('task'), phases: pick('phase'), decisions: pick('decision'), docs: pick('doc'), debt: pick('debt'), issues: pick('issue'), pages: pick('page'), qa: pick('qa'), shots: pick('shot'), links: store.links(id), summary: store.summary(id, { chat: chatIsOn(store.db) }) });
   });
 
   // Access tokens (owner only)
@@ -530,6 +530,11 @@ export function createApp(o: AppOptions) {
   app.post('/api/projects/:id/chat/seen', (c) => {
     if (c.get('agent')) throw new HttpError(403, CHAT_OWNER_ONLY);
     return c.json(markChatSeen(store, c.req.param('id')));
+  });
+  // Answering is the owner's: drafts and manager tokens are refused by tokenMay, admin and full here.
+  app.post('/api/entities/:id/answer', async (c) => {
+    if (c.get('agent')) throw new HttpError(403, CHAT_OWNER_ONLY);
+    return c.json(answerQuestion(store, c.req.param('id'), await jsonObject(c)));
   });
 
   // ---------- AI team report (experimental) ----------

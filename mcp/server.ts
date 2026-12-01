@@ -138,6 +138,7 @@ const TOOLS = [
   tool('kaiju_confirm_link', 'Confirms a possible relationship (shown with confirmed=false in kaiju_get_project) so it counts as real. Needs an admin or full token.', { link_id: { type: 'string' } }, ['link_id']),
   tool('kaiju_assistant_settings', 'Reads the settings of the built-in Claude planning assistant, and with "enabled" or "model" changes them. Needs an admin or full token. The API key is never sent through here: the owner pastes it in Settings.', { enabled: { type: 'boolean' }, model: { type: 'string' } }),
   tool('kaiju_get_brief', 'Builds the implementation brief for a feature or task (approved information only, with "Questions Before Implementation"). Read-only. Use it as the instructions for coding work, and ask the owner about every open question.', { id: { type: 'string' } }, ['id']),
+  tool('kaiju_read_chat', 'Reads a project\'s Chat as plain lines, oldest first: the owner\'s answers to your questions, their messages, the team\'s messages and the questions still waiting. Any token. Read-only. With "since" (a date and time, for example 2026-11-30T22:40:00Z) only what came after it. To ask the owner something, add a decision with kaiju_add_item (kind "decision", data {name, question, options}) and write the options one per line: at most 8 options, each under 120 characters, so the owner can answer with one tap. To send the owner a message, use kaiju_add_comment on the project id. Chat works only when the owner has turned it on (Settings, Experimental, "Chat").', { project_id: { type: 'string' }, since: { type: 'string', description: 'Optional. Only what came after this date and time.' } }, ['project_id']),
 ];
 
 class ApiFail extends Error { body: unknown; constructor(m: string, body: unknown) { super(m); this.body = body; } }
@@ -219,6 +220,53 @@ function readReport(file: unknown): object {
   return report;
 }
 
+const CHAT_IS_OFF = 'Chat is turned off in this planner, so there is nothing to read. The owner can turn it on in the app: Settings, Experimental, "Chat". Until then, read the owner\'s answers with kaiju_get_comments and kaiju_needs_you.';
+const CHAT_PAGES = 20; // at most 1000 entries in one read
+/** A time from the planner as "2026-11-30 22:40" (UTC). */
+const when = (iso: string) => String(iso ?? '').replace('T', ' ').slice(0, 16);
+/** One line per Chat entry; the lines after the first of a long message are indented. */
+function chatLine(e: any): string {
+  const indent = (t: string) => String(t ?? '').replace(/\n/g, '\n    ');
+  if (e.type === 'answered') return `${when(e.at)} You chose "${e.chosen}" for "${e.title}"${e.note ? `: ${indent(e.note)}` : ''}${e.latest ? '' : ' (changed later)'} [decision ${e.decision_id}]`;
+  if (e.type === 'card') {
+    const options = e.options?.length ? ` Options: ${e.options.join(' | ')}.` : '';
+    const suggested = e.state === 'suggested' ? ` Claude suggested "${e.chosen}".` : '';
+    const prose = e.buttons ? '' : ' The options are not written one per line (at most 8, each under 120 characters), so the owner can only answer in writing.';
+    const question = String(e.question ?? '').trim();
+    return `${when(e.at)} Waiting for the owner's answer to "${e.title}"${question ? `: ${indent(question)}${/[.?!:]$/.test(question) ? '' : '.'}` : '.'}${options}${suggested}${prose} [decision ${e.decision_id}]`;
+  }
+  return `${when(e.at)} ${e.author}${e.decision_title ? ` on "${e.decision_title}"` : ''}: ${indent(e.body)}${e.decision_id ? ` [decision ${e.decision_id}]` : ''}`;
+}
+/** kaiju_read_chat: the Chat feed as plain lines. With "since", earlier pages are read until that time is reached. */
+async function readChat(a: any): Promise<string> {
+  const since = a.since == null || a.since === '' ? null : String(a.since);
+  if (since !== null && Number.isNaN(Date.parse(since))) throw new Error('"since" must be a date and time, for example 2026-11-30T22:40:00Z. Leave it out to read the latest entries.');
+  const after = since === null ? '' : new Date(Date.parse(since)).toISOString();
+  const path = `/api/projects/${encodeURIComponent(a.project_id)}/chat`;
+  const entries: any[] = []; let first: any;
+  let older = false;
+  try {
+    for (let n = 0, before = ''; n < CHAT_PAGES; n++) {
+      const page = await api('GET', before ? `${path}?before=${encodeURIComponent(before)}` : path);
+      first ??= page;
+      entries.unshift(...page.entries);
+      older = !!page.has_more;
+      if (!older || !page.entries.length || since === null || page.entries[0].at <= after) break;
+      before = page.entries[0].at;
+    }
+  } catch (e) {
+    if (e instanceof ApiFail && (e.body as any)?.code === 'off') return CHAT_IS_OFF;
+    throw e;
+  }
+  const shown = since === null ? entries : entries.filter((e) => e.at > after);
+  const waiting = first.waiting === 1 ? '1 question is' : `${first.waiting} questions are`;
+  const lines = [`Chat: ${waiting} waiting for the owner's answer. Times are UTC, oldest first.`];
+  if (older && (since === null || entries[0]?.at > after)) lines.push(since === null ? 'Older entries are not shown. Give "since" to read further back.' : 'Only the latest entries since then are shown.');
+  lines.push(...shown.map(chatLine));
+  if (!shown.length) lines.push(since === null ? 'Nothing in Chat yet.' : `Nothing new since ${when(after)}.`);
+  return lines.join('\n');
+}
+
 async function call(name: string, a: any): Promise<unknown> {
   switch (name) {
     case 'kaiju_get_schema': {
@@ -297,6 +345,7 @@ async function call(name: string, a: any): Promise<unknown> {
     }
     case 'kaiju_get_brief': return api('GET', `/api/entities/${encodeURIComponent(a.id)}/brief`);
     case 'kaiju_whoami': return api('GET', '/api/whoami');
+    case 'kaiju_read_chat': return readChat(a);
     case 'kaiju_needs_you': return api('GET', `/api/projects/${encodeURIComponent(a.project_id)}/attention`);
     case 'kaiju_approve': return slim(await api('POST', `/api/entities/${encodeURIComponent(a.id)}/approve`, {}));
     case 'kaiju_approve_many': return api('POST', `/api/projects/${encodeURIComponent(a.project_id)}/approve-many`, { ids: a.ids });
