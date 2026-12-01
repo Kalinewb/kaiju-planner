@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
-import { DRAFTS_PER_PAGE, allPicked, hiddenWarning, pageGroup, runUndos, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
+import { DRAFTS_PER_PAGE, allPicked, featureUndo, hiddenWarning, pageGroup, runUndos, saidNoMessage, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
 import { ApiError, api } from './api.ts';
 import type { AttentionItem } from './api.ts';
 import type { Undo } from '../../shared/needsPage.ts';
@@ -104,7 +104,7 @@ export function NeedsYou() {
   /** Saying no: a feature is marked Rejected (kept, so you remember you said no); anything else goes to the Trash. Both can be undone. */
   async function rejectOne(d: AttentionItem): Promise<Undo & { feature: boolean }> {
     const title = d.title || 'Untitled';
-    if (d.kind === 'feature') { const before = d.status; await api.setStatus(d.id, 'Rejected'); return { title, feature: true, run: () => api.setStatus(d.id, before) }; }
+    if (d.kind === 'feature') { await api.setStatus(d.id, 'Rejected'); return { ...featureUndo(api.setStatus, d), feature: true }; }
     const r = await api.remove(d.id, false, 'Not wanted (from Needs you)'); return { title, feature: false, run: () => api.restore(r.trash_id) };
   }
   // The message is a toast because Undo can be pressed after leaving this page.
@@ -119,7 +119,7 @@ export function NeedsYou() {
     const undo: (Undo & { feature: boolean })[] = []; const failed: string[] = [];
     for (const d of items) { try { undo.push(await rejectOne(d)); } catch (x) { failed.push(`${d.title || 'Untitled'} (${(x as Error).message})`); } }
     setPicked((s) => { const n = new Set(s); for (const d of items) n.delete(d.id); return n; }); att.reload();
-    if (undo.length) toast(undo.length === 1 ? `Said no to "${items[0].title || 'Untitled'}"` : `Said no to ${undo.length} items`, { action: { label: 'Undo', run: () => undoNo(undo) } });
+    if (undo.length) toast(saidNoMessage(undo.map((u) => u.title)), { action: { label: 'Undo', run: () => undoNo(undo) } });
     if (failed.length) setErr('Could not reject: ' + failed.join('; '));
   }
   async function approveOne(d: AttentionItem) {

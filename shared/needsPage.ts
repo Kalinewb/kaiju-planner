@@ -50,6 +50,18 @@ export async function runUndos(undos: Undo[]): Promise<string[]> {
   return failed;
 }
 
+/**
+ * Undo for a feature marked Rejected: puts back the status it had. Pressing Undo is the owner's confirmation,
+ * which the server asks for before anything becomes Completed again.
+ */
+export function featureUndo(setStatus: (id: string, status: string, confirmed: boolean) => unknown, item: { id: string; title: string; status: string }): Undo {
+  const { id, status } = item;
+  return { title: item.title || 'Untitled', run: async () => setStatus(id, status, status === 'Completed') };
+}
+
+/** Said after saying no. `titles` are the items that were said no to, not all that were asked. */
+export const saidNoMessage = (titles: string[]) => (titles.length === 1 ? `Said no to "${titles[0]}"` : `Said no to ${titles.length} items`);
+
 const named = (titles: string[]) => {
   const q = titles.map((t) => `"${t}"`);
   return q.length > 1 ? `${q.slice(0, -1).join(', ')} and ${q[q.length - 1]}` : q[0];
