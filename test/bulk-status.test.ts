@@ -122,7 +122,7 @@ for (const level of LEVELS) {
       assert.equal(feats[f].status, 'Proposed', `${level}: ${f}`);
       assert.equal(feats[f].approved, null);
     }
-    if (changes) assert.match(warn, /"Export": status "Completed" not set: A feature cannot be "Completed" until you have approved it/);
+    if (changes) assert.match(warn, /"Export": status "Completed" not set: A feature cannot be "Completed" until it is approved/);
 
     // A QA check's result is a status too: kept for manager and stronger, ignored for drafts.
     const qa = (await byName(owner, pid, 'qa'))['Smoke test'];

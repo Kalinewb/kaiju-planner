@@ -295,7 +295,7 @@ export class Store {
     if (!def.statuses) return;
     if (!def.statuses.includes(status)) throw new HttpError(400, `"${status}" is not a valid status`);
     if (kind === 'feature' && FEATURE_NEEDS_APPROVAL.includes(status) && !hasApproval)
-      throw new HttpError(409, `A feature cannot be "${status}" until you have approved it.`);
+      throw new HttpError(409, `A feature cannot be "${status}" until it is approved.`);
     if (kind === 'decision' && status === 'Approved' && !hasApproval)
       throw new HttpError(409, 'Use "Approve" to approve a decision.');
     if (kind === 'brief' && status === 'Approved' && !hasApproval)

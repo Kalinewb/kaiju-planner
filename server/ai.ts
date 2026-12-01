@@ -108,11 +108,11 @@ const LINK_TOOL = {
 
 const clip = (s: string | undefined, n = 500) => { const t = (s ?? '').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
 
-function buildContext(store: Store, project_id: string): string {
+export function buildContext(store: Store, project_id: string): string {
   const p = store.get(project_id);
   const all = store.list({ project_id });
   const out: string[] = ['<project_data>'];
-  out.push(`Project: ${p.title} (stage: ${p.status}; definition ${p.approved ? 'approved by the owner' : 'NOT yet approved'})`);
+  out.push(`Project: ${p.title} (stage: ${p.status}; definition ${p.approved ? 'approved' : 'NOT yet approved'})`);
   for (const f of KINDS.project.fields) { const v = clip(p.data[f.key]); if (v && f.key !== 'name') out.push(`- ${f.label}: ${v}`); }
   const parts = all.filter((e) => e.kind === 'part');
   const parentName = (x: Entity) => parts.find((y) => y.id === x.data.parent_id)?.title;
