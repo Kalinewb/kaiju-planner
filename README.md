@@ -51,7 +51,7 @@ Every component has a **Design** tab for sketching its screens from the omarchy-
 - **Issues** (sidebar, with an open count; also a tab on every component): report what is wrong, how to see it, what you expected, how bad it is, and a **suggested fix**. Each issue points at a component and optionally a feature. Use **Report an issue** on a component or feature page and the place is filled in for you.
 - **Comments** on any item, with the author shown (You or Claude Code). **Delete** asks first; the comment moves to the **Trash**, with an *Undo* right after.
 - **Claude can read them on request.** Claude Code tools: `kaiju_list_issues` (filter by open / needs retest / closed, severity, component, with "include everything inside"), `kaiju_get_issue`, and `kaiju_issues_brief`, a ready-to-act-on Markdown work list. In the app, **Copy as Markdown for Claude Code** gives you the same list to paste yourself.
-- **Claude can report and suggest.** It can add issues it finds and fill an empty *Suggested fix*, always labelled *AI suggestion* and never overwriting your text. With a *manager* token it can comment, set *In progress* and *Fixed (needs retest)* with the commit as its reason.
+- **Claude can report and suggest.** It can add issues it finds and fill an empty *Suggested fix*, always labelled *AI suggestion* and never overwriting your text. The issue list leaves these labels out to stay easy to scan: open an issue to see which text is an *AI suggestion*. With a *manager* token it can comment, set *In progress* and *Fixed (needs retest)* with the commit as its reason.
 - **Only you sign off:** *Verified* and *Won't fix* need you, or an *admin* or *full* token you created for exactly that.
 
 ## Delete, undo and restore

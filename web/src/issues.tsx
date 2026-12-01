@@ -89,9 +89,7 @@ export function IssuesPage() {
               <button className="flex w-full flex-wrap items-center gap-2 px-4 py-3 text-left hover:bg-sunken" onClick={() => setDrawer(r)}>
                 <SeverityBadge s={r.issue.data.severity} />
                 <span className="font-medium">{r.issue.title || 'Untitled'}</span>
-                {r.issue.prov.problem === 'ai' && <span className="rounded bg-ai-soft px-1.5 text-[11px] text-ai">Reported by Claude</span>}
                 <span className="text-xs text-muted">{r.issue.data.type || 'Bug'}{r.where ? ` · ${r.where}` : ''}</span>
-                {r.issue.data.fix && <span className="text-xs text-muted">· has a suggested fix</span>}
                 <span className="ml-auto flex items-center gap-2">{r.comment_count > 0 && <span className="text-xs text-muted" title="Comments">💬 {r.comment_count}</span>}<StatusBadge status={r.issue.status} /></span>
               </button>
             </li>))}</ul>
