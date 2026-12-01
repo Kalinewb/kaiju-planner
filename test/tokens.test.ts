@@ -46,6 +46,13 @@ test('tokens: invalid token is refused; no token and no login is refused; plain-
   assert.equal((await req('GET', '/api/entities')).status, 401);
   assert.equal((await req('GET', '/api/entities', undefined, { authorization: 'Bearer nonsense' })).status, 401);
   void claude;
+  // A working token sent from a public address: refused over plain HTTP, accepted once the proxy says HTTPS.
+  const away = await withToken();
+  const fromPublic = (proto: string) => away.req('GET', '/api/entities', undefined, { authorization: `Bearer ${away.token}`, 'x-forwarded-for': '203.0.113.7', 'x-forwarded-proto': proto });
+  const plain = await fromPublic('http');
+  assert.equal(plain.status, 403);
+  assert.equal(plain.json.error, 'Tokens are only accepted over HTTPS when you are not on your home network.');
+  assert.equal((await fromPublic('https')).status, 200);
 });
 
 test('tokens: Claude cannot approve, complete, delete, change status, settings, tokens, passwords or AI', async () => {
