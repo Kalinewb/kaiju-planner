@@ -5,6 +5,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import { cx } from './ui.tsx';
 import { itemUrl, openUrl } from './item-url.ts';
+import { searchNote } from './search-note.ts';
 
 /** Where a search result leads: to the record itself. A project opens on its dashboard. */
 export function searchPath(e: Entity): string {
@@ -15,16 +16,24 @@ export function searchPath(e: Entity): string {
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const nav = useNavigate();
   const [q, setQ] = useState(''); const [rows, setRows] = useState<Entity[]>([]); const [sel, setSel] = useState(0);
+  // The last search that finished. Until it matches what is typed, the search is still running.
+  const [done, setDone] = useState<{ text: string; failed: boolean } | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { if (open) { setQ(''); setRows([]); setSel(0); setTimeout(() => input.current?.focus(), 0); api.list({ kind: 'project' }).then((ps) => setNames(Object.fromEntries(ps.map((p) => [p.id, p.title])))).catch(() => {}); } }, [open]);
   useEffect(() => {
-    if (!open || q.trim().length < 2) { setRows([]); return; }
-    const t = setTimeout(() => { api.list({ q: q.trim() }).then((r) => { setRows(r.filter((e) => e.kind !== 'brief').slice(0, 30)); setSel(0); }).catch(() => setRows([])); }, 180);
-    return () => clearTimeout(t);
+    setDone(null);
+    const text = q.trim();
+    if (!open || text.length < 2) { setRows([]); return; }
+    // An answer that arrives after the text has changed belongs to an older search, so it is ignored.
+    let old = false;
+    const finish = (found: Entity[], failed: boolean) => { if (old) return; setRows(found); setSel(0); setDone({ text, failed }); };
+    const t = setTimeout(() => { api.list({ q: text }).then((r) => finish(r.filter((e) => e.kind !== 'brief').slice(0, 30), false), () => finish([], true)); }, 180);
+    return () => { old = true; clearTimeout(t); };
   }, [q, open]);
   if (!open) return null;
   const go = (e: Entity) => { onClose(); nav(searchPath(e)); };
+  const note = searchNote({ query: q, busy: done?.text !== q.trim(), failed: !!done?.failed, count: rows.length });
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh]" onClick={onClose} role="dialog" aria-modal="true" aria-label="Search">
       <div className="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" onClick={(e) => e.stopPropagation()}>
@@ -43,8 +52,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 <span className="min-w-0 break-words text-xs text-muted">{KINDS[e.kind]?.label ?? e.kind}{e.kind !== 'project' && names[e.project_id ?? ''] ? ` · ${names[e.project_id ?? '']}` : ''}</span>
               </button>
             </li>))}
-          {q.trim().length >= 2 && rows.length === 0 && <li className="px-4 py-3 text-sm text-muted">Nothing found.</li>}
-          {q.trim().length < 2 && <li className="px-4 py-3 text-sm text-muted">Type at least two letters. Arrow keys to choose, Enter to open.</li>}
+          {/* Always on the page, so screen readers hear each change. */}
+          <li role="status" className={cx(!!note && 'px-4 py-3 text-sm text-muted')}>{note}</li>
         </ul>
       </div>
     </div>
