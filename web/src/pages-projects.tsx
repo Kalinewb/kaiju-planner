@@ -3,16 +3,17 @@ import { Link, useNavigate } from 'react-router-dom';
 import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
-import type { Summary } from './api.ts';
+import type { AttentionItem, Summary } from './api.ts';
 import { Button, Card, Empty, FeatureBar, LoadState, PageHeader, StatusBadge, cx, fmtDate, useAsync, useUnsaved } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { StatusControl } from './status.tsx';
-import { buildTree, nodeStats } from '../../shared/tree.ts';
+import { buildTree, nodeStats, pathTo } from '../../shared/tree.ts';
 import { progressText } from '../../shared/progress.ts';
 import { TypeBadge } from './ui.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { historyEntries } from './history-view.ts';
+import { DecideRow, needsPath } from './needs.tsx';
 
 function Stat({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
   return <div><div className="text-xl font-semibold">{value}</div><div className="text-xs text-muted">{label}</div>{hint && <div className="mt-1 text-xs text-warn">{hint}</div>}</div>;
@@ -121,6 +122,20 @@ export function NewProject() {
   );
 }
 
+/** The Dashboard's copy of "Decisions and questions": the same rows and count as Needs you. */
+export function QuestionsCard({ pid, items, where }: { pid: string; items: AttentionItem[]; where: (partId: string) => string }) {
+  return (
+    <Card className="min-w-0 !p-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 px-4 pt-3">
+        <h2 className="font-semibold">Decisions and questions <span className="text-muted">({items.length})</span></h2>
+        <Link className="tap-link text-sm text-accent" to={`/p/${pid}/needs`}>Open Needs you</Link>
+      </div>
+      {items.length === 0 ? <p className="px-4 pb-4 pt-2 text-muted">Nothing is waiting on a decision.</p>
+        : <ul className="divide-y divide-line">{items.map((d) => <DecideRow key={d.id + d.why} d={d} to={needsPath(pid, d)} where={where} />)}</ul>}
+    </Card>
+  );
+}
+
 export function ProjectDashboard() {
   const { project, reload } = useProject();
   const sum = useAsync(() => api.summary(project.id), [project.id]);
@@ -163,10 +178,7 @@ export function ProjectDashboard() {
           </div>
         </Card>)}
       <div className="grid gap-4 md:grid-cols-2">
-        <Card><h2 className="mb-2 font-semibold">Open questions</h2>
-          {s.openQuestions.length === 0 ? <p className="text-muted">Nothing is marked as unclear or undecided.</p> : (
-            <ul className="space-y-1">{s.openQuestions.slice(0, 8).map((q, i) => <li key={i}><StatusBadge status={q.flag === 'clarify' ? 'Needs clarification' : 'Not decided'} /> <span className="text-muted">{q.title || 'Untitled'}:</span> {q.field}</li>)}</ul>)}
-        </Card>
+        <QuestionsCard pid={project.id} items={s.questions} where={(id) => (id ? pathTo(parts.data ?? [], id).map((x) => x.title).join(' › ') : '')} />
         <Card><h2 className="mb-2 font-semibold">Needs your attention</h2>
           <p className="mb-2 text-xs text-muted">Taken from your own data. Nothing here is a recommendation.</p>
           <ul className="space-y-1">

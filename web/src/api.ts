@@ -67,6 +67,8 @@ export interface Summary {
   features: number; featuresCompleted: number; featuresInDevelopment: number; featuresPlanned: number; featuresIdeas: number; featuresAwaitingApproval: number; issuesOpen: number;
   tasksOpen: number; tasksTotal: number; parts: number; progress: number;
   openQuestions: { id: string; kind: string; title: string; field: string; flag: string }[];
+  /** What waits for the owner's answer: the same rows as `Attention.decide`. */
+  questions: AttentionItem[];
   recent: HistoryItem[];
 }
 export interface HistoryItem { id: string; project_id: string; entity_id: string; kind: string; action: string; summary: string; actor: string; via?: string | null; at: string }

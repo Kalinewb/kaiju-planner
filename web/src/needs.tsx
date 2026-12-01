@@ -22,6 +22,17 @@ export function needsPath(pid: string, it: Pick<AttentionItem, 'id' | 'kind' | '
   return it.kind === 'issue' ? `/p/${pid}/issues?issue=${it.id}` : openUrl({ id: it.id, kind: it.kind, project_id: pid, data: { part_id: it.part_id } });
 }
 
+/** One row under "Decisions and questions", here and on the Dashboard. The title opens the record itself. */
+export function DecideRow({ d, to, where }: { d: AttentionItem; to: string; where: (partId: string) => string }) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+      <div className="min-w-0 break-words"><Link className="tap-link font-medium hover:text-accent" to={to}>{d.title || 'Untitled'}</Link>
+        <div className="text-xs text-muted">{KINDS[d.kind]?.label ?? d.kind}{where(d.part_id) ? ` · ${where(d.part_id)}` : ''} · {d.why}</div></div>
+      <StatusBadge status={d.status} />
+    </li>
+  );
+}
+
 /** Fixes nobody has checked yet. Each row opens the issue, where the status is changed. */
 export function RetestList({ items, to, where }: { items: AttentionItem[]; to: (it: AttentionItem) => string; where: (partId: string) => string }) {
   return (
@@ -113,12 +124,7 @@ export function NeedsYou() {
       <h2 className="mb-2 font-semibold">Decisions and questions <span className="text-muted">({a.decide.length})</span></h2>
       {a.decide.length === 0 ? <Card className="mb-6"><p className="text-muted">Nothing is waiting on a decision.</p></Card> : (
         <Card className="mb-6 !p-0">
-          <ul className="divide-y divide-line">{a.decide.map((d) => (
-            <li key={d.id + d.why} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-              <div className="min-w-0"><Link className="tap-link font-medium hover:text-accent" to={pathOf(d)}>{d.title || 'Untitled'}</Link>
-                <div className="text-xs text-muted">{KINDS[d.kind]?.label ?? d.kind}{where(d.part_id) ? ` · ${where(d.part_id)}` : ''} · {d.why}</div></div>
-              <StatusBadge status={d.status} />
-            </li>))}</ul>
+          <ul className="divide-y divide-line">{a.decide.map((d) => <DecideRow key={d.id + d.why} d={d} to={pathOf(d)} where={where} />)}</ul>
         </Card>)}
 
       {a.drafts.length > 0 && (

@@ -55,6 +55,17 @@ function toLink(r: Row): Link {
   return { ...(r as any), confirmed: !!r.confirmed };
 }
 
+/** One row of Needs you. */
+const attentionRow = (e: Entity, why: string, extra: Record<string, unknown> = {}) => ({ id: e.id, kind: e.kind, title: e.title, status: e.status, why, part_id: e.data.part_id || (e.kind === 'part' ? e.id : ''), ...extra });
+type AttentionRow = ReturnType<typeof attentionRow>;
+
+/** Why a record waits for the owner's answer, in plain words. Empty when it does not. */
+function decideWhy(e: Entity): string {
+  if (e.kind === 'decision' && (e.status === 'Proposed' || (e.status === 'Not decided' && !(e.data.chosen ?? '').trim()))) return e.status === 'Proposed' ? 'A decision is proposed and waiting for your answer' : 'A decision has not been made';
+  if (e.kind === 'feature' && (e.status === 'Needs clarification' || e.status === 'Under review')) return e.status === 'Under review' ? 'Under review by you' : 'Needs clarification';
+  return Object.entries(e.flags).map(([k, v]) => `${KINDS[e.kind].fields.find((f) => f.key === k)?.label ?? k}: ${v === 'clarify' ? 'needs clarification' : 'not decided'}`).join('; ');
+}
+
 export class Store {
   db: DatabaseSync;
   constructor(db: DatabaseSync) { this.db = db; }
@@ -597,24 +608,27 @@ export class Store {
   }
 
   // ---------- what needs the owner ----------
+  /** What waits for the owner's answer. The one rule behind Needs you (attention) and the Dashboard (summary). */
+  private decisionsAndQuestions(records: Entity[]): AttentionRow[] {
+    return records.flatMap((e) => {
+      const why = e.kind === 'brief' ? '' : decideWhy(e);
+      return why ? [attentionRow(e, why)] : [];
+    });
+  }
+
   attention(project_id: string) {
     const all = [this.get(project_id), ...this.list({ project_id })];
-    const item = (e: Entity, why: string, extra: Record<string, unknown> = {}) => ({ id: e.id, kind: e.kind, title: e.title, status: e.status, why, part_id: e.data.part_id || (e.kind === 'part' ? e.id : ''), ...extra });
-    const decide: ReturnType<typeof item>[] = [];
-    const drafts: ReturnType<typeof item>[] = [];
-    const retest: ReturnType<typeof item>[] = [];
+    const decide = this.decisionsAndQuestions(all);
+    const drafts: AttentionRow[] = [];
+    const retest: AttentionRow[] = [];
     for (const e of all) {
       const def = KINDS[e.kind];
       if (e.kind === 'brief') continue;
-      if (e.kind === 'issue' && ISSUE_RETEST.includes(e.status)) retest.push(item(e, 'Marked as fixed, waiting for your retest'));
-      const flagged = Object.entries(e.flags);
-      if (e.kind === 'decision' && (e.status === 'Proposed' || (e.status === 'Not decided' && !(e.data.chosen ?? '').trim()))) decide.push(item(e, e.status === 'Proposed' ? 'A decision is proposed and waiting for your answer' : 'A decision has not been made'));
-      else if (e.kind === 'feature' && (e.status === 'Needs clarification' || e.status === 'Under review')) decide.push(item(e, e.status === 'Under review' ? 'Under review by you' : 'Needs clarification'));
-      else if (flagged.length) decide.push(item(e, flagged.map(([k, v]) => `${def.fields.find((f) => f.key === k)?.label ?? k}: ${v === 'clarify' ? 'needs clarification' : 'not decided'}`).join('; ')));
+      if (e.kind === 'issue' && ISSUE_RETEST.includes(e.status)) retest.push(attentionRow(e, 'Marked as fixed, waiting for your retest'));
       if (!def.approvable) continue;
       if (e.kind === 'feature' && e.status === 'Rejected') continue;
       const dirty = !!e.approved && Object.keys({ ...e.data, ...e.approved }).some((k) => (e.data[k] ?? '') !== (e.approved![k] ?? ''));
-      if (!e.approved || dirty) drafts.push(item(e, e.approved ? 'Edited since it was approved' : 'Not approved yet', { has_text: !!e.title.trim() }));
+      if (!e.approved || dirty) drafts.push(attentionRow(e, e.approved ? 'Edited since it was approved' : 'Not approved yet', { has_text: !!e.title.trim() }));
     }
     const dec = new Set(decide.map((d) => d.id));
     const shown = drafts.filter((d) => !(d.kind === 'decision' && dec.has(d.id)));
@@ -666,6 +680,8 @@ export class Store {
       parts: by('part').length,
       progress: done.progress,
       openQuestions: open,
+      // The same list as Needs you, which also counts the project definition itself.
+      questions: this.decisionsAndQuestions([...this.db.prepare("SELECT * FROM entities WHERE id = ? AND kind = 'project'").all(project_id).map(toEntity), ...all]),
       recent: this.history(project_id, 8),
     };
   }
