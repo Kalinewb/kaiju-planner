@@ -37,6 +37,7 @@ const pairs: [text: string, background: string][] = [
   ...['fg', 'muted'].flatMap((t) => surfaces.map((b): [string, string] => [t, b])),
   ...['ok', 'warn', 'bad', 'accent', 'ai'].flatMap((t) => [`${t}-soft`, ...surfaces].map((b): [string, string] => [t, b])),
   ['accent-fg', 'accent'],
+  ['muted', 'accent-soft'], // the selected Search result
 ];
 
 test('contrast: the formula gives the WCAG ratios', () => {
@@ -54,6 +55,15 @@ for (const [theme, colours] of [['light', light], ['dark', dark]] as const) {
       assert.ok(colours[text] && colours[background], `${theme} theme lacks --${text} or --${background}`);
       const ratio = contrast(colours[text], colours[background]);
       return ratio >= 4.5 ? [] : [`--${text} ${colours[text]} on --${background} ${colours[background]} is ${ratio.toFixed(2)}:1`];
+    });
+    assert.deepEqual(failing, []);
+  });
+
+  test(`contrast: ${theme} theme form field borders meet WCAG AA (3:1)`, () => {
+    const failing = surfaces.flatMap((background) => {
+      assert.ok(colours.field && colours[background], `${theme} theme lacks --field or --${background}`);
+      const ratio = contrast(colours.field, colours[background]);
+      return ratio >= 3 ? [] : [`--field ${colours.field} on --${background} ${colours[background]} is ${ratio.toFixed(2)}:1`];
     });
     assert.deepEqual(failing, []);
   });

@@ -163,7 +163,7 @@ function Detail({ qa, parts, feats, typing, onChanged }: { qa: Entity; parts: En
                 <div className="flex shrink-0 overflow-hidden rounded-lg border border-line" role="radiogroup" aria-label={`Result of ${it.text}`}>
                   {QA_STATES.map((s) => <button key={s} role="radio" aria-checked={it.state === s} title={QA_LABEL[s]} aria-label={QA_LABEL[s]} onClick={() => set(it.id, { state: s })} className={cx('h-8 w-8 text-sm pointer-coarse:min-w-11', it.state === s ? TONE[s] + ' font-semibold' : 'text-muted hover:bg-sunken')}>{GLYPH[s]}</button>)}
                 </div>
-                <input aria-label="Check" className="min-w-40 flex-1 !border-transparent !bg-transparent hover:!border-line" value={it.text} onChange={(e) => set(it.id, { text: e.target.value })} />
+                <input aria-label="Check" className="min-w-40 flex-1 !border-transparent !bg-transparent hover:!border-field" value={it.text} onChange={(e) => set(it.id, { text: e.target.value })} />
                 {it.state === 'fail' && <Button onClick={() => reportIssue(it)}>Report issue</Button>}
                 {/* With a mouse these sit in the row itself. On touch they wrap together onto one line. */}
                 <div className="contents pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:gap-2">
