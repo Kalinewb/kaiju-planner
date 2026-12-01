@@ -27,6 +27,47 @@ function safeItems(json: string | undefined): QaItem[] {
   }
 }
 
+// Reports still being made, kept outside the screen: switching checklists or pages must not allow a second one.
+let reporting: ReadonlySet<string> = new Set();
+const reportingSubs = new Set<() => void>();
+const watchReporting = (f: () => void) => { reportingSubs.add(f); return () => { reportingSubs.delete(f); }; };
+function setReporting(key: string, on: boolean) {
+  const next = new Set(reporting);
+  if (on) next.add(key); else next.delete(key);
+  reporting = next;
+  reportingSubs.forEach((f) => f());
+}
+
+/** The checks with “Issue created” added to one of them, or nothing if that check has been removed. */
+function withIssueNote(items: QaItem[], id: string): QaItem[] | undefined {
+  if (!items.some((i) => i.id === id)) return;
+  return items.map((i) => (i.id === id ? { ...i, note: `${i.note ? i.note + ' · ' : ''}Issue created` } : i));
+}
+
+/** How to mark a check in the checklist that is on screen, by checklist id. */
+const onScreen = new Map<string, (checkId: string) => void>();
+
+/**
+ * Marks a check as reported in the newest version of its checklist, which may have changed, or left the screen,
+ * since the report was started. Writing over it with the list as it was then would undo those changes.
+ */
+async function markReported(qaId: string, checkId: string) {
+  if (!onScreen.has(qaId)) {
+    await qaSaves.finish(qaId);
+    let read: Entity | undefined; let unread: unknown;
+    try { read = (await api.get(qaId)).entity; } catch (x) { unread = x; }
+    // Not opened again while it was being read: the change is made to what was read, plus what still waits to be saved.
+    if (!onScreen.has(qaId)) {
+      if (unread instanceof ApiError && unread.status === 404) return; // the checklist was deleted
+      if (!read) throw unread;
+      const next = withIssueNote(safeItems(qaSaves.current(read).data.items), checkId);
+      if (next) qaSaves.save(qaId, { data: { items: JSON.stringify(next) } });
+      return;
+    }
+  }
+  onScreen.get(qaId)!(checkId);
+}
+
 /** The form on screen that holds typed text, so that replacing it can ask first. */
 type Typing = RefObject<Form | null>;
 function useTyping(typing: Typing, text: string) {
@@ -64,6 +105,7 @@ function Detail({ qa, parts, feats, typing, onChanged }: { qa: Entity; parts: En
   const [failed, setFailed] = useState(''); // what a button could not do, and what to do about it
   useTyping(typing, draft);
   const latest = useRef(items); latest.current = items; // what is on screen once a save has been answered
+  const reports = useSyncExternalStore(watchReporting, () => reporting);
   const runs: QaRun[] = parseRuns(qa.data.runs);
   useSyncExternalStore(useCallback((f: () => void) => qaSaves.subscribe(f, qa.id), [qa.id]), qaSaves.version);
   const saved = qaSaves.state(qa.id);
@@ -76,11 +118,15 @@ function Detail({ qa, parts, feats, typing, onChanged }: { qa: Entity; parts: En
     for (const [on, type] of events) on.addEventListener(type, send);
     return () => { for (const [on, type] of events) on.removeEventListener(type, send); send(); };
   }, [qa.id]);
-  const change = (next: QaItem[]) => { setItems(next); save({ items: JSON.stringify(next) }); };
+  const change = (next: QaItem[]) => { latest.current = next; setItems(next); save({ items: JSON.stringify(next) }); };
   const set = (id: string, patch: Partial<QaItem>) => change(items.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   const addLines = (text: string) => { const ls = text.split('\n').map((l) => l.trim()).filter(Boolean); if (ls.length) change([...items, ...ls.map(newItem)]); setDraft(''); };
   const move = (i: number, d: number) => { const n = [...items]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; change(n); };
   const t = tally(items);
+  useLayoutEffect(() => {
+    onScreen.set(qa.id, (checkId) => { const next = withIssueNote(latest.current, checkId); if (next) change(next); });
+    return () => { onScreen.delete(qa.id); };
+  });
 
   // After a failure the checklist is read again: the change may have reached the planner although its answer did not reach us.
   // A checklist that is gone is not read again, as that would take it, and the message, off the screen.
@@ -121,11 +167,16 @@ function Detail({ qa, parts, feats, typing, onChanged }: { qa: Entity; parts: En
     catch (x) { setFailed(`The checklist was not deleted. ${(x as Error).message}`); }
   }
   async function reportIssue(i: QaItem) {
+    const key = `${qa.id}/${i.id}`;
+    if (reporting.has(key)) return; // a second press can arrive before the button is drawn as disabled
+    setReporting(key, true);
     try {
       const e = await api.create({ kind: 'issue', project_id: project.id, data: { name: i.text.slice(0, 120), part_id: qa.data.part_id ?? '', feature_id: qa.data.feature_id ?? '', type: 'Bug', severity: 'Medium', problem: `Failed in the QA checklist "${qa.title}": ${i.text}${i.note ? `\n\nNotes from the test: ${i.note}` : ''}`, found_in: `QA run ${new Date().toISOString().slice(0, 10)}` } });
-      set(i.id, { note: `${i.note ? i.note + ' · ' : ''}Issue created` });
       toast(`Created issue "${e.title}"`);
+      try { await markReported(qa.id, i.id); }
+      catch { toast(`The issue was created, but its check in “${qa.title}” could not be marked “Issue created”. Do not report it again: open the checklist and add that note to the check yourself.`, { tone: 'bad', ms: 15000 }); }
     } catch (x) { toast((x as Error).message, { tone: 'bad' }); }
+    finally { setReporting(key, false); }
   }
 
   return (
@@ -164,7 +215,7 @@ function Detail({ qa, parts, feats, typing, onChanged }: { qa: Entity; parts: En
                   {QA_STATES.map((s) => <button key={s} role="radio" aria-checked={it.state === s} title={QA_LABEL[s]} aria-label={QA_LABEL[s]} onClick={() => set(it.id, { state: s })} className={cx('h-8 w-8 text-sm pointer-coarse:min-w-11', it.state === s ? TONE[s] + ' font-semibold' : 'text-muted hover:bg-sunken')}>{GLYPH[s]}</button>)}
                 </div>
                 <input aria-label="Check" className="min-w-40 flex-1 !border-transparent !bg-transparent hover:!border-field" value={it.text} onChange={(e) => set(it.id, { text: e.target.value })} />
-                {it.state === 'fail' && <Button onClick={() => reportIssue(it)}>Report issue</Button>}
+                {it.state === 'fail' && <Button disabled={reports.has(`${qa.id}/${it.id}`)} onClick={() => reportIssue(it)}>{reports.has(`${qa.id}/${it.id}`) ? 'Creating issue…' : 'Report issue'}</Button>}
                 {/* With a mouse these sit in the row itself. On touch they wrap together onto one line. */}
                 <div className="contents pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:gap-2">
                   <button className={cx('px-1 text-sm pointer-coarse:min-w-11', it.note ? 'text-accent' : 'text-muted')} aria-label="Note" title="Note" onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; })}>💬</button>
