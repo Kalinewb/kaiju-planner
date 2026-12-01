@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyEvent, ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
@@ -18,6 +18,7 @@ import { ReportIssueButton } from './issues.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { useProject } from './App.tsx';
 import { ScopeContext } from './scope.tsx';
+import { Tabs, tabId, tabPanelId } from './tabs.tsx';
 
 function useStructureData(pid: string) {
   const parts = useAsync(() => api.list({ project: pid, kind: 'part' }), [pid]);
@@ -274,14 +275,16 @@ export function Structure() {
     const name = d.P.find((p) => p.id === id)?.title || 'Untitled';
     try { await api.update(id, { data: { parent_id: parent } }); d.reload(); } catch (x) { setErr(`Could not move "${name}". ${(x as Error).message}`); d.reload(); }
   }
-  const tab = (v: 'tree' | 'table' | 'map', label: string) => (
-    <button key={v} role="tab" aria-selected={view === v} onClick={() => setViewP(v)} className={cx('rounded-md px-3 py-1 text-sm', view === v ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:text-fg')}>{label}</button>);
+  const viewId = useId();
   if (!d.loaded || !links.data) return <LoadState error={d.error ?? links.error} onRetry={() => { d.reload(); links.reload(); }} />;
   return (
     <>
       <PageHeader title="Structure" help="The building blocks of your project, nested as deeply as you need: for example a plugin, its subplugins, and their addons and integrations. Open one to see only its own features, tasks and roadmap."
         actions={<Button variant="primary" onClick={() => setDrawer({ initial: { type: 'Plugin' } })}>Add top-level component</Button>} />
-      <div className="mb-3 flex items-center gap-1 rounded-lg bg-sunken p-1 w-fit" role="tablist" aria-label="View">{tab('tree', 'Tree')}{tab('table', 'Table')}{tab('map', 'Map')}</div>
+      <Tabs label="View" idBase={viewId} value={view} onChange={setViewP} items={[{ value: 'tree', label: 'Tree' }, { value: 'table', label: 'Table' }, { value: 'map', label: 'Map' }]}
+        className="mb-3 flex items-center gap-1 rounded-lg bg-sunken p-1 w-fit"
+        tabClass={(on) => cx('rounded-md px-3 py-1 text-sm', on ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:text-fg')} />
+      <div role="tabpanel" id={tabPanelId(viewId)} aria-labelledby={tabId(viewId, view)}>
       {err && <PageError text={err} className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad" />}
       {d.P.length === 0 && <Empty>Nothing here yet. Add your first component, for example a plugin. You can then add subplugins, addons or integrations inside it.</Empty>}
       {d.P.length > 0 && view === 'tree' && (
@@ -298,6 +301,7 @@ export function Structure() {
         </>)}
       {d.P.length > 0 && view === 'table' && <TableView parts={d.P} features={d.F} tasks={d.T} base={base} />}
       {view === 'map' && <MapView parts={d.P} features={d.F} links={links.data} base={base} />}
+      </div>
       {drawer && <ComponentDrawer pid={project.id} parts={d.P} target={drawer} onClose={() => setDrawer(null)} onDone={() => { setDrawer(null); d.reload(); }} />}
       {moving && <MoveDialog part={moving} parts={d.P} onCancel={() => setMoving(null)} onMove={(parent) => { move(moving.id, parent); setMoving(null); }} />}
     </>
@@ -352,12 +356,12 @@ export function NodeLayout() {
           <StatusControl entity={node} label={false} onChanged={() => d.reload()} />
         </div>
       </div>
-      <div className="mb-5 flex overflow-x-auto border-b border-line" role="tablist">
+      <nav aria-label="Pages in this component" className="mb-5 flex overflow-x-auto border-b border-line">
         {tab('', 'Overview')}{tab('/features', 'Features', nF)}{tab('/issues', 'Issues', nI)}{tab('/design', 'Design', d.PG.filter((p) => p.data.part_id === node.id).length + d.SH.filter((p) => p.data.part_id === node.id).length)}{tab('/qa', 'QA', d.QA.filter((p) => scope.ids.has(p.data.part_id)).length)}{tab('/roadmap', 'Roadmap')}
         {/* The working records (mostly kept for Claude) sit behind More, so the everyday tabs stay few. */}
         <button className={cx('ml-auto whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm', showMore ? 'text-fg' : 'text-muted hover:text-fg')} aria-expanded={showMore} onClick={() => setMoreOpen((o) => { try { localStorage.setItem('kaiju-more-tabs', o ? '0' : '1'); } catch { /* ignore */ } return !o; })}>More {showMore ? '▴' : '▾'}</button>
         {showMore && <>{tab('/tasks', 'Tasks', nT)}{tab('/decisions', 'Decisions')}{tab('/docs', 'Docs')}{tab('/debt', 'Debt')}</>}
-      </div>
+      </nav>
       {/* Each component's pages start afresh: text typed for one component never stays on screen for the next, or is filed under it. */}
       <Outlet key={node.id} context={{ ...ctx, node, parts: d.P, features: d.F, tasks: d.T, reloadStructure: d.reload }} />
       {editing && <ComponentDrawer pid={project.id} parts={d.P} target={node} onClose={() => setEditing(false)} onDone={() => { setEditing(false); d.reload(); }} />}
