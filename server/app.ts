@@ -357,6 +357,9 @@ export function createApp(o: AppOptions) {
   app.post('/api/links', async (c) => {
     const b = await jsonObject(c);
     if (c.get('principal') === 'claude') return c.json(store.addLink({ project_id: b.project_id, from_id: b.from_id, to_id: b.to_id, type: b.type, note: typeof b.note === 'string' ? b.note : '', source: 'ai', confirmed: false, actor: 'Claude Code' }), 201);
+    // An admin or full token saves a possible relationship unless it asks for a confirmed one in so many words.
+    // Connectors from before 'source' was sent leave both out, and what they suggest must not count as agreed.
+    if (c.get('agent')) return c.json(store.addLink({ ...b, confirmed: b.confirmed === true, actor: c.get('actor') }), 201);
     return c.json(store.addLink({ ...b, actor: c.get('actor') }), 201);
   });
   app.post('/api/bulk', bodyLimit({ maxSize: 5 * 1024 * 1024 }), async (c) => {
