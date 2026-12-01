@@ -230,7 +230,7 @@ async function checkPort(settings) {
 /** Asks for a password with the server's own prompt, again for as long as the answer is refused. */
 async function choosePassword({ root, env }, { dataDir }, say) {
   const { MIN_PASSWORD } = await import('../server/auth.ts');
-  say(`\nChoose a password for Kaiju, at least ${MIN_PASSWORD} characters. You will use it to log in. It shows on screen as you type.`);
+  say(`\nChoose a password for Kaiju, at least ${MIN_PASSWORD} characters. You will use it to log in.`);
   if (!existsSync(join(dataDir, 'kaiju.db')))
     say(`(No saved Kaiju data was found in ${dataDir}. If you are updating and want your old projects, press Ctrl+C now and copy your old "data" folder there first.)`);
   const childEnv = { ...env };
@@ -243,8 +243,9 @@ async function choosePassword({ root, env }, { dataDir }, say) {
       child.on('close', (code, signal) => done({ code, signal, errors }));
     });
     if (code === 0) return;
-    // You left the prompt: Node ends with 13 when the typing just stops, and says ABORT_ERR for Ctrl+C or Ctrl+D.
-    if (SIGNALS.includes(signal) || code === 13 || errors.includes('ABORT_ERR'))
+    // You left the prompt: set-password ends with 130 for Ctrl+C or Ctrl+D in a terminal, and Node ends with 13
+    // when piped input just stops (ABORT_ERR is Node's own name for a left prompt).
+    if (SIGNALS.includes(signal) || code === 130 || code === 13 || errors.includes('ABORT_ERR'))
       throw new Problem(`\nNo password was saved, so Kaiju did not start. Run ${AGAIN} again to choose one.`);
     if (!errors.includes('Password must '))
       throw new Problem(`\nKaiju could not save your password, so it did not start. ${checkData(dataDir)}${where(saveDetails(errors || `The password step ended with ${signal ?? `code ${code}`}`))}`);
