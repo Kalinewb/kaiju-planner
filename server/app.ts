@@ -105,7 +105,7 @@ export function createApp(o: AppOptions) {
   const tokens = new ApiTokens(store.db);
   // principal: 'owner' = you, or an admin/full token acting with your powers; 'claude' = a drafts or manager token.
   // actor: the name written in the history and on comments. agent: the request came with an access token.
-  const app = new Hono<{ Variables: { principal: 'owner' | 'claude'; scope: string; actor: string; agent: boolean; tokenId: string; tokenName: string } }>();
+  const app = new Hono<{ Variables: { principal: 'owner' | 'claude'; scope: string; actor: string; agent: boolean; tokenId: string; tokenName: string; picture: boolean } }>();
 
   const socketIp = (c: Context<any>): string => {
     try { return (getConnInfo(c).remote.address ?? 'unknown').replace(/^::ffff:/, ''); } catch { return 'unknown'; }
@@ -127,6 +127,8 @@ export function createApp(o: AppOptions) {
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('X-Frame-Options', 'DENY');
     c.header('Referrer-Policy', 'same-origin');
+    // A picture that was served keeps the stricter sandbox policy and the private caching its route set.
+    if (c.get('picture')) return;
     c.header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'");
     if (c.req.path.startsWith('/api/')) c.header('Cache-Control', 'no-store');
     // The browser must check these on every load, so a new deploy replaces the installed app's files.
@@ -383,6 +385,7 @@ export function createApp(o: AppOptions) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new HttpError(404, 'Not found'); // listed in the database, gone from disk
       throw e;
     }
+    c.set('picture', true);
     return new Response(data, { headers: { 'content-type': row.mime, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" } });
   });
 
