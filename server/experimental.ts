@@ -4,7 +4,7 @@ import { HttpError } from './store.ts';
 import { getS, setS } from './settings.ts';
 
 /** The known switches: the name in the API, and the settings key that stores it. */
-export const EXPERIMENTAL_KEYS = { team_page: 'exp_team_page', chat: 'exp_chat' } as const;
+export const EXPERIMENTAL_KEYS = { team_page: 'exp_team_page', chat: 'exp_chat', read_first: 'exp_read_first' } as const;
 type Switch = keyof typeof EXPERIMENTAL_KEYS;
 const SWITCHES = Object.keys(EXPERIMENTAL_KEYS) as Switch[];
 
@@ -12,10 +12,11 @@ export const experimentalSettings = (db: DatabaseSync) =>
   Object.fromEntries(SWITCHES.map((k) => [k, getS(db, EXPERIMENTAL_KEYS[k]) === '1'])) as Record<Switch, boolean>;
 
 export const chatIsOn = (db: DatabaseSync) => getS(db, EXPERIMENTAL_KEYS.chat) === '1';
+export const readFirstIsOn = (db: DatabaseSync) => getS(db, EXPERIMENTAL_KEYS.read_first) === '1';
 
 export function saveExperimentalSettings(db: DatabaseSync, b: Partial<Record<Switch, unknown>>) {
   const sent = SWITCHES.filter((k) => Object.hasOwn(b, k));
-  if (!sent.length) throw new HttpError(400, 'Nothing was changed. Send "team_page" or "chat" as true (on) or false (off).');
+  if (!sent.length) throw new HttpError(400, 'Nothing was changed. Send "team_page", "chat" or "read_first" as true (on) or false (off).');
   // Check everything first, so one wrong value changes nothing.
   for (const k of sent)
     if (typeof b[k] !== 'boolean') throw new HttpError(400, `Nothing was changed. Send "${k}" as true (on) or false (off).`);

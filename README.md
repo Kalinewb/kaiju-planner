@@ -214,7 +214,7 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form: with it on, a feature opens as a short page, with an **Edit** button for the form (the page itself arrives in a later update, so for now the switch only saves your choice).
 
 ### The AI team page
 
