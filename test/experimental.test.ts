@@ -52,7 +52,7 @@ test('experimental: the AI team page is off until someone turns it on', async ()
   const { owner } = await setup();
   const r = await owner('GET');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json, { team_page: false });
+  assert.deepEqual(r.json, { team_page: false, chat: false });
 });
 
 test('experimental: the owner can turn it on and off, and it is saved', async () => {
@@ -61,8 +61,8 @@ test('experimental: the owner can turn it on and off, and it is saved', async ()
   for (const [team_page, value] of [[true, '1'], [false, '0']] as const) {
     const r = await owner('POST', { team_page });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { team_page });
-    assert.deepEqual((await owner('GET')).json, { team_page });
+    assert.deepEqual(r.json, { team_page, chat: false });
+    assert.deepEqual((await owner('GET')).json, { team_page, chat: false });
     assert.equal(saved(), value);
   }
 });
@@ -71,12 +71,12 @@ for (const scope of ['drafts', 'manager']) {
   test(`experimental: a ${scope} token can read the setting but not change it`, async () => {
     const { owner, token } = await setup();
     const agent = await token(scope);
-    assert.deepEqual((await agent('GET')).json, { team_page: false });
+    assert.deepEqual((await agent('GET')).json, { team_page: false, chat: false });
     const r = await agent('POST', { team_page: true });
     assert.equal(r.status, 403);
     assert.equal(r.json.needs_scope, 'admin');
     assert.match(r.json.error, /this needs "admin"/);
-    assert.deepEqual((await owner('GET')).json, { team_page: false });
+    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false });
   });
 }
 
@@ -86,9 +86,9 @@ for (const scope of ['admin', 'full']) {
     const agent = await token(scope);
     const r = await agent('POST', { team_page: true });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { team_page: true });
-    assert.deepEqual((await agent('GET')).json, { team_page: true });
-    assert.deepEqual((await owner('GET')).json, { team_page: true });
+    assert.deepEqual(r.json, { team_page: true, chat: false });
+    assert.deepEqual((await agent('GET')).json, { team_page: true, chat: false });
+    assert.deepEqual((await owner('GET')).json, { team_page: true, chat: false });
     assert.ok(db.prepare("SELECT 1 FROM history WHERE summary='Changed the experimental settings'").get());
   });
 }
@@ -103,8 +103,56 @@ test('experimental: anything that is not true or false is refused in plain words
   }
   const broken = await req('POST', '/api/experimental', 'not json', { cookie });
   assert.equal(broken.status, 400);
-  assert.deepEqual((await owner('GET')).json, { team_page: true });
+  assert.deepEqual((await owner('GET')).json, { team_page: true, chat: false });
 });
+
+test('experimental: Chat is saved by itself and keeps the AI team page and what it received', async () => {
+  const { owner, db, req, cookie } = await setup();
+  const pid = (await req('POST', '/api/entities', JSON.stringify({ kind: 'project', data: { name: 'P' } }), { cookie })).json.id;
+  await owner('POST', { team_page: true });
+  db.prepare('INSERT INTO team_reports (project_id, received_at, body) VALUES (?,?,?)').run(pid, 'now', '{}');
+  db.prepare('INSERT INTO loop_usage (project_id, received_at, body) VALUES (?,?,?)').run(pid, 'now', '{}');
+  const r = await owner('POST', { chat: true });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json, { team_page: true, chat: true });
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM team_reports').get() as { n: number }).n, 1);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM loop_usage').get() as { n: number }).n, 1);
+  assert.equal((db.prepare("SELECT value FROM settings WHERE key='exp_chat'").get() as { value: string }).value, '1');
+  // Turning the AI team page off still clears what it received, and leaves Chat alone.
+  assert.deepEqual((await owner('POST', { team_page: false })).json, { team_page: false, chat: true });
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM team_reports').get() as { n: number }).n, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM loop_usage').get() as { n: number }).n, 0);
+});
+
+test('experimental: one wrong value among several changes nothing', async () => {
+  const { owner } = await setup();
+  const r = await owner('POST', { chat: true, team_page: 'x' });
+  assert.equal(r.status, 400);
+  assert.match(r.json.error, /Nothing was changed/);
+  assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false });
+  const empty = await owner('POST', {});
+  assert.equal(empty.json.error, 'Nothing was changed. Send "team_page" or "chat" as true (on) or false (off).');
+});
+
+for (const scope of ['drafts', 'manager']) {
+  test(`experimental: a ${scope} token cannot change Chat`, async () => {
+    const { owner, token } = await setup();
+    const r = await (await token(scope))('POST', { chat: true });
+    assert.equal(r.status, 403);
+    assert.equal(r.json.needs_scope, 'admin');
+    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false });
+  });
+}
+
+for (const scope of ['admin', 'full']) {
+  test(`experimental: ${/^a/.test(scope) ? 'an' : 'a'} ${scope} token can change Chat`, async () => {
+    const { owner, token } = await setup();
+    const r = await (await token(scope))('POST', { chat: true });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { team_page: false, chat: true });
+    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: true });
+  });
+}
 
 test('experimental: the switch in Settings is labelled, finger-sized and shows its state', () => {
   const html = (on: boolean) => renderToStaticMarkup(createElement(TeamPageSwitch, { on, busy: false, onChange: () => {} }));

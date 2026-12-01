@@ -7,6 +7,7 @@ import { KINDS, kindDef, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST, LINK_TYPES } from
 import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements, remapPageLinks } from '../shared/uikit.ts';
 import { parseItems } from '../shared/qa.ts';
+import { questionWaiting } from '../shared/chatView.ts';
 import { featureProgress } from '../shared/progress.ts';
 import type { ImportedPicture } from './pictures.ts';
 
@@ -89,7 +90,7 @@ type AttentionRow = ReturnType<typeof attentionRow>;
 
 /** Why a record waits for the owner's answer, in plain words. Empty when it does not. */
 function decideWhy(e: Entity): string {
-  if (e.kind === 'decision' && (e.status === 'Proposed' || (e.status === 'Not decided' && !(e.data.chosen ?? '').trim()))) return e.status === 'Proposed' ? 'A decision is proposed and waiting for your answer' : 'A decision has not been made';
+  if (questionWaiting(e)) return e.status === 'Proposed' ? 'A decision is proposed and waiting for your answer' : 'A decision has not been made';
   if (e.kind === 'feature' && (e.status === 'Needs clarification' || e.status === 'Under review')) return e.status === 'Under review' ? 'Under review by you' : 'Needs clarification';
   return Object.entries(e.flags).map(([k, v]) => `${KINDS[e.kind].fields.find((f) => f.key === k)?.label ?? k}: ${v === 'clarify' ? 'needs clarification' : 'not decided'}`).join('; ');
 }

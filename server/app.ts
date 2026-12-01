@@ -23,6 +23,7 @@ import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
 import { experimentalSettings, saveExperimentalSettings } from './experimental.ts';
+import { chatFeed, markChatSeen, CHAT_OWNER_ONLY } from './chat.ts';
 import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage } from './team.ts';
 import { TEAM_REPORT_MAX_BYTES, TEAM_REPORT_HISTORY } from '../shared/teamReport.ts';
 import { LOOP_USAGE_MAX_BYTES } from '../shared/loopUsage.ts';
@@ -523,6 +524,13 @@ export function createApp(o: AppOptions) {
   // ---------- experimental settings (off until someone turns them on) ----------
   app.get('/api/experimental', (c) => c.json(experimentalSettings(store.db)));
   app.post('/api/experimental', async (c) => c.json(saveExperimentalSettings(store.db, await jsonObject(c))));
+
+  // ---------- chat with the AI team (experimental): a view over decisions and comments ----------
+  app.get('/api/projects/:id/chat', (c) => c.json(chatFeed(store, c.req.param('id'), c.req.query('before'))));
+  app.post('/api/projects/:id/chat/seen', (c) => {
+    if (c.get('agent')) throw new HttpError(403, CHAT_OWNER_ONLY);
+    return c.json(markChatSeen(store, c.req.param('id')));
+  });
 
   // ---------- AI team report (experimental) ----------
   const reportLimit = bodyLimit({ maxSize: TEAM_REPORT_MAX_BYTES, onError: (c) => c.json({ error: 'This report is over 1 MB, so it was not saved. Make it shorter, for example with fewer messages, and send it again.' }, 413) });

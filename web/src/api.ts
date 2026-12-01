@@ -74,7 +74,7 @@ export interface Summary {
 export interface HistoryItem { id: string; project_id: string; entity_id: string; kind: string; action: string; summary: string; actor: string; via?: string | null; at: string }
 export interface Brief { markdown: string; complete: boolean; questions: string[] }
 
-export interface Experimental { team_page: boolean }
+export interface Experimental { team_page: boolean; chat: boolean }
 export interface AiStatus { hasKey: boolean; keyHint: string; enabled: boolean; model: string; models: string[] }
 export interface Proposal { kind: 'feature'; data: Record<string, string>; part_id: string; user_said: string; unclear_fields: string[]; open_questions: string[]; my_suggestions: string[] }
 export interface LinkSuggestion { from_id: string; to_id: string; type: string; reason: string }
@@ -103,7 +103,7 @@ export const api = {
   team: (pid: string) => req<{ received_at: string; report: TeamReport }>('GET', `/projects/${pid}/team`),
   loopUsage: (pid: string) => req<{ received_at: string; usage: LoopUsage }>('GET', `/projects/${pid}/loop-usage`),
   experimental: () => req<Experimental>('GET', '/experimental'),
-  setExperimental: (b: Experimental) => req<Experimental>('POST', '/experimental', b),
+  setExperimental: (b: Partial<Experimental>) => req<Experimental>('POST', '/experimental', b),
   aiStatus: () => req<AiStatus>('GET', '/ai/status'),
   aiSettings: (b: { apiKey?: string; enabled?: boolean; model?: string }) => req<AiStatus>('POST', '/ai/settings', b),
   aiHistory: (pid: string) => req<{ id: string; role: 'user' | 'assistant'; content: string; at: string }[]>('GET', `/ai/chat/${pid}`),

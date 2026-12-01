@@ -3,11 +3,27 @@ import type { DatabaseSync } from 'node:sqlite';
 import { HttpError } from './store.ts';
 import { getS, setS } from './settings.ts';
 
-export const experimentalSettings = (db: DatabaseSync) => ({ team_page: getS(db, 'exp_team_page') === '1' });
+/** The known switches: the name in the API, and the settings key that stores it. */
+export const EXPERIMENTAL_KEYS = { team_page: 'exp_team_page', chat: 'exp_chat' } as const;
+type Switch = keyof typeof EXPERIMENTAL_KEYS;
+const SWITCHES = Object.keys(EXPERIMENTAL_KEYS) as Switch[];
 
-export function saveExperimentalSettings(db: DatabaseSync, b: { team_page?: unknown }) {
-  if (typeof b.team_page !== 'boolean') throw new HttpError(400, 'Nothing was changed. Send "team_page" as true (on) or false (off).');
-  setS(db, 'exp_team_page', b.team_page ? '1' : '0');
-  if (!b.team_page) db.exec('DELETE FROM team_reports; DELETE FROM loop_usage'); // off means nothing from the AI team is kept
+export const experimentalSettings = (db: DatabaseSync) =>
+  Object.fromEntries(SWITCHES.map((k) => [k, getS(db, EXPERIMENTAL_KEYS[k]) === '1'])) as Record<Switch, boolean>;
+
+export const chatIsOn = (db: DatabaseSync) => getS(db, EXPERIMENTAL_KEYS.chat) === '1';
+
+export function saveExperimentalSettings(db: DatabaseSync, b: Partial<Record<Switch, unknown>>) {
+  const sent = SWITCHES.filter((k) => Object.hasOwn(b, k));
+  if (!sent.length) throw new HttpError(400, 'Nothing was changed. Send "team_page" or "chat" as true (on) or false (off).');
+  // Check everything first, so one wrong value changes nothing.
+  for (const k of sent)
+    if (typeof b[k] !== 'boolean') throw new HttpError(400, `Nothing was changed. Send "${k}" as true (on) or false (off).`);
+  db.exec('BEGIN');
+  try {
+    for (const k of sent) setS(db, EXPERIMENTAL_KEYS[k], b[k] ? '1' : '0');
+    if (b.team_page === false) db.exec('DELETE FROM team_reports; DELETE FROM loop_usage'); // off means nothing from the AI team is kept
+    db.exec('COMMIT');
+  } catch (err) { db.exec('ROLLBACK'); throw err; }
   return experimentalSettings(db);
 }
