@@ -35,6 +35,7 @@ test('page load states: a failed page says what happened and offers Try again', 
 
 // The first list is the page's main one. The page waits for all of `needs`; Try again also asks for `also`.
 const PAGES: { file: string; name: string; needs: string[]; also?: string[] }[] = [
+  { file: 'pages-projects.tsx', name: 'ProjectDashboard', needs: ['sum', 'phases', 'feats', 'tasks', 'parts'] },
   { file: 'planning.tsx', name: 'Kanban', needs: ['tasks', 'feats', 'parts'] },
   { file: 'planning.tsx', name: 'Roadmap', needs: ['phases', 'feats', 'tasks', 'links', 'allParts', 'docs'] },
   { file: 'planning.tsx', name: 'Dependencies', needs: ['links', 'feats', 'parts', 'tasks', 'decisions'] },

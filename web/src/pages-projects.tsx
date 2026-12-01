@@ -144,8 +144,8 @@ export function ProjectDashboard() {
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const tasks = useAsync(() => api.list({ project: project.id, kind: 'task' }), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
+  if (!sum.data || !phases.data || !feats.data || !tasks.data || !parts.data) return <LoadState error={sum.error ?? phases.error ?? feats.error ?? tasks.error ?? parts.error} onRetry={() => { for (const x of [sum, phases, feats, tasks, parts]) x.reload(); }} />;
   const s = sum.data;
-  if (!s) return <LoadState error={sum.error} onRetry={() => { for (const x of [sum, phases, feats, tasks, parts]) x.reload(); }} />;
   const issuesOpen = s.issuesOpen;
   const today = new Date().toISOString().slice(0, 10);
   const upcoming = (phases.data ?? []).filter((p) => p.data.end && p.data.end >= today && p.status !== 'Completed');
