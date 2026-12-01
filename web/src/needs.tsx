@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
 import { DRAFTS_PER_PAGE, allPicked, hiddenWarning, pageGroup, runUndos, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
-import { api } from './api.ts';
+import { ApiError, api } from './api.ts';
 import type { AttentionItem } from './api.ts';
 import type { Undo } from '../../shared/needsPage.ts';
 import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, cx, useAsync, LoadState } from './ui.tsx';
@@ -64,6 +64,7 @@ export function NeedsYou() {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [limits, setLimits] = useState<Record<string, number>>({});
   const [details, setDetails] = useState<Record<string, Record<string, string>>>({});
+  const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
   const [kindFilter, setKindFilter] = useState(''); const [compFilter, setCompFilter] = useState(''); const [q, setQ] = useState('');
   const [ask, setAsk] = useState(false); const [askReject, setAskReject] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const P = parts.data ?? [];
@@ -81,9 +82,18 @@ export function NeedsYou() {
     flushSync(() => setLimits((l) => ({ ...l, [kind]: (l[kind] ?? DRAFTS_PER_PAGE) + DRAFTS_PER_PAGE })));
     document.getElementById(`pick-${firstNew}`)?.focus();
   }
-  async function expand(id: string) {
+  function expand(id: string) {
     setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-    if (!details[id]) { try { const r = await api.get(id); setDetails((d) => ({ ...d, [id]: r.entity.data })); } catch { /* ignore */ } }
+    if (!open.has(id) && !details[id]) loadDetails(id);
+  }
+  async function loadDetails(id: string) {
+    // An empty message shows "Loading…" again while the new request runs.
+    setDetailErrors((s) => ({ ...s, [id]: '' }));
+    try { const r = await api.get(id); setDetails((d) => ({ ...d, [id]: r.entity.data })); }
+    catch (x) {
+      const gone = x instanceof ApiError && x.status === 404;
+      setDetailErrors((s) => ({ ...s, [id]: gone ? 'This item is not here any more. It may be in the Trash.' : 'Could not load the details. Check your connection, then try again.' }));
+    }
   }
   async function approve() {
     setAsk(false); setErr(''); setMsg('');
@@ -169,12 +179,13 @@ export function NeedsYou() {
                     {d.kind !== 'project' && <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => reject([d])} aria-label={`Say no to ${d.title}`} title={d.kind === 'feature' ? 'Mark it Rejected (kept so you remember). Undo is offered.' : 'Move it to the Trash. Undo is offered.'}>✕ No</Button>}
                     <Link className="tap-link px-1 text-xs text-accent" to={pathOf(d)}>Open</Link>
                   </div>
-                  {open.has(d.id) && (
+                  {open.has(d.id) && !details[d.id] && (
+                    <div className="mt-2 text-sm"><LoadState error={detailErrors[d.id] || null} onRetry={() => loadDetails(d.id)} /></div>)}
+                  {open.has(d.id) && details[d.id] && (
                     <dl className={cx('mt-2 space-y-1 rounded-lg bg-sunken p-3 text-sm')}>
-                      {Object.entries(details[d.id] ?? {}).filter(([k, v]) => v && k !== 'origin' && k !== 'name').map(([k, v]) => (
+                      {Object.entries(details[d.id]).filter(([k, v]) => v && k !== 'origin' && k !== 'name').map(([k, v]) => (
                         <div key={k}><dt className="inline text-muted">{KINDS[d.kind]?.fields.find((f) => f.key === k)?.label ?? k}: </dt><dd className="inline whitespace-pre-wrap">{k.endsWith('_id') ? where(v) || v : v}</dd></div>))}
-                      {details[d.id] && Object.values(details[d.id]).every((v) => !v) && <div className="text-muted">No details yet.</div>}
-                      {!details[d.id] && <div className="text-muted">Loading…</div>}
+                      {Object.values(details[d.id]).every((v) => !v) && <div className="text-muted">No details yet.</div>}
                     </dl>)}
                 </li>))}</ul>
               {g.hidden > 0 && (
