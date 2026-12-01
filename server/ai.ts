@@ -143,7 +143,7 @@ async function callClaude(db: DatabaseSync, f: FetchLike, body: Record<string, u
   } catch {
     throw new HttpError(502, 'Could not reach Claude. Check the server\'s internet connection and try again.');
   } finally { clearTimeout(timer); }
-  const json = await res.json().catch(() => ({}));
+  const json = await res.json().catch(() => null);
   if (!res.ok) {
     const m = res.status === 401 ? 'Claude rejected the API key. Check it in Settings.'
       : res.status === 429 ? 'Claude is busy or your usage limit was reached. Try again in a moment.'
@@ -152,6 +152,7 @@ async function callClaude(db: DatabaseSync, f: FetchLike, body: Record<string, u
       : 'Claude could not answer this request.';
     throw new HttpError(502, m); // never include the key or raw upstream details
   }
+  if (!json || typeof json !== 'object' || !Array.isArray(json.content)) throw new HttpError(502, 'Claude sent an answer the planner could not read. Try again in a moment.');
   return json as { content: { type: string; text?: string; name?: string; input?: any }[] };
 }
 
