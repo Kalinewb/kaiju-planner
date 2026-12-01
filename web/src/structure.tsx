@@ -7,6 +7,7 @@ import { buildTree, descendantIds, nodeStats, pathTo } from '../../shared/tree.t
 import { NO_FEATURES } from '../../shared/progress.ts';
 import type { TreeNode } from '../../shared/tree.ts';
 import { api, ApiError } from './api.ts';
+import { branchesOpenFor, isBranchOpen, openComponentId } from './sidebar-tree.ts';
 import { Button, Card, Confirm, Drawer, Empty, FeatureBar, LoadState, PageHeader, StatusBadge, TypeBadge, cx, useAsync, useNewest } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { StatusControl } from './status.tsx';
@@ -358,22 +359,27 @@ import { useOutletContext } from 'react-router-dom';
 import type { ProjectCtx } from './App.tsx';
 function useProjectNode() { return useOutletContext<ProjectCtx & { node: Entity; parts: Entity[]; features: Entity[]; tasks: Entity[]; reloadStructure: () => void }>(); }
 
-/** Compact tree for the sidebar. */
-export function SidebarTree({ pid }: { pid: string }) {
+/** Compact tree for the sidebar. It has no scroll area of its own: the whole sidebar scrolls. */
+export function SidebarTree({ pid, menuOpen = false }: { pid: string; menuOpen?: boolean }) {
   const loc = useLocation();
   const parts = useAsync(() => api.list({ project: pid, kind: 'part' }), [pid, loc.pathname]);
-  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const openId = openComponentId(loc.pathname);
+  // What the person folded or unfolded by hand holds only until they open another component.
+  const [picked, setPicked] = useState<{ at: string | undefined; map: Map<string, boolean> }>({ at: undefined, map: new Map() });
+  const chosen = picked.at === openId ? picked.map : new Map<string, boolean>();
   const tree = useMemo(() => buildTree(parts.data ?? []), [parts.data]);
+  const startOpen = useMemo(() => branchesOpenFor(parts.data ?? [], openId), [parts.data, openId]);
   const box = useRef<HTMLUListElement>(null);
-  // Keep the open component in view inside the tree's own scroll area.
-  useEffect(() => { box.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' }); }, [loc.pathname, parts.data]);
+  // Keep the open component in view in the sidebar. A closed phone menu is not drawn, so look again when it opens (`menuOpen`).
+  useEffect(() => { box.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' }); }, [loc.pathname, parts.data, menuOpen]);
   if (!parts.data?.length) return <p className="px-3 py-1 text-xs text-muted">No components yet</p>;
+  const flip = (id: string, nowOpen: boolean) => setPicked({ at: openId, map: new Map(chosen).set(id, !nowOpen) });
   const render = (n: TreeNode): React.ReactNode => {
-    const shut = closed.has(n.part.id);
+    const shut = !isBranchOpen(n.part.id, chosen, startOpen);
     return (
       <li key={n.part.id}>
         <div className="flex items-center" style={{ paddingLeft: n.depth * 12 }}>
-          <button className={cx('h-7 w-6 shrink-0 rounded text-xs text-muted hover:bg-sunken pointer-coarse:min-w-11', !n.children.length && 'invisible')} onClick={() => setClosed((s) => { const x = new Set(s); if (x.has(n.part.id)) x.delete(n.part.id); else x.add(n.part.id); return x; })} aria-label={shut ? `Expand ${n.part.title}` : `Collapse ${n.part.title}`} aria-expanded={!shut}>{shut ? '▸' : '▾'}</button>
+          <button className={cx('h-7 w-6 shrink-0 rounded text-xs text-muted hover:bg-sunken pointer-coarse:min-h-11 pointer-coarse:min-w-11', !n.children.length && 'invisible')} onClick={() => flip(n.part.id, !shut)} aria-label={shut ? `Expand ${n.part.title}` : `Collapse ${n.part.title}`} aria-expanded={!shut}>{shut ? '▸' : '▾'}</button>
           <NavLink to={`/p/${pid}/n/${n.part.id}`} className={({ isActive }) => cx('flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-sm', isActive ? 'bg-accent-soft font-medium text-accent' : 'hover:bg-sunken')} title={`${n.part.data.type || 'Component'}: ${n.part.title}`}><Dot status={n.part.status} /><span className="min-w-0 break-words">{n.part.title}</span></NavLink>
         </div>
         {!shut && n.children.length > 0 && <ul>{n.children.map(render)}</ul>}

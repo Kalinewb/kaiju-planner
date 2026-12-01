@@ -180,8 +180,8 @@ function Shell() {
             <NavLink to={`/p/${pid}/looks`} className={linkCls}>Screenshots</NavLink>
             <NavLink to={`/p/${pid}/qa`} className={linkCls}>QA</NavLink>
             <NavLink to={`/p/${pid}/structure`} className={linkCls}>Structure</NavLink>
-            {/* The tree scrolls on its own so the links below it stay in reach. */}
-            <div className="mb-1 ml-1 max-h-[38vh] overflow-y-auto overscroll-contain rounded-lg border border-line/60 py-1 pr-1"><SidebarTree pid={pid} /></div>
+            {/* One scroll area: the whole sidebar. Branches without the open component start folded, so the links below stay near. */}
+            <div className="mb-1 ml-1 py-1 pr-1"><SidebarTree pid={pid} menuOpen={open} /></div>
             <NavLink to={`/p/${pid}/definition`} className={linkCls}>Project Definition</NavLink>
             <details className="border-t border-line pt-2" open={/^\/p\/[^/]+\/(features|roadmap|tasks|decisions|docs)/.test(loc.pathname)}>
               <summary className="cursor-pointer select-none px-3 py-1 text-xs font-semibold uppercase tracking-wide text-muted">Whole project</summary>
