@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import type { Entity } from '../../shared/schema.ts';
 import { api, setUnauthorizedHandler } from './api.ts';
@@ -31,7 +31,21 @@ import { paintBar } from './bar-colour.ts';
 export interface ProjectCtx { project: Entity; reload: () => void; error: string | null; errorStatus?: number }
 export const useProject = () => useOutletContext<ProjectCtx>();
 
-function Login({ onDone }: { onDone: () => void }) {
+/** A command to type. It wraps only between words, so a narrow phone never splits one at a hyphen. */
+const Command = ({ children }: { children: string }) => (
+  <code className="block font-semibold">{children.split(' ').map((word, i) => <Fragment key={i}>{i > 0 && ' '}<span className="whitespace-nowrap">{word}</span></Fragment>)}</code>
+);
+
+/** How to choose a new password, for each way of installing Kaiju. */
+const PasswordSteps = () => (
+  <ul className="list-disc space-y-2 pl-5">
+    <li>On the computer or container that runs Kaiju, open its console and run: <Command>kaiju-set-password</Command></li>
+    <li>If you installed Kaiju yourself, run this in the Kaiju folder: <Command>npm run set-password</Command></li>
+    <li>If you run Kaiju with Docker, run this in the Kaiju folder instead: <Command>docker compose exec kaiju node server/cli.ts set-password</Command></li>
+  </ul>
+);
+
+export function Login({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const st = useAsync(() => api.authStatus(), []);
   useTabTitle(LOGIN_TITLE);
@@ -40,10 +54,16 @@ function Login({ onDone }: { onDone: () => void }) {
       <form className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-sm"
         onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { await api.login(pw); onDone(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } }}>
         <div className="flex items-center gap-3"><Logo /><div><div className="text-lg font-semibold">Kaiju Planner</div><div className="text-sm text-muted">Log in to continue</div></div></div>
-        {st.data && !st.data.passwordSet && <div className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">No password has been set yet. On the server, run <code>npm run set-password</code> in the app folder.</div>}
+        {st.data && !st.data.passwordSet && <div className="space-y-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn"><p>No password has been set yet. To choose one:</p><PasswordSteps /><p>Then log in with the new password.</p></div>}
         <div><label htmlFor="pw" className="mb-1 block font-medium">Password</label><input id="pw" type="password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
         {err && <div role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
         <Button variant="primary" className="w-full" disabled={busy || !pw}>Log in</Button>
+        {st.data?.passwordSet !== false && (
+          <details>
+            <summary className="min-h-11 cursor-pointer select-none content-center rounded-lg text-center text-sm text-muted">Forgot your password?</summary>
+            <div className="space-y-2 pt-1 text-sm"><p>You can choose a new one. Use the line that matches how Kaiju was installed:</p><PasswordSteps /><p>Then log in with the new password.</p></div>
+          </details>
+        )}
       </form>
     </div>
   );
