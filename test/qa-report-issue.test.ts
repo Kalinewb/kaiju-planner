@@ -9,6 +9,7 @@ import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import ts from 'typescript';
 import { openDb } from '../server/db.ts';
 import { HttpError, Store } from '../server/store.ts';
+import { parseItems } from '../shared/qa.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -57,12 +58,12 @@ const CHECKS = [
 type Check = { id: string; text: string; state: string; note: string };
 
 /** Draws the QA page with two checklists. A new issue is answered only once \`answer\` is called. */
-async function show(t: TestContext) {
+async function show(t: TestContext, checks: object[] = CHECKS) {
   const { createRoot } = await import('react-dom/client');
   const store = new Store(openDb(':memory:'));
   const project = store.create({ kind: 'project', data: { name: 'Garden' } });
   const make = (name: string, checks: object[]) => store.create({ kind: 'qa', project_id: project.id, data: { name, items: JSON.stringify(checks) } });
-  const qa = make('Release check', CHECKS);
+  const qa = make('Release check', checks);
   const other = make('Second check', [{ id: 'z', text: 'Rings', state: 'todo', note: '' }]);
 
   const net = { posts: 0, offline: false, noReading: false };
@@ -273,4 +274,40 @@ test('QA report: a failed report changes nothing and can be tried again', async 
   await view.answer();
   assert.equal(view.net.posts, 2);
   assert.equal(view.checks()[1].note, 'Nothing happened · Issue created');
+});
+
+// Checks written through the API may have no id. They must still be found when the issue is answered.
+const NO_IDS = CHECKS.map(({ id: _, ...check }) => check);
+
+for (const { how, leave, back } of [
+  { how: 'staying on it', leave: null, back: null },
+  { how: 'switching to another checklist', leave: (v: View) => v.open('Second check'), back: null },
+  { how: 'switching to another checklist and back', leave: (v: View) => v.open('Second check'), back: (v: View) => v.open('Release check') },
+  { how: 'leaving the page', leave: (v: View) => v.draw(false), back: null },
+  { how: 'leaving the page and coming back', leave: (v: View) => v.draw(false), back: (v: View) => v.draw(true) },
+]) {
+  test(`QA report: checks stored without ids are marked after ${how}`, async (t) => {
+    const view = await show(t, NO_IDS);
+    await view.report();
+    await leave?.(view);
+    if (back) await back(view);
+    if (!leave || back) {
+      assert.deepEqual(view.usable('Creating issue…'), [false], 'still being reported');
+      assert.deepEqual(view.usable('Report issue'), [true]);
+    }
+    await view.answer();
+    assert.deepEqual(view.checks().map((i) => i.note), ['', 'Nothing happened · Issue created', '']);
+    assert.doesNotMatch(view.text(), /could not be marked/);
+  });
+}
+
+test('QA checks without an id get the same one on every read, and no two share one', () => {
+  const stored = JSON.stringify([{ text: 'Opens' }, { text: 'Opens' }, { text: ' Saves ' }]);
+  const ids = parseItems(stored).map((i) => i.id);
+  assert.deepEqual(parseItems(stored).map((i) => i.id), ids);
+  assert.equal(new Set(ids).size, 3);
+  // An id already in use, saved earlier for the same text, is not given out again.
+  const mixed = parseItems(JSON.stringify([{ text: 'Opens' }, { id: ids[0], text: 'Opens' }])).map((i) => i.id);
+  assert.equal(new Set(mixed).size, 2);
+  assert.ok([...ids, ...mixed].every((id) => id.length <= 20));
 });
