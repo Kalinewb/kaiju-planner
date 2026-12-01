@@ -67,6 +67,8 @@ On the **Roadmap**, **✕** beside a feature takes it out of that phase (the fea
 
 A change of order (moving a roadmap phase or a design page) is saved completely or not at all. If something in that list was deleted elsewhere in the meantime, for example in another tab or by Claude Code, the order stays as it was: reload the page and try again.
 
+Moving a phase on a component's roadmap swaps it with the neighbour shown there and leaves other phases where they were.
+
 Deleting a project also keeps its **Planning Assistant** chat: restore the project and the conversation is back. Emptying the trash removes it for good. Projects deleted before this was added come back without their chat.
 
 ## Adding things fast, QA and Screenshots

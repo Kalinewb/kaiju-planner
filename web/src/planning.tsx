@@ -89,7 +89,9 @@ export function Roadmap() {
   const list = (phases.data ?? []).filter((p) => !scope.ids || scope.ids.has(p.data.part_id) || (!p.data.part_id && phaseHasScoped(p.id)));
   const projectWide = (phases.data ?? []).filter((p) => !p.data.part_id).length;
   async function swap(i: number, d: number) {
-    const ids = list.map((p) => p.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+    // The two phases trade places in the whole project's order. A component lists only some phases, so numbering just those would move the others.
+    const ids = (phases.data ?? []).map((p) => p.id);
+    const a = ids.indexOf(list[i].id), b = ids.indexOf(list[i + d].id); [ids[a], ids[b]] = [ids[b], ids[a]];
     await fetch('/api/reorder', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids }) });
     phases.reload();
   }
