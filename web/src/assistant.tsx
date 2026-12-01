@@ -13,7 +13,17 @@ const label = (k: string) => KINDS.feature.fields.find((f) => f.key === k)?.labe
 
 function ProposalCard({ p, pid, onDismiss }: { p: Proposal; pid: string; onDismiss: () => void }) {
   const [saved, setSaved] = useState<string | null>(null); const [err, setErr] = useState('');
+  // The ref answers at once, before the screen is drawn again, so a double press sends one request.
+  const [busy, setBusy] = useState(false); const keeping = useRef(false);
   const shown = Object.entries(p.data).filter(([k]) => k !== 'name');
+  async function keep() {
+    if (keeping.current) return;
+    keeping.current = true; setBusy(true); setErr('');
+    try { setSaved((await api.aiAccept(pid, p)).id); }
+    catch (x) { setErr(`The draft was not saved. ${(x as Error).message} Press "Keep as a draft feature" to try again.`); }
+    finally { keeping.current = false; setBusy(false); }
+  }
+
   return (
     <div className="ai-suggestion mt-2 rounded-xl p-4 text-sm">
       <div className="mb-1 flex items-center justify-between"><span className="rounded bg-ai-soft px-1.5 py-0.5 text-[11px] font-medium text-ai">AI suggestion: draft feature</span></div>
@@ -27,8 +37,8 @@ function ProposalCard({ p, pid, onDismiss }: { p: Proposal; pid: string; onDismi
       {err && <div role="alert" className="mt-2 text-bad">{err}</div>}
       {saved ? <p className="mt-2 text-ok">Saved as a draft. <Link className="underline" to={`/p/${pid}/features/${saved}`}>Open it</Link></p> : (
         <div className="mt-3 flex gap-2">
-          <Button variant="primary" onClick={async () => { try { setSaved((await api.aiAccept(pid, p)).id); } catch (x) { setErr((x as Error).message); } }}>Keep as a draft feature</Button>
-          <Button variant="ghost" onClick={onDismiss}>Dismiss</Button>
+          <Button variant="primary" disabled={busy} onClick={keep}>{busy ? 'Saving…' : 'Keep as a draft feature'}</Button>
+          <Button variant="ghost" disabled={busy} onClick={onDismiss}>Dismiss</Button>
         </div>)}
     </div>
   );
