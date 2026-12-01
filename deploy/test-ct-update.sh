@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests the manual update in ct/kaijuplanner.sh (update_script) with the community-scripts engine, git, npm,
-# systemctl, runuser and chown faked. Needs no root: the app user is the user running the test.
+# systemctl, curl, runuser and chown faked. Needs no root: the app user is the user running the test.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/../ct/kaijuplanner.sh"
@@ -15,14 +15,17 @@ new_env() {
   mkdir -p "$FAKE/bin" "$T/app/.git" "$T/data"
   local me; me="$(id -un)"
   export PATH="$FAKE/bin:$PATH" KAIJU_APP_DIR="$T/app" KAIJU_DATA="$T/data" KAIJU_UPDATE_LOCK="$T/lock" \
-    KAIJU_USER="$me" COMMUNITY_SCRIPTS_CORE_URL=http://fake.invalid
+    KAIJU_USER="$me" COMMUNITY_SCRIPTS_CORE_URL=http://fake.invalid \
+    KAIJU_ENV_FILE="$T/env" KAIJU_HEALTH_SECONDS=1 KAIJU_HEALTH_INTERVAL=0.1
+  unset KAIJU_HEALTH_URL
   P=1111111111111111111111111111111111111111; N=2222222222222222222222222222222222222222
   echo $P >"$FAKE/head"; echo $N >"$FAKE/remote"; : >"$FAKE/calls"
-  echo "live data" >"$T/data/kaiju.db"
+  echo "live data" >"$T/data/kaiju.db"; : >"$FAKE/health"
 
   # The engine: only what update_script uses. catch_errors turns on the same strict mode as the real one.
   cat >"$FAKE/build.func" <<'ENGINE'
 variables() { :; }; color() { :; }; _cs_clear() { :; }
+echo $$ >"$FAKE/pid"   # the update script's own bash process
 catch_errors() { set -Eeuo pipefail; trap 'echo "ERROR the engine stopped the script"; exit 1' ERR; }
 msg_info() { echo "INFO $*"; }; msg_ok() { echo "OK $*"; }; msg_error() { echo "ERROR $*"; }
 check_container_storage() { :; }; check_container_resources() { :; }; description() { :; }
@@ -41,8 +44,27 @@ silent() {
 }
 STD="${FAKE_STD-silent}"
 ENGINE
+  # interrupt <name>: once, when the file $FAKE/<name> exists, sends the signal named in it (INT when empty) to the
+  # update script's bash process, or with "group" after the name to every process of the update, as a terminal does.
+  cat >"$FAKE/bin/interrupt" <<'INT'
+#!/usr/bin/env bash
+[[ -f "$FAKE/$1" ]] || exit 0
+read -r signal whom <"$FAKE/$1"
+rm "$FAKE/$1"
+if [[ "$whom" == group ]]; then kill -s "${signal:-INT}" 0; else kill -s "${signal:-INT}" "$(cat "$FAKE/pid")"; fi
+INT
+  # Answers the health check with the checked out commit; health_fails: no answer while the new commit is checked
+  # out ("all" in the file: never). Any other address gets the engine.
   cat >"$FAKE/bin/curl" <<'CURL'
 #!/usr/bin/env bash
+if [[ "$*" == */api/health* ]]; then
+  echo "curl $*" >>"$FAKE/health"
+  interrupt health_interrupted
+  head="$(cat "$FAKE/head")"
+  [[ -f "$FAKE/health_fails" && ( "$head" == "$(cat "$FAKE/remote")" || "$(cat "$FAKE/health_fails")" == all ) ]] && exit 22
+  echo "{\"ok\":true,\"version\":\"1.0.0\",\"commit\":\"$head\"}"
+  exit 0
+fi
 cat "$FAKE/build.func"
 CURL
   cat >"$FAKE/bin/git" <<'GIT'
@@ -62,6 +84,7 @@ GIT
   cat >"$FAKE/bin/npm" <<'NPM'
 #!/usr/bin/env bash
 echo "npm $*" >>"$FAKE/calls"
+if [[ "$(cat "$FAKE/head")" == "$(cat "$FAKE/remote")" ]]; then interrupt npm_interrupted; else interrupt rollback_interrupted; fi
 # npm_fails: fails only while the new commit is checked out (for the command named in the file, or for all).
 if [[ -f "$FAKE/npm_fails" && "$(cat "$FAKE/head")" == "$(cat "$FAKE/remote")" ]]; then
   only="$(cat "$FAKE/npm_fails")"
@@ -84,6 +107,7 @@ CHOWN
 #!/usr/bin/env bash
 echo "runuser $*" >>"$FAKE/calls"
 [[ "$4" == cp && -f "$FAKE/copy_fails" ]] && exit 1
+[[ "$4" == cp ]] && interrupt copy_interrupted
 shift 3   # -u <user> --
 exec "$@"
 RU
@@ -95,7 +119,8 @@ PATH="${PATH//"$FAKE\/bin:"/}" exec date "$@"
 DATE
   chmod +x "$FAKE/bin/"*
 }
-run() { bash "$SCRIPT" >"$T/out" 2>&1; RC=$?; OUT="$(cat "$T/out")"; }
+# Its own process group, with the signals a terminal sends not ignored, however this test itself was started.
+run() { setsid --wait env --default-signal=INT,TERM,HUP bash "$SCRIPT" >"$T/out" 2>&1; RC=$?; OUT="$(cat "$T/out")"; }
 calls() { cat "$FAKE/calls"; }
 count() { calls | grep -c -- "$1"; }
 files() { find "$1" -type f | wc -l | tr -d ' '; }
@@ -104,6 +129,7 @@ line() { calls | grep -n -m1 -- "$1" | cut -d: -f1; }
 echo "1. normal update: the copy is made as the app user, nothing is chowned"
 new_env; run
 expect "exit" "$RC" 0; has "says updated" "$OUT" "Updated successfully"
+has "asks the health address" "$(cat "$FAKE/health")" "--max-time 5 http://127.0.0.1:3210/api/health"
 has "copy made as the app user" "$(calls)" "runuser -u $(id -un) -- cp --no-clobber --no-dereference $T/data/kaiju.db"
 has "copies folder made as the app user" "$(calls)" "runuser -u $(id -un) -- mkdir -p $T/data/pre-update-copies"
 expect "copy holds the data" "$(cat "$T/data/pre-update-copies/kaiju-20260101-000000-1111111.db")" "live data"
@@ -218,6 +244,114 @@ echo "12. a failed update without a database names no copy"
 new_env; rm "$T/data/kaiju.db"; touch "$FAKE/npm_fails"; run
 expect "exit nonzero" "$((RC != 0))" 1; has "says put back" "$OUT" "put back"; expect "started" "$(count 'systemctl start')" 1
 if grep -q "A copy of it" <<<"$OUT"; then bad "names a copy that was not made: $OUT"; else ok; fi
+
+# What must hold when the new version was installed but the app did not stay on it.
+went_back() { # label
+  local copy="$T/data/pre-update-copies/kaiju-20260101-000000-1111111.db"
+  expect "$1: exit nonzero" "$((RC != 0))" 1
+  expect "$1: old version checked out" "$(cat "$FAKE/head")" "$P"
+  expect "$1: last systemctl call is a start" "$(calls | grep '^systemctl' | tail -n 1)" "systemctl start kaiju-planner"
+  expect "$1: data unchanged" "$(cat "$T/data/kaiju.db")" "live data"
+  expect "$1: copy unchanged" "$(cat "$copy")" "live data"
+  expect "$1: only the copy touched the data folder" "$(count runuser)" 2
+  expect "$1: nothing chowned" "$(count chown)" 0
+  if grep -q "Updated successfully\|engine stopped" <<<"$OUT"; then bad "$1: wrong ending: $OUT"; else ok; fi
+}
+# The calls from going back to the old version on.
+after_reset() { calls | sed -n "/git reset --hard $P/,\$ p"; }
+
+echo "13. the new version builds but does not answer: stopped, previous version put back, started and checked"
+for mode in "${MODES[@]}"; do
+  new_env; touch "$FAKE/health_fails"; std_mode "$mode"; run
+  label="health fails ($mode)"
+  went_back "$label"
+  has "$label: says it did not start" "$OUT" "The new version did not start"
+  has "$label: says put back" "$OUT" "previous version was put back and started"
+  has "$label: says data unchanged" "$OUT" "Your data was not changed"
+  has "$label: names the copy" "$OUT" "$T/data/pre-update-copies/kaiju-20260101-000000-1111111.db"
+  has "$label: says try again" "$OUT" "Try the update again later"
+  expect "$label: stopped again before going back" \
+    "$(calls | grep -E '^systemctl|^git reset' | paste -sd,)" \
+    "systemctl stop kaiju-planner,git reset --hard FETCH_HEAD,systemctl start kaiju-planner,systemctl stop kaiju-planner,git reset --hard $P,systemctl start kaiju-planner"
+  expect "$label: rebuilt" "$(after_reset | grep '^npm' | paste -sd,)" "npm ci,npm run build,npm prune --omit=dev"
+done
+std_mode silent
+new_env; touch "$FAKE/start_fails" "$FAKE/health_fails"; run
+went_back "new and old do not start"; has "says not started" "$OUT" "could not be started"; has "says manual fix" "$OUT" "needs a manual fix"
+new_env
+cat >"$FAKE/bin/systemctl" <<'SYS'
+#!/usr/bin/env bash
+echo "systemctl $*" >>"$FAKE/calls"
+# Only the first start (of the new version) fails.
+[[ "$1" == start && ! -f "$FAKE/started_once" ]] && { touch "$FAKE/started_once"; exit 1; }
+exit 0
+SYS
+run
+went_back "start of the new version fails"; has "says put back" "$OUT" "previous version was put back and started"
+
+echo "14. neither version answers: says it needs a manual fix"
+new_env; echo all >"$FAKE/health_fails"; run
+went_back "no version answers"
+has "says it did not start" "$OUT" "The new version did not start"
+has "says neither answers" "$OUT" "does not answer either"; has "says manual fix" "$OUT" "needs a manual fix"
+has "points to the README" "$OUT" "Go back by hand"; has "gives the version to use" "$OUT" "use $P"
+if grep -q "put back and started" <<<"$OUT"; then bad "must not claim it runs: $OUT"; else ok; fi
+
+echo "15. the health address follows the planner's settings, and can be overridden"
+new_env; printf 'PORT=4000\nHOST=0.0.0.0\n' >"$T/env"; run
+expect "exit" "$RC" 0; has "own port" "$(cat "$FAKE/health")" "http://127.0.0.1:4000/api/health"
+new_env; printf 'PORT="4001"\nHOST=192.0.2.7\n' >"$T/env"; run
+has "own address" "$(cat "$FAKE/health")" "http://192.0.2.7:4001/api/health"
+new_env; KAIJU_HEALTH_URL=http://fake.invalid:9/api/health; export KAIJU_HEALTH_URL; run
+expect "exit" "$RC" 0; has "override" "$(cat "$FAKE/health")" "http://fake.invalid:9/api/health"
+
+echo "16. interrupted while the new version is installed: previous version put back and started"
+for mode in "${MODES[@]}"; do
+  for how in INT TERM HUP "INT group" "TERM group" "HUP group"; do
+    new_env; echo "$how" >"$FAKE/npm_interrupted"; std_mode "$mode"; run
+    label="$how during npm ($mode)"
+    went_back "$label"
+    expect "$label: rebuilt" "$(after_reset | grep '^npm' | paste -sd,)" "npm ci,npm run build,npm prune --omit=dev"
+    # A closed window cannot show anything.
+    if [[ "$how" != HUP* ]]; then
+      has "$label: says interrupted" "$OUT" "The update was interrupted, so the previous version was put back and started"
+      has "$label: says data unchanged" "$OUT" "Your data was not changed"
+    fi
+  done
+done
+std_mode silent
+
+echo "17. interrupted before the new version was unpacked: the app is only started again"
+for how in INT TERM HUP "INT group"; do
+  new_env; echo "$how" >"$FAKE/copy_interrupted"; run
+  expect "$how during the copy: exit nonzero" "$((RC != 0))" 1
+  expect "$how during the copy: not updated" "$(cat "$FAKE/head")" "$P"
+  expect "$how during the copy: no reset" "$(count 'git reset')" 0; expect "$how during the copy: no npm" "$(count npm)" 0
+  expect "$how during the copy: last call is a start" "$(calls | tail -n 1)" "systemctl start kaiju-planner"
+  expect "$how during the copy: data unchanged" "$(cat "$T/data/kaiju.db")" "live data"
+  [[ "$how" == HUP ]] || has "$how during the copy: says started" "$OUT" "was started again"
+done
+new_env; echo INT >"$FAKE/copy_interrupted"; touch "$FAKE/start_fails"; run
+has "interrupted and cannot start: says manual fix" "$OUT" "needs a manual fix"
+
+echo "18. interrupted while waiting for the new version, or while going back"
+new_env; echo INT >"$FAKE/health_interrupted"; run
+went_back "during the health check"; has "says interrupted" "$OUT" "The update was interrupted"
+for how in INT "INT group" "HUP group"; do
+  new_env; touch "$FAKE/npm_fails"; echo "$how" >"$FAKE/rollback_interrupted"; run
+  went_back "$how during the rollback"
+  expect "$how during the rollback: built to the end" "$(calls | grep '^npm' | tail -n 3 | paste -sd,)" \
+    "npm ci,npm run build,npm prune --omit=dev"
+done
+# A second Ctrl+C does not cut the handling of the first one short.
+new_env; echo INT >"$FAKE/npm_interrupted"; echo INT >"$FAKE/rollback_interrupted"; run
+went_back "two interrupts"; has "two interrupts: finished" "$OUT" "put back and started"
+# Also when the second one reaches every process: the commands run while going back keep the signal ignored (the
+# fakes do; the real npm does not).
+for how in INT HUP; do
+  new_env; echo INT >"$FAKE/npm_interrupted"; echo "$how group" >"$FAKE/rollback_interrupted"; run
+  went_back "second $how to the group"; has "second $how to the group: finished" "$OUT" "put back and started"
+done
 
 echo "passed: $PASS  failed: $FAIL"
 [[ $FAIL -eq 0 ]]

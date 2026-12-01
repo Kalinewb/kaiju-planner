@@ -96,23 +96,97 @@ install_version() { # commit
   )
 }
 
-# After a failed update: puts the previous version back, starts the app whether or not that worked, says in plain
-# words where things stand, and ends the script. It never touches the data folder or the copy.
-put_previous_version_back() { # commit copy
-  local previous="$1" copy="$2" restored=yes started=yes data="Your data was not changed."
-  local manual="in the README, follow \"Go back by hand\" and use $previous as the <commit>."
-  [[ -z "$copy" ]] || data="$data A copy of it from before the update is in $copy."
+# Where the planner answers: this computer, on the port and address set in its settings file.
+health_url() {
+  local settings="${KAIJU_ENV_FILE:-/etc/kaiju-planner.env}" port="" host=""
+  if [[ -r "$settings" ]]; then
+    port="$(sed -n "s/^PORT=[\"']\{0,1\}\([0-9]\{1,\}\).*/\1/p" "$settings" | tail -n 1)"
+    host="$(sed -n "s/^HOST=[\"']\{0,1\}\([0-9A-Za-z.:-]\{1,\}\).*/\1/p" "$settings" | tail -n 1)"
+  fi
+  case "$host" in
+    "" | 0.0.0.0 | ::) host=127.0.0.1 ;;
+    *:*) host="[$host]" ;;
+  esac
+  printf '%s' "${KAIJU_HEALTH_URL:-http://$host:${port:-3210}/api/health}"
+}
 
-  msg_info "The update did not work. Putting the previous version back"
-  install_version "$previous" || restored=no
+# Waits until the planner answers that it is running this version (as health_ok in deploy/remote-update.sh does).
+planner_answers() { # commit
+  local url body seconds="${KAIJU_HEALTH_SECONDS:-60}" interval="${KAIJU_HEALTH_INTERVAL:-2}"
+  local deadline=$((SECONDS + seconds))
+  url="$(health_url)"
+  while :; do
+    if body="$(curl -fsS --max-time 5 "$url" 2>/dev/null)" && [[ "$body" == *'"ok":true'* && "$body" == *"\"commit\":\"$1\""* ]]; then
+      return 0
+    fi
+    ((SECONDS >= deadline)) && return 1
+    sleep "$interval"
+  done
+}
+
+# What to tell the user about their data after an update that did not finish.
+data_note() { # copy
+  printf 'Your data was not changed.'
+  [[ -z "$1" ]] || printf ' A copy of it from before the update is in %s.' "$1"
+}
+
+# After an update that did not finish: puts the previous version back, starts the app whether or not that worked, says
+# in plain words where things stand, and ends the script. It never touches the data folder or the copy.
+# why: "failed" (a step failed, the app is stopped), "no_answer" (the new version was started and did not answer) or
+# "interrupted". For the last two the app may be running, so it is stopped first.
+put_previous_version_back() { # commit copy [why]
+  local previous="$1" why="${3:-failed}" restored=yes started=yes answers=yes what data
+  local manual="in the README, follow \"Go back by hand\" and use $previous as the <commit>."
+  data="$(data_note "$2")"
+  case "$why" in
+    no_answer) what="The new version did not start" ;;
+    interrupted) what="The update was interrupted" ;;
+    *) what="The update did not work" ;;
+  esac
+
+  if [[ "$why" == interrupted ]]; then
+    msg_info "$what. Putting the previous version back. Please wait, and do not press Ctrl+C again"
+  else
+    msg_info "$what. Putting the previous version back"
+  fi
+  if [[ "$why" != failed ]]; then systemctl stop kaiju-planner || true; fi
+  if install_version "$previous"; then UPDATE_CODE_CHANGED=no; else restored=no; fi
   systemctl start kaiju-planner || started=no
+  if [[ "$why" == no_answer && "$restored" == yes && "$started" == yes ]]; then
+    planner_answers "$previous" || answers=no
+  fi
 
   if [[ "$restored" == no ]]; then
-    msg_error "The update did not work, and the previous version could not be put back, so ${APP} may not run. It needs a manual fix: $manual $data"
+    msg_error "$what, and the previous version could not be put back, so ${APP} may not run. It needs a manual fix: $manual $data"
   elif [[ "$started" == no ]]; then
-    msg_error "The update did not work. The previous version was put back, but ${APP} could not be started. It needs a manual fix: restart the container, and if it still does not open, $manual $data"
+    msg_error "$what. The previous version was put back, but ${APP} could not be started. It needs a manual fix: restart the container, and if it still does not open, $manual $data"
+  elif [[ "$answers" == no ]]; then
+    msg_error "$what. The previous version was put back, but it does not answer either, so ${APP} may not run. It needs a manual fix: restart the container, and if it still does not open, $manual $data"
   else
-    msg_error "The update did not work, so the previous version was put back and started. $data Try the update again later. If it keeps failing, see \"Update\" in the README."
+    msg_error "$what, so the previous version was put back and started. $data Try the update again later. If it keeps failing, see \"Update\" in the README."
+  fi
+  exit 1
+}
+
+# Runs when Ctrl+C, a closed window, a dropped connection or a shutdown request arrives while the app is stopped or
+# the new version is not yet checked: leaves the previous version in place and started, and ends the script.
+update_interrupted() { # signal
+  # A second signal, strict mode or writing to a window that is gone must not stop this script here. (npm resets its
+  # signals, so a second Ctrl+C can still stop a rebuild; the app is then started anyway and the message says so.)
+  # TERM gets an empty handler instead of being ignored, so the engine can still end its own helpers (the spinner).
+  trap '' INT HUP PIPE
+  trap ':' TERM
+  set +Eeuo pipefail
+  trap - ERR
+  if [[ "$1" == HUP ]]; then exec >/dev/null 2>&1; fi
+
+  if [[ "$UPDATE_CODE_CHANGED" == yes ]]; then
+    put_previous_version_back "$UPDATE_PREVIOUS" "$UPDATE_COPY" interrupted
+  fi
+  if systemctl start kaiju-planner; then
+    msg_error "The update was interrupted. ${APP} is on the version you had before and was started again. $(data_note "$UPDATE_COPY") Run the update again when you are ready."
+  else
+    msg_error "The update was interrupted, and ${APP} could not be started. It needs a manual fix: restart the container, and if it still does not open, see \"Update\" in the README. $(data_note "$UPDATE_COPY")"
   fi
   exit 1
 }
@@ -121,7 +195,7 @@ function update_script() {
   # The paths can be changed with environment variables so deploy/test-ct-update.sh can test this without root.
   local app_dir="${KAIJU_APP_DIR:-/opt/kaiju-planner}" data_dir="${KAIJU_DATA:-/var/lib/kaiju-planner}"
   local lock="${KAIJU_UPDATE_LOCK:-/run/kaiju-planner-update.lock}" app_user="${KAIJU_USER:-kaiju}"
-  local problem copy label previous
+  local problem copy label previous new signal engine_traps
 
   header_info
   check_container_storage
@@ -155,6 +229,12 @@ function update_script() {
     exit 1
   fi
 
+  # From here until the new version answers, an interrupted update must not leave the app stopped.
+  UPDATE_PREVIOUS="" UPDATE_COPY="" UPDATE_CODE_CHANGED=no
+  engine_traps="$(trap -p INT TERM HUP)"
+  # shellcheck disable=SC2064  # the signal name is meant to be filled in now
+  for signal in INT TERM HUP; do trap "update_interrupted $signal" "$signal"; done
+
   msg_info "Stopping ${APP}"
   systemctl stop kaiju-planner
   msg_ok "Stopped ${APP}"
@@ -172,16 +252,24 @@ function update_script() {
   else
     msg_ok "No data to copy yet"
   fi
+  UPDATE_COPY="$copy"
 
   msg_info "Updating ${APP}"
   previous="$(git rev-parse HEAD)"
+  UPDATE_PREVIOUS="$previous" UPDATE_CODE_CHANGED=yes
   if ! install_version FETCH_HEAD; then
     put_previous_version_back "$previous" "$copy"
   fi
   msg_ok "Updated ${APP}"
 
   msg_info "Starting ${APP}"
-  systemctl start kaiju-planner
+  new="$(git rev-parse HEAD)"
+  if ! { systemctl start kaiju-planner && planner_answers "$new"; }; then
+    put_previous_version_back "$previous" "$copy" no_answer
+  fi
+  # The new version runs: hand the signals back to the engine.
+  trap - INT TERM HUP
+  eval "$engine_traps"
   msg_ok "Started ${APP}"
   msg_ok "Updated successfully!"
   exit
