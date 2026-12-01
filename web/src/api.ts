@@ -124,5 +124,5 @@ export const api = {
   history: (pid: string) => req<HistoryItem[]>('GET', `/projects/${pid}/history`),
   recent: () => req<HistoryItem[]>('GET', '/history'),
   brief: (id: string) => req<Brief>('GET', `/entities/${id}/brief`),
-  importFile: (file: unknown) => req<{ imported: number; projects: string[]; safetyCopy: string | null }>('POST', '/import', file),
+  importFile: (file: unknown) => req<{ imported: number; pictures?: number; projects: string[]; safetyCopy: string | null }>('POST', '/import', file),
 };

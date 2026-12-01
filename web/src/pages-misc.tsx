@@ -13,7 +13,7 @@ import { ConnectClaude } from './connect-claude.tsx';
 import { InstallCard } from './install-card.tsx';
 import { HistoryList } from './history-list.tsx';
 import { useLinkedItem } from './linked-item.ts';
-import { importFailed } from './import-message.ts';
+import { importDone, importFailed } from './import-message.ts';
 
 const HELP: Record<string, string> = {
   decision: 'Write down important choices so you can find out later what was decided and why. Nothing is marked decided until you approve it.',
@@ -198,13 +198,13 @@ export function SettingsPage() {
       <PageHeader title="Settings" />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card><h2 className="mb-2 font-semibold">Export and import</h2>
-          <p className="mb-3 text-sm text-muted">Export saves all your projects into one file you can keep. Import adds the projects from such a file <strong>as new projects</strong>. It never replaces or merges with what you already have, and a safety copy of your database is saved first.</p>
+          <p className="mb-3 text-sm text-muted">Export saves all your projects, with their screenshots, into one file you can keep. Import adds the projects from such a file <strong>as new projects</strong>. It never replaces or merges with what you already have, and a safety copy of your database is saved first.</p>
           <div className="flex flex-wrap gap-2">
             <a href="/api/export"><Button>Export everything</Button></a>
             <Button onClick={() => file.current?.click()}>Import a file…</Button>
             <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={async (e) => {
               const f = e.target.files?.[0]; if (!f) return; setImp('');
-              try { const r = await api.importFile(JSON.parse(await f.text())); setImp(`Imported ${r.imported} records as ${r.projects.length} new project(s). Safety copy kept on the server.`); } catch (x) { setImp(importFailed(x)); }
+              try { const r = await api.importFile(JSON.parse(await f.text())); setImp(importDone(r)); } catch (x) { setImp(importFailed(x)); }
               e.target.value = '';
             }} />
           </div>

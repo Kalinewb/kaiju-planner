@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { join, relative } from 'node:path';
 import { Auth, ApiTokens, LoginLimiter, isPrivateIp, MIN_PASSWORD, tokenMay, scopeNeeded } from './auth.ts';
 import { bulkImport } from './bulk.ts';
+import { MAX_PICTURE_BYTES, PICTURE_ID, pictureType, picturesFor, readPictures } from './pictures.ts';
 import { Store, HttpError, attribution } from './store.ts';
 import { buildBrief } from '../shared/brief.ts';
 import { KINDS, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
@@ -345,27 +346,21 @@ export function createApp(o: AppOptions) {
     return c.json(bulkImport(store, b, { dry_run: b?.dry_run === true, setStatus: c.get('principal') === 'owner' || c.get('scope') === 'manager' }));
   });
   // ---------- uploaded pictures (screenshots) ----------
-  const IMG: { mime: string; ext: string; ok: (b: Uint8Array) => boolean }[] = [
-    { mime: 'image/png', ext: 'png', ok: (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
-    { mime: 'image/jpeg', ext: 'jpg', ok: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-    { mime: 'image/gif', ext: 'gif', ok: (b) => b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 },
-    { mime: 'image/webp', ext: 'webp', ok: (b) => b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50 },
-  ];
   const filesDir = o.filesDir;
-  app.post('/api/files', bodyLimit({ maxSize: 10 * 1024 * 1024 }), async (c) => {
+  app.post('/api/files', bodyLimit({ maxSize: MAX_PICTURE_BYTES }), async (c) => {
     if (!filesDir) throw new HttpError(503, 'File storage is not set up on this server.');
     const bytes = new Uint8Array(await c.req.arrayBuffer());
-    const kind = IMG.find((k) => k.ok(bytes));
-    if (!kind || bytes.length < 16) throw new HttpError(400, 'Only PNG, JPEG, GIF and WEBP pictures are accepted (SVG is not).');
+    const mime = pictureType(bytes);
+    if (!mime) throw new HttpError(400, 'Only PNG, JPEG, GIF and WEBP pictures are accepted (SVG is not).');
     mkdirSync(filesDir, { recursive: true });
     const id = randomUUID();
     writeFileSync(join(filesDir, id), bytes);
-    store.db.prepare('INSERT INTO files (id,mime,size,name,created_at) VALUES (?,?,?,?,?)').run(id, kind.mime, bytes.length, (c.req.header('x-filename') ?? '').slice(0, 200), new Date().toISOString());
-    return c.json({ id, url: `/api/files/${id}`, mime: kind.mime, size: bytes.length }, 201);
+    store.db.prepare('INSERT INTO files (id,mime,size,name,created_at) VALUES (?,?,?,?,?)').run(id, mime, bytes.length, (c.req.header('x-filename') ?? '').slice(0, 200), new Date().toISOString());
+    return c.json({ id, url: `/api/files/${id}`, mime, size: bytes.length }, 201);
   });
   app.get('/api/files/:id', (c) => {
     const row = store.db.prepare('SELECT mime FROM files WHERE id = ?').get(c.req.param('id')) as { mime: string } | undefined;
-    if (!row || !filesDir || !/^[0-9a-f-]{36}$/.test(c.req.param('id'))) throw new HttpError(404, 'Not found');
+    if (!row || !filesDir || !PICTURE_ID.test(c.req.param('id'))) throw new HttpError(404, 'Not found');
     let data: Buffer<ArrayBuffer>;
     try { data = readFileSync(join(filesDir, c.req.param('id'))); } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new HttpError(404, 'Not found'); // listed in the database, gone from disk
@@ -474,15 +469,20 @@ export function createApp(o: AppOptions) {
   // ---------- export / import ----------
   app.get('/api/export', (c) => {
     const data = store.export(c.req.query('project'));
+    // The screenshots' pictures travel inside the file, so an export keeps them too.
+    const files = filesDir ? picturesFor(store.db, filesDir, data.entities) : [];
     c.header('Content-Disposition', `attachment; filename="kaiju-planner-export-${new Date().toISOString().slice(0, 10)}.json"`);
-    return c.json(data);
+    return c.json({ ...data, files });
   });
   const importLimit = bodyLimit({ maxSize: 50 * 1024 * 1024, onError: (c) => c.json({ error: 'This file is over 50 MB, the most your planner can import, so nothing was imported. Ask whoever set up your planner to help you move this data.' }, 413) });
   app.post('/api/import', importLimit, async (c) => {
     const file = await c.req.json().catch(() => null);
+    // A damaged or unsafe picture refuses the file before anything is touched, the safety copy included.
+    const pictures = readPictures(file);
+    if (pictures?.size && !filesDir) throw new HttpError(503, 'This planner has no place to keep pictures, so nothing was imported. Ask whoever set up your planner to check its "files" folder, then try again.');
     const backup = o.safetyCopy ? o.safetyCopy() : null; // always keep what you have before changing anything
     // With a token, nothing in the file may speak for you: authors, actors and the token are rewritten.
-    const r = store.import(file, c.get('agent') ? { actor: `Claude Code (${c.get('tokenName')})`, via: `${c.get('tokenName')} (${c.get('scope')} token)` } : undefined);
+    const r = store.import(file, c.get('agent') ? { actor: `Claude Code (${c.get('tokenName')})`, via: `${c.get('tokenName')} (${c.get('scope')} token)` } : undefined, pictures && filesDir ? { dir: filesDir, list: pictures } : undefined);
     return c.json({ ...r, safetyCopy: backup });
   });
 

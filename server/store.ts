@@ -1,11 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { KINDS, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST, LINK_TYPES } from '../shared/schema.ts';
 import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements, remapPageLinks } from '../shared/uikit.ts';
 import { parseItems } from '../shared/qa.ts';
 import { featureProgress } from '../shared/progress.ts';
+import type { ImportedPicture } from './pictures.ts';
 
 export class HttpError extends Error {
   status: number;
@@ -18,6 +21,8 @@ export class HttpError extends Error {
 }
 
 const now = () => new Date().toISOString();
+
+export const PICTURES_NOT_SAVED = 'Your planner could not save the pictures from this file, so nothing was imported. Ask whoever set up your planner to check the free disk space and the "files" folder on the server, then try again.';
 
 /**
  * Who is behind the current request when it came in with an access token. Set once by the app's auth middleware;
@@ -608,8 +613,11 @@ export class Store {
    * With "by" (the request came with an access token) nothing in the file can claim to be yours: every author and
    * actor is the token, all text is labelled as AI-written, nothing arrives approved, statuses start as fresh drafts
    * and the file's history is not copied (the import itself is recorded under the token).
+   * With "pictures" (the file's checked `files` list), each picture an imported screenshot shows is saved under a new
+   * name made here, and the screenshot points at it. Pictures no imported screenshot shows are skipped. All or nothing:
+   * if anything fails, the records are rolled back and the pictures written so far are removed.
    */
-  import(file: any, by?: { actor: string; via: string }) {
+  import(file: any, by?: { actor: string; via: string }, pictures?: { dir: string; list: Map<string, ImportedPicture> }) {
     if (!file || file.format !== 'kaiju-planner-export' || file.version !== 1 || !Array.isArray(file.entities))
       throw new HttpError(400, 'This is not a Kaiju Planner export file.');
     const projectIds = new Set<string>(file.entities.filter((e: any) => e?.kind === 'project' && typeof e.id === 'string').map((e: any) => e.id));
@@ -620,8 +628,30 @@ export class Store {
     const mp = (id: unknown) => (typeof id === 'string' && projectIds.has(id) ? map.get(id) : undefined);
     let skipped = file.entities.length - keep.length;
     const suffix = ` (imported ${new Date().toISOString().slice(0, 10)})`;
-    this.db.exec('BEGIN');
+    // Old picture id in the file -> new id made here. Older files (no pictures) keep the screenshots' ids as they were.
+    const pics = new Map<string, string>();
+    if (pictures) for (const e of keep) for (const d of [e.data, e.approved])
+      if (e.kind === 'shot' && typeof d?.file === 'string' && pictures.list.has(d.file) && !pics.has(d.file)) pics.set(d.file, randomUUID());
+    if (pictures) skipped += pictures.list.size - pics.size;
+    const pic = (d: Record<string, unknown> | null) => { if (d && typeof d.file === 'string' && pics.has(d.file)) d.file = pics.get(d.file); };
+    const written: string[] = [];
+    let madeDir = false, began = false, committed = false;
     try {
+      if (pictures && pics.size) {
+        try {
+          madeDir = mkdirSync(pictures.dir, { recursive: true }) !== undefined;
+          for (const [from, id] of pics) {
+            const path = join(pictures.dir, id);
+            // 'wx': never replaces a file. A half-written one is removed; one that was already there is not ours to remove.
+            try { writeFileSync(path, pictures.list.get(from)!.bytes, { flag: 'wx' }); } catch (e) {
+              if ((e as NodeJS.ErrnoException).code !== 'EEXIST') rmSync(path, { force: true });
+              throw e;
+            }
+            written.push(path);
+          }
+        } catch (e) { console.error(e); throw new HttpError(500, PICTURES_NOT_SAVED); }
+      }
+      this.db.exec('BEGIN'); began = true;
       let n = 0;
       for (const e of keep) {
         const def = KINDS[e.kind];
@@ -634,6 +664,7 @@ export class Store {
         if (e.kind === 'project' && approved) approved.name = (approved.name || 'Untitled') + suffix;
         // "When pressed, open page" links sit inside a page's elements, so they need the new ids too.
         if (e.kind === 'page') for (const d of [data, approved]) if (typeof d?.elements === 'string') d.elements = remapPageLinks(d.elements, map);
+        if (e.kind === 'shot') { pic(data); pic(approved); }
         let prov = e.prov ?? {};
         if (by) {
           approved = null;
@@ -664,10 +695,20 @@ export class Store {
         // a history row may name something that no longer exists (a deleted record, a relationship); it then points at nothing
         this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after,via) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), mp(h.project_id)!, m(h.entity_id) ?? null, h.kind, h.action, h.summary, h.actor, h.at, h.before ? J(h.before) : null, h.after ? J(h.after) : null, typeof h.via === 'string' ? h.via : null);
       }
-      this.db.exec('COMMIT');
+      for (const [from, id] of pics) {
+        const p = pictures!.list.get(from)!;
+        this.db.prepare('INSERT INTO files (id,mime,size,name,created_at) VALUES (?,?,?,?,?)').run(id, p.mime, p.bytes.length, p.name, now());
+      }
+      this.db.exec('COMMIT'); began = false; committed = true;
       const projects = keep.filter((e: any) => e.kind === 'project').map((e: any) => m(e.id)!);
       for (const p of projects) this.log(p, null, 'project', 'imported', 'Project imported from an export file', by ? by.actor : 'You');
-      return { imported: n, projects, skipped };
-    } catch (err) { this.db.exec('ROLLBACK'); throw err; }
+      return { imported: n, pictures: pics.size, projects, skipped };
+    } catch (err) {
+      if (committed) throw err; // the records and pictures are in; keep them together
+      if (began) this.db.exec('ROLLBACK');
+      for (const path of written) rmSync(path, { force: true });
+      if (madeDir) try { rmdirSync(pictures!.dir); } catch { /* something else is in it now: leave it */ }
+      throw err;
+    }
   }
 }

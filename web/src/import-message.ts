@@ -17,3 +17,9 @@ export function importFailed(error: unknown): string {
   if (error.status === 413 || /try again/i.test(said)) return `${FAILED} ${said}`;
   return `${FAILED} ${said} ${error.status === 400 ? PICK_EXPORT : 'Reload the page, then try again.'}`;
 }
+
+/** What Settings says when an import worked. Older planners do not say how many pictures came along. */
+export function importDone(r: { imported: number; pictures?: number; projects: string[] }): string {
+  const pictures = r.pictures ? ` and ${r.pictures} ${r.pictures === 1 ? 'picture' : 'pictures'}` : '';
+  return `Imported ${r.imported} records${pictures} as ${r.projects.length} new project(s). Safety copy kept on the server.`;
+}
