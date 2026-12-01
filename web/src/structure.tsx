@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyEvent, ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
@@ -56,6 +57,43 @@ function draftsIn(parts: Entity[], features: Entity[], id: string) {
   return features.filter((f) => !f.approved && f.status !== 'Rejected' && ids.has(f.data.part_id)).length;
 }
 
+/**
+ * One "Actions" button for a row, holding that row's actions. It opens by tap, click, Enter or Space, and closes on Escape,
+ * on a choice, or when you click or Tab elsewhere. Nothing waits on hovering. The list stays in the page, hidden while closed.
+ */
+function RowMenu({ name, children }: { name: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const items = () => Array.from((list.current?.childNodes ?? []) as ArrayLike<HTMLElement>);
+  const shut = () => { setOpen(false); toggle.current?.focus(); };
+  useEffect(() => {
+    if (!open) return;
+    items()[0]?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } };
+    const away = (e: Event) => { if (box.current && e.target && !box.current.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener('keydown', key, true); window.addEventListener('pointerdown', away); window.addEventListener('focusin', away);
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', away); window.removeEventListener('focusin', away); };
+  }, [open]);
+  function arrows(e: ReactKeyEvent<HTMLElement>) {
+    const all = items(); const at = all.indexOf(document.activeElement as HTMLElement);
+    const to = e.key === 'ArrowDown' ? (at + 1) % all.length : e.key === 'ArrowUp' ? (at - 1 + all.length) % all.length : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault(); all[to]?.focus();
+  }
+  return (
+    <div ref={box} className="relative">
+      <Button ref={toggle} variant="default" aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${name}`} onClick={() => setOpen((o) => !o)}>Actions ▾</Button>
+      {/* A choice closes the list first (focus goes back to the Actions button, so the window that opens gives it back there), then its own action runs. */}
+      <div ref={list} role="menu" aria-label={`Actions for ${name}`} hidden={!open} onKeyDown={arrows} onClickCapture={shut}
+        className="absolute right-0 top-full z-20 mt-1 min-w-40 rounded-lg border border-line bg-panel p-1 shadow-lg [&_button]:w-full [&_button]:justify-start [&_button]:text-fg">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, onMove, base, dnd }: { n: TreeNode; stats: ReturnType<typeof nodeStats>; drafts: number; toggle: () => void; collapsed: boolean; onAdd: () => void; onEdit: () => void; onMove: () => void; base: string; dnd: { start: (id: string) => void; drop: (id: string) => void } }) {
   const p = n.part;
   const [over, setOver] = useState(false);
@@ -75,9 +113,11 @@ function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, onMove, base,
       <span className="text-xs text-muted">{stats.features} feature{stats.features === 1 ? '' : 's'} · {stats.tasksOpen} open task{stats.tasksOpen === 1 ? '' : 's'}</span>
       <div className="ml-auto flex items-center gap-2">
         <div className="hidden w-24 sm:block"><FeatureBar stats={stats} /></div>
-        <Button variant="ghost" onClick={onAdd} aria-label={`Add something inside ${p.title}`}>+ Inside</Button>
-        <Button variant="ghost" onClick={onEdit} aria-label={`Edit ${p.title}`}>Edit</Button>
-        <Button variant="ghost" onClick={onMove} aria-label={`Move ${p.title}`}>Move</Button>
+        <RowMenu name={p.title || 'Untitled'}>
+          <Button variant="ghost" onClick={onAdd} aria-label={`Add something inside ${p.title}`}>+ Inside</Button>
+          <Button variant="ghost" onClick={onEdit} aria-label={`Edit ${p.title}`}>Edit</Button>
+          <Button variant="ghost" onClick={onMove} aria-label={`Move ${p.title}`}>Move</Button>
+        </RowMenu>
       </div>
     </div>
   );
