@@ -41,6 +41,8 @@ For Windows, macOS and Linux. Only this computer can open it. (To run it as a se
 3. Copy the `data` folder from the old Kaiju folder into the new one, **before** you start the new version.
 4. Run `npm run local` in the new folder. Delete the old folder only after you have seen your projects. If it asks you to choose a password, it did not find your data: stop it and check step 3.
 
+**A safety copy is made for you.** The first time `npm run local` opens your data with a new version, it first copies your data file into `data/pre-update-copies/` and shows where. If it cannot make the copy, it does not start and says what to do. The copy holds your projects, settings and logins (not uploaded pictures), so keep it private. To go back to it, stop Kaiju, rename `data/kaiju.db` to `kaiju-before-going-back.db` (and move `kaiju.db-journal` out of `data`, if there is one), copy the file you want from `pre-update-copies` into `data`, name it `kaiju.db` and start Kaiju again; what you changed after that copy is not in it. Old copies, and any file ending in `.incomplete`, can be deleted.
+
 ## Run it with Docker
 
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS) or Docker Engine with Compose (Linux). Only this computer can open Kaiju. Its projects are separate from those of `npm run local`.
