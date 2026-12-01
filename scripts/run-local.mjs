@@ -2,7 +2,7 @@
 // Only Node's own modules are imported here: this runs before any package is installed, and it must be able to
 // explain itself on an old Node. The server's own files are imported after the version check.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -11,9 +11,24 @@ import { fileURLToPath } from 'node:url';
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const MIN_NODE = 24;
 const AGAIN = 'npm run local';
+/** Ctrl+C, a stop request and a closed window. */
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
 /** A step that failed, in words for the person running it. */
 class Problem extends Error {}
+
+/** Saves what went wrong to a file, so the screen can stay plain. Returns its path, if it could be written. */
+function saveDetails(text) {
+  try {
+    const log = join(mkdtempSync(join(tmpdir(), 'kaiju-')), 'run-local.log');
+    writeFileSync(log, `${text}\n`);
+    return log;
+  } catch { return undefined; } // the advice still helps without the file
+}
+const where = (log) => (log ? ` Full details are in ${log}` : '');
+
+const checkData = (dataDir) =>
+  `Check that ${dataDir} is a folder (not a file), that your user may read and change it, that the disk is not full and that no other Kaiju is using it, then run ${AGAIN} again.`;
 
 /** Where Kaiju listens and keeps its data. Anything you set yourself wins; otherwise only this computer can open it. */
 export function settingsFrom(env, root = REPO) {
@@ -47,7 +62,7 @@ async function needsPassword(dataDir) {
     const db = openDb(file);
     try { return !new Auth(db).hasPassword(); } finally { db.close(); }
   } catch (e) {
-    throw new Problem(`Kaiju could not open its data file ${file} (${e.message}). Nothing was changed. Check that your user may read and write that folder and that the disk is not full, then run ${AGAIN} again.`);
+    throw new Problem(`Kaiju could not open its data file ${file}. Nothing was changed. If that file is damaged, put back your latest copy of the folder. ${checkData(dataDir)}${where(saveDetails(e.stack))}`);
   }
 }
 
@@ -77,15 +92,7 @@ function npm(args, { root, env }, failed) {
   const command = npmCommand(args, env);
   return new Promise((done, fail) => {
     let output = '';
-    const stop = (reason) => {
-      let details = '';
-      try {
-        const log = join(mkdtempSync(join(tmpdir(), 'kaiju-')), 'run-local.log');
-        writeFileSync(log, `${output}\n${reason}\n`);
-        details = ` Full details are in ${log}`;
-      } catch { /* the advice still helps without the file */ }
-      fail(new Problem(failed + details));
-    };
+    const stop = (reason) => fail(new Problem(failed + where(saveDetails(`${output}\n${reason}`))));
     const child = spawn(command.file, command.args, { cwd: root, env, shell: command.shell, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (d) => { output += d; });
     child.stderr.on('data', (d) => { output += d; });
@@ -151,15 +158,19 @@ async function choosePassword({ root, env }, { dataDir }, say) {
     say(`(No saved Kaiju data was found in ${dataDir}. If you are updating and want your old projects, press Ctrl+C now and copy your old "data" folder there first.)`);
   const childEnv = { ...env };
   for (;;) {
-    const { code, errors } = await new Promise((done) => {
+    const { code, signal, errors } = await new Promise((done) => {
       let errors = '';
       const child = spawn(process.execPath, [join(root, 'server', 'cli.ts'), 'set-password'], { cwd: root, env: childEnv, stdio: ['inherit', 'inherit', 'pipe'] });
       child.stderr.on('data', (d) => { errors += d; });
       child.on('error', (e) => done({ code: 1, errors: e.message }));
-      child.on('close', (code) => done({ code, errors }));
+      child.on('close', (code, signal) => done({ code, signal, errors }));
     });
     if (code === 0) return;
-    if (!errors.includes('Password must ')) throw new Problem(`\nNo password was saved, so Kaiju did not start. Run ${AGAIN} again to choose one.`);
+    // You left the prompt: Node ends with 13 when the typing just stops, and says ABORT_ERR for Ctrl+C or Ctrl+D.
+    if (SIGNALS.includes(signal) || code === 13 || errors.includes('ABORT_ERR'))
+      throw new Problem(`\nNo password was saved, so Kaiju did not start. Run ${AGAIN} again to choose one.`);
+    if (!errors.includes('Password must '))
+      throw new Problem(`\nKaiju could not save your password, so it did not start. ${checkData(dataDir)}${where(saveDetails(errors || `The password step ended with ${signal ?? `code ${code}`}`))}`);
     say(`That password is too short: it needs at least ${MIN_PASSWORD} characters. Please try a longer one.`);
     delete childEnv.KAIJU_NEW_PASSWORD; // a refused password given this way would be refused for ever: ask instead
   }
@@ -170,7 +181,7 @@ function startServer({ root, env }, settings, say) {
   const { host, port, dataDir } = settings;
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, [join(root, 'server', 'index.ts')], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
-    let running = false, stopping = false, output = '', errors = '';
+    let running = false, stopping = false, output = '', errors = '', log;
     child.stdout.on('data', (d) => {
       if (running) return void process.stdout.write(d);
       output += d;
@@ -186,23 +197,27 @@ function startServer({ root, env }, settings, say) {
         `  To stop Kaiju, press Ctrl+C in this window (Control+C on a Mac). To start it again: ${AGAIN}`,
       ].filter((line, i) => i === 0 || line).join('\n'));
     });
-    // Until it is running, errors are kept back and explained below.
-    child.stderr.on('data', (d) => { if (running) process.stderr.write(d); else errors += d; });
-    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+    // The server's error output never goes to the screen. Before it runs it is kept and explained below; afterwards
+    // it goes to a file as it arrives, so it is there even if the window is closed.
+    child.stderr.on('data', (d) => {
+      if (!running) return void (errors += d);
+      if (log) { try { appendFileSync(log, d); } catch { /* a full disk must not stop Kaiju */ } return; }
+      log = saveDetails(`${errors}${d}`);
+      if (log) say(`Kaiju reported a problem and is still running.${where(log)}`);
+    });
     const stop = (signal) => { stopping = true; child.kill(signal); };
     const leave = () => child.kill();
-    for (const s of signals) process.on(s, stop);
+    for (const s of SIGNALS) process.on(s, stop);
     process.on('exit', leave);
-    const tidy = () => { for (const s of signals) process.off(s, stop); process.off('exit', leave); };
-    child.on('error', (e) => { tidy(); fail(new Problem(`Kaiju could not start (${e.message}). Run ${AGAIN} again.`)); });
+    const tidy = () => { for (const s of SIGNALS) process.off(s, stop); process.off('exit', leave); };
+    child.on('error', (e) => { tidy(); fail(new Problem(`Kaiju could not start. Restart the computer, then run ${AGAIN} again.${where(saveDetails(e.stack))}`)); });
     child.on('close', (_code, signal) => {
       tidy();
-      if (stopping || signals.includes(signal)) { say(`\nKaiju has stopped. Your projects are saved in ${dataDir}`); return done(); }
-      if (running) return fail(new Problem(`Kaiju stopped unexpectedly. Your saved projects are in ${dataDir}. Run ${AGAIN} to start it again.`));
+      if (stopping || SIGNALS.includes(signal)) { say(`\nKaiju has stopped. Your projects are saved in ${dataDir}`); return done(); }
+      if (running) return fail(new Problem(`Kaiju stopped unexpectedly. Your saved projects are in ${dataDir}. Run ${AGAIN} to start it again.${where(log)}`));
       const listen = /(?:listen|getaddrinfo) (E[A-Z_]+)/.exec(errors);
       if (listen) return fail(listenProblem(listen[1], settings));
-      const reason = /^\w*Error[^:\n]*: (.+)$/m.exec(errors)?.[1] ?? 'no reason was given';
-      fail(new Problem(`Kaiju could not start (${reason}). Check that the disk is not full and that your user may write to ${dataDir}, then run ${AGAIN} again.`));
+      fail(new Problem(`Kaiju could not start. ${checkData(dataDir)}${where(saveDetails(errors || 'The server ended without saying why.'))}`));
     });
   });
 }
@@ -231,7 +246,7 @@ export async function runLocal({
     await startServer(context, settings, say);
     return 0;
   } catch (e) {
-    complain(e instanceof Problem ? e.message : `Something went wrong (${e.message}). Run ${AGAIN} again.`);
+    complain(e instanceof Problem ? e.message : `Something went wrong, so Kaiju did not start. Run ${AGAIN} again. If it happens again, give the details file to the person who helps you.${where(saveDetails(e.stack))}`);
     return 1;
   }
 }

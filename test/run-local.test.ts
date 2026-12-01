@@ -190,6 +190,63 @@ test('leaving the password prompt stops with a plain message', async (t) => {
   noStack(run.output());
 });
 
+/** The log file a message points to. */
+function details(t: TestContext, message: string): string {
+  const log = /Full details are in (.+)$/m.exec(message)![1].trim();
+  t.after(() => rmSync(dirname(log), { recursive: true, force: true }));
+  return readFileSync(log, 'utf8');
+}
+
+test('a data folder that cannot be used is not reported as a left password prompt', async (t) => {
+  const dataDir = join(folder(t), 'data');
+  writeFileSync(dataDir, 'a file where the folder should be');
+  const run = start(t, { KAIJU_DATA: dataDir, PORT: String(await freePort()) });
+  run.child.stdin.end(`${PASSWORD}\n`);
+  assert.equal(await run.ended, 1);
+  assert.match(run.output(), /could not save your password.*is a folder \(not a file\).*disk is not full.*run npm run local again/);
+  assert.ok(run.output().includes(dataDir));
+  assert.doesNotMatch(run.output(), /No password was saved/);
+  noStack(run.output());
+  assert.match(details(t, run.output()), /EEXIST|ENOTDIR/);
+});
+
+test('a damaged data file is explained, left as it is, and its details kept in a file', async (t) => {
+  const root = folder(t), dataDir = join(root, 'data'), damaged = 'this is not a database'.repeat(100);
+  lock(root);
+  put(root, 'data/kaiju.db', damaged);
+  let message = '';
+  const code = await runLocal({
+    root, env: cleanEnv({ PORT: String(await freePort()) }),
+    install: async () => assert.fail('must not go on'), build: async () => assert.fail('must not go on'),
+    say: () => {}, complain: (text: string) => { message = text; },
+  });
+  assert.equal(code, 1);
+  assert.match(message, /could not open its data file.*Nothing was changed.*run npm run local again/);
+  noStack(message);
+  assert.match(details(t, message), /not a database/);
+  assert.equal(readFileSync(join(dataDir, 'kaiju.db'), 'utf8'), damaged);
+});
+
+test('the password step tells leaving the prompt apart from a failure', async (t) => {
+  const run = async (cli: string) => {
+    const root = folder(t);
+    put(root, 'server/cli.ts', cli);
+    let message = '';
+    const code = await runLocal({
+      root, env: cleanEnv({ PORT: String(await freePort()) }), install: async () => {}, build: async () => {},
+      say: () => {}, complain: (text: string) => { message = text; },
+    });
+    assert.equal(code, 1);
+    noStack(message);
+    return message;
+  };
+  // What Node prints when Ctrl+C is pressed at the prompt in a terminal.
+  assert.match(await run(`console.error("AbortError: Aborted with Ctrl+C { code: 'ABORT_ERR' }"); process.exit(1);`), /No password was saved/);
+  const failed = await run(`console.error('attempt to write a readonly database'); process.exit(1);`);
+  assert.match(failed, /could not save your password.*may read and change it/);
+  assert.match(details(t, failed), /readonly database/);
+});
+
 test('a busy port says so before anything is installed or built', async (t) => {
   const busy = await listen();
   t.after(() => busy.close());
@@ -230,9 +287,7 @@ test('a failed download says what to do, and keeps npm\'s output in a file', asy
   assert.equal(code, 1);
   assert.match(said.join('\n'), /could not download.*internet.*run npm run local again/);
   noStack(said.join('\n'));
-  const log = /Full details are in (.+)$/.exec(said[0])![1];
-  t.after(() => rmSync(dirname(log), { recursive: true, force: true }));
-  assert.match(readFileSync(log, 'utf8'), /called with ci --include=dev/);
+  assert.match(details(t, said[0]), /called with ci --include=dev/);
 });
 
 test('the command itself explains a wrong PORT, and an old Node is told what to install', async (t) => {
