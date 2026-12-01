@@ -1,15 +1,32 @@
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { Entity } from '../../shared/schema.ts';
+import { unsaved } from './unsaved.ts';
 
-/** A link such as one in the Change History (?item=…) opens that record. The address is then cleared, so closing stays closed. */
-export function useLinkedItem(list: Entity[] | null, open: (e: Entity) => void) {
+/**
+ * Shows the record a link names. `openId` is what the side panel shows now ('new' for an empty form, null if closed).
+ * The record already shown stays as it is; replacing a form that holds unsaved changes asks first.
+ */
+export function openLinked(openId: string | null, id: string, show: () => void, changes: Pick<typeof unsaved, 'leave'> = unsaved) {
+  if (openId !== id) changes.leave({ by: 'opening another record' }, show);
+}
+
+/** A list read before the linked record was added does not have it yet, so it is read once more. */
+export function useReloadForLink(linked: string | null, missing: boolean, reload: () => void) {
+  // Only when the link changes: a list still being read for the first time needs no second request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (linked && missing) reload(); }, [linked]);
+}
+
+/** A link such as one in Search or the Change History (?item=…) opens that record. The address is then cleared, so closing stays closed. */
+export function useLinkedItem(list: Entity[] | null, shown: Entity | 'new' | null, show: (e: Entity) => void, reload: () => void) {
   const [search, setSearch] = useSearchParams();
   const linked = search.get('item');
   const found = linked ? list?.find((e) => e.id === linked) : undefined;
+  useReloadForLink(linked, !!list && !found, reload);
   useEffect(() => {
     if (!found) return;
-    open(found); setSearch({}, { replace: true });
+    setSearch({}, { replace: true }); openLinked(shown === 'new' ? 'new' : shown?.id ?? null, found.id, () => show(found));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [found, setSearch]);
 }

@@ -9,6 +9,8 @@ type Linked = Pick<Entity, 'id' | 'kind' | 'project_id' | 'data'>;
 /** The address that opens the record itself where its page can, not only the list it is in. */
 export function openUrl(e: Linked): string {
   if (e.kind === 'project') return `/p/${e.id}/definition`;
+  // A screen page that belongs to no component has no page of its own.
+  if (e.kind === 'page' && !e.data.part_id) return `/p/${e.project_id}`;
   return itemUrl(e) + (Object.hasOwn(OPENS, e.kind) ? `?${OPENS[e.kind]}=${e.id}` : '');
 }
 

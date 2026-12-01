@@ -4,7 +4,12 @@ import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import { cx } from './ui.tsx';
-import { itemUrl } from './item-url.ts';
+import { itemUrl, openUrl } from './item-url.ts';
+
+/** Where a search result leads: to the record itself. A project opens on its dashboard. */
+export function searchPath(e: Entity): string {
+  return e.kind === 'project' ? itemUrl(e) : openUrl(e);
+}
 
 /** Ctrl+K search across every project and record type. */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -19,7 +24,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     return () => clearTimeout(t);
   }, [q, open]);
   if (!open) return null;
-  const go = (e: Entity) => { onClose(); nav(itemUrl(e)); };
+  const go = (e: Entity) => { onClose(); nav(searchPath(e)); };
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh]" onClick={onClose} role="dialog" aria-modal="true" aria-label="Search">
       <div className="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" onClick={(e) => e.stopPropagation()}>

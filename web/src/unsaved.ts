@@ -10,6 +10,7 @@ export type Leaving =
   | { by: 'closing a panel'; panel: Panel }
   | { by: 'opening a page'; from: string; to: string }  // paths, without what follows "?"
   | { by: 'replacing a form'; form: Form }              // for example a status change, which reads the record again
+  | { by: 'opening another record' }                    // in the side panel, for example one picked in Search
   | { by: 'leaving the app' };                          // closing or reloading the tab, logging out
 
 /** The leave-or-stay rule: ask only when leaving would lose unsaved changes. */
@@ -19,7 +20,8 @@ export function mustAsk(forms: Iterable<Form>, leaving: Leaving): boolean {
   return [...forms].some((f) => f.dirty && (
     leaving.by === 'closing a panel' ? f.panel === leaving.panel
       : leaving.by === 'replacing a form' ? f === leaving.form
-        : true));
+        : leaving.by === 'opening another record' ? f.panel !== null
+          : true));
 }
 
 type Values = Record<string, string | undefined>;

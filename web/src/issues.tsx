@@ -10,6 +10,7 @@ import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { CopyButton } from './copy-button.tsx';
 import { QuickAdd } from './quickadd.tsx';
+import { openLinked, useReloadForLink } from './linked-item.ts';
 
 const SEV_TONE: Record<string, string> = { Blocker: 'bg-bad-soft text-bad', High: 'bg-bad-soft text-bad', Medium: 'bg-warn-soft text-warn', Low: 'bg-sunken text-muted', 'Not set': 'bg-sunken text-muted' };
 function SeverityBadge({ s }: { s?: string }) {
@@ -50,13 +51,16 @@ export function IssuesPage() {
   const [sev, setSev] = useState(''); const [q, setQ] = useState('');
   const [drawer, setDrawer] = useState<null | IssueRow | 'new'>(null);
   const all = rows.data ?? [];
-  // A link such as the ones on Needs you (?issue=…) opens that issue. The address is then cleared, so closing stays closed.
+  // A link such as the ones in Search or on Needs you (?issue=…) opens that issue. The address is then cleared, so closing stays closed.
   const [search, setSearch] = useSearchParams();
   const linked = search.get('issue');
   const found = linked ? all.find((r) => r.issue.id === linked) : undefined;
+  useReloadForLink(linked, !!rows.data && !found, rows.reload);
   useEffect(() => {
     if (!found) return;
-    setDrawer(found); setTab(ISSUE_RETEST.includes(found.issue.status) ? 'retest' : 'all'); setSearch({}, { replace: true });
+    setSearch({}, { replace: true });
+    openLinked(drawer === 'new' ? 'new' : drawer?.issue.id ?? null, found.issue.id, () => { setDrawer(found); setTab(ISSUE_RETEST.includes(found.issue.status) ? 'retest' : 'all'); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [found, setSearch]);
   const inTab = (r: IssueRow, t: string) => t === 'all' || (t === 'open' ? ISSUE_OPEN : t === 'retest' ? ISSUE_RETEST : ISSUE_CLOSED).includes(r.issue.status);
   const shown = all.filter((r) => inTab(r, tab) && (!sev || (r.issue.data.severity || 'Not set') === sev) && (!q || (r.issue.title + (r.issue.data.problem ?? '')).toLowerCase().includes(q.toLowerCase())))
@@ -93,7 +97,7 @@ export function IssuesPage() {
             </li>))}</ul>
         </Card>)}
       {drawer && (
-        <Drawer title={drawer === 'new' ? 'Report an issue' : drawer.issue.title || 'Issue'} onClose={() => setDrawer(null)}>
+        <Drawer key={drawer === 'new' ? 'new' : drawer.issue.id} title={drawer === 'new' ? 'Report an issue' : drawer.issue.title || 'Issue'} onClose={() => setDrawer(null)}>
           <EntityEditor key={drawer === 'new' ? 'new' : drawer.issue.updated_at} kind="issue" projectId={project.id} entity={drawer === 'new' ? undefined : drawer.issue}
             initial={drawer === 'new' ? { part_id: scope.nodeId ?? '', type: 'Bug', severity: 'Not set' } : undefined} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
             extraActions={drawer !== 'new' ? <CopyButton load={async () => (await api.issueBrief(drawer.issue.id)).markdown}>Copy for Claude Code</CopyButton> : undefined}

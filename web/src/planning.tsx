@@ -19,7 +19,7 @@ export function Kanban() {
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const [open, setOpen] = useState<Entity | 'new' | null>(null);
-  useLinkedItem(tasks.data, (t) => setOpen((now) => now ?? t));
+  useLinkedItem(tasks.data, open, setOpen, tasks.reload);
   const [filter, setFilter] = useState('');
   const [pending, setPending] = useState<{ t: Entity; to: string } | null>(null);
   const [err, setErr] = useState('');
@@ -57,7 +57,7 @@ export function Kanban() {
           </div>
         </>)}
       {open && (
-        <Drawer title={open === 'new' ? 'New task' : open.title || 'Task'} onClose={() => setOpen(null)}>
+        <Drawer key={open === 'new' ? 'new' : open.id} title={open === 'new' ? 'New task' : open.title || 'Task'} onClose={() => setOpen(null)}>
           <EntityEditor kind="task" entity={open === 'new' ? undefined : open} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ feature: feats.data ?? [], part: parts.data ?? [] }}
             onSaved={() => { setOpen(null); tasks.reload(); }} onDeleted={() => { setOpen(null); tasks.reload(); }} />
         </Drawer>)}

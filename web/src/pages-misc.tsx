@@ -30,7 +30,7 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const [open, setOpen] = useState<Entity | 'new' | null>(null);
   const [q, setQ] = useState('');
-  useLinkedItem(items.data, (e) => setOpen((now) => now ?? e));
+  useLinkedItem(items.data, open, setOpen, items.reload);
   const list = (items.data ?? []).filter((e) => (!scope.ids || scope.ids.has(e.data.part_id)) && (!q || (e.title + JSON.stringify(e.data)).toLowerCase().includes(q.toLowerCase())));
   const groups = kind === 'doc' ? DOC_SECTIONS.map((s) => ({ name: s, items: list.filter((e) => (e.data.section || 'General') === s) })).filter((g) => g.items.length) : [{ name: '', items: list }];
   const reload = () => { setOpen(null); items.reload(); };
@@ -55,7 +55,7 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
           </div>
         </div>))}
       {open && (
-        <Drawer title={open === 'new' ? `New ${def.label.toLowerCase()}` : open.title || def.label} onClose={() => setOpen(null)}>
+        <Drawer key={open === 'new' ? 'new' : open.id} title={open === 'new' ? `New ${def.label.toLowerCase()}` : open.title || def.label} onClose={() => setOpen(null)}>
           <EntityEditor key={open === 'new' ? 'new' : open.updated_at} kind={kind} entity={open === 'new' ? undefined : open} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
             onSaved={(e) => { if (open === 'new') reload(); else { items.reload(); setOpen(e); } }} onDeleted={reload} />
         </Drawer>)}
