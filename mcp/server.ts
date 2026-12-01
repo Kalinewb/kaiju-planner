@@ -230,7 +230,7 @@ async function call(name: string, a: any): Promise<unknown> {
     case 'kaiju_bulk_import': return api('POST', '/api/bulk', a);
     case 'kaiju_add_item': return slim(await api('POST', '/api/entities', { kind: a.kind, project_id: a.project_id, data: a.data }));
     case 'kaiju_update_item': return slim(await api('PATCH', `/api/entities/${encodeURIComponent(a.id)}`, { data: a.data }));
-    case 'kaiju_suggest_link': return api('POST', '/api/links', { project_id: a.project_id, from_id: a.from_id, to_id: a.to_id, type: a.type, note: a.reason });
+    case 'kaiju_suggest_link': return api('POST', '/api/links', { project_id: a.project_id, from_id: a.from_id, to_id: a.to_id, type: a.type, note: a.reason, source: 'ai' });
     case 'kaiju_set_status': return slim(await api('POST', `/api/entities/${encodeURIComponent(a.id)}/status`, { status: a.status, note: a.note }));
     case 'kaiju_add_comment': return api('POST', `/api/entities/${encodeURIComponent(a.id)}/comments`, { body: a.body });
     case 'kaiju_get_comments': return api('GET', `/api/entities/${encodeURIComponent(a.id)}/comments`);
