@@ -185,6 +185,16 @@ test('an open page also looks for changes on its own every few seconds, but not 
   await ui.outline(1);
 });
 
+test('a refresh keeps the same page open when the pages are put in another order elsewhere', async (t) => {
+  const { store, project, part, one, two, types, until } = await server(t);
+  const ui = await designer(t, project, part.id);
+  store.reorder([two.id, one.id]);
+  await comeBack();
+  await ui.find((n) => n.attributes.role === 'tab' && n.textContent === 'One' && n.attributes['aria-selected'] === 'true');
+  await ui.addElement('Separator line');
+  await until(() => [types(one), types(two)], [['divider'], []]);
+});
+
 test('a newer version found while a change is waiting holds the change, and saving it as a copy keeps both', async (t) => {
   const { project, part, one, types, elsewhere, pages, until } = await server(t);
   const ui = await designer(t, project, part.id);

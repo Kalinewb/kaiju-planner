@@ -257,7 +257,9 @@ export function DesignPage() {
   }, []);
   const pages = (all.data ?? []).filter((p) => p.data.part_id === partId).map(pageSaves.current);
   const [sel, setSel] = useState<string | null>(null);
-  const page: Entity | null = pages.find((p) => p.id === sel) ?? pages[0] ?? null;
+  const open = useRef<string | undefined>(undefined); // the page on screen: a refresh must not swap it for another
+  const page: Entity | null = pages.find((p) => p.id === sel) ?? pages.find((p) => p.id === open.current) ?? pages[0] ?? null;
+  open.current = page?.id;
   const [els, setEls] = useState<El[]>([]);
   const [selEl, setSelEl] = useState<string | null>(null);
   const [themeName, setThemeName] = useState('Notch');
