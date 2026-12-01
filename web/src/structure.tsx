@@ -7,8 +7,9 @@ import { buildTree, descendantIds, nodeStats, pathTo } from '../../shared/tree.t
 import { NO_FEATURES } from '../../shared/progress.ts';
 import type { TreeNode } from '../../shared/tree.ts';
 import { api, ApiError } from './api.ts';
+import { moveTargets } from './move-targets.ts';
 import { branchesOpenFor, isBranchOpen, openComponentId } from './sidebar-tree.ts';
-import { Button, Card, Confirm, Drawer, Empty, FeatureBar, LoadState, PageHeader, StatusBadge, TypeBadge, cx, useAsync, useNewest } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, FeatureBar, LoadState, PageError, PageHeader, StatusBadge, TypeBadge, cx, useAsync, useNewest } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { StatusControl } from './status.tsx';
 import { removeWithUndo } from './undo.ts';
@@ -55,7 +56,7 @@ function draftsIn(parts: Entity[], features: Entity[], id: string) {
   return features.filter((f) => !f.approved && f.status !== 'Rejected' && ids.has(f.data.part_id)).length;
 }
 
-function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, base, dnd }: { n: TreeNode; stats: ReturnType<typeof nodeStats>; drafts: number; toggle: () => void; collapsed: boolean; onAdd: () => void; onEdit: () => void; base: string; dnd: { start: (id: string) => void; drop: (id: string) => void } }) {
+function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, onMove, base, dnd }: { n: TreeNode; stats: ReturnType<typeof nodeStats>; drafts: number; toggle: () => void; collapsed: boolean; onAdd: () => void; onEdit: () => void; onMove: () => void; base: string; dnd: { start: (id: string) => void; drop: (id: string) => void } }) {
   const p = n.part;
   const [over, setOver] = useState(false);
   const age = checkedAge(p.data.facts_verified_on);
@@ -76,8 +77,31 @@ function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, base, dnd }: 
         <div className="hidden w-24 sm:block"><FeatureBar stats={stats} /></div>
         <Button variant="ghost" onClick={onAdd} aria-label={`Add something inside ${p.title}`}>+ Inside</Button>
         <Button variant="ghost" onClick={onEdit} aria-label={`Edit ${p.title}`}>Edit</Button>
+        <Button variant="ghost" onClick={onMove} aria-label={`Move ${p.title}`}>Move</Button>
       </div>
     </div>
+  );
+}
+
+/** Choose where a component lives, without dragging. It moves it the same way a drop does. */
+function MoveDialog({ part, parts, onMove, onCancel }: { part: Entity; parts: Entity[]; onMove: (parent: string) => void; onCancel: () => void }) {
+  const targets = useMemo(() => moveTargets(parts, part.id), [parts, part.id]);
+  const [to, setTo] = useState(() => targets.find((t) => t.here)?.id ?? '');
+  const name = part.title || 'Untitled';
+  const pick = useRef<HTMLSelectElement>(null);
+  // The question puts the keyboard on its button; the choice comes first.
+  useEffect(() => { pick.current?.focus(); }, []);
+  return (
+    <Confirm title={`Move "${name}"`} confirmLabel="Move" onCancel={onCancel} onConfirm={() => (to === (targets.find((t) => t.here)?.id ?? '') ? onCancel() : onMove(to))}
+      body={(
+        <label className="block text-sm">
+          <span className="mb-1 block">Move it inside:</span>
+          <select ref={pick} value={to} onChange={(e) => setTo(e.target.value)}>
+            {targets.map((t) => <option key={t.id} value={t.id}>{t.label}{t.here ? ' (where it is now)' : ''}</option>)}
+          </select>
+          <span className="mt-1 block text-xs text-muted">Everything inside "{name}" moves with it.</span>
+        </label>
+      )} />
   );
 }
 
@@ -199,13 +223,16 @@ export function Structure() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [drawer, setDrawer] = useState<null | Entity | { initial: Record<string, string> }>(null);
   const [dragId, setDragId] = useState<string | null>(null); const [err, setErr] = useState('');
+  const [moving, setMoving] = useState<Entity | null>(null);
   const tree = useMemo(() => buildTree(d.P), [d.P]);
   const base = `/p/${project.id}`;
   const flat = (nodes: TreeNode[]): TreeNode[] => nodes.flatMap((n) => [n, ...(collapsed.has(n.part.id) ? [] : flat(n.children))]);
+  /** Dragging a row and the Move button both come here. The planner decides whether the move is allowed. */
   async function move(id: string, parent: string) {
     setErr('');
     if (id === parent) return;
-    try { await api.update(id, { data: { parent_id: parent } }); d.reload(); } catch (x) { setErr((x as Error).message); }
+    const name = d.P.find((p) => p.id === id)?.title || 'Untitled';
+    try { await api.update(id, { data: { parent_id: parent } }); d.reload(); } catch (x) { setErr(`Could not move "${name}". ${(x as Error).message}`); d.reload(); }
   }
   const tab = (v: 'tree' | 'table' | 'map', label: string) => (
     <button key={v} role="tab" aria-selected={view === v} onClick={() => setViewP(v)} className={cx('rounded-md px-3 py-1 text-sm', view === v ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:text-fg')}>{label}</button>);
@@ -215,7 +242,7 @@ export function Structure() {
       <PageHeader title="Structure" help="The building blocks of your project, nested as deeply as you need: for example a plugin, its subplugins, and their addons and integrations. Open one to see only its own features, tasks and roadmap."
         actions={<Button variant="primary" onClick={() => setDrawer({ initial: { type: 'Plugin' } })}>Add top-level component</Button>} />
       <div className="mb-3 flex items-center gap-1 rounded-lg bg-sunken p-1 w-fit" role="tablist" aria-label="View">{tab('tree', 'Tree')}{tab('table', 'Table')}{tab('map', 'Map')}</div>
-      {err && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
+      {err && <PageError text={err} className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad" />}
       {d.P.length === 0 && <Empty>Nothing here yet. Add your first component, for example a plugin. You can then add subplugins, addons or integrations inside it.</Empty>}
       {d.P.length > 0 && view === 'tree' && (
         <>
@@ -224,14 +251,15 @@ export function Structure() {
             {flat(tree).map((n) => (
               <Row key={n.part.id} n={n} base={base} stats={nodeStats(d.P, d.F, d.T, n.part.id, true)} drafts={draftsIn(d.P, d.F, n.part.id)} collapsed={collapsed.has(n.part.id)}
                 toggle={() => setCollapsed((s) => { const x = new Set(s); if (x.has(n.part.id)) x.delete(n.part.id); else x.add(n.part.id); return x; })}
-                onAdd={() => setDrawer({ initial: { parent_id: n.part.id } })} onEdit={() => setDrawer(n.part)}
+                onAdd={() => setDrawer({ initial: { parent_id: n.part.id } })} onEdit={() => setDrawer(n.part)} onMove={() => setMoving(n.part)}
                 dnd={{ start: setDragId, drop: (target) => { if (dragId) move(dragId, target); setDragId(null); } }} />))}
           </Card>
-          <p className="mt-3 text-xs text-muted">Counts include everything inside each component. Drag a row onto another to move it inside that one.</p>
+          <p className="mt-3 text-xs text-muted">Counts include everything inside each component. Drag a row onto another to move it inside that one, or press Move.</p>
         </>)}
       {d.P.length > 0 && view === 'table' && <TableView parts={d.P} features={d.F} tasks={d.T} base={base} />}
       {view === 'map' && <MapView parts={d.P} features={d.F} links={links.data} base={base} />}
       {drawer && <ComponentDrawer pid={project.id} parts={d.P} target={drawer} onClose={() => setDrawer(null)} onDone={() => { setDrawer(null); d.reload(); }} />}
+      {moving && <MoveDialog part={moving} parts={d.P} onCancel={() => setMoving(null)} onMove={(parent) => { move(moving.id, parent); setMoving(null); }} />}
     </>
   );
 }
