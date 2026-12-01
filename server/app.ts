@@ -58,6 +58,12 @@ const ADDRESS_PW_FREE = 15;
 /** Fields an agent wrote are labelled as Claude's text. */
 const aiProv = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(data).filter(([k, v]) => typeof v === 'string' && v !== '' && k !== 'origin').map(([k]) => [k, 'ai' as const]));
 
+/** The wait left on a lockout, rounded up to whole minutes: "1 minute", "4 minutes". */
+function minutesLeft(seconds: number): string {
+  const n = Math.ceil(seconds / 60);
+  return n === 1 ? '1 minute' : `${n} minutes`;
+}
+
 /** A build loop sends this every few minutes, so a history line for each one would bury everything else. */
 const NO_HISTORY = /^\/api\/projects\/[^/]+\/loop-usage$/;
 
@@ -166,7 +172,7 @@ export function createApp(o: AppOptions) {
     if (!isHttps(c) && !isPrivateIp(ip))
       return c.json({ error: 'Login is only allowed over HTTPS when you are not on your home network.' }, 403);
     const wait = limiter.retryAfter(ip);
-    if (wait) return c.json({ error: `Too many wrong passwords. Try again in ${Math.ceil(wait / 60)} minute(s).` }, 429);
+    if (wait) return c.json({ error: `Too many wrong passwords. Try again in ${minutesLeft(wait)}.` }, 429);
     const body = await c.req.json().catch(() => ({}));
     if (typeof body.password !== 'string' || !auth.check(body.password)) {
       limiter.fail(ip);
@@ -231,7 +237,7 @@ export function createApp(o: AppOptions) {
     const addressKey = agent ? ipPwKey(clientIp(c)) : '';
     if (agent) {
       const wait = Math.max(limiter.retryAfter(tokenKey), limiter.retryAfter(addressKey));
-      if (wait) return c.json({ error: `Too many wrong passwords. Try again in ${Math.ceil(wait / 60)} minute(s).` }, 429);
+      if (wait) return c.json({ error: `Too many wrong passwords. Try again in ${minutesLeft(wait)}.` }, 429);
     }
     if (typeof b.current !== 'string' || !auth.check(b.current)) {
       if (agent) { limiter.fail(tokenKey, TOKEN_PW_FREE); limiter.fail(addressKey, ADDRESS_PW_FREE, c.get('tokenId')); }
@@ -447,11 +453,11 @@ export function createApp(o: AppOptions) {
     // token created here buys no extra guesses either way.
     if (c.get('agent')) {
       const own = limiter.retryAfter(tokenPwKey(c.get('tokenId')));
-      if (own) return c.json({ error: `This token is locked out after wrong passwords, so it cannot create tokens. Try again in ${Math.ceil(own / 60)} minute(s).` }, 429);
+      if (own) return c.json({ error: `This token is locked out after wrong passwords, so it cannot create tokens. Try again in ${minutesLeft(own)}.` }, 429);
       const addressKey = ipPwKey(clientIp(c));
       const lockedGuessers = limiter.sources(addressKey).filter((id) => limiter.retryAfter(tokenPwKey(id)) > 0).length;
       const shared = lockedGuessers > 1 ? limiter.retryAfter(addressKey) : 0;
-      if (shared) return c.json({ error: `Too many wrong passwords came from this address with several tokens, so no token here can create tokens for now. Try again in ${Math.ceil(shared / 60)} minute(s), or create it in the app under Settings → Claude Code access.` }, 429);
+      if (shared) return c.json({ error: `Too many wrong passwords came from this address with several tokens, so no token here can create tokens for now. Try again in ${minutesLeft(shared)}, or create it in the app under Settings → Claude Code access.` }, 429);
     }
     const b = await c.req.json().catch(() => ({}));
     try { return c.json(tokens.create(String(b.name ?? ''), String(b.scope ?? 'drafts')), 201); } catch (e) { throw new HttpError(400, (e as Error).message); }

@@ -93,7 +93,7 @@ test('fresh tokens cannot be used for unlimited guessing', async () => {
   // several tokens guessed, so no token at this address may make another one now
   const blocked = await maker.as('POST', '/api/tokens', { name: 'one more', scope: 'full' });
   assert.equal(blocked.status, 429);
-  assert.match(blocked.json.error, /several tokens, so no token here can create tokens for now\. Try again in \d+ minute\(s\), or create it in the app/);
+  assert.match(blocked.json.error, /several tokens, so no token here can create tokens for now\. Try again in \d+ minutes?, or create it in the app/);
   // once the address lock ends, a fresh token buys one try, then the lock is back and twice as long
   clock.t += 2 * MIN;
   const next = await maker.as('POST', '/api/tokens', { name: 'after the wait', scope: 'full' });
