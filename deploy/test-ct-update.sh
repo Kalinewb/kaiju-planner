@@ -130,6 +130,7 @@ echo "1. normal update: the copy is made as the app user, nothing is chowned"
 new_env; run
 expect "exit" "$RC" 0; has "says updated" "$OUT" "Updated successfully"
 has "asks the health address" "$(cat "$FAKE/health")" "--max-time 5 http://127.0.0.1:3210/api/health"
+has "never through a proxy" "$(cat "$FAKE/health")" "--noproxy"
 has "copy made as the app user" "$(calls)" "runuser -u $(id -un) -- cp --no-clobber --no-dereference $T/data/kaiju.db"
 has "copies folder made as the app user" "$(calls)" "runuser -u $(id -un) -- mkdir -p $T/data/pre-update-copies"
 expect "copy holds the data" "$(cat "$T/data/pre-update-copies/kaiju-20260101-000000-1111111.db")" "live data"

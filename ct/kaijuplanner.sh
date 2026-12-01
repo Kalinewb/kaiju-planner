@@ -116,7 +116,7 @@ planner_answers() { # commit
   local deadline=$((SECONDS + seconds))
   url="$(health_url)"
   while :; do
-    if body="$(curl -fsS --max-time 5 "$url" 2>/dev/null)" && [[ "$body" == *'"ok":true'* && "$body" == *"\"commit\":\"$1\""* ]]; then
+    if body="$(curl -fsS --noproxy '*' --max-time 5 "$url" 2>/dev/null)" && [[ "$body" == *'"ok":true'* && "$body" == *"\"commit\":\"$1\""* ]]; then
       return 0
     fi
     ((SECONDS >= deadline)) && return 1
