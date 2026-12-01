@@ -50,12 +50,13 @@ test('search note: results need no note', () => {
 async function openSearch(t: TestContext) {
   const box = await draw(t, createElement(MemoryRouter, null, createElement(CommandPalette, { open: true, onClose() {} })), () => []);
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const asked: { url: string; answer: (titles: string[]) => Promise<void>; drop: () => Promise<void> }[] = [];
+  const asked: { url: string; answer: (titles: string[]) => Promise<void>; reply: (body: string) => Promise<void>; drop: () => Promise<void> }[] = [];
   globalThis.fetch = ((url: string) => new Promise<Response>((resolve, reject) => {
     const settle = (f: () => void) => act(async () => { f(); await new Promise<void>((done) => setImmediate(done)); });
     asked.push({
       url,
       answer: (titles) => settle(() => resolve(new Response(JSON.stringify(titles.map((title) => ({ id: title, kind: 'feature', project_id: 'p', title, data: {} })))))),
+      reply: (body) => settle(() => resolve(new Response(body))),
       drop: () => settle(() => reject(new TypeError('fetch failed'))),
     });
   })) as typeof fetch;
@@ -117,6 +118,17 @@ test('search: a failure says so, keeps what was typed, drops older results, and 
   await s.wait();
   await s.asked[2].answer(['Login']);
   assert.equal(s.status(), '');
+});
+
+test('search: an answer that is not a list says search is not working, instead of searching for ever', async (t) => {
+  const s = await openSearch(t);
+  for (const [i, body] of ['', '{}'].entries()) {
+    await s.type(`ab${i}`);
+    await s.wait();
+    await s.asked[i].reply(body);
+    assert.equal(s.status(), FAILED, `body ${JSON.stringify(body)}`);
+    assert.equal(s.typed(), `ab${i}`);
+  }
 });
 
 test('search: a late answer to older text is ignored', async (t) => {

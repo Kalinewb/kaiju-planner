@@ -28,7 +28,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     // An answer that arrives after the text has changed belongs to an older search, so it is ignored.
     let old = false;
     const finish = (found: Entity[], failed: boolean) => { if (old) return; setRows(found); setSel(0); setDone({ text, failed }); };
-    const t = setTimeout(() => { api.list({ q: text }).then((r) => finish(r.filter((e) => e.kind !== 'brief').slice(0, 30), false), () => finish([], true)); }, 180);
+    const t = setTimeout(() => { api.list({ q: text }).then((r) => finish(r.filter((e) => e.kind !== 'brief').slice(0, 30), false)).catch(() => finish([], true)); }, 180);
     return () => { old = true; clearTimeout(t); };
   }, [q, open]);
   if (!open) return null;
