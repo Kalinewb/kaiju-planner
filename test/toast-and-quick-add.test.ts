@@ -59,7 +59,7 @@ async function draw(t: TestContext, screen: ReactElement | null, project: unknow
   if (planner) globalThis.fetch = (async (url: string, init: RequestInit = {}) => new Response(JSON.stringify(await planner(url, init)))) as typeof fetch;
   const box = page.createElement('div');
   const root = createRoot(box);
-  t.mock.timers.enable({ apis: ['setTimeout'] }); // messages and reloads wait on timers
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] }); // messages and reloads wait on timers
   t.after(async () => { await act(async () => root.unmount()); globalThis.fetch = realFetch; for (let i = 1; i < 100; i++) dismiss(i); });
   /** Lets requests finish and the reload that follows a change (60 ms after it) happen. */
   const settle = () => act(async () => { for (let i = 0; i < 10; i++) { t.mock.timers.tick(10); await new Promise((done) => setImmediate(done)); } });
@@ -141,7 +141,7 @@ for (const [what, { arrive, leave }] of Object.entries(holds)) {
       await wait(t, 60_000);
       assert.match(view.text(), /Look at this\./);
       await act(async () => { leave(message); });
-      await wait(t, ms - 1); // the full time again
+      await wait(t, 2999); // the time that was left, at least 3 s: not before
       assert.match(view.text(), /Look at this\./);
       await wait(t, 1);
       assert.equal(view.text(), '');
