@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Link } from 'react-router-dom';
 import { mutations } from './api.ts';
 import { closesPanel, holdFocus, keepTabInside } from './panel.ts';
 import { unsaved } from './unsaved.ts';
@@ -11,14 +12,27 @@ import type { FeatureProgress } from '../../shared/progress.ts';
 
 export const cx = (...a: (string | false | undefined | null)[]) => a.filter(Boolean).join(' ');
 
-export function Button({ variant = 'default', className, ...p }: ComponentProps<'button'> & { variant?: 'default' | 'primary' | 'danger' | 'ghost' }) {
-  return <button {...p} className={cx(
+type Variant = 'default' | 'primary' | 'danger' | 'ghost';
+
+/** How a button looks. Shared by Button and LinkButton, so the two cannot drift apart. */
+export function buttonClass(variant: Variant = 'default', className?: string) {
+  return cx(
     'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer',
     variant === 'primary' && 'bg-accent text-accent-fg hover:opacity-90',
     variant === 'default' && 'border border-line bg-panel hover:bg-sunken',
     variant === 'danger' && 'border border-bad/40 text-bad hover:bg-bad-soft',
     variant === 'ghost' && 'hover:bg-sunken text-muted',
-    className)} />;
+    className);
+}
+
+export function Button({ variant, className, ...p }: ComponentProps<'button'> & { variant?: Variant }) {
+  return <button {...p} className={buttonClass(variant, className)} />;
+}
+
+/** A link to another page that looks like a button. Use it instead of a button inside a link: one action, one Tab stop. */
+export function LinkButton({ variant, className, ...p }: ComponentProps<typeof Link> & { variant?: Variant }) {
+  // styles.css makes every <button> finger sized on touch screens; a link has to ask for it.
+  return <Link {...p} className={buttonClass(variant, cx('pointer-coarse:min-h-11', className))} />;
 }
 
 export function Logo() {

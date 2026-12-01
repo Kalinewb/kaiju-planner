@@ -4,7 +4,7 @@ import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { AttentionItem, Summary } from './api.ts';
-import { Button, Card, Empty, FeatureBar, LoadState, PageHeader, StatusBadge, cx, fmtDate, useAsync, useUnsaved } from './ui.tsx';
+import { Button, Card, Empty, FeatureBar, LinkButton, LoadState, PageHeader, StatusBadge, cx, fmtDate, useAsync, useUnsaved } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { StatusControl } from './status.tsx';
@@ -40,7 +40,7 @@ export function Overview() {
   if (!ov.data) return <LoadState error={ov.error} onRetry={() => { ov.reload(); recent.reload(); }} />;
   return (
     <>
-      <PageHeader title="Overview" help="Where every project stands. Everything here comes from what you entered." actions={<Link to="/projects/new"><Button variant="primary">New project</Button></Link>} />
+      <PageHeader title="Overview" help="Where every project stands. Everything here comes from what you entered." actions={<LinkButton to="/projects/new" variant="primary">New project</LinkButton>} />
       {ov.data.length === 0 ? <Empty>No projects yet. Create your first one. You can answer as much or as little as you like.</Empty> : (
         <>
           {(() => {
@@ -69,7 +69,7 @@ export function Projects() {
   const items = (ov.data ?? []).filter((x) => !q || (x.project.title + x.project.data.description).toLowerCase().includes(q.toLowerCase()));
   return (
     <>
-      <PageHeader title="My Projects" actions={<Link to="/projects/new"><Button variant="primary">New project</Button></Link>} />
+      <PageHeader title="My Projects" actions={<LinkButton to="/projects/new" variant="primary">New project</LinkButton>} />
       <input aria-label="Search projects" placeholder="Search projects…" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 max-w-sm" />
       {!ov.data ? <LoadState error={ov.error} onRetry={ov.reload} />
         : ov.data.length === 0 && !q ? <Empty><p className="mb-3">You have no projects yet. Start one for the thing you want to build.</p><Button variant="primary" className="min-h-11" onClick={() => nav('/projects/new')}>New project</Button></Empty>

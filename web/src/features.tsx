@@ -5,7 +5,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import { briefState, briefSummary, openSavedBrief } from './saved-brief.ts';
 import type { ShownBrief } from './saved-brief.ts';
-import { Button, Card, Confirm, DeletedElsewhere, Empty, PageHeader, StatusBadge, fmtDate, useAsync, useUnsaved, cx, LoadState } from './ui.tsx';
+import { Button, Card, Confirm, DeletedElsewhere, Empty, PageHeader, StatusBadge, fmtDate, useAsync, useUnsaved, cx, LinkButton, LoadState } from './ui.tsx';
 import { hasChanges, unsaved } from './unsaved.ts';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
@@ -134,7 +134,7 @@ export function FeatureDetail() {
   return (
     <>
       <PageHeader title={e.title || 'Untitled feature'} help={e.data.origin ? `Started in: ${e.data.origin}` : undefined}
-        actions={<><ReportIssueButton partId={e.data.part_id ?? ''} featureId={e.id} label="Report an issue with this" /><Link to={`${scope.base}/features`}><Button variant="ghost">← All features</Button></Link></>} />
+        actions={<><ReportIssueButton partId={e.data.part_id ?? ''} featureId={e.id} label="Report an issue with this" /><LinkButton to={`${scope.base}/features`} variant="ghost">← All features</LinkButton></>} />
       {deleted && <DeletedElsewhere what="feature" />}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
