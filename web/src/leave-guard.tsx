@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { blocksPage, unsaved, warnBeforeUnload } from './unsaved.ts';
 import { pageSaves } from './page-saves.ts';
@@ -6,11 +6,9 @@ import type { Question } from './unsaved.ts';
 import { Confirm } from './ui.tsx';
 
 function LeaveQuestion({ question }: { question: Question }) {
-  // Read before the question takes the keyboard, so that "Keep editing" can give it back.
-  const [before] = useState(() => document.activeElement as HTMLElement | null);
   const { title, body, stay, leave } = question.words;
   return <Confirm danger focusCancel title={title} body={<p>{body}</p>} cancelLabel={stay} confirmLabel={leave}
-    onConfirm={question.leave} onCancel={() => { question.stay(); before?.focus(); }} />;
+    onConfirm={question.leave} onCancel={question.stay} />;
 }
 
 /** Rendered once. Holds back a move to another page or a closing tab while something is unsaved, and shows every question about unsaved text. */

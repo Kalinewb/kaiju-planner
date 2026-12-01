@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { mutations } from './api.ts';
-import { closesPanel, holdFocus } from './panel.ts';
+import { closesPanel, holdFocus, keepTabInside } from './panel.ts';
 import { unsaved } from './unsaved.ts';
 import type { Form, Panel } from './unsaved.ts';
 import type { ReactNode, ComponentProps } from 'react';
@@ -92,18 +92,37 @@ export function Explain({ term, children }: { term: string; children: ReactNode 
   return <details className="my-2 rounded-lg bg-sunken px-3 py-2 text-sm"><summary className="cursor-pointer font-medium">What is {term}?</summary><div className="mt-1 text-muted">{children}</div></details>;
 }
 
+/** What Tab can reach in a dialog: not what is switched off, hidden or folded away. */
+const tabStops = (dialog: HTMLElement) => [...dialog.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex=\'-1\'])')]
+  .filter((el) => !el.matches(':disabled') && el.tabIndex !== -1 && (el.checkVisibility?.({ visibilityProperty: true }) ?? el.getClientRects().length > 0));
+
 /** `focusCancel` starts the keyboard on the cancel button, for a question where Enter must not be the risky answer. */
 export function Confirm({ title, body, confirmLabel, cancelLabel = 'Cancel', focusCancel, danger, onConfirm, onCancel }: { title: string; body: ReactNode; confirmLabel: string; cancelLabel?: string; focusCancel?: boolean; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
   useEffect(() => { const h = (e: KeyboardEvent) => e.key === 'Escape' && onCancel(); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onCancel]);
+  const dialog = useRef<HTMLDivElement>(null);
+  const answer = useRef<HTMLButtonElement>(null);
+  // Read while drawing: by the time effects run, autoFocus has already moved the keyboard into the question.
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
+  // Never "already inside": the starting button takes the keyboard again if this effect is run a second time.
+  useEffect(() => holdFocus<HTMLElement>({ contains: () => false, focus: () => answer.current?.focus() }, before), [before]);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      // The question on top owns Tab. A side panel is always underneath, wherever it comes in the page.
+      if ([...document.querySelectorAll('[aria-modal="true"]:not([data-panel])')].at(-1) !== dialog.current) return;
+      const next = keepTabInside(e, tabStops(dialog.current!), document.activeElement);
+      if (next) { e.preventDefault(); next.focus(); }
+    };
+    window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
+  }, []);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={dialog} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={title}>
       <div className="w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-xl">
         <h2 className="break-words text-lg font-semibold">{title}</h2>
         <div className="mt-2 text-muted">{body}</div>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           {/* type="button": a question can sit inside a form, and answering it must not also save that form. */}
-          <Button type="button" onClick={onCancel} autoFocus={focusCancel}>{cancelLabel}</Button>
-          <Button type="button" variant={danger ? 'danger' : 'primary'} onClick={onConfirm} autoFocus={!focusCancel}>{confirmLabel}</Button>
+          <Button type="button" ref={focusCancel ? answer : undefined} onClick={onCancel} autoFocus={focusCancel}>{cancelLabel}</Button>
+          <Button type="button" ref={focusCancel ? undefined : answer} variant={danger ? 'danger' : 'primary'} onClick={onConfirm} autoFocus={!focusCancel}>{confirmLabel}</Button>
         </div>
       </div>
     </div>
@@ -160,7 +179,13 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
   useEffect(() => holdFocus<HTMLElement>(panel.current!, document.activeElement as HTMLElement | null), []);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (!closesPanel(e, panel.current, document.querySelectorAll('[aria-modal="true"]'))) return;
+      const modals = document.querySelectorAll('[aria-modal="true"]');
+      // Tab stays in the panel, unless a question or search box is open over it.
+      if ([...modals].every((m) => m === panel.current)) {
+        const next = keepTabInside(e, tabStops(panel.current!), document.activeElement);
+        if (next) { e.preventDefault(); next.focus(); }
+      }
+      if (!closesPanel(e, panel.current, modals)) return;
       // The key stops here: a question that closing brings up must not take the same press as its answer.
       e.stopPropagation(); close();
     };
@@ -169,7 +194,7 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
   }, [close]);
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={close}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="h-full w-full max-w-lg overflow-y-auto bg-panel p-5 outline-none" onClick={(e) => e.stopPropagation()}>
+      <div ref={panel} data-panel role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="h-full w-full max-w-lg overflow-y-auto bg-panel p-5 outline-none" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-start justify-between gap-2"><h2 className="min-w-0 break-words text-lg font-semibold">{title}</h2><Button variant="ghost" onClick={close}>Close</Button></div>
         <PanelContext.Provider value={id}>{children}</PanelContext.Provider>
       </div>
