@@ -16,6 +16,9 @@ export interface BriefInput {
 }
 
 const NONE = '_Not provided._';
+const GONE = 'a record that was deleted or is in the Trash';
+const UNAPPROVED = '(not approved, context only)';
+const CLAUDE_TEXT = 'written by Claude, not approved';
 const bullets = (items: string[]) => (items.length ? items.map((i) => `- ${i}`).join('\n') : NONE);
 
 export function buildBrief(inp: BriefInput): { markdown: string; complete: boolean; questions: string[] } {
@@ -48,7 +51,7 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   const linkedIds = (type: string, confirmed: boolean) =>
     inp.links.filter((l) => l.type === type && l.confirmed === confirmed && feature && (l.from_id === feature.id || l.to_id === feature.id))
       .map((l) => (l.from_id === feature!.id ? l.to_id : l.from_id));
-  const nameOf = (id: string) => inp.features.find((f) => f.id === id)?.title || inp.parts.find((p) => p.id === id)?.title || id;
+  const nameOf = (id: string) => inp.features.find((f) => f.id === id)?.title || inp.parts.find((p) => p.id === id)?.title || GONE;
   const confirmedDeps = [...new Set([...linkedIds('depends_on', true), ...linkedIds('related', true)])];
   const possibleDeps = [...new Set([...linkedIds('depends_on', false), ...linkedIds('related', false)])];
   const existing = confirmedDeps.map((id) => inp.features.find((f) => f.id === id)).filter((f): f is Entity => !!f && f.status === 'Completed');
@@ -85,8 +88,18 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   // A purpose that was never approved is context, kept on one line under its label.
   const purpose = part?.approved?.purpose?.trim() ? `: ${part.approved.purpose}`
     : part?.data.purpose?.trim() ? `\n  - Purpose (not approved, context only): ${lines(part.data.purpose).join(' ')}` : '';
+  // Name and type as approved; a part or type that was never approved is shown but labelled.
+  const partText = (p: Entity) => {
+    const type = p.approved?.type || p.data.type;
+    return { text: `${p.approved?.name || p.title}${type ? ` (${type})` : ''}`, unapproved: !p.approved || (!!type && type !== p.approved.type) };
+  };
+  const mark = (unapproved: boolean) => (unapproved ? ` ${UNAPPROVED}` : '');
   out.push(section(6, 'Related parts of the application', part
-    ? `- **${part.title}**${part.data.type ? ` (${part.data.type})` : ''}${purpose}${trail.length > 1 ? `\n- Where it sits: ${trail.map((p) => `${p.title}${p.data.type ? ` (${p.data.type})` : ''}`).join(' > ')}` : ''}`
+    ? (() => {
+      const me = partText(part);
+      const path = trail.map(partText);
+      return `- **${part.approved?.name || part.title}**${me.text.slice((part.approved?.name || part.title).length)}${mark(me.unapproved)}${purpose}${trail.length > 1 ? `\n- Where it sits: ${path.map((x) => x.text).join(' > ')}${mark(path.some((x) => x.unapproved))}` : ''}`;
+    })()
     : NONE));
   out.push(section(7, 'Confirmed dependencies', bullets(confirmedDeps.map((id) => `${nameOf(id)}`))
     + (possibleDeps.length ? `\n\n**Not confirmed (possible relationships, do not treat as facts):**\n${bullets(possibleDeps.map(nameOf))}` : '')));
@@ -94,9 +107,9 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   out.push(section(9, 'Things that must not be changed', fa ? bullets(lines(fa.must_not_change)) : NONE));
 
   const tasks = isTask ? [target] : inp.tasks.filter((t) => t.data.feature_id === target.id);
-  const notes = (t: Entity) => `Technical notes (${t.prov.technical_notes === 'ai' ? 'written by Claude, not approved' : 'from the owner'}): ${t.data.technical_notes.replace(/\n/g, '\n    ')}`;
+  const notes = (t: Entity) => `Technical notes (${t.prov.technical_notes === 'ai' ? CLAUDE_TEXT : 'from the owner'}): ${t.data.technical_notes.replace(/\n/g, '\n    ')}`;
   out.push(section(10, 'Implementation tasks', tasks.length
-    ? tasks.map((t) => `- [${t.status === 'Completed' ? 'x' : ' '}] **${t.title}**${t.data.description ? `: ${t.data.description}` : ''}${t.data.technical_notes ? `\n  - ${notes(t)}` : ''}`).join('\n')
+    ? tasks.map((t) => `- [${t.status === 'Completed' ? 'x' : ' '}] **${t.title}**${t.data.description ? `: ${t.data.description}${t.prov.description === 'ai' ? ` (${CLAUDE_TEXT})` : ''}` : ''}${t.data.technical_notes ? `\n  - ${notes(t)}` : ''}`).join('\n')
     : '_No tasks have been created for this yet._'));
   const accept = fa ? lines(fa.acceptance) : [];
   const fromTask = isTask ? lines(target.data.acceptance) : [];
@@ -112,7 +125,7 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   for (const [k, v] of Object.entries(feature?.data ?? {})) {
     if (fa && (fa[k] ?? '') !== v && v.trim()) sugg.push(`Unapproved edit to "${KINDS.feature.fields.find((f) => f.key === k)?.label ?? k}": ${v.replace(/\n/g, ' ')}`);
   }
-  for (const [k, p] of Object.entries(feature?.prov ?? {})) if (p === 'ai' && !fa?.[k]) sugg.push(`AI suggestion for "${k}" (not approved).`);
+  for (const [k, p] of Object.entries(feature?.prov ?? {})) if (p === 'ai' && !fa?.[k]) sugg.push(`AI suggestion for "${KINDS.feature.fields.find((f) => f.key === k)?.label ?? k}" (not approved).`);
 
   out.push(`## 14. Unresolved questions / Questions Before Implementation\n\n${questions.length ? questions.map((q, i) => `${i + 1}. ${q}`).join('\n') : '_None found in the approved information. This does not mean nothing is missing, so ask if something is unclear._'}\n`);
   out.push(`## Suggestions and unapproved information (context only)\n\n${bullets(sugg)}\n`);

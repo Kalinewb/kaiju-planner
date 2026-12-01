@@ -62,7 +62,8 @@ test('brief: an approved purpose is shown as it was approved, without a label', 
 });
 
 test('brief: an empty purpose prints nothing', () => {
-  for (const approve of [false, true]) assert.equal(componentBrief('', approve), '- **Mailer** (Plugin)');
+  assert.equal(componentBrief('', false), '- **Mailer** (Plugin) (not approved, context only)');
+  assert.equal(componentBrief('', true), '- **Mailer** (Plugin)');
 });
 
 // ---------- section 10: who wrote a task's technical notes ----------
