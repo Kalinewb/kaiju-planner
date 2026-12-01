@@ -235,7 +235,7 @@ A connection made by hand in one folder wins over the pasted command in that fol
 - **Importing an export file with a token** creates new projects only. Rows that point at existing projects or records are skipped, and nothing in the file can claim to be yours: every author is the token, the text is labelled *AI suggestion*, everything starts as a fresh unapproved draft, and the file's own history is not copied (the import itself is recorded under the token).
 - Real-world status ("half built") goes in as an unverified note, never as the status itself. Tasks and roadmap entries import as unconfirmed drafts for you to review. Records with the same name are **skipped, not changed**.
 - Statuses in an import follow the token's power level, as everywhere else: a *drafts* token sets none, and a *manager* token cannot mark an issue *Verified* or *Won't fix*. Such an issue is still added, as *Open*, and the import report (also in a dry run) says which status was left out and that it needs you or an *admin* or *full* token.
-- A dry run changes nothing. A real import is all-or-nothing, with at most 500 items per call.
+- A dry run changes nothing. It is asked for with `dry_run` set to `true` (no quotes); `false` or leaving it out imports for real. Any other value, such as `"true"`, is refused and nothing is saved: send the request again with `true` or `false`. A real import is all-or-nothing, with at most 500 items per call.
 - Tokens are stored as hashes, shown once, and can be revoked at any time. Over the internet they are accepted only over HTTPS. Bad tokens are rate-limited like bad passwords. These rules are the same for every power level.
 
 ## Install on Proxmox
