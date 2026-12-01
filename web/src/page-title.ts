@@ -12,12 +12,15 @@ const APP_PAGES: Record<string, string> = { '': 'Overview', projects: 'My projec
 
 /** Pages of a project or of one component, by the part of the address after it. '' is a project's first page. */
 const PAGES: Record<string, string> = {
-  '': 'Dashboard', needs: 'Needs you', team: 'AI team', issues: 'Issues', looks: 'Screenshots', qa: 'QA', design: 'Design',
+  '': 'Dashboard', dashboard: 'Dashboard', progress: 'Progress', project: 'Project', chat: 'Chat', needs: 'Needs you', team: 'AI team', issues: 'Issues', looks: 'Screenshots', qa: 'QA', design: 'Design',
   structure: 'Structure', parts: 'Structure', definition: 'Project definition',
   features: 'Features', 'features/new': 'New feature', 'features/future': 'Future feature',
   roadmap: 'Roadmap', tasks: 'Tasks', decisions: 'Decisions', docs: 'Documentation', debt: 'Technical debt',
   dependencies: 'Dependencies and impact', history: 'Change history', assistant: 'Planning assistant',
 };
+
+/** The name a project page goes by, so that links to it say the same as its tab. */
+export const pageName = (page: string): string => PAGES[page] ?? page;
 
 /** Which records an address is about, so that their names can be looked up. */
 export function routeParts(pathname: string): { pid?: string; nid?: string; fid?: string; page: string } {

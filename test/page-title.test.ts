@@ -27,6 +27,13 @@ test('tab title: project pages name the page, then the project', () => {
   assert.equal(pageTitle(`${P}/history/`, names), 'Change history · My app · Kaiju Planner');
 });
 
+test('tab title: the four places and the old overview have names', () => {
+  assert.equal(pageTitle(`${P}/progress`, names), 'Progress · My app · Kaiju Planner');
+  assert.equal(pageTitle(`${P}/project`, names), 'Project · My app · Kaiju Planner');
+  assert.equal(pageTitle(`${P}/dashboard`, names), 'Dashboard · My app · Kaiju Planner');
+  assert.equal(pageTitle(`${P}/chat`, names), 'Chat · My app · Kaiju Planner');
+});
+
 test('tab title: component pages name the component too', () => {
   assert.equal(pageTitle(N, names), 'Sync · My app · Kaiju Planner');
   assert.equal(pageTitle(`${N}/`, names), 'Sync · My app · Kaiju Planner');
