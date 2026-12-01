@@ -207,6 +207,8 @@ A connection made by hand in one folder wins over the pasted command in that fol
 
 **Finding one item.** Ask, for example: *"List the tasks that are in progress in my planner project."* `kaiju_list_items` answers with one short line for each feature, task and roadmap phase: its id, kind, name, status, whether it is approved, and its parent (a task's feature, otherwise the component it belongs to). It can show just one kind or one status, works with every power level and changes nothing.
 
+**A misspelled field name.** If Claude adds or updates a record and uses a field name that does not exist (say `expected` instead of `expected_result` on a feature), everything under the real names is saved as usual, and the answer lists what was left out in `ignored_fields`, with the closest real name where there is one. Claude can then send that text again. To get this with a connection you made earlier, paste the connect command from Settings again (if you connected by hand, update your copy of `mcp/server.ts`).
+
 **Four power levels.** You choose one when you create a token. Existing tokens keep the level they had. Pick the weakest one that does the job.
 
 | Power level | In plain words | It can | It cannot |

@@ -103,6 +103,7 @@ const tool = (name: string, description: string, properties: Record<string, unkn
   ({ name, description, inputSchema: { type: 'object', properties, required } });
 
 const LIST = { type: 'array', items: { type: 'object' } };
+const IGNORED_RULE = 'A field name this kind of record does not have is not saved: the answer lists it in "ignored_fields", with "did_you_mean" when a real field is close. Send that text again under the right name (kaiju_get_schema lists them).';
 const PROGRESS_RULE = 'progress_percent is the share of features that are Completed out of all features that are not Rejected, rounded (0 when there are no features). Tasks and issues do not count.';
 const TOOLS = [
   tool('kaiju_get_schema', 'Returns every record type with its field keys, labels and allowed values, plus the planner rules. Call this before importing so you use the right field names.', {}),
@@ -113,8 +114,8 @@ const TOOLS = [
     'Imports existing material as unapproved drafts. Use dry_run=true first. Give either "project" (new project fields) or "project_id". Items reference each other by NAME (feature.part, task.feature, link.from/to). Components ("parts") form a TREE: give each a "type" (Plugin, Subplugin, Addon, Integration or your own) and "parent" (name of the component it lives inside). Phases, decisions, docs and debt may have a "part" to scope them to a component. Field names come from kaiju_get_schema. List fields (requirements, acceptance, objectives) may be arrays of strings. Optional "status_hint" on features, tasks and parts records the real state as an unverified note. Also "issues", "pages" (UI designs: name, part, elements [{type, props}]) and "qa" (checklists: name, part, feature, items [strings]). Phases may list "features" (possible roadmap entries the owner confirms), tasks and docs may name a "phase". With a manager token each item may carry "status" and "status_note". Max 500 items per call.',
     { dry_run: { type: 'boolean' }, project_id: { type: 'string' }, project: { type: 'object' }, parts: LIST, features: LIST, tasks: LIST, phases: LIST, decisions: LIST, docs: LIST, debt: LIST, issues: LIST, pages: LIST, qa: LIST,
       links: { type: 'array', items: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' }, type: { type: 'string', enum: ['depends_on', 'related'] }, reason: { type: 'string' } } } } }),
-  tool('kaiju_add_item', 'Adds ONE draft record (part, feature, task, phase, decision, doc, debt, issue) to a project. For an issue use data {name, part_id, feature_id, type, severity, problem, fix, steps, expected, found_in}. Prefer kaiju_bulk_import for several.', { project_id: { type: 'string' }, kind: { type: 'string', enum: ['part', 'feature', 'task', 'phase', 'decision', 'doc', 'debt', 'issue', 'page'] }, data: { type: 'object' } }, ['project_id', 'kind', 'data']),
-  tool('kaiju_update_item', 'Fills empty fields or fields Claude wrote earlier on a draft. Refused for approved items and for text the owner wrote.', { id: { type: 'string' }, data: { type: 'object' } }, ['id', 'data']),
+  tool('kaiju_add_item', 'Adds ONE draft record (part, feature, task, phase, decision, doc, debt, issue) to a project. For an issue use data {name, part_id, feature_id, type, severity, problem, fix, steps, expected, found_in}. Prefer kaiju_bulk_import for several. ' + IGNORED_RULE, { project_id: { type: 'string' }, kind: { type: 'string', enum: ['part', 'feature', 'task', 'phase', 'decision', 'doc', 'debt', 'issue', 'page'] }, data: { type: 'object' } }, ['project_id', 'kind', 'data']),
+  tool('kaiju_update_item', 'Fills empty fields or fields Claude wrote earlier on a draft. Refused for approved items and for text the owner wrote. ' + IGNORED_RULE, { id: { type: 'string' }, data: { type: 'object' } }, ['id', 'data']),
   tool('kaiju_suggest_link', 'Suggests that two features are related or one needs the other. Saved as a POSSIBLE relationship for the owner to confirm.', { project_id: { type: 'string' }, from_id: { type: 'string' }, to_id: { type: 'string' }, type: { type: 'string', enum: ['depends_on', 'related'] }, reason: { type: 'string' } }, ['project_id', 'from_id', 'to_id', 'type', 'reason']),
   tool('kaiju_set_status', 'Changes the status of a feature, task, component, phase, decision or debt item (including Completed). Needs a manager, admin or full token. A short evidence-based "note" is required and is kept as a comment. Statuses that need approval (Approved, Planned, In development, Testing, Completed for features) cannot be set on features the owner has not approved.', { id: { type: 'string' }, status: { type: 'string' }, note: { type: 'string', description: 'Why: the evidence for this status, at least 3 characters.' } }, ['id', 'status', 'note']),
   tool('kaiju_add_comment', 'Adds a comment to any item. Needs a manager, admin or full token. Use it for findings, questions for the owner and progress notes. It never edits the owner\'s text.', { id: { type: 'string' }, body: { type: 'string' } }, ['id', 'body']),
@@ -157,6 +158,8 @@ const slim = (e: any) => ({
   has_unapproved_edits: !!e.approved && JSON.stringify(e.approved) !== JSON.stringify(e.data),
   data: Object.fromEntries(Object.entries(e.data ?? {}).filter(([, v]) => v !== '')),
   needs_clarification: Object.keys(e.flags ?? {}),
+  // Only on an add or update that named fields the record does not have.
+  ...(e.ignored_fields ? { ignored_fields: e.ignored_fields } : {}),
 });
 
 const LISTED = ['feature', 'task', 'phase'];

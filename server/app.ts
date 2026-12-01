@@ -9,10 +9,13 @@ import { randomUUID } from 'node:crypto';
 import { join, relative } from 'node:path';
 import { Auth, ApiTokens, LoginLimiter, isPrivateIp, MIN_PASSWORD, tokenMay, scopeNeeded } from './auth.ts';
 import { bulkImport } from './bulk.ts';
+import { ignoredFields } from '../shared/fieldNames.ts';
+import type { IgnoredField } from '../shared/fieldNames.ts';
 import { MAX_PICTURE_BYTES, PICTURE_ID, pictureType, picturesFor, readPictures } from './pictures.ts';
 import { Store, HttpError, attribution } from './store.ts';
 import { buildBrief } from '../shared/brief.ts';
 import { KINDS, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
+import type { Entity } from '../shared/schema.ts';
 import { buildIssueBrief } from '../shared/issue-brief.ts';
 import { buildDesignSpec, parseElements, specPage } from '../shared/uikit.ts';
 import { descendantIds, pathTo } from '../shared/tree.ts';
@@ -82,6 +85,12 @@ async function jsonObject(c: Context<any>): Promise<any> {
   const b: unknown = await c.req.json().catch(() => null);
   if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'The request was not valid JSON. Send a JSON object.');
   return b;
+}
+
+/** The saved record, plus "ignored_fields" when the request named fields it does not have (their text was not saved). */
+function withIgnored(e: Entity, sent: unknown): Entity & { ignored_fields?: IgnoredField[] } {
+  const ignored = ignoredFields(e.kind, sent);
+  return ignored.length ? { ...e, ignored_fields: ignored } : e;
 }
 
 export function createApp(o: AppOptions) {
@@ -255,16 +264,16 @@ export function createApp(o: AppOptions) {
       delete data.original_input;
       if (b.kind === 'feature') { data.origin = 'Imported by Claude Code'; data.original_input = ''; }
       const prov = Object.fromEntries(Object.entries(data).filter(([k, v]) => typeof v === 'string' && v !== '' && k !== 'origin').map(([k]) => [k, 'ai' as const]));
-      return c.json(store.create({ kind: b.kind, project_id: b.project_id, data, status: b.kind === 'feature' ? 'Proposed' : undefined, flags: b.flags, prov, actor: 'Claude Code' }), 201);
+      return c.json(withIgnored(store.create({ kind: b.kind, project_id: b.project_id, data, status: b.kind === 'feature' ? 'Proposed' : undefined, flags: b.flags, prov, actor: 'Claude Code' }), b.data), 201);
     }
     if (c.get('agent')) {
       // admin/full token: your powers (any status, briefs), but what it writes is still labelled as Claude's text and
       // starts unapproved, like anything new. It becomes approved only when it is approved.
       const data: Record<string, unknown> = { ...(b.data ?? {}) };
       if (b.kind === 'feature') data.original_input = ''; // "your original words" are never written by an agent
-      return c.json(store.create({ kind: b.kind, project_id: b.project_id, data, status: b.status, flags: b.flags, prov: aiProv(data), actor: 'Claude Code' }), 201);
+      return c.json(withIgnored(store.create({ kind: b.kind, project_id: b.project_id, data, status: b.status, flags: b.flags, prov: aiProv(data), actor: 'Claude Code' }), b.data), 201);
     }
-    return c.json(store.create({ kind: b.kind, project_id: b.project_id, data: b.data, status: b.status, flags: b.flags }), 201);
+    return c.json(withIgnored(store.create({ kind: b.kind, project_id: b.project_id, data: b.data, status: b.status, flags: b.flags }), b.data), 201);
   });
   app.get('/api/entities/:id', (c) => {
     const e = store.get(c.req.param('id'));
@@ -279,14 +288,14 @@ export function createApp(o: AppOptions) {
       if (store.get(c.req.param('id')).kind === 'brief') throw new HttpError(403, `Briefs are made and changed by you in the app (or with an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
       store.assertAiMayEdit(c.req.param('id'), Object.keys(data));
       const prov = Object.fromEntries(Object.keys(data).map((k) => [k, 'ai' as const]));
-      return c.json(store.update(c.req.param('id'), { data, flags: b.flags, prov, actor: 'Claude Code' }));
+      return c.json(withIgnored(store.update(c.req.param('id'), { data, flags: b.flags, prov, actor: 'Claude Code' }), b.data));
     }
     if (c.get('agent')) {
       const data: Record<string, unknown> = { ...(b.data ?? {}) };
       delete data.original_input;
-      return c.json(store.update(c.req.param('id'), { data, flags: b.flags, prov: Object.fromEntries(Object.keys(data).map((k) => [k, 'ai' as const])), actor: 'Claude Code' }));
+      return c.json(withIgnored(store.update(c.req.param('id'), { data, flags: b.flags, prov: Object.fromEntries(Object.keys(data).map((k) => [k, 'ai' as const])), actor: 'Claude Code' }), b.data));
     }
-    return c.json(store.update(c.req.param('id'), { data: b.data, flags: b.flags }));
+    return c.json(withIgnored(store.update(c.req.param('id'), { data: b.data, flags: b.flags }), b.data));
   });
   app.post('/api/entities/:id/status', async (c) => {
     const b = await jsonObject(c);
