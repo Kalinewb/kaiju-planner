@@ -248,7 +248,7 @@ export function createApp(o: AppOptions) {
   app.post('/api/entities', async (c) => {
     const b = await jsonObject(c);
     if (c.get('principal') === 'claude') {
-      if (b.kind === 'brief') throw new HttpError(403, `Briefs are made and approved by you in the app (or with an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
+      if (b.kind === 'brief') throw new HttpError(403, `Briefs are made and approved in the app (or with an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
       const data: Record<string, unknown> = { ...(b.data ?? {}) };
       delete data.original_input;
       if (b.kind === 'feature') { data.origin = 'Imported by Claude Code'; data.original_input = ''; }

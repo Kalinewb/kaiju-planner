@@ -23,7 +23,7 @@ test('attention lists open decisions, questions and unapproved drafts, and chang
   store.approve(f1.id);
   store.update(f1.id, { data: { description: 'changed' } });
   a = store.attention(pid);
-  assert.equal(a.drafts.find((d) => d.title === 'F1')!.why, 'Edited since you approved it');
+  assert.equal(a.drafts.find((d) => d.title === 'F1')!.why, 'Edited since it was approved');
   store.approve(f1.id);
   assert.ok(!store.attention(pid).drafts.some((d) => d.title === 'F1'));
   void f2;

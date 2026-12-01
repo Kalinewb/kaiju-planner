@@ -202,7 +202,7 @@ export class Store {
   /** Claude Code may only fill empty fields or fields Claude wrote itself, and never touch approved records. */
   assertAiMayEdit(id: string, keys: string[]) {
     const e = this.get(id);
-    if (e.approved) throw new HttpError(409, `"${e.title}" has been approved by you, so Claude cannot change it. Make the change in the app.`);
+    if (e.approved) throw new HttpError(409, `"${e.title}" has been approved, so Claude cannot change it. Make the change in the app.`);
     // A field is Claude's if Claude wrote it, or if Claude created this record and nobody has edited the field since
     // (an edit by the owner always marks the field as theirs). That lets Claude fix its own placement mistakes.
     const creator = (this.db.prepare("SELECT actor FROM history WHERE entity_id = ? AND action = 'created' ORDER BY at LIMIT 1").get(id) as { actor: string } | undefined)?.actor ?? '';
@@ -530,7 +530,7 @@ export class Store {
       if (!def.approvable) continue;
       if (e.kind === 'feature' && e.status === 'Rejected') continue;
       const dirty = !!e.approved && Object.keys({ ...e.data, ...e.approved }).some((k) => (e.data[k] ?? '') !== (e.approved![k] ?? ''));
-      if (!e.approved || dirty) drafts.push(item(e, e.approved ? 'Edited since you approved it' : 'Not approved yet', { has_text: !!e.title.trim() }));
+      if (!e.approved || dirty) drafts.push(item(e, e.approved ? 'Edited since it was approved' : 'Not approved yet', { has_text: !!e.title.trim() }));
     }
     const dec = new Set(decide.map((d) => d.id));
     const shown = drafts.filter((d) => !(d.kind === 'decision' && dec.has(d.id)));
