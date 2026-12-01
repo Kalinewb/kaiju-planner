@@ -236,7 +236,9 @@ export class Store {
     // (an edit by the owner always marks the field as theirs). That lets Claude fix its own placement mistakes.
     const creator = (this.db.prepare("SELECT actor FROM history WHERE entity_id = ? AND action = 'created' ORDER BY at LIMIT 1").get(id) as { actor: string } | undefined)?.actor ?? '';
     const claudeCreated = /^Claude/.test(creator);
-    const blocked = keys.filter((k) => (e.data[k] ?? '').trim() && e.prov[k] !== 'ai' && !(claudeCreated && e.prov[k] === undefined));
+    // The names come from the request, so only the record's own text counts: "constructor" or "toString" is just an unknown name.
+    const hasText = (k: string) => Object.hasOwn(e.data, k) && typeof e.data[k] === 'string' && e.data[k].trim() !== '';
+    const blocked = keys.filter((k) => hasText(k) && e.prov[k] !== 'ai' && !(claudeCreated && e.prov[k] === undefined));
     if (blocked.length) throw new HttpError(409, `These fields contain text you wrote, so Claude cannot overwrite them: ${blocked.map((k) => KINDS[e.kind].fields.find((f) => f.key === k)?.label ?? k).join(', ')}.`, { protectedFields: blocked });
   }
 
