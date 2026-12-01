@@ -332,7 +332,7 @@ When it finishes, open `http://<container-ip>:3210`. The generated login passwor
 pct exec <CTID> -- cat /root/kaiju-planner.creds
 ```
 
-Change it in **Settings → Change password** after logging in. Forgotten it? In the container console run `kaiju-set-password`. The login screen has the same help: press **Forgot your password?** under **Log in**.
+Change it in **Settings → Change password** after logging in. Forgotten it? In the container console run `kaiju-set-password`, type a new password (nothing shows while you type) and press Enter. The login screen has the same help: press **Forgot your password?** under **Log in**.
 
 ### Update
 
