@@ -20,7 +20,8 @@ export function FeaturesPage() {
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const [q, setQ] = useState(''); const [st, setSt] = useState(''); const [part, setPart] = useState('');
-  const items = (feats.data ?? []).filter((f) => (!scope.ids || scope.ids.has(f.data.part_id)) && (!st || f.status === st) && (!part || f.data.part_id === part) && (!q || (f.title + f.data.description).toLowerCase().includes(q.toLowerCase())));
+  if (!feats.data || !parts.data) return <LoadState error={feats.error ?? parts.error} onRetry={() => { for (const x of [feats, parts]) x.reload(); }} />;
+  const items = feats.data.filter((f) => (!scope.ids || scope.ids.has(f.data.part_id)) && (!st || f.status === st) && (!part || f.data.part_id === part) && (!q || (f.title + f.data.description).toLowerCase().includes(q.toLowerCase())));
   return (
     <>
       <PageHeader title="Features" help="Things you want the application to do. An idea only becomes a requirement when you approve it." />
@@ -31,14 +32,14 @@ export function FeaturesPage() {
       <div className="mb-4 flex flex-wrap gap-2">
         <input aria-label="Search features" placeholder="Search…" className="max-w-56" value={q} onChange={(e) => setQ(e.target.value)} />
         <select aria-label="Filter by status" className="max-w-48" value={st} onChange={(e) => setSt(e.target.value)}><option value="">All statuses</option>{FEATURE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
-        {!scope.nodeId && <select aria-label="Filter by component" className="max-w-48" value={part} onChange={(e) => setPart(e.target.value)}><option value="">All components</option>{(parts.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select>}
+        {!scope.nodeId && <select aria-label="Filter by component" className="max-w-48" value={part} onChange={(e) => setPart(e.target.value)}><option value="">All components</option>{parts.data.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select>}
       </div>
-      {feats.data && items.length === 0 ? <Empty>{feats.data.length ? 'No features match.' : 'No features yet. Type your first idea above and press + Add idea. You can add more detail later.'}</Empty> : (
+      {items.length === 0 ? <Empty>{feats.data.length ? 'No features match.' : 'No features yet. Type your first idea above and press + Add idea. You can add more detail later.'}</Empty> : (
         <div className="overflow-hidden rounded-xl border border-line bg-panel">
           {items.map((f) => (
             <Link key={f.id} to={`${scope.base}/features/${f.id}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 last:border-0 hover:bg-sunken">
               <div className="min-w-0 break-words"><div className="font-medium">{f.title || 'Untitled'}</div>
-                <div className="text-xs text-muted">{(parts.data ?? []).find((p) => p.id === f.data.part_id)?.title ?? 'No component set'} · Priority: {f.data.priority || 'Not set'}</div></div>
+                <div className="text-xs text-muted">{parts.data!.find((p) => p.id === f.data.part_id)?.title ?? 'No component set'} · Priority: {f.data.priority || 'Not set'}</div></div>
               <div className="flex items-center gap-2">{hasUnapprovedChanges(f) && <span className="text-xs text-warn">edits not approved</span>}<StatusBadge status={f.status} /></div>
             </Link>))}
         </div>)}
