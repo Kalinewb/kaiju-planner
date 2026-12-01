@@ -45,7 +45,9 @@ export function pageTitle(pathname: string, names: { project?: string; component
   const { pid, nid, fid, page } = routeParts(pathname);
   if (!pid) return tabTitle(APP_PAGES[page]);
   const named = (name: string | undefined) => (name === undefined ? undefined : name.trim() || 'Untitled');
-  const project = named(names.project);
+  const projectName = named(names.project);
+  // The app's own name already ends every title, so a project called the same is left out rather than said twice.
+  const project = projectName?.toLowerCase() === APP.toLowerCase() ? undefined : projectName;
   const component = nid ? named(names.component) : undefined;
   // A component's own first page goes by the component's name.
   if (nid && page === '') return tabTitle(component ?? 'Component', project);
