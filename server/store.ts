@@ -22,6 +22,34 @@ export class HttpError extends Error {
 
 const now = () => new Date().toISOString();
 
+export const IMPORT_NOT_AN_EXPORT = 'This is not a Kaiju Planner export file.';
+export const IMPORT_DAMAGED = 'This export file is damaged, so nothing was imported. Export it again from the planner it came from and import the new file.';
+export const IMPORT_NEWER_KIND = 'This file has a kind of record this planner does not know. It may come from a newer Kaiju Planner, so nothing was imported. Update this planner first, then try again.';
+
+/** The rows an import keeps: every project with a text id, and every record with a text id that belongs to one of them. */
+function importRows(entities: any[]) {
+  const projectIds = new Set<string>(entities.filter((e: any) => e?.kind === 'project' && typeof e.id === 'string').map((e: any) => e.id));
+  const keep = entities.filter((e: any) => typeof e?.id === 'string' && (e.kind === 'project' || projectIds.has(e.project_id)));
+  return { projectIds, keep };
+}
+
+/**
+ * Checks an export file before anything is touched (the safety copy included), so a wrong or damaged file is refused
+ * in plain words instead of failing halfway in the database. Rows the import would skip anyway are not checked.
+ * The file's pictures ("files") are checked by readPictures in server/pictures.ts, not here.
+ */
+export function checkImportFile(file: any) {
+  if (!file || typeof file !== 'object' || file.format !== 'kaiju-planner-export' || file.version !== 1 || !Array.isArray(file.entities))
+    throw new HttpError(400, IMPORT_NOT_AN_EXPORT);
+  const { keep } = importRows(file.entities);
+  // A kind this planner does not know first: a newer planner's file is not damaged, this planner is behind.
+  if (keep.some((e: any) => !kindDef(e.kind))) throw new HttpError(400, IMPORT_NEWER_KIND);
+  const text = (v: unknown) => typeof v === 'string';
+  for (const e of keep)
+    if (!text(e.status) || !text(e.created_at) || !e.created_at || !text(e.updated_at) || !e.updated_at || (e.kind !== 'project' && !text(e.title)))
+      throw new HttpError(400, IMPORT_DAMAGED);
+}
+
 export const PICTURES_NOT_SAVED = 'Your planner could not save the pictures from this file, so nothing was imported. Ask whoever set up your planner to check the free disk space and the "files" folder on the server, then try again.';
 
 /**
@@ -729,10 +757,8 @@ export class Store {
    * if anything fails, the records are rolled back and the pictures written so far are removed.
    */
   import(file: any, by?: { actor: string; via: string }, pictures?: { dir: string; list: Map<string, ImportedPicture> }) {
-    if (!file || file.format !== 'kaiju-planner-export' || file.version !== 1 || !Array.isArray(file.entities))
-      throw new HttpError(400, 'This is not a Kaiju Planner export file.');
-    const projectIds = new Set<string>(file.entities.filter((e: any) => e?.kind === 'project' && typeof e.id === 'string').map((e: any) => e.id));
-    const keep = file.entities.filter((e: any) => typeof e?.id === 'string' && (e.kind === 'project' || projectIds.has(e.project_id)));
+    checkImportFile(file);
+    const { projectIds, keep } = importRows(file.entities);
     const map = new Map<string, string>();
     for (const e of keep) map.set(e.id, randomUUID());
     const m = (id: unknown) => (typeof id === 'string' ? map.get(id) : undefined); // only ids created by this import
@@ -767,8 +793,7 @@ export class Store {
       this.db.exec('BEGIN'); began = true;
       let n = 0;
       for (const e of keep) {
-        const def = kindDef(e.kind);
-        if (!def) throw new HttpError(400, `Unknown record type "${e.kind}" in file`);
+        const def = kindDef(e.kind)!; // checkImportFile refused unknown kinds
         let data = { ...e.data };
         for (const f of def.fields) if (f.type === 'ref' && data[f.key]) data[f.key] = map.get(data[f.key]) ?? '';
         if (e.kind === 'project') data.name = (data.name || 'Untitled') + suffix;

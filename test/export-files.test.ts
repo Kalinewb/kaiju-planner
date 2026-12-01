@@ -313,11 +313,17 @@ test('export files: a picture over 10 MB is refused and changes nothing', async 
   await refusedUnchanged(p, file, 400, PICTURE_TOO_LARGE);
 });
 
-test('export files: a failure after the pictures are written removes them and keeps the records as they were', async () => {
+test('export files: a failure after the pictures are written removes them and keeps the records as they were', async (t: TestContext) => {
   const p = await planner();
   const { file } = await exported(p);
-  file.entities.push({ ...file.entities[0], id: 'later', kind: 'milestone', project_id: file.entities[0].id });
-  await refusedUnchanged(p, file, 400, 'Unknown record type "milestone" in file', true);
+  // A valid file whose import fails late: the pictures and the records are in, then the comment cannot be added.
+  file.comments.push({ entity_id: file.entities.find((e: { kind: string }) => e.kind === 'shot').id, project_id: file.entities[0].id, author: 'You', body: 'Looks right', at: file.exported_at });
+  p.db.exec("CREATE TRIGGER stop_comments BEFORE INSERT ON comments BEGIN SELECT RAISE(ABORT, 'stopped by the test'); END");
+  t.mock.method(console, 'error', () => {});
+  const comments = () => (p.db.prepare('SELECT COUNT(*) AS n FROM comments').get() as { n: number }).n;
+  const before = comments();
+  await refusedUnchanged(p, file, 500, 'Something went wrong on the server.', true);
+  assert.equal(comments(), before);
 });
 
 test('export files: pictures that cannot be saved stop the import and change nothing', { skip: process.getuid?.() === 0 || process.platform === 'win32' }, async (t: TestContext) => {

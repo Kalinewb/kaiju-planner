@@ -13,8 +13,8 @@ export function importFailed(error: unknown): string {
   // that large, so choosing the file again would not help; the limit has to be raised.
   if (error.status === 413 && error.message === BAD_ANSWER) return `${FAILED} It is larger than your planner's setup accepts. Ask whoever set up your planner to allow larger uploads, then try again.`;
   const said = /[.!?]$/.test(error.message) ? error.message : `${error.message}.`;
-  // The planner's own size limit already says what to do.
-  if (error.status === 413 || /try again/i.test(said)) return `${FAILED} ${said}`;
+  // The planner's own size limit, and a damaged export ("…and import the new file."), already say what to do.
+  if (error.status === 413 || /try again|import the new file/i.test(said)) return `${FAILED} ${said}`;
   return `${FAILED} ${said} ${error.status === 400 ? PICK_EXPORT : 'Reload the page, then try again.'}`;
 }
 

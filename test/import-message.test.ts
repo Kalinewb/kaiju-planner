@@ -52,7 +52,10 @@ test('import message: a server message without a full stop does not run into the
   const p = store.create({ kind: 'project', data: { name: 'Demo' } });
   const file = store.export();
   file.entities.push({ ...file.entities[0], id: 'm', kind: 'milestone', project_id: p.id });
-  assert.equal(await importText(JSON.stringify(file)), `Could not import the file. Unknown record type "milestone" in file. ${PICK}`);
+  // The planner's words for an unknown kind already say what to do, so no second step is added.
+  assert.equal(await importText(JSON.stringify(file)), 'Could not import the file. This file has a kind of record this planner does not know. It may come from a newer Kaiju Planner, so nothing was imported. Update this planner first, then try again.');
+  globalThis.fetch = async () => new Response('{"error":"Unknown record type \\"milestone\\" in file"}', { status: 400 });
+  assert.equal(await importText('{}'), `Could not import the file. Unknown record type "milestone" in file. ${PICK}`);
 });
 
 test("import message: a file over the planner's size limit shows the planner's own words", async () => {

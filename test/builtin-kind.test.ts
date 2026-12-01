@@ -74,7 +74,7 @@ test('an import file with a row of a built-in name is refused and adds no projec
       const before = count();
       const r = await as('POST', '/api/import', bad);
       assert.equal(r.status, 400, kind);
-      assert.equal(r.json.error, `Unknown record type "${kind}" in file`);
+      assert.equal(r.json.error, 'This file has a kind of record this planner does not know. It may come from a newer Kaiju Planner, so nothing was imported. Update this planner first, then try again.', kind);
       assert.equal(count(), before, kind);
     }
   }

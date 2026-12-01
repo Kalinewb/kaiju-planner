@@ -12,7 +12,7 @@ import { bulkImport } from './bulk.ts';
 import { ignoredFields } from '../shared/fieldNames.ts';
 import type { IgnoredField } from '../shared/fieldNames.ts';
 import { MAX_PICTURE_BYTES, PICTURE_ID, pictureType, picturesFor, readPictures } from './pictures.ts';
-import { Store, HttpError, attribution } from './store.ts';
+import { Store, HttpError, attribution, checkImportFile } from './store.ts';
 import { buildBrief } from '../shared/brief.ts';
 import { KINDS, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
 import type { Entity } from '../shared/schema.ts';
@@ -510,7 +510,8 @@ export function createApp(o: AppOptions) {
   const importLimit = bodyLimit({ maxSize: IMPORT_MAX_BYTES, onError: (c) => c.json({ error: `This file is over ${IMPORT_MAX_MB} MB, the most your planner can import, so nothing was imported. Ask whoever set up your planner to help you move this data.` }, 413) });
   app.post('/api/import', importLimit, async (c) => {
     const file = await c.req.json().catch(() => null);
-    // A damaged or unsafe picture refuses the file before anything is touched, the safety copy included.
+    // A wrong or damaged file, or a damaged or unsafe picture, refuses the file before anything is touched, the safety copy included.
+    checkImportFile(file);
     const pictures = readPictures(file);
     if (pictures?.size && !filesDir) throw new HttpError(503, 'This planner has no place to keep pictures, so nothing was imported. Ask whoever set up your planner to check its "files" folder, then try again.');
     const backup = o.safetyCopy ? o.safetyCopy() : null; // always keep what you have before changing anything
