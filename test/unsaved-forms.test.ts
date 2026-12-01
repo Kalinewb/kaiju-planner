@@ -585,12 +585,14 @@ test('QA: delete and saving a run say what did not happen while a change cannot 
   await form.type('Check', '');
   await confirmDelete();
   assert.match(form.text(), /The checklist was not deleted, because your latest change to this checklist is not saved\..*“Delete” again/);
+  // A run holds the same checks, so it is refused for the same reason, and the message says what to do.
   await form.press('Save this run');
-  assert.match(form.text(), /The run was not saved, because.*“Save this run” again/);
+  assert.match(form.text(), /Could not save this run\. Your checks are still here\. Check 1 needs some text\. Fix that, then try again\./);
   await form.press('Save and start a new run');
   await form.press('Save and reset');
-  assert.match(form.text(), /The run was not saved, because.*“Save and start a new run” again/);
-  assert.equal(server.sent.filter((s) => s.method === 'DELETE' || s.body?.data.runs).length, 0);
+  assert.match(form.text(), /Could not save this run, so the checklist was not reset\. Check 1 needs some text\./);
+  assert.equal(server.sent.filter((s) => s.method === 'DELETE').length, 0);
+  assert.ok(!list.data.runs, 'no run is stored while a check is empty');
   await form.type('Check', 'Opens');
   assert.doesNotMatch(form.text(), /was not saved, because/);
   await confirmDelete();
@@ -605,7 +607,7 @@ test('QA: a run that cannot be saved is not shown as reset, and says so', async 
   server.refuse = 'The disk is full.';
   await form.press('Save and start a new run');
   await form.press('Save and reset');
-  assert.match(form.text(), /The run was not saved\. The disk is full\./);
+  assert.match(form.text(), /Could not save this run, so the checklist was not reset\. The disk is full\. Fix that, then try again\./);
 });
 
 test('QA: a first checklist appearing from elsewhere keeps the typed name of a new one', async (t) => {
