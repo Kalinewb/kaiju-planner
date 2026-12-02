@@ -88,6 +88,13 @@ SYS
   cat >"$FAKE/bin/runuser" <<'RU'
 #!/usr/bin/env bash
 echo "runuser $*" >>"$FAKE/calls"
+# copy_partial: the copy writes the first bytes to its destination and then stops half way: it fails ("fail" in the
+# file), or is interrupted ("interrupt": the process that runs the copy is killed, so nothing after it runs).
+if [[ "$4" == cp && -f "$FAKE/copy_partial" ]]; then
+  head -c 8 "${@: -2:1}" >"${@: -1}"
+  [[ "$(cat "$FAKE/copy_partial")" == interrupt ]] && kill -s TERM "$PPID"
+  exit 1
+fi
 shift 3   # -u <user> --
 exec "$@"
 RU
@@ -216,6 +223,35 @@ expect "runs once the lock is free" "$(resv)" deployed
 echo "12. cannot fetch"
 new_env; touch "$FAKE/fetch_fails"; run $N
 expect "result" "$(resv)" failed; expect "no stop" "$(stops)" 0
+
+echo "13. interrupted copy never looks finished: a copy that fails or is cut short leaves no .db file, the update stops"
+for how in fail interrupt; do
+  new_env; echo $how >"$FAKE/copy_partial"; run $N; copies="$T/data/pre-update-copies"
+  expect "$how: result" "$(resv)" failed; expect "$how: exit nonzero" "$((RC != 0))" 1
+  has "$how: says no copy could be saved and nothing was changed" "$OUT" "could not save a copy of the database, nothing was changed"
+  expect "$how: no .db file in pre-update-copies, so nothing partial looks finished" "$(find "$copies" -name '*.db' | wc -l | tr -d ' ')" 0
+  expect "$how: only unfinished files are left" "$(find "$copies" -type f ! -name 'unfinished*' | wc -l | tr -d ' ')" 0
+  expect "$how: the update stopped, still on the old version" "$(cat "$FAKE/head")" "$P"
+  expect "$how: nothing unpacked or built" "$(calls | grep -c 'git reset\|npm')" 0
+  expect "$how: the app was started again, once" "$(calls | grep -c 'systemctl start')" 1
+  expect "$how: the live database was not changed (only the old version started again)" "$(rows)" "$(printf 'original\nwritten-by-1111')"
+  [[ ! -s "$T/state/deployed" ]] && ok || bad "$how: a stopped update must not be recorded as deployed"
+done
+new_env; run $N; copies="$T/data/pre-update-copies"
+expect "normal: result" "$(resv)" deployed
+expect "normal: exactly one finished copy" "$(find "$copies" -type f -name '*.db' | wc -l | tr -d ' ')" 1
+expect "normal: it holds all the data" "$(sql "$copies/"*.db 'SELECT v FROM t')" original
+expect "normal: no unfinished file" "$(find "$copies" -name '*unfinished*' | wc -l | tr -d ' ')" 0
+expect "normal: nothing else in the folder" "$(find "$copies" -type f | wc -l | tr -d ' ')" 1
+has "normal: the copy was renamed as the app user, without overwriting" "$(calls)" "runuser -u $(id -un) -- mv --no-clobber -T $copies/unfinished-"
+# An earlier copy and an earlier unfinished file are never touched or overwritten.
+new_env; mkdir -p "$T/data/pre-update-copies"; copies="$T/data/pre-update-copies"
+stamp="$(date +%Y%m%d-%H%M%S)"
+for f in "$copies/kaiju-$stamp-1111111.db" "$copies/unfinished-kaiju-$stamp-1111111-2.db.part"; do echo "older" >"$f"; done
+run $N
+expect "earlier files: result" "$(resv)" deployed
+expect "earlier copy kept" "$(cat "$copies/kaiju-$stamp-1111111.db")" older
+expect "earlier unfinished file kept" "$(cat "$copies/unfinished-kaiju-$stamp-1111111-2.db.part")" older
 
 echo "passed: $PASS  failed: $FAIL"
 [[ $FAIL -eq 0 ]]

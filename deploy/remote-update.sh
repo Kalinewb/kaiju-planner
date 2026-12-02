@@ -211,15 +211,23 @@ check_data_paths() {
 }
 
 # Copy the live database, as the app user, to a new file that does not exist yet. Prints the path (nothing without a database).
+# A file ending in ".db" is always a complete copy: the data is written to "unfinished-<name>.db.part" and renamed (never
+# over another file) only when the copy worked, so a copy cut short never looks finished.
 save_db_copy() { # short commit
   [[ -f "$DB" ]] || return 0
   check_data_paths || return 1
   as_app mkdir -p "$COPIES_DIR" || return 1
-  local stamp dest n=2
-  stamp="$(date +%Y%m%d-%H%M%S)"; dest="$COPIES_DIR/kaiju-$stamp-$1.db"
-  while [[ -e "$dest" || -L "$dest" ]]; do dest="$COPIES_DIR/kaiju-$stamp-$1-$n.db"; n=$((n + 1)); done
-  as_app cp --no-clobber --no-dereference "$DB" "$dest" || return 1
-  [[ -f "$dest" && ! -L "$dest" ]] || return 1
+  local stamp dest part n=2
+  stamp="$(date +%Y%m%d-%H%M%S)"; dest="$COPIES_DIR/kaiju-$stamp-$1.db"; part="$COPIES_DIR/unfinished-${dest##*/}.part"
+  while [[ -e "$dest" || -L "$dest" || -e "$part" || -L "$part" ]]; do
+    dest="$COPIES_DIR/kaiju-$stamp-$1-$n.db"; part="$COPIES_DIR/unfinished-${dest##*/}.part"; n=$((n + 1))
+  done
+  # The name was free a moment ago, so a failed copy only ever leaves a file made here, which is removed again.
+  if ! { as_app cp --no-clobber --no-dereference "$DB" "$part" && [[ -f "$part" && ! -L "$part" ]] &&
+    as_app mv --no-clobber -T "$part" "$dest" && [[ ! -e "$part" && -f "$dest" && ! -L "$dest" ]]; }; then
+    as_app rm -f -- "$part" || true
+    return 1
+  fi
   printf '%s' "$dest"
 }
 

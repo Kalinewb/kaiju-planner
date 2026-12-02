@@ -76,20 +76,27 @@ data_paths_problem() { # data_dir app_user
 # Copies the live database, as the app user, to a new file in pre-update-copies (never over an earlier copy), and the
 # pictures folder (data/files) beside it as kaiju-<time>-<label>-files. Links inside the pictures folder are not
 # followed and are left out of the copy, so nothing outside the folder is read. Prints the database copy's path, or
-# nothing when there is no database yet. Fails if the folder is not safe or a copy could not be made; a folder named
-# "-files" is always a complete one, because it is built under another name and renamed when done.
+# nothing when there is no database yet. Fails if the folder is not safe or a copy could not be made. A file ending in
+# ".db" or a folder ending in "-files" is always a complete copy: the database is written to "unfinished-<name>.db.part"
+# and renamed (never over another file) only when the copy worked, and the pictures are built under another name too.
+# A copy cut short by Ctrl+C or a closed window leaves only the "unfinished" file, which nothing ever restores from.
 save_data_copy() { # data_dir app_user label
-  local dir="$1" user="$2" label="$3" db="$1/kaiju.db" copies="$1/pre-update-copies" pictures="$1/files" stamp dest base n=2
+  local dir="$1" user="$2" label="$3" db="$1/kaiju.db" copies="$1/pre-update-copies" pictures="$1/files" stamp dest base part n=2
   [[ -z "$(data_paths_problem "$dir" "$user")" ]] || return 1
   [[ -f "$db" ]] || return 0
   runuser -u "$user" -- mkdir -p "$copies" || return 1
   stamp="$(date +%Y%m%d-%H%M%S)"; base="$copies/kaiju-$stamp-$label"
-  while [[ -e "$base.db" || -L "$base.db" || -e "$base-files" || -L "$base-files" || -e "$base-files.incomplete" || -L "$base-files.incomplete" ]]; do
+  while [[ -e "$base.db" || -L "$base.db" || -e "$base-files" || -L "$base-files" || -e "$base-files.incomplete" || -L "$base-files.incomplete" ||
+    -e "$copies/unfinished-${base##*/}.db.part" || -L "$copies/unfinished-${base##*/}.db.part" ]]; do
     base="$copies/kaiju-$stamp-$label-$n"; n=$((n + 1))
   done
-  dest="$base.db"
-  runuser -u "$user" -- cp --no-clobber --no-dereference "$db" "$dest" || return 1
-  [[ -f "$dest" && ! -L "$dest" ]] || return 1
+  dest="$base.db"; part="$copies/unfinished-${base##*/}.db.part"
+  # The name was free a moment ago, so a failed copy only ever leaves a file made here, which is removed again.
+  if ! { runuser -u "$user" -- cp --no-clobber --no-dereference "$db" "$part" && [[ -f "$part" && ! -L "$part" ]] &&
+    runuser -u "$user" -- mv --no-clobber -T "$part" "$dest" && [[ ! -e "$part" && -f "$dest" && ! -L "$dest" ]]; }; then
+    runuser -u "$user" -- rm -f -- "$part" || true
+    return 1
+  fi
   if [[ -e "$pictures" ]]; then
     if ! { runuser -u "$user" -- cp -R --no-dereference --no-clobber "$pictures" "$base-files.incomplete" &&
       runuser -u "$user" -- find "$base-files.incomplete" -type l -delete &&

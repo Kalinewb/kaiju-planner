@@ -119,6 +119,13 @@ CHOWN
 echo "runuser $*" >>"$FAKE/calls"
 [[ "$4" == cp && -f "$FAKE/copy_fails" ]] && exit 1
 [[ "$4" == cp && "$5" == -R && -f "$FAKE/pictures_copy_fails" ]] && exit 1
+# copy_partial: the copy writes the first bytes of the file to its destination and then stops half way: it fails
+# ("fail" in the file) or is interrupted (the signal in the file, then "group" for the whole group, as with INT).
+if [[ "$4" == cp && "$5" != -R && -f "$FAKE/copy_partial" ]]; then
+  head -c 4 "${@: -2:1}" >"${@: -1}"
+  [[ "$(cat "$FAKE/copy_partial")" == fail ]] || interrupt copy_partial
+  exit 1
+fi
 [[ "$4" == cp ]] && interrupt copy_interrupted
 shift 3   # -u <user> --
 exec "$@"
@@ -372,7 +379,9 @@ rolled_back() { # label
   expect "$1: start comes last" "$(calls | tail -n 1)" "systemctl start kaiju-planner"
   expect "$1: data unchanged" "$(cat "$T/data/kaiju.db")" "live data"
   expect "$1: copy unchanged" "$(cat "$copy")" "live data"
-  expect "$1: only the copy touched the data folder" "$(count runuser)" 2
+  expect "$1: only the copy touched the data folder" "$(count runuser)" 3
+  expect "$1: the third app-user call is the rename of the unfinished copy" "$(calls | grep '^runuser' | sed -n 3p)" \
+    "runuser -u $(id -un) -- mv --no-clobber -T $T/data/pre-update-copies/unfinished-${copy##*/}.part $copy"
   expect "$1: nothing chowned" "$(count chown)" 0
   has "$1: says data unchanged" "$OUT" "Your data was not changed"; has "$1: names the copy" "$OUT" "$copy"
   if grep -q "Updated successfully\|engine stopped" <<<"$OUT"; then bad "$1: wrong ending: $OUT"; else ok; fi
@@ -431,7 +440,9 @@ went_back() { # label
   expect "$1: last systemctl call is a start" "$(calls | grep '^systemctl' | tail -n 1)" "systemctl start kaiju-planner"
   expect "$1: data unchanged" "$(cat "$T/data/kaiju.db")" "live data"
   expect "$1: copy unchanged" "$(cat "$copy")" "live data"
-  expect "$1: only the copy touched the data folder" "$(count runuser)" 2
+  expect "$1: only the copy touched the data folder" "$(count runuser)" 3
+  expect "$1: the third app-user call is the rename of the unfinished copy" "$(calls | grep '^runuser' | sed -n 3p)" \
+    "runuser -u $(id -un) -- mv --no-clobber -T $T/data/pre-update-copies/unfinished-${copy##*/}.part $copy"
   expect "$1: nothing chowned" "$(count chown)" 0
   if grep -q "Updated successfully\|engine stopped" <<<"$OUT"; then bad "$1: wrong ending: $OUT"; else ok; fi
 }
@@ -748,6 +759,34 @@ has "layout unreadable: says it could not be checked" "$OUT" "may have changed i
 nothing_deleted "layout unreadable"; no_false_claim "layout unreadable"
 
 offline_section
+
+echo "32. interrupted copy never looks finished: a copy cut short leaves no .db file, a normal one leaves exactly one"
+for how in INT "INT group" TERM fail; do
+  new_env; echo "$how" >"$FAKE/copy_partial"; run; copies="$T/data/pre-update-copies"
+  expect "$how: exit nonzero" "$((RC != 0))" 1
+  expect "$how: no .db file in pre-update-copies, so nothing partial looks finished" "$(find "$copies" -name '*.db' | wc -l | tr -d ' ')" 0
+  expect "$how: the live database is unchanged" "$(cat "$T/data/kaiju.db")" "live data"
+  expect "$how: not updated" "$(cat "$FAKE/head")" "$P"; expect "$how: no reset" "$(count 'git reset')" 0
+  expect "$how: the app was started again" "$(calls | grep '^systemctl' | tail -n 1)" "systemctl start kaiju-planner"
+  expect "$how: started once" "$(count 'systemctl start')" 1
+  # Whatever is left from the cut-short copy is named "unfinished" and does not end in .db.
+  expect "$how: only unfinished files are left" "$(find "$copies" -type f ! -name 'unfinished*' | wc -l | tr -d ' ')" 0
+  [[ "$how" == fail || "$how" == "INT group" ]] && ok || { expect "$how: no unfinished file left either" "$(find "$copies" -type f | wc -l | tr -d ' ')" 0; }
+done
+new_env; run; copies="$T/data/pre-update-copies"
+expect "normal update: exit" "$RC" 0
+expect "normal update: exactly one finished copy" "$(find "$copies" -type f -name '*.db' | wc -l | tr -d ' ')" 1
+expect "normal update: it holds all the data" "$(cat "$copies/kaiju-20260101-000000-1111111.db")" "live data"
+expect "normal update: no unfinished file" "$(find "$copies" -name '*unfinished*' | wc -l | tr -d ' ')" 0
+expect "normal update: nothing else in the folder" "$(find "$copies" -type f | wc -l | tr -d ' ')" 1
+# An earlier copy and an earlier unfinished file are never touched or overwritten.
+new_env; mkdir -p "$T/data/pre-update-copies"; copies="$T/data/pre-update-copies"
+echo "older copy" >"$copies/kaiju-20260101-000000-1111111.db"; echo "older half" >"$copies/unfinished-kaiju-20260101-000000-1111111-2.db.part"
+run
+expect "earlier files: exit" "$RC" 0
+expect "earlier copy kept" "$(cat "$copies/kaiju-20260101-000000-1111111.db")" "older copy"
+expect "earlier unfinished file kept" "$(cat "$copies/unfinished-kaiju-20260101-000000-1111111-2.db.part")" "older half"
+expect "new copy under the next free name" "$(cat "$copies/kaiju-20260101-000000-1111111-3.db")" "live data"
 
 echo "passed: $PASS  failed: $FAIL"
 [[ $FAIL -eq 0 ]]
