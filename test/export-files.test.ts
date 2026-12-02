@@ -234,14 +234,14 @@ test('export files: an older file without pictures imports exactly as before', a
   assert.equal(p.store.list({ project_id: r.json.projects[0], kind: 'shot' })[0].data.file, id); // as it always was
   assert.deepEqual({ rows: p.fileRows(), disk: p.onDisk() }, before);
   // The store's own export (no pictures field) still goes through Settings, too.
-  assert.equal(await p.settingsImport(JSON.stringify(p.store.export())), `Imported 4 records as 2 new project(s). Safety copy kept on the server.`);
+  assert.equal(await p.settingsImport(JSON.stringify(p.store.export())), `Imported 4 records as 2 new projects. Safety copy kept on the server.`);
 });
 
 test('export files: Settings says how many pictures came along', async () => {
   const p = await planner();
   const { file } = await exported(p);
-  assert.equal(await p.settingsImport(JSON.stringify(file)), 'Imported 2 records and 1 picture as 1 new project(s). Safety copy kept on the server.');
-  assert.equal(importDone({ imported: 3, pictures: 2, projects: ['x'] }), 'Imported 3 records and 2 pictures as 1 new project(s). Safety copy kept on the server.');
+  assert.equal(await p.settingsImport(JSON.stringify(file)), 'Imported 2 records and 1 picture as 1 new project. Safety copy kept on the server.');
+  assert.equal(importDone({ imported: 3, pictures: 2, projects: ['x'] }), 'Imported 3 records and 2 pictures as 1 new project. Safety copy kept on the server.');
 });
 
 test('export files: a picture no imported screenshot shows is skipped, not saved', async () => {
