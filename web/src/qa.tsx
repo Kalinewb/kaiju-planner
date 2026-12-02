@@ -362,7 +362,14 @@ export function QaPage() {
   if (!sel && current) setSel(current.id);
   useSyncExternalStore(useCallback((f: () => void) => qaSaves.subscribe(f, current?.id), [current?.id]), qaSaves.version);
   useLinkedItem(all.data ? list : null, creating ? 'new' : current, (q) => { setSel(q.id); setCreating(false); }, all.reload);
-  if (!all.data) return <LoadState error={all.error} onRetry={() => { all.reload(); parts.reload(); feats.reload(); }} />;
+  // Without the components and features the choice boxes would be empty, and a saved choice would look like "Whole project" or "None".
+  // So the page waits for all three lists; a failed read of any of them says which, and what to do.
+  const loadAll = () => { all.reload(); parts.reload(); feats.reload(); };
+  if (!all.data) return <LoadState error={all.error} onRetry={loadAll} />;
+  if (!parts.data || !feats.data) {
+    const lost = [!parts.data && parts.error && 'components', !feats.data && feats.error && 'features'].filter(Boolean).join(' and ');
+    return <LoadState error={lost ? `Could not load your ${lost}, so the test checklists are not shown. ${(!parts.data && parts.error) || feats.error}` : null} onRetry={loadAll} />;
+  }
   const newChecklist = <NewChecklist parts={P} feats={F} typing={typing} onCreated={(id) => { setCreating(false); setSel(id); all.reload(); }} onCancel={() => setCreating(false)} />;
   return (
     <>
