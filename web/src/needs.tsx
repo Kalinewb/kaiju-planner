@@ -41,7 +41,7 @@ export function RetestList({ items, to, where }: { items: AttentionItem[]; to: (
     <section className="mt-8" aria-labelledby="retest-heading">
       <h2 id="retest-heading" className="font-semibold">Fixes to retest <span className="text-muted">({items.length})</span></h2>
       <p className="mb-2 mt-1 max-w-2xl text-sm text-muted">These problems are marked as fixed, but not checked yet. To check one, open it and try again what went wrong. Anyone who has tried it can set its status to Verified if it works now, or back to Open if it does not. Nothing else waits on this.</p>
-      {items.length === 0 ? <Card><p className="text-muted">No fixes are waiting for your retest.</p></Card> : (
+      {items.length === 0 ? <Card><p className="text-muted">No fixes are waiting to be checked.</p></Card> : (
         <Card className="!p-0">
           <ul className="divide-y divide-line">{items.map((d) => (
             <li key={d.id}>
@@ -207,8 +207,8 @@ export function NeedsYou() {
   return (
     <>
       <PageHeader title="Needs you" help={a.drafts.length > 0
-        ? 'Everything waiting for your call. Approve what is right, say No to what you do not want (features are kept as Rejected, the rest goes to the Trash, both can be undone). Tick several to do them at once. Fixes waiting for your retest are listed last.'
-        : 'Everything waiting for your call. Open decisions and questions come first. Fixes waiting for your retest are listed last.'} />
+        ? 'Everything waiting for your call. Approve what is right, say No to what you do not want (features are kept as Rejected, the rest goes to the Trash, both can be undone). Tick several to do them at once. Fixes waiting to be checked are listed last.'
+        : 'Everything waiting for your call. Open decisions and questions come first. Fixes waiting to be checked are listed last.'} />
       {msg && <div role="status" className="mb-3 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{msg}</div>}
       {err && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
 

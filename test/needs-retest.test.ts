@@ -36,7 +36,7 @@ test('retest: only this project\'s issues marked "Fixed (needs retest)" are list
   const other = store.create({ kind: 'project', data: { name: 'Other' } }).id;
   issue('Elsewhere', 'Fixed (needs retest)', other);
   const a = store.attention(pid);
-  assert.deepEqual(a.retest, [{ id: fixed.id, kind: 'issue', title: 'Fixed one', status: 'Fixed (needs retest)', why: 'Marked as fixed, waiting for your retest', part_id: part.id }]);
+  assert.deepEqual(a.retest, [{ id: fixed.id, kind: 'issue', title: 'Fixed one', status: 'Fixed (needs retest)', why: 'Marked as fixed, not checked yet', part_id: part.id }]);
   assert.deepEqual(a.decide, before.decide);
   assert.deepEqual(a.drafts, before.drafts);
   assert.equal(a.count, a.decide.length + a.drafts.length + 1);
@@ -70,7 +70,7 @@ test('retest group: explains itself and says when nothing is waiting', () => {
   assert.match(html, /Fixes to retest/);
   assert.match(html, /marked as fixed, but not checked yet/);
   assert.match(html, /Anyone who has tried it can set its status to Verified if it works now, or back to Open if it does not\. Nothing else waits on this\./);
-  assert.match(html, /No fixes are waiting for your retest\./);
+  assert.match(html, /No fixes are waiting to be checked\./);
   assert.ok(!html.includes('<a '));
 });
 

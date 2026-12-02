@@ -753,7 +753,7 @@ export class Store {
     for (const e of all) {
       const def = KINDS[e.kind];
       if (e.kind === 'brief') continue;
-      if (e.kind === 'issue' && ISSUE_RETEST.includes(e.status)) retest.push(attentionRow(e, 'Marked as fixed, waiting for your retest'));
+      if (e.kind === 'issue' && ISSUE_RETEST.includes(e.status)) retest.push(attentionRow(e, 'Marked as fixed, not checked yet'));
       if (!def.approvable) continue;
       if (e.kind === 'feature' && e.status === 'Rejected') continue;
       const dirty = !!e.approved && Object.keys({ ...e.data, ...e.approved }).some((k) => (e.data[k] ?? '') !== (e.approved![k] ?? ''));
