@@ -281,6 +281,8 @@ export class Store {
     if (input.kind === 'page') this.checkElements(data);
     if (input.kind === 'qa') this.checkItems(data);
     if (input.kind === 'shot') this.checkFile(data);
+    if (input.status !== undefined && input.status !== null && typeof input.status !== 'string')
+      throw new HttpError(400, 'The status must be written as text, such as "Open". Nothing was created.');
     const status = input.status ?? def.statuses?.[0] ?? '';
     this.checkStatusAllowed(def.kind, status, false);
     const id = randomUUID();
