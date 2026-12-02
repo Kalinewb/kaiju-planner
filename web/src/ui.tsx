@@ -242,8 +242,13 @@ export function fmtDay(day: string) {
 }
 
 /** The words on the browser tab (page-title.ts). Only the screen as a whole calls this, never a part of it. */
+/** True for screens kept out of sight under the login screen (keep-under-login.tsx). */
+export const OutOfSight = createContext(false);
+
+/** Names the browser tab. A screen kept out of sight leaves the name alone, so no plan shows in the tab while logged out. */
 export function useTabTitle(title: string) {
-  useEffect(() => { document.title = title; }, [title]);
+  const hidden = useContext(OutOfSight);
+  useEffect(() => { if (!hidden) document.title = title; }, [title, hidden]);
 }
 
 /** The side panel a form is in, if any. */

@@ -20,6 +20,8 @@ export const setUnauthorizedHandler = (f: () => void) => { onUnauthorized = f; }
 export const mutations = { n: 0, subs: new Set<() => void>() };
 let bumpTimer: ReturnType<typeof setTimeout> | undefined;
 const bump = () => { mutations.n++; clearTimeout(bumpTimer); bumpTimer = setTimeout(() => mutations.subs.forEach((f) => f()), 60); };
+/** After logging in again: every list on screen reads again, as what failed while logged out can be read now. */
+export const readAgain = () => bump();
 
 /** One request to the server. A dropped connection, or a reply that is not JSON (a proxy's error page), becomes an ApiError. */
 async function send(url: string, init: RequestInit): Promise<{ res: Response; json: any }> {

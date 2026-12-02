@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import type { Entity } from '../../shared/schema.ts';
-import { api, setUnauthorizedHandler } from './api.ts';
+import { api, readAgain, setUnauthorizedHandler } from './api.ts';
 import { connection, retryWhileLost, startState } from './connection.ts';
-import type { StartState } from './connection.ts';
+import { afterUnauthorized, keysOnlyForLogin } from './login-expiry.ts';
+import type { AppState } from './login-expiry.ts';
+import { KeepUnderLogin } from './keep-under-login.tsx';
 import { Button, DeletedElsewhere, LoadState, Logo, cx, tabStops, useAsync, useTabTitle } from './ui.tsx';
 import { topLayer } from './layers.ts';
 import { Overview, Projects, NewProject, ProjectDashboard, Definition } from './pages-projects.tsx';
@@ -73,7 +75,11 @@ const PasswordSteps = () => (
   </>
 );
 
-export function Login({ onDone }: { onDone: () => void }) {
+/** What the login screen says when the login ran out during use. `typed`: something typed was not saved yet. */
+export const RAN_OUT = 'Your login has run out, so your plans are hidden until you log in again. Then you are back where you were.';
+export const TYPED_KEPT = 'What you typed is still there, not saved yet. After logging in, save it as usual.';
+
+export function Login({ onDone, ranOut }: { onDone: () => void; ranOut?: { typed: boolean } }) {
   const [pw, setPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const st = useAsync(() => api.authStatus(), []);
   useTabTitle(LOGIN_TITLE);
@@ -82,8 +88,9 @@ export function Login({ onDone }: { onDone: () => void }) {
       <form className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-sm"
         onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { await api.login(pw); onDone(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } }}>
         <div className="flex items-center gap-3"><Logo /><div><h1 className="text-lg font-semibold">Kaiju Planner</h1><div className="text-sm text-muted">Log in to continue</div></div></div>
+        {ranOut && <div id="ran-out" className="space-y-1 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn"><p>{RAN_OUT}</p>{ranOut.typed && <p>{TYPED_KEPT}</p>}</div>}
         {st.data && !st.data.passwordSet && <div className="space-y-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn"><p>No password has been set yet. To choose one:</p><PasswordSteps /><p>Then log in with the new password.</p></div>}
-        <div><label htmlFor="pw" className="mb-1 block font-medium">Password</label><input id="pw" type="password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+        <div><label htmlFor="pw" className="mb-1 block font-medium">Password</label><input id="pw" type="password" autoFocus aria-describedby={ranOut ? 'ran-out' : undefined} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
         {err && <div role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
         <Button variant="primary" className="w-full" disabled={busy || !pw}>Log in</Button>
         {st.data?.passwordSet !== false && (
@@ -330,65 +337,78 @@ export function ProjectGate() {
 }
 
 export function App() {
-  const [state, setState] = useState<'loading' | StartState>('loading');
+  const [state, setState] = useState<AppState>('loading');
   const check = async () => setState(await startState(api.authStatus));
-  useEffect(() => { setUnauthorizedHandler(() => setState('out')); check(); }, []);
+  const loggedOut = useRef(false);
+  loggedOut.current = state === 'expired';
+  useEffect(() => {
+    setUnauthorizedHandler(() => setState(afterUnauthorized));
+    // Set up before any screen is drawn, so it runs before every screen's own keys.
+    const stop = keysOnlyForLogin(window, () => loggedOut.current);
+    check();
+    return stop;
+  }, []);
   if (state === 'loading') return <div className="p-8"><LoadState error={null} /></div>;
   if (state === 'offline') return <Offline onRetry={check} />;
   if (state === 'out') return <Login onDone={() => setState('in')} />;
+  // The login ran out during use: the screens stay, hidden, with what was typed (keep-under-login.tsx).
+  const expired = state === 'expired';
+  const login = <Login ranOut={{ typed: unsaved.mustAsk({ by: 'leaving the app' }) }} onDone={() => { setState('in'); readAgain(); }} />;
   return (
-    <Routes>
-      <Route element={<Shell />}>
-        <Route index element={<Overview />} />
-        <Route path="projects" element={<Projects />} />
-        <Route path="projects/new" element={<NewProject />} />
-        <Route path="settings" element={<SettingsPage />} />
-        <Route path="trash" element={<TrashPage />} />
-        <Route path="p/:pid" element={<ProjectGate />}>
-          <Route index element={<ProjectIndex />} />
-          <Route path="progress" element={<ProgressPage />} />
-          <Route path="project" element={<ProjectPage />} />
-          <Route path="dashboard" element={<ProjectDashboard />} />
-          <Route path="definition" element={<Definition />} />
-          <Route path="structure" element={<Structure />} />
-          <Route path="chat" element={<ChatPage />} />
-          <Route path="needs" element={<NeedsYou />} />
-          <Route path="team" element={<TeamPage />} />
-          <Route path="issues" element={<IssuesPage />} />
-          <Route path="qa" element={<QaPage />} />
-          <Route path="looks" element={<LooksPage />} />
-          <Route path="parts" element={<Navigate to="../structure" replace />} />
-          <Route path="n/:nid" element={<NodeLayout />}>
-            <Route index element={<NodeOverview />} />
+    <KeepUnderLogin out={expired} login={login}>
+      <Routes>
+        <Route element={<Shell />}>
+          <Route index element={<Overview />} />
+          <Route path="projects" element={<Projects />} />
+          <Route path="projects/new" element={<NewProject />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="trash" element={<TrashPage />} />
+          <Route path="p/:pid" element={<ProjectGate />}>
+            <Route index element={<ProjectIndex />} />
+            <Route path="progress" element={<ProgressPage />} />
+            <Route path="project" element={<ProjectPage />} />
+            <Route path="dashboard" element={<ProjectDashboard />} />
+            <Route path="definition" element={<Definition />} />
+            <Route path="structure" element={<Structure />} />
+            <Route path="chat" element={<ChatPage />} />
+            <Route path="needs" element={<NeedsYou />} />
+            <Route path="team" element={<TeamPage />} />
+            <Route path="issues" element={<IssuesPage />} />
+            <Route path="qa" element={<QaPage />} />
+            <Route path="looks" element={<LooksPage />} />
+            <Route path="parts" element={<Navigate to="../structure" replace />} />
+            <Route path="n/:nid" element={<NodeLayout />}>
+              <Route index element={<NodeOverview />} />
+              <Route path="features" element={<FeaturesPage />} />
+              <Route path="features/new" element={<FeatureWizard />} />
+              <Route path="features/future" element={<FeatureWizard future />} />
+              <Route path="features/:fid" element={<FeatureDetail />} />
+              <Route path="tasks" element={<Kanban />} />
+              <Route path="roadmap" element={<Roadmap />} />
+              <Route path="decisions" element={<Collection key="decision" kind="decision" />} />
+              <Route path="docs" element={<Collection key="doc" kind="doc" />} />
+              <Route path="debt" element={<Collection key="debt" kind="debt" />} />
+              <Route path="issues" element={<IssuesPage />} />
+              <Route path="design" element={<DesignTab />} />
+              <Route path="qa" element={<QaPage />} />
+              <Route path="looks" element={<KeepLinkedItem><Navigate to="../design?view=real" replace /></KeepLinkedItem>} />
+            </Route>
             <Route path="features" element={<FeaturesPage />} />
             <Route path="features/new" element={<FeatureWizard />} />
             <Route path="features/future" element={<FeatureWizard future />} />
             <Route path="features/:fid" element={<FeatureDetail />} />
-            <Route path="tasks" element={<Kanban />} />
+            <Route path="assistant" element={<Assistant />} />
             <Route path="roadmap" element={<Roadmap />} />
-            <Route path="decisions" element={<Collection key="decision" kind="decision" />} />
+            <Route path="tasks" element={<Kanban />} />
+            <Route path="dependencies" element={<Dependencies />} />
             <Route path="docs" element={<Collection key="doc" kind="doc" />} />
+            <Route path="decisions" element={<Collection key="decision" kind="decision" />} />
             <Route path="debt" element={<Collection key="debt" kind="debt" />} />
-            <Route path="issues" element={<IssuesPage />} />
-            <Route path="design" element={<DesignTab />} />
-            <Route path="qa" element={<QaPage />} />
-            <Route path="looks" element={<KeepLinkedItem><Navigate to="../design?view=real" replace /></KeepLinkedItem>} />
+            <Route path="history" element={<HistoryPage />} />
           </Route>
-          <Route path="features" element={<FeaturesPage />} />
-          <Route path="features/new" element={<FeatureWizard />} />
-          <Route path="features/future" element={<FeatureWizard future />} />
-          <Route path="features/:fid" element={<FeatureDetail />} />
-          <Route path="assistant" element={<Assistant />} />
-          <Route path="roadmap" element={<Roadmap />} />
-          <Route path="tasks" element={<Kanban />} />
-          <Route path="dependencies" element={<Dependencies />} />
-          <Route path="docs" element={<Collection key="doc" kind="doc" />} />
-          <Route path="decisions" element={<Collection key="decision" kind="decision" />} />
-          <Route path="debt" element={<Collection key="debt" kind="debt" />} />
-          <Route path="history" element={<HistoryPage />} />
+          <Route path="*" element={<Navigate to="/" />} />
         </Route>
-        <Route path="*" element={<Navigate to="/" />} />
-      </Route>
-    </Routes>
+      </Routes>
+    </KeepUnderLogin>
   );
 }
