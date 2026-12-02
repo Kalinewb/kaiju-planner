@@ -60,6 +60,10 @@ const ADDRESS_PW_FREE = 15;
 /** Fields an agent wrote are labelled as Claude's text. */
 const aiProv = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(data).filter(([k, v]) => typeof v === 'string' && v !== '' && k !== 'origin').map(([k]) => [k, 'ai' as const]));
 
+/** Claude is named as the writer only of fields whose text really differs from what is saved: sending the owner's words back unchanged leaves them the owner's. */
+const aiChanged = (before: Record<string, unknown>, data: Record<string, unknown>) =>
+  Object.fromEntries(Object.keys(data).filter((k) => (Object.hasOwn(before, k) ? before[k] ?? '' : '') !== data[k]).map((k) => [k, 'ai' as const]));
+
 /** The wait left on a lockout, rounded up to whole minutes: "1 minute", "4 minutes". */
 function minutesLeft(seconds: number): string {
   const n = Math.ceil(seconds / 60);
@@ -313,13 +317,13 @@ export function createApp(o: AppOptions) {
       // Like making one: a brief says whether questions are still open, so these tokens may not change any part of it.
       if (store.get(c.req.param('id')).kind === 'brief') throw new HttpError(403, `Briefs are made and approved in the app (or with an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
       store.assertAiMayEdit(c.req.param('id'), Object.keys(data));
-      const prov = Object.fromEntries(Object.keys(data).map((k) => [k, 'ai' as const]));
+      const prov = aiChanged(store.get(c.req.param('id')).data, data);
       return c.json(withIgnored(store.update(c.req.param('id'), { data, flags: b.flags, prov, actor: 'Claude Code', ifUpdatedAt: b.if_updated_at, countContents: true }), b.data));
     }
     if (c.get('agent')) {
       const data: Record<string, unknown> = { ...(b.data ?? {}) };
       delete data.original_input;
-      return c.json(withIgnored(store.update(c.req.param('id'), { data, flags: b.flags, prov: Object.fromEntries(Object.keys(data).map((k) => [k, 'ai' as const])), actor: 'Claude Code', ifUpdatedAt: b.if_updated_at, countContents: true }), b.data));
+      return c.json(withIgnored(store.update(c.req.param('id'), { data, flags: b.flags, prov: aiChanged(store.get(c.req.param('id')).data, data), actor: 'Claude Code', ifUpdatedAt: b.if_updated_at, countContents: true }), b.data));
     }
     return c.json(withIgnored(store.update(c.req.param('id'), { data: b.data, flags: b.flags, ifUpdatedAt: b.if_updated_at, countContents: true }), b.data));
   });
