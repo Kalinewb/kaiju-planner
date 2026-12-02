@@ -29,7 +29,7 @@ function useStructureData(pid: string) {
   const pages = useAsync(() => api.list({ project: pid, kind: 'page' }), [pid]);
   const qas = useAsync(() => api.list({ project: pid, kind: 'qa' }), [pid]);
   const shots = useAsync(() => api.list({ project: pid, kind: 'shot' }), [pid]);
-  return { loaded: !!(parts.data && feats.data && tasks.data && issues.data), error: parts.error ?? feats.error ?? tasks.error ?? issues.error, P: parts.data ?? [], F: feats.data ?? [], T: tasks.data ?? [], I: issues.data ?? [], PG: pages.data ?? [], QA: qas.data ?? [], SH: shots.data ?? [], reload: () => { parts.reload(); feats.reload(); tasks.reload(); issues.reload(); pages.reload(); qas.reload(); shots.reload(); } };
+  return { loaded: !!(parts.data && feats.data && tasks.data && issues.data), error: parts.error ?? feats.error ?? tasks.error ?? issues.error, P: parts.data ?? [], F: feats.data ?? [], T: tasks.data ?? [], I: issues.data ?? [], PG: pages.data ?? [], QA: qas.data ?? [], SH: shots.data ?? [], designLoaded: !!(pages.data && shots.data), qaLoaded: !!qas.data, reload: () => { parts.reload(); feats.reload(); tasks.reload(); issues.reload(); pages.reload(); qas.reload(); shots.reload(); } };
 }
 
 /** Add or edit a component in a side drawer. */
@@ -384,7 +384,7 @@ export function NodeLayout() {
           <GoneLinks base={base} className="-mt-2 mb-4" />
         </>)}
       <nav aria-label="Pages in this component" className="mb-5 flex overflow-x-auto border-b border-line">
-        {tab('', 'Overview')}{tab('/features', 'Features', nF)}{tab('/issues', 'Issues', nI)}{tab('/design', 'Design', d.PG.filter((p) => p.data.part_id === node.id).length + d.SH.filter((p) => p.data.part_id === node.id).length)}{tab('/qa', 'Test checklists', d.QA.filter((p) => scope.ids.has(p.data.part_id)).length)}{tab('/roadmap', 'Roadmap')}
+        {tab('', 'Overview')}{tab('/features', 'Features', nF)}{tab('/issues', 'Issues', nI)}{tab('/design', 'Design', d.designLoaded ? d.PG.filter((p) => p.data.part_id === node.id).length + d.SH.filter((p) => p.data.part_id === node.id).length : undefined)}{tab('/qa', 'Test checklists', d.qaLoaded ? d.QA.filter((p) => scope.ids.has(p.data.part_id)).length : undefined)}{tab('/roadmap', 'Roadmap')}
         {/* The working records (mostly kept for Claude) sit behind More, so the everyday tabs stay few. */}
         <button className={cx('ml-auto whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm', showMore ? 'text-fg' : 'text-muted hover:text-fg')} aria-expanded={showMore} onClick={() => setMoreOpen((o) => { try { localStorage.setItem('kaiju-more-tabs', o ? '0' : '1'); } catch { /* ignore */ } return !o; })}>More {showMore ? '▴' : '▾'}</button>
         {showMore && <>{tab('/tasks', 'Tasks', nT)}{tab('/decisions', 'Decisions')}{tab('/docs', 'Docs')}{tab('/debt', 'Debt')}</>}
@@ -471,7 +471,9 @@ export function SidebarTree({ pid, menuOpen = false }: { pid: string; menuOpen?:
   const box = useRef<HTMLUListElement>(null);
   // Keep the open component in view in the sidebar. A closed phone menu is not drawn, so look again when it opens (`menuOpen`).
   useEffect(() => { box.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' }); }, [loc.pathname, parts.data, menuOpen]);
-  if (!parts.data?.length) return <p className="px-3 py-1 text-xs text-muted">No components yet</p>;
+  // Without the list, say so: an empty message is for a list that came and was empty.
+  if (!parts.data) return <div className="px-3 py-1 text-xs"><LoadState error={parts.error} onRetry={parts.reload} /></div>;
+  if (!parts.data.length) return <p className="px-3 py-1 text-xs text-muted">No components yet</p>;
   const flip = (id: string, nowOpen: boolean) => setPicked({ at: openId, map: new Map(chosen).set(id, !nowOpen) });
   const render = (n: TreeNode): React.ReactNode => {
     const shut = !isBranchOpen(n.part.id, chosen, startOpen);
