@@ -107,6 +107,7 @@ CHOWN
 #!/usr/bin/env bash
 echo "runuser $*" >>"$FAKE/calls"
 [[ "$4" == cp && -f "$FAKE/copy_fails" ]] && exit 1
+[[ "$4" == cp && "$5" == -R && -f "$FAKE/pictures_copy_fails" ]] && exit 1
 [[ "$4" == cp ]] && interrupt copy_interrupted
 shift 3   # -u <user> --
 exec "$@"
@@ -125,6 +126,60 @@ calls() { cat "$FAKE/calls"; }
 count() { calls | grep -c -- "$1"; }
 files() { find "$1" -type f | wc -l | tr -d ' '; }
 line() { calls | grep -n -m1 -- "$1" | cut -d: -f1; }
+
+# The pictures folder (data/files) is copied beside the database copy.
+pictures_section() {
+  local copies fcopy
+  echo "19. the pictures folder is copied beside the database copy, as the app user, links left out"
+  new_env; mkdir -p "$T/data/files/sub"; echo "picture one" >"$T/data/files/one.png"; echo "picture two" >"$T/data/files/sub/two.png"
+  echo secret >"$T/outside"; ln -s "$T/outside" "$T/data/files/link.png"; run
+  copies="$T/data/pre-update-copies"; fcopy="$copies/kaiju-20260101-000000-1111111-files"
+  expect "exit" "$RC" 0; has "says updated" "$OUT" "Updated successfully"
+  expect "database copy made" "$(cat "$copies/kaiju-20260101-000000-1111111.db")" "live data"
+  expect "picture copied" "$(cat "$fcopy/one.png")" "picture one"; expect "picture in a folder copied" "$(cat "$fcopy/sub/two.png")" "picture two"
+  [[ ! -e "$fcopy/link.png" && ! -L "$fcopy/link.png" ]] && ok || bad "a link inside the pictures folder is left out of the copy"
+  expect "nothing outside was read into the copy" "$(grep -rl secret "$copies" | wc -l | tr -d ' ')" 0
+  [[ ! -e "$fcopy.incomplete" ]] && ok || bad "no half-made folder left"
+  expect "live pictures untouched" "$(cat "$T/data/files/one.png")" "picture one"
+  has "pictures copied as the app user" "$(calls)" "runuser -u $(id -un) -- cp -R --no-dereference --no-clobber $T/data/files $fcopy.incomplete"
+  expect "nothing chowned" "$(count chown)" 0
+  (( $(line 'systemctl stop') < $(line 'cp -R') && $(line 'cp -R') < $(line 'git reset') )) && ok || bad "order: stop, copy pictures, unpack"
+
+  echo "20. an earlier pictures copy with the same name is never overwritten"
+  new_env; mkdir -p "$T/data/files" "$T/data/pre-update-copies/kaiju-20260101-000000-1111111-files"
+  echo "p" >"$T/data/files/new.png"; echo "older pictures" >"$T/data/pre-update-copies/kaiju-20260101-000000-1111111-files/old.png"; run
+  expect "exit" "$RC" 0
+  expect "older pictures kept" "$(cat "$T/data/pre-update-copies/kaiju-20260101-000000-1111111-files/old.png")" "older pictures"
+  expect "new pictures copy beside it" "$(cat "$T/data/pre-update-copies/kaiju-20260101-000000-1111111-2-files/new.png")" "p"
+  expect "database copy has the same name" "$(cat "$T/data/pre-update-copies/kaiju-20260101-000000-1111111-2.db")" "live data"
+
+  echo "21. no pictures folder yet: only the database is copied"
+  new_env; run
+  expect "exit" "$RC" 0; expect "no pictures copy" "$(calls | grep -c 'cp -R')" 0
+  expect "only the database copy" "$(files "$T/data/pre-update-copies")" 1
+
+  echo "22. the pictures folder is a link: refused, nothing stopped, nothing read through it"
+  new_env; mkdir "$T/elsewhere"; echo "other" >"$T/elsewhere/x.png"; ln -s "$T/elsewhere" "$T/data/files"; run
+  expect "exit nonzero" "$((RC != 0))" 1; has "says it is a link" "$OUT" "files is a link"; has "says nothing was updated" "$OUT" "nothing was updated"
+  expect "not stopped" "$(count 'systemctl stop')" 0; expect "no command ran as the app user" "$(count runuser)" 0
+  expect "not updated" "$(cat "$FAKE/head")" "$P"; [[ ! -e "$T/data/pre-update-copies" ]] && ok || bad "no copies folder made"
+  new_env; echo x >"$T/data/files"; run
+  expect "pictures a file: refused" "$((RC != 0))" 1; has "says it is not a folder" "$OUT" "files is not a folder"; expect "not stopped" "$(count 'systemctl stop')" 0
+
+  echo "23. the pictures cannot be copied: nothing updated, app started again, no half copy, clear message"
+  new_env; mkdir "$T/data/files"; echo "p" >"$T/data/files/a.png"; touch "$FAKE/pictures_copy_fails"; run
+  expect "exit nonzero" "$((RC != 0))" 1; has "says could not save" "$OUT" "Could not save a copy of your data and your pictures"
+  has "says what to check" "$OUT" "is an ordinary folder"; has "says nothing was updated" "$OUT" "nothing was updated"
+  expect "started again" "$(count 'systemctl start')" 1; expect "stopped once" "$(count 'systemctl stop')" 1
+  expect "not updated" "$(cat "$FAKE/head")" "$P"; expect "no npm" "$(count npm)" 0; expect "no git reset" "$(count 'git reset')" 0
+  expect "no pictures folder made" "$(find "$T/data/pre-update-copies" -name '*files*' | wc -l | tr -d ' ')" 0
+  expect "live pictures untouched" "$(cat "$T/data/files/a.png")" "p"
+  new_env; mkdir "$T/data/files"; touch "$FAKE/copy_fails"; run
+  expect "database copy fails: refused too" "$((RC != 0))" 1; expect "no pictures copied" "$(calls | grep -c 'cp -R')" 0
+}
+if [[ "${KAIJU_TEST_ONLY:-}" == pictures ]]; then
+  pictures_section; echo "passed: $PASS  failed: $FAIL"; [[ $FAIL -eq 0 ]]; exit
+fi
 
 echo "1. normal update: the copy is made as the app user, nothing is chowned"
 new_env; run
@@ -353,6 +408,8 @@ for how in INT HUP; do
   new_env; echo INT >"$FAKE/npm_interrupted"; echo "$how group" >"$FAKE/rollback_interrupted"; run
   went_back "second $how to the group"; has "second $how to the group: finished" "$OUT" "put back and started"
 done
+
+pictures_section
 
 echo "passed: $PASS  failed: $FAIL"
 [[ $FAIL -eq 0 ]]
