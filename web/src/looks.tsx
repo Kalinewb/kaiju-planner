@@ -117,14 +117,14 @@ function Lightbox({ shot, parts, onClose }: { shot: Entity; parts: Entity[]; onC
   async function save() { try { await api.update(shot.id, { data: { name: title, caption, source, part_id: part } }); form.dirty = false; toast('Saved.'); onClose(); } catch (x) { toast((x as Error).message, { tone: 'bad' }); } }
   return (
     <div ref={dialog} className="fixed inset-0 z-50 flex flex-col bg-black/80 p-4 md:flex-row" role="dialog" aria-modal="true" aria-label={shot.title} onClick={close}>
-      <div className="flex min-h-0 flex-1 items-center justify-center p-2" onClick={(e) => e.stopPropagation()}>{shot.data.file && <img src={`/api/files/${shot.data.file}`} alt={shot.title} className="max-h-full max-w-full rounded-lg object-contain" />}</div>
-      <div className="w-full shrink-0 space-y-3 overflow-y-auto rounded-xl bg-panel p-4 md:w-80" onClick={(e) => e.stopPropagation()}>
+      <div className="flex min-h-24 min-w-0 flex-1 items-center justify-center p-2" onClick={(e) => e.stopPropagation()}>{shot.data.file && <img src={`/api/files/${shot.data.file}`} alt={shot.title} className="max-h-full max-w-full rounded-lg object-contain" />}</div>
+      <div className="min-h-0 max-h-[55dvh] w-full shrink space-y-3 overflow-y-auto rounded-xl bg-panel p-4 md:max-h-full md:w-80 md:shrink-0" onClick={(e) => e.stopPropagation()}>
         <div><label htmlFor="sh-title" className="mb-1 block text-sm font-medium">Title</label><input ref={titleField} id="sh-title" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
         <div><label htmlFor="sh-part" className="mb-1 block text-sm font-medium">Component</label><select id="sh-part" value={part} onChange={(e) => setPart(e.target.value)}><option value="">None</option>{parts.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>
         <div><label htmlFor="sh-src" className="mb-1 block text-sm font-medium">What is it?</label><select id="sh-src" value={source} onChange={(e) => setSource(e.target.value)}>{SOURCES.map((o) => <option key={o}>{o}</option>)}</select></div>
         <div><label htmlFor="sh-cap" className="mb-1 block text-sm font-medium">What to look at</label><textarea id="sh-cap" value={caption} onChange={(e) => setCaption(e.target.value)} /></div>
         <div className="text-xs text-muted">{shot.data.taken_on ? `Taken ${shot.data.taken_on}. ` : ''}Added {fmtDate(shot.created_at)}.</div>
-        <div className="flex gap-2"><Button variant="primary" onClick={save}>Save</Button><Button variant="ghost" onClick={close}>Close</Button><Button variant="danger" className="ml-auto" onClick={() => setAsk(true)}>Delete</Button></div>
+        <div data-testid="picture-actions" className="sticky bottom-0 -mx-4 -mb-4 flex gap-2 bg-panel px-4 pb-4 pt-2"><Button variant="primary" onClick={save}>Save</Button><Button variant="ghost" onClick={close}>Close</Button><Button variant="danger" className="ml-auto" onClick={() => setAsk(true)}>Delete</Button></div>
         {ask && <Confirm danger title="Delete this picture?" confirmLabel="Delete" body="It moves to the trash and you can undo it." onConfirm={async () => { setAsk(false); await removeWithUndo(shot.id, shot.title); form.dirty = false; onClose(); }} onCancel={() => setAsk(false)} />}
       </div>
     </div>
