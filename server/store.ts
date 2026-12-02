@@ -825,7 +825,9 @@ export class Store {
    * in the file, and rows that point anywhere else (an existing project or record) are skipped, never attached.
    * With "by" (the request came with an access token) nothing in the file can claim to be yours: every author and
    * actor is the token, all text is labelled as AI-written, nothing arrives approved, statuses start as fresh drafts
-   * and the file's history is not copied (the import itself is recorded under the token).
+   * and the file's history is not copied (the import itself is recorded under the token). Relationships follow the
+   * same rule as every other suggestion: with "by" each one arrives unconfirmed (confirmed = 0) with source 'ai',
+   * whatever the file says, and only you can confirm it; your own import keeps each link's confirmed value and source.
    * With "pictures" (the file's checked `files` list), each picture an imported screenshot shows is saved under a new
    * name made here, and the screenshot points at it. Pictures no imported screenshot shows are skipped. All or nothing:
    * if anything fails, the records are rolled back and the pictures written so far are removed.
@@ -894,7 +896,7 @@ export class Store {
       }
       for (const l of file.links ?? []) {
         if (!mp(l.project_id) || !m(l.from_id) || !m(l.to_id)) { skipped++; continue; }
-        this.db.prepare('INSERT INTO links (id,project_id,from_id,to_id,type,confirmed,source,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(randomUUID(), mp(l.project_id)!, m(l.from_id)!, m(l.to_id)!, l.type, l.confirmed ? 1 : 0, by ? 'ai' : l.source, l.note ?? '', l.created_at);
+        this.db.prepare('INSERT INTO links (id,project_id,from_id,to_id,type,confirmed,source,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(randomUUID(), mp(l.project_id)!, m(l.from_id)!, m(l.to_id)!, l.type, by ? 0 : l.confirmed ? 1 : 0, by ? 'ai' : l.source, l.note ?? '', l.created_at);
       }
       for (const c of file.comments ?? []) {
         if (!mp(c.project_id) || !m(c.entity_id)) { skipped++; continue; }
