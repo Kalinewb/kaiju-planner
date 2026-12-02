@@ -5,6 +5,7 @@ set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/../ct/kaijuplanner.sh"
 PASS=0; FAIL=0
+REAL_NODE="$(command -v node)"; export REAL_NODE
 ok() { PASS=$((PASS + 1)); }
 bad() { FAIL=$((FAIL + 1)); echo "FAIL: $1"; }
 expect() { if [[ "$2" == "$3" ]]; then ok; else bad "$1 (got '$2', wanted '$3')"; fi; }
@@ -118,6 +119,16 @@ RU
 [[ "$*" == "+%Y%m%d-%H%M%S" ]] && { echo 20260101-000000; exit 0; }
 PATH="${PATH//"$FAKE\/bin:"/}" exec date "$@"
 DATE
+  # The database layout fingerprint. The real one reads the tables of a SQLite file; this one hashes the lines of the
+  # file that start with "layout", so a test can change the layout or only the data. A real SQLite file goes to node.
+  cat >"$FAKE/bin/node" <<'NODE'
+#!/usr/bin/env bash
+file="${*: -1}"
+echo "node layout of $file" >>"$FAKE/calls"
+[[ -f "$FAKE/node_fails" ]] && exit 1
+[[ "$(head -c 15 "$file")" == "SQLite format 3" ]] && exec "$REAL_NODE" "$@"
+grep '^layout' "$file" | md5sum | cut -c1-16
+NODE
   chmod +x "$FAKE/bin/"*
 }
 # Its own process group, with the signals a terminal sends not ignored, however this test itself was started.
@@ -323,7 +334,9 @@ for mode in "${MODES[@]}"; do
   went_back "$label"
   has "$label: says it did not start" "$OUT" "The new version did not start"
   has "$label: says put back" "$OUT" "previous version was put back and started"
-  has "$label: says data unchanged" "$OUT" "Your data was not changed"
+  # The new version had started, so the data may have been written to: no claim that it was not changed.
+  has "$label: says data kept" "$OUT" "Your data was kept as it is"
+  if grep -q "Your data was not changed" <<<"$OUT"; then bad "$label: false claim that the data was not changed"; else ok; fi
   has "$label: names the copy" "$OUT" "$T/data/pre-update-copies/kaiju-20260101-000000-1111111.db"
   has "$label: says try again" "$OUT" "Try the update again later"
   expect "$label: stopped again before going back" \
@@ -410,6 +423,218 @@ for how in INT HUP; do
 done
 
 pictures_section
+
+# When the new version is started it writes to the database: a line to add to the fake one ("layout..." changes its
+# layout, anything else only its data), or "sql:<statement>" to run on a real SQLite file.
+new_version_writes() { # what
+  printf '%s' "$1" >"$FAKE/new_writes"
+  cat >"$FAKE/bin/systemctl" <<'SYS'
+#!/usr/bin/env bash
+echo "systemctl $*" >>"$FAKE/calls"
+if [[ "$1" == start && "$(cat "$FAKE/head")" == "$(cat "$FAKE/remote")" ]]; then
+  what="$(cat "$FAKE/new_writes")"
+  if [[ "$what" == sql:* ]]; then
+    "$REAL_NODE" --disable-warning=ExperimentalWarning -e \
+      'new (require("node:sqlite").DatabaseSync)(process.argv[1]).exec(process.argv[2])' "$KAIJU_DATA/kaiju.db" "${what#sql:}"
+  else
+    echo "$what" >>"$KAIJU_DATA/kaiju.db"
+  fi
+  [[ -f "$FAKE/leaves_journal" ]] && echo "unfinished" >"$KAIJU_DATA/kaiju.db-journal"
+  [[ -f "$FAKE/new_start_fails" ]] && exit 1
+fi
+[[ "$1" == start && -f "$FAKE/start_fails" ]] && exit 1
+exit 0
+SYS
+}
+# A real SQLite database in place of the fake one; sql_rows <file> <query> prints the rows as JSON.
+real_database() {
+  rm "$T/data/kaiju.db"
+  "$REAL_NODE" --disable-warning=ExperimentalWarning -e 'new (require("node:sqlite").DatabaseSync)(process.argv[1]).exec(process.argv[2])' \
+    "$T/data/kaiju.db" "CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT); INSERT INTO notes (text) VALUES ('before the update')"
+}
+sql_rows() {
+  "$REAL_NODE" --disable-warning=ExperimentalWarning -e 'const db = new (require("node:sqlite").DatabaseSync)(process.argv[1],
+    { readOnly: true }); console.log(JSON.stringify(db.prepare(process.argv[2]).all()))' "$1" "$2"
+}
+# Every file in the data folder before the run is still there after it.
+remember_files() { find "$T/data" -type f | sort >"$T/files-before"; }
+nothing_deleted() { # label
+  local f gone=0
+  while read -r f; do [[ -f "$f" ]] || { gone=1; bad "$1: $f was deleted"; }; done <"$T/files-before"
+  ((gone)) || ok
+  expect "$1: no unfinished file left" "$(find "$T/data" -name '.kaiju.db.restore*' | wc -l | tr -d ' ')" 0
+}
+COPY_NAME=kaiju-20260101-000000-1111111.db
+SAVED_NAME=kaiju-written-after-failed-update-20260101-000000.db
+copies_list() { (cd "$T/data/pre-update-copies" && find . -type f | sed 's|^\./||' | sort | paste -sd,); }
+no_false_claim() { # label
+  if grep -q "Your data was not changed" <<<"$OUT"; then bad "$1: says the data was not changed after the new version started"; else ok; fi
+}
+
+echo "24. the put-back version does not answer: says it needs a manual fix"
+# A step fails before the new version starts, it is interrupted while being installed, or while the data is copied.
+for how in "build fails" "interrupted while installing" "interrupted while copying"; do
+  new_env; echo all >"$FAKE/health_fails"; remember_files
+  case "$how" in
+    "build fails") touch "$FAKE/npm_fails" ;;
+    "interrupted while installing") echo INT >"$FAKE/npm_interrupted" ;;
+    *) echo INT >"$FAKE/copy_interrupted" ;;
+  esac
+  run
+  label="$how, then no answer"
+  expect "$label: exit nonzero" "$((RC != 0))" 1
+  expect "$label: old version checked out" "$(cat "$FAKE/head")" "$P"
+  expect "$label: last systemctl call is a start" "$(calls | grep '^systemctl' | tail -n 1)" "systemctl start kaiju-planner"
+  has "$label: says it does not answer" "$OUT" "but it does not answer, so"
+  has "$label: says manual fix" "$OUT" "needs a manual fix"
+  has "$label: points to the README" "$OUT" "Go back by hand"; has "$label: gives the version to use" "$OUT" "use $P as the <commit>"
+  if grep -q "put back and started\|Run the update again when\|Updated successfully\|engine stopped" <<<"$OUT"; then
+    bad "$label: must not say it runs: $OUT"
+  else ok; fi
+  # The new version never started: the data was not changed, and nothing was put in its place.
+  has "$label: says data unchanged" "$OUT" "Your data was not changed"
+  expect "$label: data unchanged" "$(cat "$T/data/kaiju.db")" "live data"
+  if [[ "$how" != "interrupted while copying" ]]; then
+    expect "$label: only the copy from before" "$(copies_list)" "$COPY_NAME"
+    has "$label: names the copy" "$OUT" "$T/data/pre-update-copies/$COPY_NAME"
+  fi
+  nothing_deleted "$label"
+  # It waited for the version put back: health was asked after going back.
+  (( $(wc -l <"$FAKE/health") >= 2 )) && ok || bad "$label: asked whether the version put back answers"
+done
+# The version put back answers only when it is asked again: it is waited for, not asked once.
+new_env; touch "$FAKE/npm_fails"
+cat >"$FAKE/bin/curl" <<'CURL'
+#!/usr/bin/env bash
+[[ "$*" == */api/health* ]] || exec cat "$FAKE/build.func"
+echo "curl $*" >>"$FAKE/health"
+(( $(wc -l <"$FAKE/health") < 3 )) && exit 7
+echo "{\"ok\":true,\"commit\":\"$(cat "$FAKE/head")\"}"
+CURL
+KAIJU_HEALTH_SECONDS=5; run; KAIJU_HEALTH_SECONDS=1
+has "answers late: waited and says put back and started" "$OUT" "previous version was put back and started"
+expect "answers late: asked three times" "$(wc -l <"$FAKE/health" | tr -d ' ')" 3
+# It answers, but with another version: that is not the version put back.
+new_env; touch "$FAKE/npm_fails"
+cat >"$FAKE/bin/curl" <<'CURL'
+#!/usr/bin/env bash
+[[ "$*" == */api/health* ]] || exec cat "$FAKE/build.func"
+echo "curl $*" >>"$FAKE/health"
+echo '{"ok":true,"commit":"3333333333333333333333333333333333333333"}'
+CURL
+run
+has "another version answers: manual fix" "$OUT" "but it does not answer, so"; has "another version answers: says manual fix" "$OUT" "needs a manual fix"
+
+echo "25. the new version started and changed the database: the live database is kept and the copy is put back"
+for how in "does not answer" "interrupted while waiting" "start fails"; do
+  new_env; new_version_writes "layout: a new table"
+  mkdir "$T/data/pre-update-copies"; echo "older" >"$T/data/pre-update-copies/$SAVED_NAME"; remember_files
+  case "$how" in
+    "does not answer") touch "$FAKE/health_fails" ;;
+    "interrupted while waiting") echo INT >"$FAKE/health_interrupted" ;;
+    *) touch "$FAKE/new_start_fails" ;; # it writes to the database, then fails to start
+  esac
+  run
+  label="layout changed, $how"
+  saved="$T/data/pre-update-copies/${SAVED_NAME%.db}-2.db"; copy="$T/data/pre-update-copies/$COPY_NAME"
+  expect "$label: exit nonzero" "$((RC != 0))" 1
+  expect "$label: old version checked out" "$(cat "$FAKE/head")" "$P"
+  expect "$label: last systemctl call is a start" "$(calls | grep '^systemctl' | tail -n 1)" "systemctl start kaiju-planner"
+  expect "$label: the copy from before is the live database again" "$(cat "$T/data/kaiju.db")" "live data"
+  expect "$label: the live database is saved" "$(cat "$saved")" "live data
+layout: a new table"
+  expect "$label: an earlier saved file is not overwritten" "$(cat "$T/data/pre-update-copies/$SAVED_NAME")" "older"
+  expect "$label: the copy from before is unchanged" "$(cat "$copy")" "live data"
+  expect "$label: files in pre-update-copies" "$(copies_list)" "$COPY_NAME,${SAVED_NAME%.db}-2.db,$SAVED_NAME"
+  nothing_deleted "$label"
+  has "$label: saved as the app user" "$(calls)" "runuser -u $(id -un) -- cp --no-clobber --no-dereference $T/data/kaiju.db $saved"
+  has "$label: put back as the app user" "$(calls)" "runuser -u $(id -un) -- mv -f -T $T/data/.kaiju.db.restore"
+  has "$label: layout read as the app user" "$(calls)" "runuser -u $(id -un) -- node"
+  expect "$label: nothing chowned" "$(count chown)" 0
+  (( $(line "git reset --hard $P") < $(line 'runuser .* mv -f -T') &&
+    $(line 'runuser .* mv -f -T') < $(calls | grep -n 'systemctl start' | tail -n 1 | cut -d: -f1) )) && ok \
+    || bad "$label: the copy is put back after going back to the old version and before starting it"
+  has "$label: says the copy was put back" "$OUT" "so the copy from before the update ($copy) was put back"
+  has "$label: says where the live database is" "$OUT" "your data as the new version left it is saved in $saved"
+  has "$label: says the previous version runs" "$OUT" "put back and started"
+  no_false_claim "$label"
+done
+# The previous version does not answer either: the copy is still put back, and the message says both.
+new_env; new_version_writes "layout: a new table"; echo all >"$FAKE/health_fails"; remember_files; run
+saved="$T/data/pre-update-copies/$SAVED_NAME"
+expect "layout changed, nothing answers: copy put back" "$(cat "$T/data/kaiju.db")" "live data"
+expect "layout changed, nothing answers: live database saved" "$(tail -n 1 "$saved")" "layout: a new table"
+has "layout changed, nothing answers: manual fix" "$OUT" "needs a manual fix"
+has "layout changed, nothing answers: says where" "$OUT" "is saved in $saved"
+nothing_deleted "layout changed, nothing answers"; no_false_claim "layout changed, nothing answers"
+# A real SQLite database that the new version gave another column.
+new_env; real_database; new_version_writes "sql:ALTER TABLE notes ADD COLUMN done INTEGER; INSERT INTO notes (text) VALUES ('after')"
+touch "$FAKE/health_fails"; remember_files; run
+saved="$T/data/pre-update-copies/$SAVED_NAME"
+expect "real database, new column: the copy from before is back" "$(sql_rows "$T/data/kaiju.db" 'SELECT * FROM notes')" \
+  '[{"id":1,"text":"before the update"}]'
+expect "real database, new column: the saved one has what the new version wrote" "$(sql_rows "$saved" 'SELECT text, done FROM notes')" \
+  '[{"text":"before the update","done":null},{"text":"after","done":null}]'
+has "real database, new column: says put back" "$OUT" "was put back"; nothing_deleted "real database, new column"
+# SQLite left an unfinished journal beside the database: the copy is not put back over it.
+new_env; new_version_writes "layout: a new table"; touch "$FAKE/health_fails" "$FAKE/leaves_journal"; remember_files; run
+expect "journal left: the live database is kept" "$(tail -n 1 "$T/data/kaiju.db")" "layout: a new table"
+expect "journal left: the journal is kept" "$(cat "$T/data/kaiju.db-journal")" "unfinished"
+expect "journal left: only the copy from before" "$(copies_list)" "$COPY_NAME"
+has "journal left: says it could not be put back" "$OUT" "could not be put back, so your data was kept as the new version left it"
+has "journal left: names the copy" "$OUT" "$T/data/pre-update-copies/$COPY_NAME"
+nothing_deleted "journal left"; no_false_claim "journal left"
+# The previous version cannot be built: the database is left alone.
+new_env; new_version_writes "layout: a new table"; touch "$FAKE/health_fails"
+cat >"$FAKE/bin/npm" <<'NPM'
+#!/usr/bin/env bash
+echo "npm $*" >>"$FAKE/calls"
+# Only the previous version fails to build.
+[[ "$(cat "$FAKE/head")" == "$(cat "$FAKE/remote")" ]]
+NPM
+remember_files; run
+expect "previous version not built: database left alone" "$(tail -n 1 "$T/data/kaiju.db")" "layout: a new table"
+expect "previous version not built: only the copy from before" "$(copies_list)" "$COPY_NAME"
+has "previous version not built: manual fix" "$OUT" "could not be put back, so Kaiju Planner may not run"
+nothing_deleted "previous version not built"; no_false_claim "previous version not built"
+
+echo "26. the new version started without changing the database: data kept, no false claim"
+for how in "does not answer" "interrupted while waiting"; do
+  new_env; new_version_writes "a note written by the new version"; remember_files
+  if [[ "$how" == "does not answer" ]]; then touch "$FAKE/health_fails"; else echo INT >"$FAKE/health_interrupted"; fi
+  run
+  label="data written, $how"
+  expect "$label: exit nonzero" "$((RC != 0))" 1
+  expect "$label: old version checked out" "$(cat "$FAKE/head")" "$P"
+  expect "$label: the live database is kept" "$(cat "$T/data/kaiju.db")" "live data
+a note written by the new version"
+  expect "$label: only the copy from before" "$(copies_list)" "$COPY_NAME"
+  expect "$label: the copy from before is unchanged" "$(cat "$T/data/pre-update-copies/$COPY_NAME")" "live data"
+  nothing_deleted "$label"
+  expect "$label: layout read twice as the app user" "$(count "runuser -u $(id -un) -- node")" 2
+  expect "$label: nothing moved" "$(count 'mv -f -T')" 0
+  has "$label: says the data was kept" "$OUT" "Your data was kept as it is, with anything the new version saved to it"
+  has "$label: names the copy" "$OUT" "A copy of it from before the update is in $T/data/pre-update-copies/$COPY_NAME"
+  has "$label: says the previous version runs" "$OUT" "put back and started"
+  if grep -q "was put back)\|is saved in" <<<"$OUT"; then bad "$label: says a copy was put back: $OUT"; else ok; fi
+  no_false_claim "$label"
+done
+# The new version started but did not write to the database at all: not even read, still no claim it was not changed.
+new_env; touch "$FAKE/health_fails"; remember_files; run
+has "not written: says kept" "$OUT" "Your data was kept as it is"; no_false_claim "not written"
+expect "not written: layout not read" "$(count node)" 0; nothing_deleted "not written"
+# A real SQLite database that the new version only added a row to.
+new_env; real_database; new_version_writes "sql:INSERT INTO notes (text) VALUES ('after')"; touch "$FAKE/health_fails"; run
+expect "real database, new row: kept as it is" "$(sql_rows "$T/data/kaiju.db" 'SELECT text FROM notes')" \
+  '[{"text":"before the update"},{"text":"after"}]'
+expect "real database, new row: only the copy from before" "$(copies_list)" "$COPY_NAME"
+has "real database, new row: says kept" "$OUT" "Your data was kept as it is"; no_false_claim "real database, new row"
+# The layout cannot be read: the database is kept as it is, and the message says it could not be checked.
+new_env; new_version_writes "layout: a new table"; touch "$FAKE/health_fails" "$FAKE/node_fails"; remember_files; run
+expect "layout unreadable: the live database is kept" "$(tail -n 1 "$T/data/kaiju.db")" "layout: a new table"
+expect "layout unreadable: only the copy from before" "$(copies_list)" "$COPY_NAME"
+has "layout unreadable: says it could not be checked" "$OUT" "may have changed it, and that could not be checked"
+nothing_deleted "layout unreadable"; no_false_claim "layout unreadable"
 
 echo "passed: $PASS  failed: $FAIL"
 [[ $FAIL -eq 0 ]]

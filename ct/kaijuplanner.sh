@@ -141,22 +141,101 @@ planner_answers() { # commit
   done
 }
 
-# What to tell the user about their data after an update that did not finish.
-data_note() { # copy
-  printf 'Your data was not changed.'
-  [[ -z "$1" ]] || printf ' A copy of it from before the update is in %s.' "$1"
+# Which file is there now (inode, size and last change), without reading it or following a link: "none" when there is
+# none. Taken just before the new version starts, it tells whether the new version wrote to the database at all.
+file_state() { # path
+  stat -c '%i %s %y' -- "$1" 2>/dev/null || printf none
 }
 
-# After an update that did not finish: puts the previous version back, starts the app whether or not that worked, says
-# in plain words where things stand, and ends the script. It never touches the data folder or the copy.
-# why: "failed" (a step failed, the app is stopped), "no_answer" (the new version was started and did not answer) or
-# "interrupted". For the last two the app may be running, so it is stopped first.
+# A short fingerprint of a database's layout (its tables and columns, not the data), read as the app user, as
+# schema_fingerprint in deploy/remote-update.sh does. Prints "unreadable" when it cannot be read.
+layout_fingerprint() { # file app_user
+  local out
+  out="$(runuser -u "$2" -- node --disable-warning=ExperimentalWarning -e '
+    const { DatabaseSync } = require("node:sqlite"); const { createHash } = require("node:crypto");
+    const db = new DatabaseSync(process.argv[1], { readOnly: true });
+    const rows = db.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name").all();
+    console.log(createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 16));
+  ' "$1" 2>/dev/null)" || out=""
+  if [[ "$out" =~ ^[0-9a-f]{16}$ ]]; then printf '%s' "$out"; else printf unreadable; fi
+}
+
+# How the new version, once started, left the database: "untouched" (not written at all), "written" (same layout),
+# "changed" (another layout) or "unknown" (could not be read). The copy made before the update is the database exactly
+# as it was when the new version started (the app was stopped in between), so its layout is the one from before.
+data_after_start() { # data_dir app_user
+  local db="$1/kaiju.db" before after
+  if [[ "$(file_state "$db")" == "$UPDATE_DB_STATE" ]]; then echo untouched; return 0; fi
+  if [[ -z "$UPDATE_COPY" ]]; then echo written; return 0; fi # no database before the update: nothing to go back to
+  if [[ -n "$(data_paths_problem "$1" "$2")" ]]; then echo unknown; return 0; fi
+  before="$(layout_fingerprint "$UPDATE_COPY" "$2")"
+  if [[ -e "$db" ]]; then after="$(layout_fingerprint "$db" "$2")"; else after=none; fi
+  if [[ "$before" == unreadable || "$after" == unreadable ]]; then echo unknown
+  elif [[ "$before" == "$after" ]]; then echo written
+  else echo changed; fi
+}
+
+# After the new version changed the database layout: saves the live database, as the app user, beside the copies as
+# kaiju-written-after-failed-update-<time>.db (never over an existing file), then puts the copy from before the update
+# in its place. Sets UPDATE_KEPT to the saved file. Deletes nothing but its own unfinished file; fails, leaving the live
+# database as it is, when anything is not what it should be (also when SQLite left a journal beside it).
+put_copy_back() { # data_dir app_user copy
+  local dir="$1" user="$2" copy="$3" db="$1/kaiju.db" copies="$1/pre-update-copies" tmp="$1/.kaiju.db.restore.$$"
+  local stamp kept side n=2
+  [[ -z "$(data_paths_problem "$dir" "$user")" && -d "$copies" && -f "$copy" && ! -L "$copy" ]] || return 1
+  for side in "$db-journal" "$db-wal" "$db-shm" "$tmp"; do
+    if [[ -e "$side" || -L "$side" ]]; then return 1; fi
+  done
+  if [[ -e "$db" ]]; then
+    stamp="$(date +%Y%m%d-%H%M%S)"; kept="$copies/kaiju-written-after-failed-update-$stamp.db"
+    while [[ -e "$kept" || -L "$kept" ]]; do
+      kept="$copies/kaiju-written-after-failed-update-$stamp-$n.db"; n=$((n + 1))
+    done
+    runuser -u "$user" -- cp --no-clobber --no-dereference "$db" "$kept" || return 1
+    [[ -f "$kept" && ! -L "$kept" ]] || return 1
+    UPDATE_KEPT="$kept"
+  fi
+  if runuser -u "$user" -- cp --no-clobber --no-dereference "$copy" "$tmp" && [[ -f "$tmp" && ! -L "$tmp" ]] &&
+    runuser -u "$user" -- mv -f -T "$tmp" "$db"; then
+    return 0
+  fi
+  runuser -u "$user" -- rm -f "$tmp" || true
+  return 1
+}
+
+# What to tell the user about their data after an update that did not finish. It says "not changed" only when the new
+# version never started.
+data_note() {
+  local saved=""
+  [[ -z "$UPDATE_COPY" ]] || saved=" A copy of it from before the update is in $UPDATE_COPY."
+  if [[ "$UPDATE_STARTED" != yes ]]; then
+    printf 'Your data was not changed.%s' "$saved"
+    return 0
+  fi
+  case "$UPDATE_DATA" in
+    put_back)
+      printf 'The new version had changed how your data is stored, so the copy from before the update (%s) was put back. Anything saved after the update started is not in %s now: your data as the new version left it is saved in %s.' "$UPDATE_COPY" "$APP" "$UPDATE_KEPT" ;;
+    changed | not_put_back)
+      printf 'The new version had changed how your data is stored, and the copy from before the update could not be put back, so your data was kept as the new version left it.%s' "$saved"
+      if [[ -n "$UPDATE_KEPT" ]]; then printf ' It is also saved in %s.' "$UPDATE_KEPT"; fi ;;
+    unknown)
+      printf 'Your data was kept as it is, but the new version may have changed it, and that could not be checked.%s' "$saved" ;;
+    *)
+      printf 'Your data was kept as it is, with anything the new version saved to it.%s' "$saved" ;;
+  esac
+}
+
+# After an update that did not finish: puts the previous version back, starts the app whether or not that worked, waits
+# for it to answer, says in plain words where things stand, and ends the script.
+# why: "failed" (a step failed before the new version started, the app is stopped), "no_answer" (the new version was
+# started and did not answer) or "interrupted". For the last two the app may be running, so it is stopped first.
+# The data folder is only touched when the new version had started and changed the database layout: then the live
+# database is saved beside the copies and the copy from before the update is put back, before the previous version starts.
 put_previous_version_back() { # commit copy [why]
-  local previous="$1" why="${3:-failed}" restored=yes started=yes answers=yes what data
+  local previous="$1" why="${3:-failed}" restored=yes started=yes answers=yes stopped=yes what either="" traps
   local manual="in the README, follow \"Go back by hand\" and use $previous as the <commit>."
-  data="$(data_note "$2")"
   case "$why" in
-    no_answer) what="The new version did not start" ;;
+    no_answer) what="The new version did not start" either=" either" ;;
     interrupted) what="The update was interrupted" ;;
     *) what="The update did not work" ;;
   esac
@@ -166,21 +245,40 @@ put_previous_version_back() { # commit copy [why]
   else
     msg_info "$what. Putting the previous version back"
   fi
-  if [[ "$why" != failed ]]; then systemctl stop kaiju-planner || true; fi
-  if install_version "$previous"; then UPDATE_CODE_CHANGED=no; else restored=no; fi
+  if [[ "$why" != failed ]]; then systemctl stop kaiju-planner || stopped=no; fi
+  if [[ "$UPDATE_STARTED" == yes && -z "$UPDATE_DATA" ]]; then
+    UPDATE_DATA="$(data_after_start "$UPDATE_DATA_DIR" "$UPDATE_APP_USER")"
+  fi
+  if install_version "$previous"; then
+    if [[ "$UPDATE_DATA" == changed ]]; then
+      # A few quick steps that must not be cut in half by a signal.
+      traps="$(trap -p INT TERM HUP)"
+      trap '' INT TERM HUP
+      if [[ "$stopped" == yes ]] && put_copy_back "$UPDATE_DATA_DIR" "$UPDATE_APP_USER" "$UPDATE_COPY"; then
+        UPDATE_DATA=put_back
+      else
+        UPDATE_DATA=not_put_back
+      fi
+      trap - INT TERM HUP
+      eval "$traps"
+    fi
+    UPDATE_CODE_CHANGED=no
+  else
+    restored=no
+  fi
   systemctl start kaiju-planner || started=no
-  if [[ "$why" == no_answer && "$restored" == yes && "$started" == yes ]]; then
+  if [[ "$restored" == yes && "$started" == yes ]]; then
     planner_answers "$previous" || answers=no
   fi
 
   if [[ "$restored" == no ]]; then
-    msg_error "$what, and the previous version could not be put back, so ${APP} may not run. It needs a manual fix: $manual $data"
+    msg_error "$what, and the previous version could not be put back, so ${APP} may not run. It needs a manual fix: $manual $(data_note)"
   elif [[ "$started" == no ]]; then
-    msg_error "$what. The previous version was put back, but ${APP} could not be started. It needs a manual fix: restart the container, and if it still does not open, $manual $data"
+    msg_error "$what. The previous version was put back, but ${APP} could not be started. It needs a manual fix: restart the container, and if it still does not open, $manual $(data_note)"
   elif [[ "$answers" == no ]]; then
-    msg_error "$what. The previous version was put back, but it does not answer either, so ${APP} may not run. It needs a manual fix: restart the container, and if it still does not open, $manual $data"
+    msg_error "$what. The previous version was put back, but it does not answer$either, so ${APP} may not run. It needs a manual fix: restart the container, and if it still does not open, $manual $(data_note)"
   else
-    msg_error "$what, so the previous version was put back and started. $data Try the update again later. If it keeps failing, see \"Update\" in the README."
+    msg_error "$what, so the previous version was put back and started. $(data_note) Try the update again later. If it keeps failing, see \"Update\" in the README."
   fi
   exit 1
 }
@@ -200,10 +298,12 @@ update_interrupted() { # signal
   if [[ "$UPDATE_CODE_CHANGED" == yes ]]; then
     put_previous_version_back "$UPDATE_PREVIOUS" "$UPDATE_COPY" interrupted
   fi
-  if systemctl start kaiju-planner; then
-    msg_error "The update was interrupted. ${APP} is on the version you had before and was started again. $(data_note "$UPDATE_COPY") Run the update again when you are ready."
+  if ! systemctl start kaiju-planner; then
+    msg_error "The update was interrupted, and ${APP} could not be started. It needs a manual fix: restart the container, and if it still does not open, see \"Update\" in the README. $(data_note)"
+  elif ! planner_answers "$UPDATE_PREVIOUS"; then
+    msg_error "The update was interrupted. ${APP} is on the version you had before and was started again, but it does not answer, so it may not run. It needs a manual fix: restart the container, and if it still does not open, in the README, follow \"Go back by hand\" and use $UPDATE_PREVIOUS as the <commit>. $(data_note)"
   else
-    msg_error "The update was interrupted, and ${APP} could not be started. It needs a manual fix: restart the container, and if it still does not open, see \"Update\" in the README. $(data_note "$UPDATE_COPY")"
+    msg_error "The update was interrupted. ${APP} is on the version you had before and was started again. $(data_note) Run the update again when you are ready."
   fi
   exit 1
 }
@@ -247,7 +347,11 @@ function update_script() {
   fi
 
   # From here until the new version answers, an interrupted update must not leave the app stopped.
-  UPDATE_PREVIOUS="" UPDATE_COPY="" UPDATE_CODE_CHANGED=no
+  # UPDATE_STARTED: whether the new version was started (and may have written to the database); UPDATE_DATA: how it
+  # left the database once that has been checked, then whether the copy from before the update was put back.
+  previous="$(git rev-parse HEAD)"
+  UPDATE_PREVIOUS="$previous" UPDATE_COPY="" UPDATE_CODE_CHANGED=no UPDATE_STARTED=no UPDATE_DB_STATE=""
+  UPDATE_DATA="" UPDATE_KEPT="" UPDATE_DATA_DIR="$data_dir" UPDATE_APP_USER="$app_user"
   engine_traps="$(trap -p INT TERM HUP)"
   # shellcheck disable=SC2064  # the signal name is meant to be filled in now
   for signal in INT TERM HUP; do trap "update_interrupted $signal" "$signal"; done
@@ -272,8 +376,7 @@ function update_script() {
   UPDATE_COPY="$copy"
 
   msg_info "Updating ${APP}"
-  previous="$(git rev-parse HEAD)"
-  UPDATE_PREVIOUS="$previous" UPDATE_CODE_CHANGED=yes
+  UPDATE_CODE_CHANGED=yes
   if ! install_version FETCH_HEAD; then
     put_previous_version_back "$previous" "$copy"
   fi
@@ -281,6 +384,8 @@ function update_script() {
 
   msg_info "Starting ${APP}"
   new="$(git rev-parse HEAD)"
+  # Note which database file is there before the new version can write to it.
+  UPDATE_DB_STATE="$(file_state "$data_dir/kaiju.db")" UPDATE_STARTED=yes
   if ! { systemctl start kaiju-planner && planner_answers "$new"; }; then
     put_previous_version_back "$previous" "$copy" no_answer
   fi
