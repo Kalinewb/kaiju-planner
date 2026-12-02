@@ -10,6 +10,8 @@ import type { AnswerFn, Question } from './question-card.tsx';
 import { toast } from './toast.tsx';
 import { Button, Card, LinkButton, LoadState, PageHeader, cx, fmtDate, useUnsaved } from './ui.tsx';
 import { useProject } from './App.tsx';
+import { MoreLinks, useAttention } from './place-links.tsx';
+import { PLACE_LINKS, needsRow } from './places.ts';
 
 export const CHAT_INTRO = 'Messages between you and Claude Code. Claude reads them the next time it checks in. To brainstorm with the built-in assistant, use Planning Assistant.';
 export const NOT_SENT = 'Not sent. Check your connection, then press Send again.';
@@ -96,7 +98,8 @@ export function ChatOff() {
 }
 
 export function ChatPage() {
-  const { project } = useProject();
+  const { project, expState } = useProject();
+  const attn = useAttention();
   const pid = project.id;
   const [view, setView] = useState<ChatView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -173,11 +176,14 @@ export function ChatPage() {
     finally { setOlder(false); }
   }
 
-  if (!view) return <><PageHeader title="Chat" help={CHAT_INTRO} /><LoadState error={error} onRetry={load} /></>;
-  if (view.state === 'off') return <><PageHeader title="Chat" /><ChatOff /></>;
+  // With Four places on, the way to Needs you is always here, whether or not the conversation or the numbers could be read.
+  const needsLink = typeof expState === 'object' && expState.four_places === true && <div className="mb-4"><MoreLinks pid={pid} links={PLACE_LINKS.chat} badges={{ needs: needsRow(attn).badge }} /></div>;
+  if (!view) return <><PageHeader title="Chat" help={CHAT_INTRO} />{needsLink}<LoadState error={error} onRetry={load} /></>;
+  if (view.state === 'off') return <><PageHeader title="Chat" />{needsLink}<ChatOff /></>;
   return (
     <>
       <PageHeader title="Chat" help={CHAT_INTRO} />
+      {needsLink}
       {error && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">The latest messages could not be read. {error} They load again in a minute, or <button type="button" className="underline" onClick={load}>try again now</button>.</div>}
       <div className="space-y-3" aria-live="polite">
         {view.has_more && <div className="text-center"><Button className="min-h-11" disabled={older} onClick={showEarlier}>Show earlier messages</Button></div>}
@@ -187,7 +193,7 @@ export function ChatPage() {
           : <QuestionCard key={`${e.decision_id}-${e.type}-${e.at}`} entry={e} pid={pid} busy={working === e.decision_id} onAnswer={answer} />)}
         <div ref={end} />
       </div>
-      <form className="sticky bottom-0 mt-4 border-t border-line bg-bg pb-2 pt-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <form className="sticky bottom-0 !bottom-[var(--places-bar,0px)] mt-4 border-t border-line bg-bg pb-2 pt-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <label className="mb-1 block text-sm font-medium" htmlFor="chat-message">Message to Claude Code</label>
         <textarea id="chat-message" className="min-h-20 w-full" value={text} onChange={(e) => { setText(e.target.value); setNotSent(false); }} />
         <div className="mt-2 flex flex-wrap items-center gap-3">

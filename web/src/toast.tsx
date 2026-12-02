@@ -45,7 +45,7 @@ export function ToastHost() {
   const lift = useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => barHeight);
   // Reversed around one list: when errors pile up past the top of the screen, it scrolls and starts at the newest.
   return (
-    <div className="pointer-events-none fixed bottom-3 left-3 z-[60] flex max-h-[calc(100dvh-1.5rem)] max-w-[min(24.5rem,calc(100vw-1.5rem))] flex-col-reverse overflow-y-auto p-1" aria-live="polite"
+    <div className="pointer-events-none fixed bottom-3 left-3 z-[60] mb-[var(--places-bar,0px)] flex max-h-[calc(100dvh-1.5rem)] max-w-[min(24.5rem,calc(100vw-1.5rem))] flex-col-reverse overflow-y-auto p-1" aria-live="polite"
       style={lift ? { bottom: `calc(${lift}px + 1.5rem)`, maxHeight: `calc(100dvh - ${lift}px - 3rem)` } : undefined}>
       <div className="flex flex-col gap-2">
       {list.map((t) => (

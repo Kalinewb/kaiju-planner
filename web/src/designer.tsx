@@ -490,7 +490,7 @@ export function DesignPage() {
         </div>))}
       {heldPages}
       {errorBox}
-      {msg && !err && <div role="status" className="fixed bottom-4 right-4 z-40 max-w-sm rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok shadow-lg">{msg}</div>}
+      {msg && !err && <div role="status" className="fixed bottom-4 right-4 z-40 mb-[var(--places-bar,0px)] max-w-sm rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok shadow-lg">{msg}</div>}
 
       {/* workspace: the preview on the left, outline and properties on the right. Each scrolls by itself, so the page does not. */}
       <div className="grid gap-3 lg:h-[calc(100vh-23rem)] lg:min-h-[480px] lg:grid-cols-[minmax(0,1fr)_360px]">

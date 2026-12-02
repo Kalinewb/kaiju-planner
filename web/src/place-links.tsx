@@ -1,8 +1,13 @@
+import { createContext, useContext } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
-import type { Experimental } from './api.ts';
+import type { Attention, Experimental } from './api.ts';
 import type { ProjectCtx } from './App.tsx';
 import { visiblePlaceLinks } from './places.ts';
 import type { PlaceLink } from './places.ts';
+
+/** What waits for you, as the Shell read it for the menu. null while it loads or when it could not be read. */
+export const AttentionContext = createContext<Attention | null | undefined>(null);
+export const useAttention = () => useContext(AttentionContext);
 
 /**
  * A list of the pages a place links to: the name, one plain sentence, and a number when there is one.

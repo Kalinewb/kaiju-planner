@@ -215,7 +215,19 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long.
+
+### Four places
+
+Switch on **Four places** in **Settings → Experimental** and each project is shown as four places instead of a long list of pages. It is off until you switch it on, and switching it off brings the old menu back at once. Nothing is deleted or moved: every page keeps its address.
+
+- **Chat** is where your AI team's questions and messages are, with a **Needs you** link always at the top. With Chat off, the first place is **Needs you** itself.
+- **Progress** shows what is being built, what comes next and what is done, in a line per feature. **Features**, the **Roadmap**, the **Tasks** board, the **AI team** page (if it is on) and the old **Dashboard** are linked at the bottom.
+- **Issues** is the page you know.
+- **Project** says what the project is, shows its parts, and links everything else: Definition, Decisions, Documentation, Screenshots, Test checklists, Dependencies, Technical debt, Change history and the Planning assistant.
+- On a computer the menu on the left reads **Overview, My projects, Trash, Settings**, then the project's name and its four places. On a phone the same menu opens with ☰, and a **bar along the bottom** has the four places, with the numbers of things waiting. The bar hides while you type, so it never covers the keyboard.
+- The numbers on **Chat** (or **Needs you**) and **Issues** are things waiting for you. If a number cannot be read, the place is still there, without it.
+- While this is experimental, **Progress** is a new page and the **Dashboard** stays, linked from Progress. If Four places stays, Progress will take the Dashboard's place.
 
 ### Read first
 

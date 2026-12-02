@@ -2,6 +2,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
+import './index.css';
 import { BrowserRouter } from './router.tsx';
 import { App } from './App.tsx';
 import { ErrorBoundary } from './error-screen.tsx';

@@ -10,8 +10,11 @@ import { Overview, Projects, NewProject, ProjectDashboard, Definition } from './
 import { ChatPage, chatBadge } from './chat.tsx';
 import { ProgressPage } from './progress-page.tsx';
 import { ProjectPage } from './project-page.tsx';
-import { projectHome } from './places.ts';
+import { placeLinks, projectHome } from './places.ts';
 import type { ExpState } from './places.ts';
+import { ProjectNav } from './project-nav.tsx';
+import { PlacesBar } from './places-bar.tsx';
+import { AttentionContext } from './place-links.tsx';
 import { CommandPalette } from './palette.tsx';
 import { ScopeContext } from './scope.tsx';
 import { ToastHost, toast } from './toast.tsx';
@@ -173,6 +176,9 @@ function Shell() {
   const chatOn = experimental.data?.chat === true;
   const chat = useAsync(() => (pid && chatOn ? api.chat(pid) : Promise.resolve(null)), [pid, chatOn, loc.pathname]);
   const chatCount = chatBadge(chat.data);
+  // Four places (Settings → Experimental): the sidebar and the bar on a phone show the four places and nothing else of the project.
+  const fourPlaces = experimental.data?.four_places === true;
+  const places = placeLinks(pid ?? '', experimental.data, attn.data, chat.data ? { unread: chat.data.unread } : null);
   // An answer given in a panel changes neither the project nor the page, so the menu numbers are read again on this signal.
   const readAgain = useRef<() => void>(() => {});
   readAgain.current = () => { attn.reload(); if (chatOn) chat.reload(); };
@@ -224,7 +230,7 @@ function Shell() {
           <NavLink to="/trash" className={linkCls}>Trash</NavLink>
           <NavLink to="/settings" className={linkCls}>Settings</NavLink>
         </nav>
-        {pid && project.data && (
+        {pid && project.data && (fourPlaces ? <ProjectNav title={project.data.entity.title} items={places} pathname={loc.pathname} /> : (
           <nav className="mt-5 space-y-0.5 border-t border-line pt-4" aria-label="Project">
             <div className="mb-1 break-words px-3 text-sm font-semibold text-muted">{project.data.entity.title}</div>
             {chatOn && <NavLink to={`/p/${pid}/chat`} className={linkCls}><span className="flex items-center justify-between">Chat{chatCount && <span className="rounded-full bg-accent-soft px-2 text-xs text-accent">{chatCount}</span>}</span></NavLink>}
@@ -251,7 +257,7 @@ function Shell() {
               ))}
             </details>
           </nav>
-        )}
+        ))}
         <div className="mt-auto flex shrink-0 flex-col gap-1 border-t border-line pt-2 sm:hidden">
           <Button variant="ghost" className="min-h-11 !justify-start" onClick={theme.flip}>{theme.label}</Button>
           <Button variant="ghost" className="min-h-11 !justify-start" onClick={logOut}>Log out</Button>
@@ -277,9 +283,12 @@ function Shell() {
             <Button variant="ghost" onClick={theme.flip}>{theme.label}</Button>
             <Button variant="ghost" onClick={logOut}>Log out</Button></div>
         </header>
-        <main id="main" tabIndex={-1} className="mx-auto max-w-6xl p-4 outline-none md:p-8">
-          <Outlet context={{ project: project.data?.entity, reload: project.reload, error: project.error, errorStatus: project.errorStatus, expState }} />
+        <main id="main" tabIndex={-1} className="mx-auto max-w-6xl p-4 pb-[calc(1rem+var(--places-bar,0px))] outline-none md:p-8">
+          <AttentionContext.Provider value={attn.data}>
+            <Outlet context={{ project: project.data?.entity, reload: project.reload, error: project.error, errorStatus: project.errorStatus, expState }} />
+          </AttentionContext.Provider>
         </main>
+        {pid && project.data && fourPlaces && <PlacesBar items={places} pathname={loc.pathname} />}
       </div>
       {/* Last on the page: Tab goes to the question that comes last, so this one keeps it over Quick add or a picture. */}
       {/* The phone menu gets out of the way, so that "Keep editing" shows the form again. */}

@@ -61,6 +61,9 @@ export function activePlace(pathname: string): PlaceId {
 
 export interface PlaceItem { id: PlaceId | 'needs'; to: string; label: string; badge?: number }
 
+/** Whether a link of placeLinks is the place the person is in. With Chat off, 'Needs you' stands where Chat would. */
+export const isCurrentPlace = (item: Pick<PlaceItem, 'id'>, current: PlaceId): boolean => (item.id === 'needs' ? 'chat' : item.id) === current;
+
 type ChatSeen = { unread: number } | null | undefined;
 const count = (n: number | undefined) => (n && n > 0 ? n : undefined);
 
