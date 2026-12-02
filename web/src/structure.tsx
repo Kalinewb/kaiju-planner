@@ -281,14 +281,14 @@ export function Structure() {
   if (!d.loaded || !links.data) return <LoadState error={d.error ?? links.error} onRetry={() => { d.reload(); links.reload(); }} />;
   return (
     <>
-      <PageHeader title="Structure" help="The building blocks of your project, nested as deeply as you need: for example a plugin, its subplugins, and their addons and integrations. Open one to see only its own features, tasks and roadmap."
-        actions={<Button variant="primary" onClick={() => setDrawer({ initial: { type: 'Plugin' } })}>Add top-level component</Button>} />
+      <PageHeader title="Structure" help="The building blocks of your project, nested as deeply as you need: for example an app, its screens, and the services it talks to. Open one to see only its own features, tasks and roadmap."
+        actions={<Button variant="primary" onClick={() => setDrawer({ initial: {} })}>Add top-level component</Button>} />
       <Tabs label="View" idBase={viewId} value={view} onChange={setViewP} items={[{ value: 'tree', label: 'Tree' }, { value: 'table', label: 'Table' }, { value: 'map', label: 'Map' }]}
         className="mb-3 flex items-center gap-1 rounded-lg bg-sunken p-1 w-fit"
         tabClass={(on) => cx('rounded-md px-3 py-1 text-sm', segmentClass(on))} />
       <div role="tabpanel" id={tabPanelId(viewId)} aria-labelledby={tabId(viewId, view)}>
       {err && <PageError text={err} className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad" />}
-      {d.P.length === 0 && <Empty>Nothing here yet. Add your first component, for example a plugin. You can then add subplugins, addons or integrations inside it.</Empty>}
+      {d.P.length === 0 && <Empty>Nothing here yet. Add your first component, for example an app. You can then add screens, services or libraries inside it.</Empty>}
       {d.P.length > 0 && view === 'tree' && (
         <>
           <Card className="!p-2">
@@ -424,7 +424,7 @@ export function NodeOverview() {
   const ids = new Set([node.id, ...(inside ? descendantIds(parts, node.id) : [])]);
   const feats = features.filter((f) => f.status !== 'Rejected' && ids.has(f.data.part_id)).slice(0, 6);
   const details = KINDS.part.fields.filter((f) => ['description', 'purpose', 'responsibilities', 'notes'].includes(f.key) && (node.data[f.key] ?? '').trim());
-  const quick = ['Subplugin', 'Addon', 'Integration', 'Module'].filter((x) => PART_TYPES.includes(x));
+  const quick = ['Module', 'Screen', 'Service', 'Library'].filter((x) => PART_TYPES.includes(x));
   return (
     <>
       <QuickAdd className="mb-4" partId={node.id} />

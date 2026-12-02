@@ -28,7 +28,7 @@ export interface KindDef {
   fields: Field[];
 }
 
-export const PART_TYPES = ['Plugin', 'Subplugin', 'Integration', 'Addon', 'Module', 'Library', 'Group'];
+export const PART_TYPES = ['Module', 'Screen', 'Service', 'Library', 'Integration', 'Group', 'Plugin', 'Subplugin', 'Addon'];
 const INSTALL_STATES = ['Not set', 'Not installed', 'Installed', 'Installed and pinned', 'Local copy only'];
 const PRIORITIES = ['Not set', 'Low', 'Medium', 'High', 'Critical'];
 const COMPLEXITY = ['Not estimated', 'Small', 'Medium', 'Large', 'Very large'];
@@ -85,11 +85,11 @@ export const KINDS: Record<string, KindDef> = {
   },
   part: {
     kind: 'part', label: 'Component', plural: 'Structure', titleField: 'name', approvable: true,
-    help: 'A building block of the project. It can contain other building blocks, for example a plugin containing subplugins, addons and integrations.',
+    help: 'A building block of the project. It can contain other building blocks, for example an app containing screens, services and libraries.',
     statuses: PART_STATUSES,
     fields: [
       t('name', 'Name'),
-      { key: 'type', label: 'What kind of thing is it?', type: 'text', suggestions: PART_TYPES, help: 'For example Plugin, Subplugin, Addon, Integration. Type your own if none fit.' },
+      { key: 'type', label: 'What kind of thing is it?', type: 'text', suggestions: PART_TYPES, help: 'For example Module, Screen, Service, Library. Type your own if none fit.' },
       r('parent_id', 'Lives inside', 'part', 'Leave empty for something at the top level of the project.'),
       t('version', 'Version', 'For example 1.2.0. Leave empty if it has none.'),
       s('install_state', 'Install state', INSTALL_STATES),
@@ -229,7 +229,7 @@ export const KINDS: Record<string, KindDef> = {
   },
   qa: {
     kind: 'qa', label: 'QA checklist', plural: 'QA checklists', titleField: 'name', approvable: false,
-    help: 'A checklist for testing something: tick each check as pass, fail or skip. One per feature, one per plugin, or whatever fits.',
+    help: 'A checklist for testing something: tick each check as pass, fail or skip. One per feature, one per component, or whatever fits.',
     fields: [
       t('name', 'Checklist name'),
       r('part_id', 'Component', 'part'),
