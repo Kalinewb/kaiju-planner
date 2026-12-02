@@ -23,6 +23,7 @@ import { ToastHost, toast } from './toast.tsx';
 import { finishLogOut } from './log-out.ts';
 import { LeaveGuard } from './leave-guard.tsx';
 import { unsaved } from './unsaved.ts';
+import { onAttentionChanged } from './attention-events.ts';
 import { headerTitle, searchShortcut } from './phone-header.ts';
 import { LOGIN_TITLE, OFFLINE_TITLE, pageTitle, recordName, routeParts } from './page-title.ts';
 import { QuickAddDialog } from './quickadd.tsx';
@@ -139,6 +140,10 @@ function Shell() {
   const chatOn = experimental.data?.chat === true;
   const chat = useAsync(() => (pid && chatOn ? api.chat(pid) : Promise.resolve(null)), [pid, chatOn, loc.pathname]);
   const chatCount = chatBadge(chat.data);
+  // An answer given in a panel changes neither the project nor the page, so the menu numbers are read again on this signal.
+  const readAgain = useRef<() => void>(() => {});
+  readAgain.current = () => { attn.reload(); if (chatOn) chat.reload(); };
+  useEffect(() => onAttentionChanged(() => readAgain.current()), []);
   const [searchOpen, setSearchOpen] = useState(false);
   const theme = useTheme();
   const menuButton = useRef<HTMLButtonElement>(null);

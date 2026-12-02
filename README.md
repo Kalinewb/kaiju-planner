@@ -219,12 +219,13 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ### Read first
 
-Switch on **Read first** in **Settings → Experimental** and a feature opens as a short page to read, not as a form. It is off until you switch it on, and switching it off brings the form back at once.
+Switch on **Read first** in **Settings → Experimental** and a feature opens as a short page to read, not as a form. It is off until you switch it on, and switching it off brings the form back at once. When Chat is on, a question from your AI team opens with its answer buttons, the same as in Chat.
 
 - **At the top** are the feature's **Status** picker, one plain line under it (for example *Being built · 1 open issue*) and **Approve** when something waits for your approval. Approve asks the same question as in the form.
 - **Below** are what the feature does, why, and how you will know it works, as plain text, followed by its tasks (with a box to add one), its open issues, a **Design** link when its component has screens, and the relationships you have confirmed. **Details** and **History** are folded: tap them to open.
 - **Edit** opens the form you know. Press **Done** to come back to the page. If you have typed something that is not saved, it asks before it lets go of it.
 - A field you marked as unclear shows a line with a link that opens the form at that field.
+- **Decisions** open in their side panel as text too. A question that waits for you shows the same buttons as Chat (and **Agree** first when Claude suggested an answer): tap one, or write your own answer, and it is saved. A decision you already answered shows what was chosen and why, with **Change my answer in Chat**. With Chat off, the options are a plain list and **Edit** opens the form.
 
 ### Chat
 

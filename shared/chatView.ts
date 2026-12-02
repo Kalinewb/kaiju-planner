@@ -35,3 +35,17 @@ export function parseOptions(text: string | undefined | null): { options: string
   }
   return { options, buttons: options.length <= MAX_BUTTONS && options.every((o) => o.length <= MAX_OPTION_LENGTH) };
 }
+
+/** What the card of a waiting question shows. The Chat feed and the decision page both build it with `cardFor`. */
+export interface ChatCard {
+  type: 'card'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean;
+  state: 'waiting' | 'suggested'; chosen: string; at: string;
+}
+/** A decision as `cardFor` reads it. */
+export interface CardRecord extends ChatRecord { id: string; title: string; created_at: string }
+
+/** The answer card of a decision that waits for the owner, otherwise null. One builder, so Chat and the decision page never differ. */
+export function cardFor(d: CardRecord): ChatCard | null {
+  if (!questionWaiting(d)) return null;
+  return { type: 'card', decision_id: d.id, title: d.title, question: d.data.question ?? '', ...parseOptions(d.data.options), state: cardState(d), chosen: d.data.chosen ?? '', at: d.created_at };
+}

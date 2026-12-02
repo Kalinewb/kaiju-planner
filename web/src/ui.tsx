@@ -250,7 +250,7 @@ export function useUnsaved(dirty: boolean, discard?: () => void): Form {
 }
 
 /** The one side panel: every page that adds or edits something beside the list uses it. */
-export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Drawer({ title, onClose, actions, children }: { title: string; onClose: () => void; actions?: ReactNode; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const [id] = useState<Panel>(() => ({ close: onClose }));
@@ -275,10 +275,11 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
     // Capture: look for a question on top of the panel before its own Escape handler removes it.
     window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
   }, [close]);
+  const closeButton = <Button variant="ghost" onClick={close}>Close</Button>;
   return (
     <div ref={shell} className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={close}>
       <div ref={panel} data-panel role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="h-full w-full max-w-lg overflow-y-auto bg-panel p-5 outline-none" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-start justify-between gap-2"><h2 className="min-w-0 break-words text-lg font-semibold">{title}</h2><Button variant="ghost" onClick={close}>Close</Button></div>
+        <div className="mb-3 flex items-start justify-between gap-2"><h2 className="min-w-0 break-words text-lg font-semibold">{title}</h2>{actions ? <div className="flex shrink-0 gap-2">{actions}{closeButton}</div> : closeButton}</div>
         <PanelContext.Provider value={id}>{children}</PanelContext.Provider>
       </div>
     </div>

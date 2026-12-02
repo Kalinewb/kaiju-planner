@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from './api.ts';
 import type { ChatEntry, ChatPageData } from './api.ts';
-import { openUrl } from './item-url.ts';
+import { QuestionCard as AnswerCard } from './question-card.tsx';
+import type { AnswerFn, Question } from './question-card.tsx';
 import { toast } from './toast.tsx';
 import { Button, Card, LinkButton, LoadState, PageHeader, cx, fmtDate, useUnsaved } from './ui.tsx';
 import { useProject } from './App.tsx';
@@ -63,64 +64,9 @@ function When({ at }: { at: string }) {
   return <time dateTime={at} className="text-xs text-muted">{fmtDate(at)}</time>;
 }
 
-const OPTION_BUTTON = 'min-h-11 w-full sm:w-auto';
-
-type Question = Extract<ChatEntry, { type: 'card' | 'answered' }>;
-
-/** One question. `onAnswer` says whether the answer was saved. */
-export function QuestionCard({ entry, pid, busy = false, onAnswer }: { entry: Question; pid: string; busy?: boolean; onAnswer: (id: string, answer: { choice?: string; text?: string }) => Promise<boolean> }) {
-  const [writing, setWriting] = useState(false);
-  const [changing, setChanging] = useState(false);
-  const [text, setText] = useState('');
-  useUnsaved(!!text.trim());
-  const answered = entry.type === 'answered';
-  const suggested = entry.type === 'card' && entry.state === 'suggested' ? entry.chosen : '';
-  const choosing = !answered || changing;
-  // Too many or too long options cannot be buttons: then only the box is offered.
-  const box = writing || (choosing && !entry.buttons);
-  const others = entry.options.filter((o) => o !== suggested);
-
-  async function pick(choice: string) { if (await onAnswer(entry.decision_id, { choice })) setChanging(false); }
-  async function sendText() {
-    const t = text.trim(); if (!t) return;
-    if (await onAnswer(entry.decision_id, { text: t })) { setText(''); setWriting(false); setChanging(false); }
-  }
-
-  return (
-    <Card className="min-w-0">
-      <div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted">Question from Claude Code</div>
-      <h2 className="break-words font-semibold">{entry.title}</h2>
-      {entry.question && <Said text={entry.question} className="mt-1" />}
-      {suggested && <div className="mt-2 [overflow-wrap:anywhere]">Claude suggests: <strong>{suggested}</strong></div>}
-      {answered && (
-        <div className="mt-2">
-          <div className="[overflow-wrap:anywhere]">You chose: <strong>{entry.chosen}</strong></div>
-          <When at={entry.at} />
-          {entry.note && <Said text={entry.note} className="mt-1 text-sm" />}
-        </div>)}
-      {choosing && entry.buttons && (
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          {suggested && <Button variant="primary" className={OPTION_BUTTON} disabled={busy} onClick={() => pick(suggested)}>Agree</Button>}
-          {others.map((o) => <Button key={o} className={cx(OPTION_BUTTON, 'text-left [overflow-wrap:anywhere]', answered && o === entry.chosen && 'border-accent')} disabled={busy} onClick={() => pick(o)}>{o}</Button>)}
-          {!box && <Button variant="ghost" className={OPTION_BUTTON} disabled={busy} onClick={() => setWriting(true)}>Or write your answer…</Button>}
-        </div>)}
-      {choosing && box && (
-        <div className="mt-3">
-          <label className="mb-1 block text-sm font-medium" htmlFor={`write-${entry.decision_id}`}>{entry.buttons ? 'Your answer' : 'Write your answer'}</label>
-          <textarea id={`write-${entry.decision_id}`} className="min-h-24 w-full" value={text} onChange={(e) => setText(e.target.value)} disabled={busy} />
-          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-            <Button variant="primary" className={OPTION_BUTTON} disabled={busy || !text.trim()} onClick={sendText}>Send my answer</Button>
-            {writing && <Button variant="ghost" className={OPTION_BUTTON} onClick={() => { setWriting(false); setText(''); }}>Cancel</Button>}
-          </div>
-        </div>)}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {answered && entry.latest && !changing && <Button className="min-h-11" disabled={busy} onClick={() => setChanging(true)}>Change my answer</Button>}
-        {answered && changing && <Button variant="ghost" className="min-h-11" onClick={() => { setChanging(false); setWriting(false); setText(''); }}>Keep my answer</Button>}
-        <LinkButton variant="ghost" className="min-h-11" to={openUrl({ id: entry.decision_id, kind: 'decision', project_id: pid, data: {} })}>Open the full question</LinkButton>
-      </div>
-      {!answered && <div className="mt-1"><When at={entry.at} /></div>}
-    </Card>
-  );
+/** One question in Chat: the shared answer card, with its link to the full question. `onAnswer` says whether the answer was saved. */
+export function QuestionCard({ entry, pid, busy = false, onAnswer }: { entry: Question; pid: string; busy?: boolean; onAnswer: AnswerFn }) {
+  return <AnswerCard card={entry} pid={pid} busy={busy} onAnswer={onAnswer} showOpenLink />;
 }
 
 /** A message: yours on the right, Claude Code's on the left, each marked with who wrote it. */

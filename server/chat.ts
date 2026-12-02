@@ -5,7 +5,8 @@ import { HttpError } from './store.ts';
 import type { Store } from './store.ts';
 import { chatIsOn } from './experimental.ts';
 import { getS, setS } from './settings.ts';
-import { cardState, parseOptions, questionWaiting } from '../shared/chatView.ts';
+import type { ChatCard } from '../shared/chatView.ts';
+import { cardFor, cardState, parseOptions } from '../shared/chatView.ts';
 
 export const CHAT_PAGE = 50;
 export const CHAT_OFF = 'Chat is turned off. Turn it on in Settings, Experimental.';
@@ -13,7 +14,7 @@ export const CHAT_OWNER_ONLY = "Only you can answer your AI team's questions, in
 export const NOT_AN_OPTION = 'That is not one of the options. Pick one of the buttons, or write your answer.';
 const CHOSE = /^Chose:\s*/;
 
-type Card = { type: 'card'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'waiting' | 'suggested'; chosen: string; at: string };
+type Card = ChatCard;
 type Answered = { type: 'answered'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'answered'; chosen: string; note: string; latest: boolean; at: string };
 type Message = { type: 'comment'; author: string; body: string; at: string; decision_id?: string; decision_title?: string };
 export type ChatEntry = Card | Answered | Message;
@@ -36,9 +37,10 @@ export function chatFeed(store: Store, pid: string, before?: string) {
   const view = (d: (typeof decisions)[number]) => ({ decision_id: d.id, title: d.title, question: d.data.question ?? '', ...parseOptions(d.data.options) });
   let waiting = 0;
   for (const d of decisions) {
-    if (!questionWaiting(d)) continue;
+    const card = cardFor(d);
+    if (!card) continue;
     waiting++;
-    entries.push({ type: 'card', ...view(d), state: cardState(d), chosen: d.data.chosen ?? '', at: d.created_at });
+    entries.push(card);
   }
   const rows = store.db.prepare('SELECT entity_id, author, body, at FROM comments WHERE project_id = ? ORDER BY at, rowid').all(pid) as { entity_id: string; author: string; body: string; at: string }[];
   const lastAnswer = new Map<string, string>();
