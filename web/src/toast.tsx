@@ -28,11 +28,25 @@ export function toast(text: string, opts: { action?: ToastItem['action']; tone?:
 }
 export function dismiss(id: number) { stop(id); clocks.delete(id); items = items.filter((t) => t.id !== id); emit(); }
 
+/** Height in px of the bar pinned to the bottom of the page (Needs you), or 0 while none is shown. Messages sit above it. */
+let barHeight = 0; let barEl: HTMLElement | null = null; let barWatch: ResizeObserver | undefined;
+/** Used when the browser cannot measure the bar: about two rows of buttons, enough to clear it on a phone. */
+const BAR_GUESS = 128;
+function measureBar() { const h = barEl ? (barEl.offsetHeight || BAR_GUESS) : 0; if (h !== barHeight) { barHeight = h; emit(); } }
+/** Give this as `ref` to a bar that is pinned to the bottom of the page: while it is on screen, messages are placed above it and follow it when it changes height. Elsewhere they stay in the corner. */
+export function aboveBar(el: HTMLElement | null) {
+  barWatch?.disconnect(); barWatch = undefined; barEl = el;
+  if (el && typeof ResizeObserver !== 'undefined') { barWatch = new ResizeObserver(measureBar); barWatch.observe(el); }
+  measureBar();
+}
+
 export function ToastHost() {
   const list = useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => items);
+  const lift = useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => barHeight);
   // Reversed around one list: when errors pile up past the top of the screen, it scrolls and starts at the newest.
   return (
-    <div className="pointer-events-none fixed bottom-3 left-3 z-[60] flex max-h-[calc(100dvh-1.5rem)] max-w-[min(24.5rem,calc(100vw-1.5rem))] flex-col-reverse overflow-y-auto p-1" aria-live="polite">
+    <div className="pointer-events-none fixed bottom-3 left-3 z-[60] flex max-h-[calc(100dvh-1.5rem)] max-w-[min(24.5rem,calc(100vw-1.5rem))] flex-col-reverse overflow-y-auto p-1" aria-live="polite"
+      style={lift ? { bottom: `calc(${lift}px + 1.5rem)`, maxHeight: `calc(100dvh - ${lift}px - 3rem)` } : undefined}>
       <div className="flex flex-col gap-2">
       {list.map((t) => (
         <div key={t.id} role={t.tone === 'bad' ? 'alert' : 'status'}

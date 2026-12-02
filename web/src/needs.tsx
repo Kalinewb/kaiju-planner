@@ -9,7 +9,7 @@ import type { AttentionItem } from './api.ts';
 import type { Undo } from '../../shared/needsPage.ts';
 import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, cx, useAsync, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
-import { toast } from './toast.tsx';
+import { toast, aboveBar } from './toast.tsx';
 import { openUrl } from './item-url.ts';
 import { ChatWaitingLine } from './chat.tsx';
 
@@ -268,7 +268,7 @@ export function NeedsYou() {
                 </div>)}
             </Card>))}
 
-          <div className="sticky bottom-3 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
+          <div ref={aboveBar} className="sticky bottom-3 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
             <span role="status" className="text-sm text-muted">{selected.items.length} selected{selected.hidden ? `, including ${selected.hidden} not shown in the list right now` : ''}.{selected.items.length ? '' : ' Nothing is ticked by default.'}</span>
             <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={working.reject || !rejectable.items.length || rejectable.items.some((d) => busy.has(d.id))} onClick={() => setAskReject(true)}>{working.reject ? 'Saying no…' : 'Say no to selected'}</Button><Button variant="primary" disabled={working.approve || !selected.items.length || selected.items.some((d) => busy.has(d.id))} onClick={() => setAsk(true)}>{working.approve ? 'Approving…' : 'Approve selected'}</Button></div>
           </div>
