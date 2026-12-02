@@ -689,6 +689,9 @@ export class Store {
       throw new HttpError(400, 'The note on a relationship must be text. Write it as text, or leave it out.');
     if (input.source != null && input.source !== 'user' && input.source !== 'ai')
       throw new HttpError(400, 'The source of a relationship must be "user" or "ai". Use one of those, or leave it out.');
+    // Text such as "false" must never save a confirmed relationship by accident.
+    if (input.confirmed != null && typeof input.confirmed !== 'boolean')
+      throw new HttpError(400, 'Nothing was saved: "confirmed" must be true or false, without quotes. Send true if you are sure about this relationship, false to save it as a possible one, or leave it out (it is then saved as confirmed).');
     const a = this.get(input.from_id); const b = this.get(input.to_id);
     if (a.project_id !== input.project_id || b.project_id !== input.project_id)
       throw new HttpError(400, 'Both records must be in this project');
