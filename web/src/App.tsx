@@ -220,13 +220,13 @@ function Shell() {
             <div className="mb-1 ml-1 py-1 pr-1"><SidebarTree pid={pid} menuOpen={open} /></div>
             <NavLink to={`/p/${pid}/definition`} className={linkCls}>Project definition</NavLink>
             <details className="border-t border-line pt-2" open={/^\/p\/[^/]+\/(features|roadmap|tasks|decisions|docs)/.test(loc.pathname)}>
-              <summary className="cursor-pointer select-none px-3 py-1 text-xs font-semibold uppercase tracking-wide text-muted">Whole project</summary>
+              <summary className="cursor-pointer select-none px-3 py-1 text-xs font-semibold text-muted">Whole project</summary>
               {[['features', 'Features'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['decisions', 'Decisions'], ['docs', 'Documentation']].map(([to, label]) => (
                 <NavLink key={to} to={`/p/${pid}/${to}`} className={linkCls}>{label}</NavLink>
               ))}
             </details>
             <details className="pt-1" open={/^\/p\/[^/]+\/(dependencies|debt|history|assistant)/.test(loc.pathname)}>
-              <summary className="cursor-pointer select-none px-3 py-1 text-xs font-semibold uppercase tracking-wide text-muted">More</summary>
+              <summary className="cursor-pointer select-none px-3 py-1 text-xs font-semibold text-muted">More</summary>
               {[['dependencies', 'Dependencies'], ['debt', 'Technical debt'], ['history', 'Change history'], ['assistant', 'Planning assistant']].map(([to, label]) => (
                 <NavLink key={to} to={`/p/${pid}/${to}`} className={linkCls}>{label}</NavLink>
               ))}
