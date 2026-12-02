@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api.ts';
 import type { CommentRow } from './api.ts';
-import { Button, Confirm, cx, fmtDate, useAsync } from './ui.tsx';
+import { Button, Confirm, LoadState, cx, fmtDate, useAsync } from './ui.tsx';
 import { offerUndo } from './undo.ts';
 
 export function Comments({ entityId, onTyped }: { entityId: string; onTyped?: (typed: boolean) => void }) {
@@ -13,6 +13,7 @@ export function Comments({ entityId, onTyped }: { entityId: string; onTyped?: (t
   // The message is under the list; bring it into view when the button pressed was far above it.
   const alert = useRef<HTMLDivElement>(null);
   useEffect(() => { if (err) alert.current?.scrollIntoView({ block: 'nearest' }); }, [err]);
+  const loaded = !!list.data; // "none" is only true once the list has arrived
   const n = list.data?.length ?? 0;
   async function add() {
     if (!text.trim()) return;
@@ -25,9 +26,12 @@ export function Comments({ entityId, onTyped }: { entityId: string; onTyped?: (t
     catch (x) { setErr(`Could not delete the comment. ${x instanceof ApiError ? `${x.message} ` : ''}Press Delete to try again.`); }
   }
   return (
-    <details className="rounded-lg border border-line p-3" open={n > 0}>
-      <summary className="cursor-pointer select-none text-sm font-medium text-muted">Comments ({n})</summary>
-      <ul className="mt-3 space-y-2">
+    <details className="rounded-lg border border-line p-3" open={n > 0 || !!list.error}>
+      <summary className="cursor-pointer select-none text-sm font-medium text-muted">{loaded ? `Comments (${n})` : 'Comments'}</summary>
+      {!loaded && <div className="mt-3">{list.error
+        ? <LoadState error="Could not load the comments. Check your connection, then press Try again." onRetry={list.reload} />
+        : <p role="status" className="text-sm text-muted">Loading comments…</p>}</div>}
+      {loaded && <ul className="mt-3 space-y-2">
         {(list.data ?? []).map((c) => (
           <li key={c.id} className={cx('rounded-lg px-3 py-2 text-sm', c.author === 'You' ? 'bg-sunken' : 'bg-ai-soft')}>
             <div className="mb-0.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
@@ -37,7 +41,7 @@ export function Comments({ entityId, onTyped }: { entityId: string; onTyped?: (t
             <p className="whitespace-pre-wrap">{c.body}</p>
           </li>))}
         {n === 0 && <li className="text-sm text-muted">No comments yet.</li>}
-      </ul>
+      </ul>}
       <div className="mt-3 space-y-2">
         <textarea aria-label="New comment" placeholder="Add a comment…" className="min-h-[60px]" value={text} onChange={(e) => setText(e.target.value)} />
         {err && <div ref={alert} role="alert" className="text-sm text-bad">{err}</div>}

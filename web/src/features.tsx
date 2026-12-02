@@ -147,6 +147,16 @@ export function FeatureDetail() {
   if (!e || e.id !== fid) return <LoadState error={f.error} onRetry={() => { for (const x of [f, parts, tasks, links, all, phases]) x.reload(); }} />;
   // Not known yet: drawing the form first would flash it and then replace it.
   if (!exp.data && !exp.error) return <LoadState error={null} />;
+  // A card says "none" only once what it lists has arrived; until then it says Loading, or what went wrong.
+  const waiting = (...ls: { data: unknown; error: string | null }[]) => ls.find((l) => !l.data);
+  const cardState = (name: string, ls: { data: unknown; error: string | null; reload: () => void }[]) => {
+    const w = waiting(...ls);
+    if (!w) return null;
+    return <LoadState error={w.error ? `Could not load the ${name}. Check your connection, then press Try again.` : null} onRetry={() => { for (const l of ls) l.reload(); }} />;
+  };
+  const tasksState = cardState('tasks', [tasks]);
+  const relState = cardState('relationships', [links, all]);
+  const roadmapState = cardState('roadmap', [links, phases]);
   const myTasks = (tasks.data ?? []).filter((t) => t.data.feature_id === e.id);
   const inPhases = (links.data ?? []).filter((l) => l.type === 'phase_feature' && l.from_id === e.id).map((l) => (phases.data ?? []).find((p) => p.id === l.to_id)).filter(Boolean) as Entity[];
   async function setStatus(s: string, confirmed = false) {
@@ -158,7 +168,7 @@ export function FeatureDetail() {
     <Card><h2 className="mb-2 font-semibold">Tasks</h2>
       {!e.approved ? <p className="text-sm text-muted">Tasks can be added after you approve this feature.</p> : (
         <>
-          <ul className="mb-3 space-y-1">{myTasks.map((t) => <li key={t.id} className="flex items-center justify-between gap-2"><span>{t.title}</span><StatusBadge status={t.status} /></li>)}{!myTasks.length && <li className="text-sm text-muted">No tasks yet.</li>}</ul>
+          {tasksState ?? <ul className="mb-3 space-y-1">{myTasks.map((t) => <li key={t.id} className="flex items-center justify-between gap-2"><span>{t.title}</span><StatusBadge status={t.status} /></li>)}{!myTasks.length && <li className="text-sm text-muted">No tasks yet.</li>}</ul>}
           <form className="flex gap-2" onSubmit={async (ev) => { ev.preventDefault(); if (!newTask.trim()) return; try { await api.create({ kind: 'task', project_id: project.id, data: { name: newTask, feature_id: e.id, part_id: e.data.part_id ?? '' } }); setNewTask(''); tasks.reload(); } catch (x) { setErr((x as Error).message); } }}>
             <input aria-label="New task name" placeholder="New task…" value={newTask} onChange={(ev) => setNewTask(ev.target.value)} /><Button>Add</Button>
           </form>
@@ -167,11 +177,13 @@ export function FeatureDetail() {
   // The read page lists only the confirmed relationships; the form page also lists the possible ones.
   const relationshipsCard = (
     <Card><h2 className="mb-2 font-semibold">Relationships</h2>
+      {relState ?? <>
       <div className="text-xs font-medium uppercase text-muted">Confirmed</div>
       <ul className="mb-2 text-sm">{rel.confirmed.map((x) => <li key={x.l.id}>{x.dir === 'out' ? `This ${LINK_TYPES[x.l.type]}` : `${x.other.title} ${LINK_TYPES[x.l.type]} this`} {x.dir === 'out' && <Link className="text-accent" to={`${scope.base}/features/${x.other.id}`}>{x.other.title}</Link>}</li>)}{!rel.confirmed.length && <li className="text-muted">None confirmed.</li>}</ul>
       {!reading && <>
         <div className="text-xs font-medium uppercase text-muted">Possible (not confirmed)</div>
         <ul className="text-sm">{rel.possible.map((x) => <li key={x.l.id}>{x.other.title}</li>)}{!rel.possible.length && <li className="text-muted">None.</li>}</ul>
+      </>}
       </>}
       <Link className="tap-link mt-2 block text-sm text-accent" to={`${scope.projectBase}/dependencies`}>Manage relationships</Link>
     </Card>);
@@ -227,7 +239,7 @@ export function FeatureDetail() {
           {tasksCard}
           {relationshipsCard}
           <Card><h2 className="mb-2 font-semibold">Roadmap</h2>
-            {inPhases.length ? <ul>{inPhases.map((p) => <li key={p.id}>{p.title}</li>)}</ul> : <p className="text-sm text-muted">Not on the roadmap. Add it from the Roadmap page when you decide.</p>}</Card>
+            {roadmapState ?? (inPhases.length ? <ul>{inPhases.map((p) => <li key={p.id}>{p.title}</li>)}</ul> : <p className="text-sm text-muted">Not on the roadmap. Add it from the Roadmap page when you decide.</p>)}</Card>
           <Card><h2 className="mb-2 font-semibold">Approved versions</h2>
             <ApprovedVersions entity={e} revisions={f.data!.revisions} />
           </Card>
