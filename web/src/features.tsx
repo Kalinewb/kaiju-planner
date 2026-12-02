@@ -16,6 +16,12 @@ import { QuickAdd } from './quickadd.tsx';
 import { CopyButton } from './copy-button.tsx';
 import { ApprovedVersions, FeatureHistory, ReadView, useFocusFlagged } from './read-view.tsx';
 import { openUrl } from './item-url.ts';
+import { counted } from './plural.ts';
+
+/** The note above the approval button. */
+export function unclearSummary(n: number): string {
+  return `${counted(n, 'thing')} ${n === 1 ? 'is' : 'are'} still unclear.`;
+}
 
 export function FeaturesPage() {
   const { project } = useProject();
@@ -332,8 +338,6 @@ export function FeatureWizard({ future }: { future?: boolean }) {
                 <ul className="space-y-1">{answered.filter((f) => !['original_input', 'name'].includes(f.key)).map((f) => <li key={f.key}><span className="text-muted">{f.label}:</span> <span className="whitespace-pre-wrap">{data[f.key]}</span></li>)}{!answered.length && <li className="text-muted">Nothing yet.</li>}</ul></div>
               <div className="rounded-lg bg-warn-soft p-3 text-warn"><div className="mb-1 text-xs font-semibold uppercase">What is still unclear</div>
                 <ul>{unclear.map((k) => <li key={k}>{label(k)}{flags[k] ? ' (you marked it unsure)' : ' (not answered)'}</li>)}{!unclear.length && <li>Nothing marked as unclear.</li>}</ul></div>
-              <div className="rounded-lg bg-warn-soft p-3 text-warn"><div className="mb-1 text-xs font-semibold uppercase">Questions that remain</div>
-                <ul className="list-disc pl-4">{unclear.map((k) => <li key={k}>{label(k)}?</li>)}{!unclear.length && <li>None.</li>}</ul></div>
             </div>
             <div className="mt-4 flex gap-2"><Button onClick={() => setStep(0)}>Edit my answers</Button><Button variant="primary" onClick={() => setStep(step + 1)}>Continue to approval</Button></div>
           </>
@@ -342,7 +346,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
           <>
             <h2 className="text-lg font-semibold">Approval</h2>
             <p className="mb-3">If you approve, this becomes an <strong>approved feature</strong> and its text can be used as instructions for Claude Code. If you do not, it stays an idea.</p>
-            {unclear.length > 0 && <p className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{unclear.length} thing(s) are still unclear. You can still approve. They will appear as "Questions Before Implementation" in any brief.</p>}
+            {unclear.length > 0 && <p className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{unclearSummary(unclear.length)} You can still approve. They will appear as "Questions Before Implementation" in any brief.</p>}
             {future && (
               <div className="mb-3"><label htmlFor="phase" className="mb-1 block font-medium">Add it to the roadmap? (only if you want to)</label>
                 <select id="phase" value={phase} onChange={(e) => setPhase(e.target.value)}><option value="">No. Keep it off the roadmap for now</option>{(phases.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>)}

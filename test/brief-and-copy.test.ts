@@ -28,7 +28,7 @@ registerHooks({
 });
 const load = async (file: string) => import(file);
 const { ScopeContext } = await load('../web/src/scope.tsx');
-const { FeatureDetail } = await load('../web/src/features.tsx');
+const { FeatureDetail, unclearSummary } = await load('../web/src/features.tsx');
 const { DesignPage, PagePreview } = await load('../web/src/designer.tsx');
 
 class Node_ {
@@ -122,7 +122,7 @@ test('an unfinished brief reopens as not complete, with its own open questions',
   const { made, again } = await saveAndReopen(t, 'Save draft', false);
   assert.equal(made.complete, false);
   assert.ok(made.questions.length > 0);
-  assert.ok(again.text().includes(`Not complete: ${made.questions.length} question(s) need answers first.`));
+  assert.ok(again.text().includes(`Not complete: ${made.questions.length === 1 ? '1 question needs' : `${made.questions.length} questions need`} answers first.`));
   for (const q of made.questions) await again.find((n) => n.nodeName === 'LI' && n.textContent === q);
   assert.doesNotMatch(again.text(), /No open questions were found/);
 });
@@ -219,4 +219,12 @@ test('a key binding clash message is drawn in the preview', () => {
   };
   assert.match(preview('Already used by Search'), />Already used by Search<\/div>/);
   assert.doesNotMatch(preview(''), /Already used|overflow-wrap:anywhere/);
+});
+
+test('the brief status and the feature questions use real singular and plural words', () => {
+  const shown = (n: number) => briefSummary({ markdown: '', complete: false, questions: Array.from({ length: n }, (_, i) => `Q${i}?`) });
+  assert.equal(shown(1), 'Not complete: 1 question needs answers first.');
+  assert.equal(shown(2), 'Not complete: 2 questions need answers first.');
+  assert.equal(unclearSummary(1), '1 thing is still unclear.');
+  assert.equal(unclearSummary(3), '3 things are still unclear.');
 });

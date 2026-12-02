@@ -6,7 +6,7 @@ import { Store } from '../server/store.ts';
 import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { api } from '../web/src/api.ts';
-import { importFailed } from '../web/src/import-message.ts';
+import { importDone, importFailed } from '../web/src/import-message.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -92,4 +92,10 @@ test('import message: Settings shows these words', () => {
   const page = readFileSync(new URL('../web/src/pages-misc.tsx', import.meta.url), 'utf8');
   assert.ok(page.includes('setImp(importFailed(x))'));
   assert.ok(!page.includes('Import failed'));
+});
+
+test('import message: the result says 1 project or several, 1 picture or several', () => {
+  assert.equal(importDone({ imported: 5, projects: ['A'] }), 'Imported 5 records as 1 new project. Safety copy kept on the server.');
+  assert.equal(importDone({ imported: 9, pictures: 1, projects: ['A', 'B'] }), 'Imported 9 records and 1 picture as 2 new projects. Safety copy kept on the server.');
+  assert.equal(importDone({ imported: 9, pictures: 3, projects: ['A'] }), 'Imported 9 records and 3 pictures as 1 new project. Safety copy kept on the server.');
 });

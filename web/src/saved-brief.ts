@@ -27,5 +27,5 @@ export function briefSummary({ complete, questions }: ShownBrief): string {
   if (complete) return 'No open questions were found in the approved information.';
   if (complete === null) return 'This brief was saved without its list of open questions, so it may not be complete. Press "Regenerate" to see what is still unanswered now. Your saved brief is kept.';
   if (!questions.length) return 'Not complete: some questions need answers first. Press "Regenerate" to see them.';
-  return `Not complete: ${questions.length} question(s) need answers first.`;
+  return `Not complete: ${questions.length === 1 ? '1 question needs' : `${questions.length} questions need`} answers first.`;
 }
