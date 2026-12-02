@@ -10,6 +10,7 @@ import type { PageSize } from './page-size.ts';
 import { changedElsewhere, notSaved, pageSaves } from './page-saves.ts';
 import { Button, Confirm, Empty, cx, useAsync, LoadState } from './ui.tsx';
 import { useLinkedItem } from './linked-item.ts';
+import { currentSelectPlatform, selectHint } from './select-hint.ts';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { removeWithUndo } from './undo.ts';
@@ -516,7 +517,7 @@ export function DesignPage() {
 
         <div className="flex min-h-0 flex-col gap-3 overflow-hidden">
           <div className="flex max-h-[34%] min-h-[120px] flex-col rounded-xl border border-line bg-panel">
-            <div className="border-b border-line px-3 py-2 text-xs font-semibold uppercase text-muted">Outline ({els.length}) <span className="normal-case font-normal">· drag ⠿ to reorder, Ctrl/Shift-click to select several</span></div>
+            <div className="border-b border-line px-3 py-2 text-xs font-semibold uppercase text-muted">Outline ({els.length}) <span className="normal-case font-normal">· {selectHint(currentSelectPlatform())}</span></div>
             <ul className="flex-1 overflow-y-auto p-1">
               {els.length === 0 && <li className="p-2 text-sm text-muted">Nothing on this page yet.</li>}
               {els.map((e, i) => (
