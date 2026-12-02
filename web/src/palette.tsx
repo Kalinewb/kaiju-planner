@@ -4,6 +4,7 @@ import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import { cx, useLayer, useTabInside } from './ui.tsx';
+import { isOnTop } from './layers.ts';
 import { holdFocus } from './panel.ts';
 import { itemUrl, openUrl } from './item-url.ts';
 import { searchNote } from './search-note.ts';
@@ -42,12 +43,13 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const go = (e: Entity) => { onClose(); nav(searchPath(e)); };
   const note = searchNote({ query: q, busy: done?.text !== q.trim(), failed: !!done?.failed, count: rows.length });
   return (
-    <div ref={dialog} className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh]" onClick={onClose} role="dialog" aria-modal="true" aria-label="Search">
+    <div ref={dialog} className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh] outline-none" onClick={onClose} role="dialog" aria-modal="true" aria-label="Search" tabIndex={-1}
+      // Escape closes Search wherever in the box the keyboard is, unless a question opened over it: that one takes the key.
+      onKeyDown={(e) => { if (e.nativeEvent.isComposing || !isOnTop(dialog.current)) return; if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <input ref={input} aria-label="Search everything" placeholder="Search components, features, decisions…" className="!rounded-none !border-0 !border-b !border-line !py-3" value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
-            else if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, rows.length - 1)); }
+            if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, rows.length - 1)); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
             else if ((e.key === 'Enter' || e.code === 'Enter' || e.key === 'Return') && rows[sel]) go(rows[sel]);
           }} />

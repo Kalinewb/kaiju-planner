@@ -5,6 +5,8 @@ import type { ComponentProps, ReactNode } from 'react';
 import { copyText, selectAll } from './clipboard.ts';
 import { toast } from './toast.tsx';
 import { Button, cx, useLayer, useTabInside } from './ui.tsx';
+import { holdFocus } from './panel.ts';
+import { isOnTop } from './layers.ts';
 
 type Props = Omit<ComponentProps<typeof Button>, 'onClick' | 'children' | 'type'> & {
   /** The text to copy. Return it directly when it is already on screen, so every browser allows the copy. */
@@ -30,7 +32,8 @@ export function CopyButton({ load, children, ...button }: Props) {
     catch (x) { toast(`Nothing was copied. ${(x as Error).message}`, { tone: 'bad', ms: 8000 }); return; }
     if (await copyText(text)) setCopied(true); else setByHand(text);
   }
-  const close = () => { setByHand(null); opener.current?.focus(); };
+  // Closing it gives the keyboard back to the Copy button (CopyByHand does that as it goes).
+  const close = () => setByHand(null);
 
   return (
     <>
@@ -42,23 +45,25 @@ export function CopyButton({ load, children, ...button }: Props) {
         </span>
       </Button>
       <span role="status" className="sr-only">{copied ? 'Copied' : ''}</span>
-      {byHand !== null && <CopyByHand text={byHand} onCopied={() => { close(); setCopied(true); }} onClose={close} />}
+      {byHand !== null && <CopyByHand text={byHand} opener={opener.current} onCopied={() => { close(); setCopied(true); }} onClose={close} />}
     </>
   );
 }
 
-function CopyByHand({ text, onCopied, onClose }: { text: string; onCopied: () => void; onClose: () => void }) {
+function CopyByHand({ text, opener, onCopied, onClose }: { text: string; opener: HTMLElement | null; onCopied: () => void; onClose: () => void }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
   // Tab stays in this box while it is on top (layers.ts).
-  useLayer(dialog);
+  useLayer(dialog, opener);
   useTabInside(dialog);
   const [stillRefused, setStillRefused] = useState(false);
+  // The keyboard goes into the box now, and back to the button that opened it on the way out, or to where that was taken from.
+  useEffect(() => holdFocus<HTMLElement>({ contains: () => false, focus: () => field.current?.focus() }, opener), [opener]);
   useEffect(() => { if (field.current) selectAll(field.current); }, []);
   return (
     // Escape stops here, so it does not also close the panel underneath.
-    <div ref={dialog} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 text-left" role="dialog" aria-modal="true" aria-label="Copy by hand"
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+    <div ref={dialog} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 text-left outline-none" role="dialog" aria-modal="true" aria-label="Copy by hand" tabIndex={-1}
+      onKeyDown={(e) => { if (e.nativeEvent.isComposing || !isOnTop(dialog.current)) return; if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="max-h-full w-full max-w-md overflow-y-auto rounded-xl border border-line bg-panel p-5 text-sm text-fg shadow-xl">
         <h2 className="text-lg font-semibold">Copy by hand</h2>
         <p role="alert" className="mt-2">Your browser did not copy the text. It is selected below: <strong>press and hold to copy</strong>, or press Ctrl+C (⌘C on a Mac).</p>
