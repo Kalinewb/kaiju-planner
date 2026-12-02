@@ -139,6 +139,24 @@ export function QuestionsCard({ pid, items, where, chatWaiting = 0 }: { pid: str
   );
 }
 
+/** A card for each top-level part of a project, with what is inside it. The Dashboard and the Project page both show it. */
+export function StructureCards({ pid, parts, feats, tasks, title = 'Structure', emptyText }: { pid: string; parts: Entity[]; feats: Entity[]; tasks: Entity[]; title?: string; emptyText?: string }) {
+  if (!parts.length) return emptyText ? <Card className="mb-4"><h2 className="mb-1 font-semibold">{title}</h2><p className="text-muted">{emptyText}</p></Card> : null;
+  return (
+    <Card className="mb-4">
+      <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">{title}</h2><Link className="tap-link text-sm text-accent" to={`/p/${pid}/structure`}>Open full structure</Link></div>
+      <div className="grid gap-2 md:grid-cols-2">
+        {buildTree(parts).map((n) => { const st = nodeStats(parts, feats, tasks, n.part.id, true); return (
+          <Link key={n.part.id} to={`/p/${pid}/n/${n.part.id}`} className="rounded-lg border border-line p-3 hover:border-accent">
+            <div className="flex items-center gap-2"><TypeBadge type={n.part.data.type} /><span className="font-medium">{n.part.title}</span></div>
+            <div className="mt-1 text-xs text-muted">{st.features} features · {st.tasksOpen} open tasks{n.children.length ? ` · ${n.children.length} inside` : ''}</div>
+            <div className="mt-2"><FeatureBar stats={st} /></div>
+          </Link>); })}
+      </div>
+    </Card>
+  );
+}
+
 export function ProjectDashboard() {
   const { project, reload } = useProject();
   const sum = useAsync(() => api.summary(project.id), [project.id]);
@@ -168,18 +186,7 @@ export function ProjectDashboard() {
         {s.features > 0 && <FeatureBar stats={s} />}
       </Card>
       <p className="mb-4 text-sm text-muted">{s.parts} component{s.parts === 1 ? '' : 's'} · {s.features} feature{s.features === 1 ? '' : 's'} ({s.featuresCompleted} completed, {s.featuresInDevelopment} in development, {s.featuresPlanned} approved or planned, {s.featuresIdeas} still ideas) · {s.tasksOpen} open task{s.tasksOpen === 1 ? '' : 's'}</p>
-      {parts.data && parts.data.length > 0 && (
-        <Card className="mb-4">
-          <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Structure</h2><Link className="tap-link text-sm text-accent" to={`/p/${project.id}/structure`}>Open full structure</Link></div>
-          <div className="grid gap-2 md:grid-cols-2">
-            {buildTree(parts.data).map((n) => { const st = nodeStats(parts.data!, feats.data ?? [], tasks.data ?? [], n.part.id, true); return (
-              <Link key={n.part.id} to={`/p/${project.id}/n/${n.part.id}`} className="rounded-lg border border-line p-3 hover:border-accent">
-                <div className="flex items-center gap-2"><TypeBadge type={n.part.data.type} /><span className="font-medium">{n.part.title}</span></div>
-                <div className="mt-1 text-xs text-muted">{st.features} features · {st.tasksOpen} open tasks{n.children.length ? ` · ${n.children.length} inside` : ''}</div>
-                <div className="mt-2"><FeatureBar stats={st} /></div>
-              </Link>); })}
-          </div>
-        </Card>)}
+      <StructureCards pid={project.id} parts={parts.data} feats={feats.data ?? []} tasks={tasks.data ?? []} />
       <div className="grid gap-4 md:grid-cols-2">
         <QuestionsCard pid={project.id} items={s.questions} chatWaiting={s.chat_waiting?.length ?? 0} where={(id) => (id ? pathTo(parts.data ?? [], id).map((x) => x.title).join(' › ') : '')} />
         <Card><h2 className="mb-2 font-semibold">Work in progress</h2>

@@ -17,6 +17,10 @@ import { QaPage } from './qa.tsx';
 import { LooksPage } from './looks.tsx';
 import { TeamPage } from './team.tsx';
 import { ChatPage, chatBadge } from './chat.tsx';
+import { ProgressPage } from './progress-page.tsx';
+import { ProjectPage } from './project-page.tsx';
+import { projectHome } from './places.ts';
+import type { ExpState } from './places.ts';
 import { CommandPalette } from './palette.tsx';
 import { Structure, NodeLayout, NodeOverview, SidebarTree } from './structure.tsx';
 import { ScopeContext } from './scope.tsx';
@@ -34,7 +38,8 @@ import { PASSWORD_ASK, PASSWORD_STEPS } from '../../shared/passwordHelp.ts';
 import { paintBar } from './bar-colour.ts';
 import { KeepLinkedItem } from './linked-item.ts';
 
-export interface ProjectCtx { project: Entity; reload: () => void; error: string | null; errorStatus?: number }
+/** What every page of a project can use. `expState` is the experimental switches, read once by the Shell. */
+export interface ProjectCtx { project: Entity; reload: () => void; error: string | null; errorStatus?: number; expState: ExpState }
 export const useProject = () => useOutletContext<ProjectCtx>();
 
 /** A command to type. It wraps only between words, so a narrow phone never splits one at a hyphen. */
@@ -150,6 +155,7 @@ function Shell() {
   const project = useAsync(() => (pid ? api.get(pid) : Promise.resolve(null)), [pid]);
   const attn = useAsync(() => (pid ? api.attention(pid) : Promise.resolve(null)), [pid, loc.pathname]);
   const experimental = useAsync(() => (pid ? api.experimental() : Promise.resolve(null)), [pid, loc.pathname]);
+  const expState: ExpState = experimental.data ?? (experimental.error ? 'failed' : 'loading');
   // The number in the Chat menu item: questions waiting plus new messages. Only read while Chat is on.
   const chatOn = experimental.data?.chat === true;
   const chat = useAsync(() => (pid && chatOn ? api.chat(pid) : Promise.resolve(null)), [pid, chatOn, loc.pathname]);
@@ -259,7 +265,7 @@ function Shell() {
             <Button variant="ghost" onClick={logOut}>Log out</Button></div>
         </header>
         <main id="main" tabIndex={-1} className="mx-auto max-w-6xl p-4 outline-none md:p-8">
-          <Outlet context={{ project: project.data?.entity, reload: project.reload, error: project.error, errorStatus: project.errorStatus }} />
+          <Outlet context={{ project: project.data?.entity, reload: project.reload, error: project.error, errorStatus: project.errorStatus, expState }} />
         </main>
       </div>
       {/* Last on the page: Tab goes to the question that comes last, so this one keeps it over Quick add or a picture. */}
@@ -273,6 +279,15 @@ function QuickAddHost() {
   const [open, setOpen] = useState(false);
   useEffect(() => { const h = () => setOpen(true); window.addEventListener('kaiju-quick-add', h); return () => window.removeEventListener('kaiju-quick-add', h); }, []);
   return <QuickAddDialog open={open} onClose={() => setOpen(false)} />;
+}
+
+/** A project's first address: wait for the setting, then the Dashboard as before, or Progress with Four places on. */
+export function ProjectIndex() {
+  const { expState } = useProject();
+  const home = projectHome(expState);
+  if (home === 'wait') return <LoadState error={null} />;
+  if (home === 'progress') return <Navigate to="progress" replace />;
+  return <ProjectDashboard />;
 }
 
 export function ProjectGate() {
@@ -308,7 +323,10 @@ export function App() {
         <Route path="settings" element={<SettingsPage />} />
         <Route path="trash" element={<TrashPage />} />
         <Route path="p/:pid" element={<ProjectGate />}>
-          <Route index element={<ProjectDashboard />} />
+          <Route index element={<ProjectIndex />} />
+          <Route path="progress" element={<ProgressPage />} />
+          <Route path="project" element={<ProjectPage />} />
+          <Route path="dashboard" element={<ProjectDashboard />} />
           <Route path="definition" element={<Definition />} />
           <Route path="structure" element={<Structure />} />
           <Route path="chat" element={<ChatPage />} />

@@ -1,5 +1,7 @@
 /** The four places of a project (Chat, Progress, Issues, Project) and what each links to. Pure data, no layout. */
 import type { Attention, Experimental } from './api.ts';
+import { ISSUE_OPEN } from '../../shared/schema.ts';
+import type { Entity } from '../../shared/schema.ts';
 import { pageName, routeParts } from './page-title.ts';
 
 export type PlaceId = 'chat' | 'progress' | 'issues' | 'project';
@@ -43,8 +45,8 @@ export const PLACE_LINKS: Record<PlaceId, PlaceLink[]> = {
 };
 
 /** The links whose switch is on. */
-export const visiblePlaceLinks = (links: PlaceLink[], exp: Pick<Experimental, 'team_page'> | null | undefined): PlaceLink[] =>
-  links.filter((l) => !l.when || (exp as Partial<Experimental> | null | undefined)?.[l.when] === true);
+export const visiblePlaceLinks = (links: PlaceLink[], exp: Partial<Experimental> | null | undefined): PlaceLink[] =>
+  links.filter((l) => !l.when || exp?.[l.when] === true);
 
 const PROGRESS_PAGES = new Set(['', 'progress', 'dashboard', 'features', 'features/new', 'features/future', 'features/:fid', 'roadmap', 'tasks', 'team']);
 
@@ -83,9 +85,61 @@ export function needsRow(attn: Attention | null | undefined): { to: 'needs'; lab
   return { to: 'needs', label: pageName('needs'), ...(badge ? { badge } : {}) };
 }
 
+/** The experimental switches as the project's pages see them: still loading, could not be read, or read. */
+export type ExpState = 'loading' | 'failed' | Pick<Experimental, 'four_places'>;
+
 /** Where a project's first address goes: wait for the setting, the Dashboard, or Progress. */
-export function projectHome(exp: 'loading' | 'failed' | Pick<Experimental, 'four_places'>): 'wait' | 'dashboard' | 'progress' {
+export function projectHome(exp: ExpState): 'wait' | 'dashboard' | 'progress' {
   if (exp === 'loading') return 'wait';
   if (exp === 'failed') return 'dashboard';
   return exp.four_places === true ? 'progress' : 'dashboard';
+}
+
+export interface ProgressGroup {
+  id: string;
+  title: string;
+  /** Folded groups (Done, Not going ahead) start closed. */
+  folded: boolean;
+  /** Every feature in the group. The page shows the first GROUP_LIMIT until 'Show all' is pressed. */
+  rows: ProgressRow[];
+}
+export interface ProgressRow { feature: Entity; /** Titles of the tasks In progress, for features being built. */ working: string[] }
+
+/** Each feature status is in exactly one group, in the order the page shows them. */
+export const PROGRESS_GROUPS: { id: string; title: string; statuses: string[]; folded?: true }[] = [
+  { id: 'doing', title: 'Doing now', statuses: ['In development', 'Testing'] },
+  { id: 'next', title: 'Next', statuses: ['Approved', 'Planned'] },
+  { id: 'suggested', title: 'Suggested', statuses: ['Proposed', 'Needs clarification', 'Under review'] },
+  { id: 'ideas', title: 'Ideas', statuses: ['Idea'] },
+  { id: 'paused', title: 'Paused', statuses: ['On hold'] },
+  { id: 'done', title: 'Done', statuses: ['Completed'], folded: true },
+  { id: 'rejected', title: 'Not going ahead', statuses: ['Rejected'], folded: true },
+];
+export const GROUP_LIMIT = 20;
+
+/** The features of a project in the groups of the Progress page. Empty groups are left out. A status nobody knows yet is shown as an idea, never dropped. */
+export function progressGroups(features: Entity[], tasks: Entity[]): ProgressGroup[] {
+  const groupOf = new Map<string, string>();
+  for (const g of PROGRESS_GROUPS) for (const s of g.statuses) groupOf.set(s, g.id);
+  const working = new Map<string, string[]>();
+  for (const t of tasks) {
+    const f = t.data.feature_id;
+    if (t.status !== 'In progress' || !f) continue;
+    const list = working.get(f); if (list) list.push(t.title); else working.set(f, [t.title]);
+  }
+  const rows = new Map<string, ProgressRow[]>(PROGRESS_GROUPS.map((g) => [g.id, []]));
+  for (const f of features) rows.get(groupOf.get(f.status) ?? 'ideas')!.push({ feature: f, working: groupOf.get(f.status) === 'doing' ? working.get(f.id) ?? [] : [] });
+  return PROGRESS_GROUPS.filter((g) => rows.get(g.id)!.length).map((g) => ({ id: g.id, title: g.title, folded: g.folded === true, rows: rows.get(g.id)! }));
+}
+
+/** The rows a group shows: the first GROUP_LIMIT, or all of them once asked. */
+export const visibleRows = (g: ProgressGroup, all: boolean): ProgressRow[] => (all ? g.rows : g.rows.slice(0, GROUP_LIMIT));
+/** The label of the button that shows the rest, or undefined when everything already shows. */
+export const showAllLabel = (g: ProgressGroup): string | undefined => (g.rows.length > GROUP_LIMIT ? `Show all ${g.rows.length}` : undefined);
+
+/** How many open issues each feature has. */
+export function openIssuesByFeature(issues: Entity[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const i of issues) { const f = i.data.feature_id; if (f && ISSUE_OPEN.includes(i.status)) out.set(f, (out.get(f) ?? 0) + 1); }
+  return out;
 }
