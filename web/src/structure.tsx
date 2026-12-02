@@ -20,6 +20,8 @@ import { useProject } from './App.tsx';
 import { ScopeContext } from './scope.tsx';
 import { Tabs, tabId, tabPanelId } from './tabs.tsx';
 import { unsaved } from './unsaved.ts';
+import { componentTabs } from './component-tabs.ts';
+import type { TabKey } from './component-tabs.ts';
 
 function useStructureData(pid: string) {
   const parts = useAsync(() => api.list({ project: pid, kind: 'part' }), [pid]);
@@ -29,7 +31,7 @@ function useStructureData(pid: string) {
   const pages = useAsync(() => api.list({ project: pid, kind: 'page' }), [pid]);
   const qas = useAsync(() => api.list({ project: pid, kind: 'qa' }), [pid]);
   const shots = useAsync(() => api.list({ project: pid, kind: 'shot' }), [pid]);
-  return { loaded: !!(parts.data && feats.data && tasks.data && issues.data), error: parts.error ?? feats.error ?? tasks.error ?? issues.error, P: parts.data ?? [], F: feats.data ?? [], T: tasks.data ?? [], I: issues.data ?? [], PG: pages.data ?? [], QA: qas.data ?? [], SH: shots.data ?? [], designLoaded: !!(pages.data && shots.data), qaLoaded: !!qas.data, reload: () => { parts.reload(); feats.reload(); tasks.reload(); issues.reload(); pages.reload(); qas.reload(); shots.reload(); } };
+  return { loaded: !!(parts.data && feats.data && tasks.data && issues.data), error: parts.error ?? feats.error ?? tasks.error ?? issues.error, P: parts.data ?? [], F: feats.data ?? [], T: tasks.data ?? [], I: issues.data ?? [], PG: pages.data ?? [], QA: qas.data ?? [], SH: shots.data ?? [], designLoaded: !!(pages.data && shots.data), qaLoaded: !!qas.data, designFailed: !(pages.data && shots.data) && !!(pages.error || shots.error), qaFailed: !qas.data && !!qas.error, reload: () => { parts.reload(); feats.reload(); tasks.reload(); issues.reload(); pages.reload(); qas.reload(); shots.reload(); } };
 }
 
 /** Add or edit a component in a side drawer. */
@@ -357,12 +359,22 @@ export function NodeLayout() {
   const nF = d.F.filter((f) => f.status !== 'Rejected' && inScope(f.data.part_id)).length;
   const nT = d.T.filter((t) => inScope(t.data.part_id || d.F.find((f) => f.id === t.data.feature_id)?.data.part_id || '')).length;
   const nI = d.I.filter((i) => ['Open', 'Confirmed', 'In progress'].includes(i.status) && inScope(i.data.part_id || d.F.find((f) => f.id === i.data.feature_id)?.data.part_id || '')).length;
-  const onMoreTab = /\/(tasks|decisions|docs|debt)$/.test(loc.pathname);
-  const showMore = moreOpen || onMoreTab;
+  const quiet = typeof ctx.expState === 'object' && ctx.expState.four_places === true;
+  const nD = d.PG.filter((p) => p.data.part_id === node.id).length + d.SH.filter((p) => p.data.part_id === node.id).length;
+  const nQ = d.QA.filter((p) => scope.ids.has(p.data.part_id)).length;
+  const lastSeg = loc.pathname.replace(/\/+$/, '').split('/').pop() ?? '';
+  const current = (['features', 'issues', 'design', 'qa', 'roadmap', 'tasks', 'decisions', 'docs', 'debt'].includes(lastSeg) && loc.pathname.includes(`/n/${nid}/`) ? `/${lastSeg}` : '') as TabKey;
+  const layout = componentTabs({ quiet, counts: { design: d.designLoaded ? nD : d.designFailed ? 'failed' : 'loading', qa: d.qaLoaded ? nQ : d.qaFailed ? 'failed' : 'loading' }, current, moreOpen });
+  const showMore = moreOpen || layout.more.length > 0;
   const tab = (to: string, label: string, count?: number) => (
     <NavLink key={to} to={`${scope.base}${to}`} end={to === ''} className={({ isActive }) => cx('whitespace-nowrap border-b-2 px-3 py-2 text-sm', isActive ? 'border-accent font-medium text-accent' : 'border-transparent text-muted hover:text-fg')}>
       {label}{count !== undefined && <span className="ml-1 text-xs text-muted">{count}</span>}
     </NavLink>);
+  const byKey = (k: TabKey) => ({
+    '': () => tab('', 'Overview'), '/features': () => tab('/features', 'Features', nF), '/issues': () => tab('/issues', 'Issues', nI),
+    '/design': () => tab('/design', 'Design', d.designLoaded ? nD : undefined), '/qa': () => tab('/qa', 'Test checklists', d.qaLoaded ? nQ : undefined), '/roadmap': () => tab('/roadmap', 'Roadmap'),
+    '/tasks': () => tab('/tasks', 'Tasks', nT), '/decisions': () => tab('/decisions', 'Decisions'), '/docs': () => tab('/docs', 'Docs'), '/debt': () => tab('/debt', 'Debt'),
+  })[k]();
   return (
     <ScopeContext.Provider value={scope}>
       <nav aria-label="Where you are" className="mb-2 flex flex-wrap items-center gap-1 text-sm text-muted wrap-anywhere">
@@ -384,10 +396,10 @@ export function NodeLayout() {
           <GoneLinks base={base} className="-mt-2 mb-4" />
         </>)}
       <nav aria-label="Pages in this component" className="mb-5 flex overflow-x-auto border-b border-line">
-        {tab('', 'Overview')}{tab('/features', 'Features', nF)}{tab('/issues', 'Issues', nI)}{tab('/design', 'Design', d.designLoaded ? d.PG.filter((p) => p.data.part_id === node.id).length + d.SH.filter((p) => p.data.part_id === node.id).length : undefined)}{tab('/qa', 'Test checklists', d.qaLoaded ? d.QA.filter((p) => scope.ids.has(p.data.part_id)).length : undefined)}{tab('/roadmap', 'Roadmap')}
+        {layout.row.map(byKey)}
         {/* The working records (mostly kept for Claude) sit behind More, so the everyday tabs stay few. */}
-        <button className={cx('ml-auto whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm', showMore ? 'text-fg' : 'text-muted hover:text-fg')} aria-expanded={showMore} onClick={() => setMoreOpen((o) => { try { localStorage.setItem('kaiju-more-tabs', o ? '0' : '1'); } catch { /* ignore */ } return !o; })}>More {showMore ? '▴' : '▾'}</button>
-        {showMore && <>{tab('/tasks', 'Tasks', nT)}{tab('/decisions', 'Decisions')}{tab('/docs', 'Docs')}{tab('/debt', 'Debt')}</>}
+        <button className={cx('ml-auto whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm pointer-coarse:min-h-11', showMore ? 'text-fg' : 'text-muted hover:text-fg')} aria-expanded={showMore} aria-label={quiet && layout.hiddenCount > 0 ? `More (${layout.hiddenCount}), ${layout.hiddenCount} ${layout.hiddenCount === 1 ? 'page' : 'pages'} in this component not shown` : undefined} onClick={() => setMoreOpen((o) => { try { localStorage.setItem('kaiju-more-tabs', o ? '0' : '1'); } catch { /* ignore */ } return !o; })}>{quiet && layout.hiddenCount > 0 ? `More (${layout.hiddenCount})` : 'More'} {showMore ? '▴' : '▾'}</button>
+        {layout.more.map(byKey)}
       </nav>
       {/* Each component's pages start afresh: text typed for one component never stays on screen for the next, or is filed under it. */}
       <Outlet key={node.id} context={{ ...ctx, node, parts: d.P, features: d.F, tasks: d.T, reloadStructure: d.reload }} />

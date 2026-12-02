@@ -235,6 +235,7 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 Switch on **Four places** in **Settings → Experimental** and each project is shown as four places instead of a long list of pages. It is off until you switch it on, and switching it off brings the old menu back at once. Nothing is deleted or moved: every page keeps its address.
 
+- A component's page shows Overview, Features and Issues, plus Design and Test checklists when they have something; everything else is under More.
 - **Chat** is where your AI team's questions and messages are, with a **Needs you** link always at the top. With Chat off, the first place is **Needs you** itself.
 - **Progress** shows what is being built, what comes next and what is done, in a line per feature. **Features**, the **Roadmap**, the **Tasks** board, the **AI team** page (if it is on) and the old **Dashboard** are linked at the bottom.
 - **Issues** is the page you know.
