@@ -28,6 +28,7 @@ import { headerTitle, searchShortcut } from './phone-header.ts';
 import { LOGIN_TITLE, OFFLINE_TITLE, pageTitle, recordName, routeParts } from './page-title.ts';
 import { QuickAddDialog } from './quickadd.tsx';
 import { Collection, TrashPage, HistoryPage, SettingsPage } from './pages-misc.tsx';
+import { PASSWORD_ASK, PASSWORD_STEPS } from '../../shared/passwordHelp.ts';
 import { paintBar } from './bar-colour.ts';
 
 export interface ProjectCtx { project: Entity; reload: () => void; error: string | null; errorStatus?: number }
@@ -40,11 +41,12 @@ const Command = ({ children }: { children: string }) => (
 
 /** How to choose a new password, for each way of installing Kaiju. */
 const PasswordSteps = () => (
-  <ul className="list-disc space-y-2 pl-5">
-    <li>On the computer or container that runs Kaiju, open its console and run: <Command>kaiju-set-password</Command></li>
-    <li>If you installed Kaiju yourself, run this in the Kaiju folder: <Command>npm run set-password</Command></li>
-    <li>If you run Kaiju with Docker, run this in the Kaiju folder instead: <Command>docker compose exec kaiju node server/cli.ts set-password</Command></li>
-  </ul>
+  <>
+    <ul className="list-disc space-y-2 pl-5">
+      {PASSWORD_STEPS.map((step) => <li key={step.command}>{step.when} <Command>{step.command}</Command></li>)}
+    </ul>
+    <p>{PASSWORD_ASK}</p>
+  </>
 );
 
 export function Login({ onDone }: { onDone: () => void }) {

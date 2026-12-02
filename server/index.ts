@@ -8,6 +8,7 @@ import { Store } from './store.ts';
 import { Auth } from './auth.ts';
 import { createApp } from './app.ts';
 import { safetyCopy as copyBeforeImport } from './backup.ts';
+import { PASSWORD_HELP_TEXT } from '../shared/passwordHelp.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = resolve(process.env.KAIJU_DATA ?? join(root, 'data'));
@@ -33,5 +34,5 @@ const port = Number(process.env.PORT ?? 3210);
 const host = process.env.HOST ?? '0.0.0.0';
 serve({ fetch: app.fetch, port, hostname: host }, () => {
   console.log(`Kaiju Planner listening on http://${host}:${port}`);
-  if (!auth.hasPassword()) console.warn('No password is set yet. Run: npm run set-password');
+  if (!auth.hasPassword()) console.warn(`No password is set yet. To choose one:\n${PASSWORD_HELP_TEXT}`);
 });
