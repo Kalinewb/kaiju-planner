@@ -14,7 +14,7 @@ import type { IgnoredField } from '../shared/fieldNames.ts';
 import { MAX_PICTURE_BYTES, PICTURE_ID, pictureType, picturesFor, readPictures } from './pictures.ts';
 import { Store, HttpError, attribution, checkImportFile } from './store.ts';
 import { buildBrief } from '../shared/brief.ts';
-import { KINDS, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
+import { KINDS, SEVERITIES, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
 import type { Entity } from '../shared/schema.ts';
 import { buildIssueBrief } from '../shared/issue-brief.ts';
 import { buildDesignSpec, pageElementTypes, parseElements, specPage } from '../shared/uikit.ts';
@@ -414,10 +414,25 @@ export function createApp(o: AppOptions) {
   });
 
   // ---------- issues (QA) ----------
-  const issuesFor = (pid: string, q: Record<string, string | undefined>) => {
+  // A filter is matched without regard to capitals, spaces, dashes and underscores ("Not set", "not-set", "NOTSET").
+  // Anything else is refused with the valid values, so a typo never quietly returns everything or nothing.
+  const filterKey = (v: string) => v.toLowerCase().replace(/[\s_-]+/g, '');
+  const STATUS_GROUPS: Record<string, { name: string; states: string[] | null }> = {
+    open: { name: 'open', states: ISSUE_OPEN }, retest: { name: 'retest', states: ISSUE_RETEST }, needsretest: { name: 'retest', states: ISSUE_RETEST },
+    closed: { name: 'closed', states: ISSUE_CLOSED }, all: { name: 'all', states: null },
+  };
+  const issuesFor = (pid: string, query: Record<string, string | undefined>) => {
+    const q = { ...query };
+    const wantStatus = (q.status ?? '').trim();
+    const group = wantStatus ? STATUS_GROUPS[filterKey(wantStatus)] : undefined;
+    if (wantStatus && !group) throw new HttpError(400, `"${wantStatus}" is not an issue status filter. Use one of: open, retest, closed, all. Leave it out to list every issue.`);
+    const wantSeverity = (q.severity ?? '').trim();
+    const severity = wantSeverity ? SEVERITIES.find((v) => filterKey(v) === filterKey(wantSeverity)) : undefined;
+    if (wantSeverity && !severity) throw new HttpError(400, `"${wantSeverity}" is not an issue severity. Use one of: ${SEVERITIES.join(', ')}. Leave it out to list every severity.`);
+    q.status = group?.name; q.severity = severity;
     const all = store.list({ project_id: pid });
     const parts = all.filter((e) => e.kind === 'part'); const features = all.filter((e) => e.kind === 'feature');
-    const states = q.status === 'open' ? ISSUE_OPEN : q.status === 'retest' ? ISSUE_RETEST : q.status === 'closed' ? ISSUE_CLOSED : null;
+    const states = group?.states ?? null;
     const scope = q.part ? new Set([q.part, ...(q.inside === '1' ? descendantIds(parts, q.part) : [])]) : null;
     const needle = (q.q ?? '').toLowerCase();
     const issues = all.filter((e) => e.kind === 'issue')
