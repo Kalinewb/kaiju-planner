@@ -111,6 +111,23 @@ export class Store {
     this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after,via) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
       .run(randomUUID(), project_id, entity_id, kind, action, summary, this.actorName(actor), now(), before === undefined ? null : J(before), after === undefined ? null : J(after), ctx?.via ?? null);
   }
+  /**
+   * Runs `work` as one all-or-nothing step. It is a SAVEPOINT, so it also works inside a BEGIN of the caller
+   * (approveMany, import): if `work` throws, only its own writes are undone and the error goes on.
+   */
+  private atomic<T>(work: () => T): T {
+    const ctx = attribution.getStore(); const logged = ctx?.logged ?? 0;
+    this.db.exec('SAVEPOINT atomic_write');
+    try {
+      const out = work();
+      this.db.exec('RELEASE atomic_write');
+      return out;
+    } catch (err) {
+      this.db.exec('ROLLBACK TO atomic_write'); this.db.exec('RELEASE atomic_write');
+      if (ctx) ctx.logged = logged;
+      throw err;
+    }
+  }
   history(project_id: string | null, limit = 200) {
     const rows = project_id
       ? this.db.prepare('SELECT * FROM history WHERE project_id = ? ORDER BY at DESC LIMIT ?').all(project_id, limit)
@@ -311,9 +328,12 @@ export class Store {
     if (status === 'Completed' && !confirmed)
       throw new HttpError(409, 'Marking something as completed needs your confirmation.', { needsConfirmation: true });
     if (e.status === status) return e;
-    this.db.prepare('UPDATE entities SET status=?, updated_at=? WHERE id=?').run(status, now(), id);
-    this.log(e.project_id ?? id, id, e.kind, status === 'Completed' ? 'completed' : 'status', `${def.label} "${e.title}": ${e.status || '(none)'} → ${status}${note ? ` (reason: ${note})` : ''}`, actor);
-    if (note) this.addComment(id, `Status ${e.status || '(none)'} → ${status}. Reason: ${note}`, actor);
+    // The new status, its history line and the reason comment are saved together or not at all.
+    this.atomic(() => {
+      this.db.prepare('UPDATE entities SET status=?, updated_at=? WHERE id=?').run(status, now(), id);
+      this.log(e.project_id ?? id, id, e.kind, status === 'Completed' ? 'completed' : 'status', `${def.label} "${e.title}": ${e.status || '(none)'} → ${status}${note ? ` (reason: ${note})` : ''}`, actor);
+      if (note) this.addComment(id, `Status ${e.status || '(none)'} → ${status}. Reason: ${note}`, actor);
+    });
     return this.get(id);
   }
 
@@ -324,13 +344,16 @@ export class Store {
     if (!def.approvable) throw new HttpError(400, `${def.label}s cannot be approved`);
     if (!e.title.trim()) throw new HttpError(409, 'Give it a name before approving.');
     const t = now();
-    if (e.approved) this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(randomUUID(), id, e.approved_at, J(e.approved));
     let status = e.status;
     if (e.kind === 'feature' && !FEATURE_NEEDS_APPROVAL.includes(status)) status = 'Approved';
     if ((e.kind === 'decision' || e.kind === 'brief')) status = 'Approved';
-    this.db.prepare('UPDATE entities SET approved=?, approved_at=?, status=?, updated_at=? WHERE id=?').run(J(e.data), t, status, t, id);
     const by = this.actorName(actor);
-    this.log(e.project_id ?? id, id, e.kind, 'approved', `${by} approved ${def.label.toLowerCase()} "${e.title}"`, by, e.approved, e.data);
+    // The earlier version, the approval and its history line are saved together or not at all.
+    this.atomic(() => {
+      if (e.approved) this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(randomUUID(), id, e.approved_at, J(e.approved));
+      this.db.prepare('UPDATE entities SET approved=?, approved_at=?, status=?, updated_at=? WHERE id=?').run(J(e.data), t, status, t, id);
+      this.log(e.project_id ?? id, id, e.kind, 'approved', `${by} approved ${def.label.toLowerCase()} "${e.title}"`, by, e.approved, e.data);
+    });
     return this.get(id);
   }
 
