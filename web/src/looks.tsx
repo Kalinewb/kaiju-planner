@@ -12,6 +12,7 @@ import { useScope } from './scope.tsx';
 import { toast } from './toast.tsx';
 import { removeWithUndo } from './undo.ts';
 import { PagePreview } from './designer.tsx';
+import { useLinkedItem } from './linked-item.ts';
 
 const SOURCES = KINDS.shot.fields.find((f) => f.key === 'source')!.options!;
 
@@ -21,7 +22,8 @@ export function LooksPage() {
   const shots = useAsync(() => api.list({ project: project.id, kind: 'shot' }), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const pages = useAsync(() => api.list({ project: project.id, kind: 'page' }), [project.id]);
-  const [open, setOpen] = useState<Entity | null>(null); const [drag, setDrag] = useState(false); const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<Entity | null>(null);
+  useLinkedItem(shots.data, open, setOpen, shots.reload); const [drag, setDrag] = useState(false); const [busy, setBusy] = useState(false);
   const [cmpShot, setCmpShot] = useState(''); const [cmpPage, setCmpPage] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const list = (shots.data ?? []).filter((s) => !scope.ids || scope.ids.has(s.data.part_id));

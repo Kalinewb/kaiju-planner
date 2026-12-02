@@ -54,10 +54,10 @@ test('search: other results open the same page as before, and never a broken add
   assert.equal(path('project'), `/p/${pid}`);
   assert.equal(path('part'), `/p/${pid}/n/${ids.part}`);
   assert.equal(path('feature'), `/p/${pid}/features/${ids.feature}`);
-  assert.equal(path('phase'), `/p/${pid}/roadmap`);
-  assert.equal(path('qa'), `/p/${pid}/n/${ids.part}/qa`);
-  assert.equal(path('shot'), `/p/${pid}/n/${ids.part}/looks`);
-  assert.equal(path('page'), `/p/${pid}/n/${ids.part}/design`);
+  assert.equal(path('phase'), `/p/${pid}/roadmap?item=${ids.phase}`);
+  assert.equal(path('qa'), `/p/${pid}/n/${ids.part}/qa?item=${ids.qa}`);
+  assert.equal(path('shot'), `/p/${pid}/n/${ids.part}/looks?item=${ids.shot}`);
+  assert.equal(path('page'), `/p/${pid}/n/${ids.part}/design?item=${ids.page}`);
   assert.equal(searchPath(make('page', '')), `/p/${pid}`);
 });
 

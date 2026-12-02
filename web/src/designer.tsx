@@ -9,6 +9,7 @@ import { DEFAULT_WIDTH, loadSize, shownWidth, sizeFields } from './page-size.ts'
 import type { PageSize } from './page-size.ts';
 import { changedElsewhere, notSaved, pageSaves } from './page-saves.ts';
 import { Button, Confirm, Empty, cx, useAsync, LoadState } from './ui.tsx';
+import { useLinkedItem } from './linked-item.ts';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { removeWithUndo } from './undo.ts';
@@ -261,6 +262,7 @@ export function DesignPage() {
   const open = useRef<string | undefined>(undefined); // the page on screen: a refresh must not swap it for another
   const page: Entity | null = pages.find((p) => p.id === sel) ?? pages.find((p) => p.id === open.current) ?? pages[0] ?? null;
   open.current = page?.id;
+  useLinkedItem(all.data ? pages : null, page, (p) => setSel(p.id), all.reload);
   const [els, setEls] = useState<El[]>([]);
   const [selEl, setSelEl] = useState<string | null>(null);
   const [themeName, setThemeName] = useState('Notch');

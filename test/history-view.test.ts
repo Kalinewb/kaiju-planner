@@ -138,7 +138,7 @@ test('history: an entry links to its item only while the item exists', () => {
   assert.equal(path('x'), '/p/p1/debt?item=x');
   assert.equal(path('i'), '/p/p1/issues?issue=i');
   assert.equal(path('b'), '/p/p1/features/f');
-  assert.equal(path('g'), '/p/p1/n/c/design');
+  assert.equal(path('g'), '/p/p1/n/c/design?item=g');
   for (const gone of ['gone', 'lost', '']) assert.equal(path(gone), undefined, gone);
 });
 

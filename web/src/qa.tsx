@@ -9,6 +9,7 @@ import { pathTo } from '../../shared/tree.ts';
 import { api, ApiError, BAD_ANSWER } from './api.ts';
 import { Button, Card, Confirm, Empty, PageError, PageHeader, Progress, cx, fmtDate, useAsync, useUnsaved, LoadState } from './ui.tsx';
 import { unsaved } from './unsaved.ts';
+import { useLinkedItem } from './linked-item.ts';
 import type { Form } from './unsaved.ts';
 import { qaNotSaved, qaSaves } from './page-saves.ts';
 import { useProject } from './App.tsx';
@@ -287,6 +288,7 @@ export function QaPage() {
   const current = list.find((q) => q.id === sel) ?? list[0] ?? null;
   // The checklist on screen stays on screen, even if one made somewhere else comes first in a newer list.
   if (!sel && current) setSel(current.id);
+  useLinkedItem(all.data ? list : null, creating ? 'new' : current, (q) => { setSel(q.id); setCreating(false); }, all.reload);
   if (!all.data) return <LoadState error={all.error} onRetry={() => { all.reload(); parts.reload(); feats.reload(); }} />;
   const newChecklist = <NewChecklist parts={P} feats={F} typing={typing} onCreated={(id) => { setCreating(false); setSel(id); all.reload(); }} onCancel={() => setCreating(false)} />;
   return (

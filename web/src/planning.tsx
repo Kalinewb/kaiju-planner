@@ -77,6 +77,7 @@ export function Roadmap() {
   const links = useAsync(() => api.links(project.id), [project.id]);
   const docs = useAsync(() => api.list({ project: project.id, kind: 'doc' }), [project.id]);
   const [edit, setEdit] = useState<Entity | 'new' | null>(null);
+  useLinkedItem(phases.data, edit, setEdit, phases.reload);
   const edited = useNewest(edit && edit !== 'new' ? edit : undefined, phases.data);
   const [newTask, setNewTask] = useState<Record<string, string>>({});
   useUnsaved(Object.values(newTask).some((v) => v.trim()));

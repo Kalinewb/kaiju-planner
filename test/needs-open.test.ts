@@ -56,10 +56,10 @@ test('needs you: issue, feature, component and project links are unchanged', () 
 
 test('needs you: other flagged records open the page they are on, never a broken address', () => {
   const { pid, ids, path } = setup();
-  assert.equal(path('phase'), `/p/${pid}/roadmap`);
-  assert.equal(path('qa'), `/p/${pid}/n/${ids.part}/qa`);
-  assert.equal(path('shot'), `/p/${pid}/n/${ids.part}/looks`);
-  assert.equal(path('page'), `/p/${pid}/n/${ids.part}/design`);
+  assert.equal(path('phase'), `/p/${pid}/roadmap?item=${ids.phase}`);
+  assert.equal(path('qa'), `/p/${pid}/n/${ids.part}/qa?item=${ids.qa}`);
+  assert.equal(path('shot'), `/p/${pid}/n/${ids.part}/looks?item=${ids.shot}`);
+  assert.equal(path('page'), `/p/${pid}/n/${ids.part}/design?item=${ids.page}`);
   assert.equal(needsPath(pid, { id: 'g', kind: 'page', part_id: '' }), `/p/${pid}`);
 });
 

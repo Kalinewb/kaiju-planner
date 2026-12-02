@@ -1,7 +1,7 @@
 import type { Entity } from '../../shared/schema.ts';
 
 /** Kinds whose list page can open one record from the address. */
-const OPENS: Record<string, string> = { issue: 'issue', task: 'item', decision: 'item', doc: 'item', debt: 'item' };
+const OPENS: Record<string, string> = { issue: 'issue', task: 'item', decision: 'item', doc: 'item', debt: 'item', phase: 'item', qa: 'item', shot: 'item', page: 'item' };
 
 /** What an address is worked out from. */
 type Linked = Pick<Entity, 'id' | 'kind' | 'project_id' | 'data'>;

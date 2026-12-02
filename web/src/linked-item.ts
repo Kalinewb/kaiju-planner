@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { cloneElement, useEffect } from 'react';
+import type { ReactElement } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { Entity } from '../../shared/schema.ts';
 import { unsaved } from './unsaved.ts';
@@ -18,7 +19,7 @@ export function useReloadForLink(linked: string | null, missing: boolean, reload
   useEffect(() => { if (linked && missing) reload(); }, [linked]);
 }
 
-/** A link such as one in Search or the Change history (?item=…) opens that record. The address is then cleared, so closing stays closed. */
+/** A link such as one in Search or the Change history (?item=…) opens that record. The address then loses ?item= (and keeps the rest, such as ?view=), so closing stays closed. */
 export function useLinkedItem(list: Entity[] | null, shown: Entity | 'new' | null, show: (e: Entity) => void, reload: () => void) {
   const [search, setSearch] = useSearchParams();
   const linked = search.get('item');
@@ -26,7 +27,16 @@ export function useLinkedItem(list: Entity[] | null, shown: Entity | 'new' | nul
   useReloadForLink(linked, !!list && !found, reload);
   useEffect(() => {
     if (!found) return;
-    setSearch({}, { replace: true }); openLinked(shown === 'new' ? 'new' : shown?.id ?? null, found.id, () => show(found));
+    setSearch((p) => { const n = new URLSearchParams(p); n.delete('item'); return n; }, { replace: true }); openLinked(shown === 'new' ? 'new' : shown?.id ?? null, found.id, () => show(found));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [found, setSearch]);
+}
+
+/** Wraps a redirect so that a link to one record (?item=…) still names it after the redirect. */
+export function KeepLinkedItem({ children }: { children: ReactElement<{ to: string }> }) {
+  const [search] = useSearchParams();
+  const linked = search.get('item');
+  if (!linked) return children;
+  const to = children.props.to;
+  return cloneElement(children, { to: `${to}${to.includes('?') ? '&' : '?'}item=${encodeURIComponent(linked)}` });
 }

@@ -32,6 +32,7 @@ import { QuickAddDialog } from './quickadd.tsx';
 import { Collection, TrashPage, HistoryPage, SettingsPage } from './pages-misc.tsx';
 import { PASSWORD_ASK, PASSWORD_STEPS } from '../../shared/passwordHelp.ts';
 import { paintBar } from './bar-colour.ts';
+import { KeepLinkedItem } from './linked-item.ts';
 
 export interface ProjectCtx { project: Entity; reload: () => void; error: string | null; errorStatus?: number }
 export const useProject = () => useOutletContext<ProjectCtx>();
@@ -329,7 +330,7 @@ export function App() {
             <Route path="issues" element={<IssuesPage />} />
             <Route path="design" element={<DesignTab />} />
             <Route path="qa" element={<QaPage />} />
-            <Route path="looks" element={<Navigate to="../design?view=real" replace />} />
+            <Route path="looks" element={<KeepLinkedItem><Navigate to="../design?view=real" replace /></KeepLinkedItem>} />
           </Route>
           <Route path="features" element={<FeaturesPage />} />
           <Route path="features/new" element={<FeatureWizard />} />

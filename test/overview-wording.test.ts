@@ -72,7 +72,7 @@ test('overview: a milestone shows its date as words, on the day that was entered
 
 test('overview: a task in progress is a tap-link that opens that task', async (t) => {
   const s = await dashboard(t);
-  assert.match(s.card('Needs your attention'), /Task in progress: Draw the login screen/);
+  assert.match(s.card('Work in progress'), /Task in progress: Draw the login screen/);
   const link = s.links.find((a) => a.textContent === 'Draw the login screen');
   assert.equal(link?.attributes.href, openUrl(s.task));
   assert.match(link.attributes.class, /\btap-link\b/);
