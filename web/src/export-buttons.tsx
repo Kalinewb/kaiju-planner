@@ -22,7 +22,7 @@ export function ExportButtons({ children }: { children: ReactNode }) {
   // The message appears under the button that was pressed.
   const note = (at: string) => done?.at === at && (
     <p role={done.tone === 'ok' ? 'status' : 'alert'}
-      className={cx('mt-2 text-sm [overflow-wrap:anywhere]', done.tone === 'too-large' && 'rounded-lg bg-warn-soft px-3 py-2 text-warn', done.tone === 'failed' && 'text-bad')}>{done.message}</p>);
+      className={cx('mt-2 text-sm [overflow-wrap:anywhere]', (done.tone === 'too-large' || done.tone === 'missing-pictures') && 'rounded-lg bg-warn-soft px-3 py-2 text-warn', done.tone === 'failed' && 'text-bad')}>{done.message}</p>);
   return (
     <>
       <div className="flex flex-wrap gap-2">

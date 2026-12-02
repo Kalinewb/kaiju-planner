@@ -2,10 +2,10 @@
 import { IMPORT_MAX_BYTES, megabytes, overImportLimit } from '../../shared/importLimit.ts';
 import { ApiError } from './api.ts';
 
-export interface ExportResult { tone: 'ok' | 'too-large' | 'failed'; message: string }
+export interface ExportResult { tone: 'ok' | 'missing-pictures' | 'too-large' | 'failed'; message: string }
 
 export interface ExportSteps {
-  fetchFile: (projectId?: string) => Promise<Blob>;
+  fetchFile: (projectId?: string) => Promise<Blob & { missingPictures?: number }>;
   save: (file: Blob, name: string) => void; // puts the file in the browser's downloads
 }
 
@@ -22,19 +22,29 @@ export function exportFileName(project: string | undefined, day: Date = new Date
 export async function saveExport({ fetchFile, save }: ExportSteps, project?: { id: string; title: string }, limit: number = IMPORT_MAX_BYTES): Promise<ExportResult> {
   const name = exportFileName(project?.title);
   let size: number;
+  let missing: number;
   try {
     const file = await fetchFile(project?.id);
     size = file.size;
+    missing = file.missingPictures ?? 0;
     save(file, name);
   } catch (error) { return { tone: 'failed', message: exportFailed(error) }; }
-  if (!overImportLimit(size, limit)) return { tone: 'ok', message: `Your export is ready. Look for “${name}” in your downloads.` };
+  if (!overImportLimit(size, limit)) {
+    return missing > 0
+      ? { tone: 'missing-pictures', message: `Your export is saved as “${name}”, but it is not complete. ${missingPictures(missing)}` }
+      : { tone: 'ok', message: `Your export is ready. Look for “${name}” in your downloads.` };
+  }
   const sizes = `is ${megabytes(size)}, and your planner can only import files up to ${megabytes(limit)}`;
-  return {
-    tone: 'too-large',
-    message: project
-      ? `Do not count on this file as a backup: “${name}” ${sizes}. Ask whoever set up your planner to back up the whole planner, so “${project.title}” stays safe.`
-      : `Do not count on this file as a backup: “${name}” ${sizes}. Use “Export one project” below to save each project on its own, and keep every file.`,
-  };
+  const tooLarge = project
+    ? `Do not count on this file as a backup: “${name}” ${sizes}. Ask whoever set up your planner to back up the whole planner, so “${project.title}” stays safe.`
+    : `Do not count on this file as a backup: “${name}” ${sizes}. Use “Export one project” below to save each project on its own, and keep every file.`;
+  return { tone: 'too-large', message: missing > 0 ? `${missingPictures(missing)} ${tooLarge}` : tooLarge };
+}
+
+/** What a person needs to know when pictures could not go into the file, and what to do about it. */
+function missingPictures(count: number): string {
+  const which = count === 1 ? '1 picture is' : `${count} pictures are`;
+  return `${which} missing from your planner, so the file leaves ${count === 1 ? 'it' : 'them'} out and ${count === 1 ? 'its screenshot' : 'their screenshots'} will show no picture when imported. Open the screenshots that show no picture and upload ${count === 1 ? 'it' : 'them'} again, or ask whoever set up your planner to restore the “files” folder from a backup. Then export again.`;
 }
 
 function exportFailed(error: unknown): string {

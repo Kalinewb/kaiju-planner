@@ -29,21 +29,39 @@ export interface ImportedPicture { mime: string; name: string; bytes: Buffer }
 const fileOf = (e: { kind: string; data?: Record<string, unknown> | null; approved?: Record<string, unknown> | null }) =>
   e.kind === 'shot' ? [e.data?.file, e.approved?.file].filter((f): f is string => typeof f === 'string' && PICTURE_ID.test(f)) : [];
 
-/** The pictures the exported screenshots show. A picture that is listed but gone from disk is left out. */
-export function picturesFor(db: DatabaseSync, filesDir: string, entities: { kind: string; data?: Record<string, unknown> | null; approved?: Record<string, unknown> | null }[]): ExportedPicture[] {
-  const out: ExportedPicture[] = [];
+type Shown = { kind: string; data?: Record<string, unknown> | null; approved?: Record<string, unknown> | null };
+
+/**
+ * The pictures the exported screenshots show, and how many of those pictures the planner no longer has (no record,
+ * or no file on disk). A missing picture is left out of the file, so the export still works; the count lets the
+ * person be told. A picture that is listed more than once counts once.
+ */
+export function picturesWithMissing(db: DatabaseSync, filesDir: string, entities: Shown[]): { files: ExportedPicture[]; missing: number } {
+  const files: ExportedPicture[] = [];
+  let missing = 0;
   for (const id of new Set(entities.flatMap(fileOf))) {
     const row = db.prepare('SELECT mime, name FROM files WHERE id = ?').get(id) as { mime: string; name: string } | undefined;
-    if (!row) continue;
+    if (!row) { missing++; continue; }
     let bytes: Buffer;
     try { bytes = readFileSync(join(filesDir, id)); } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') { missing++; continue; }
       throw e;
     }
-    out.push({ id, mime: row.mime, name: row.name, data: bytes.toString('base64') });
+    files.push({ id, mime: row.mime, name: row.name, data: bytes.toString('base64') });
   }
-  return out;
+  return { files, missing };
 }
+
+/** The pictures the exported screenshots show. A picture that is listed but gone from disk is left out. */
+export function picturesFor(db: DatabaseSync, filesDir: string, entities: Shown[]): ExportedPicture[] {
+  return picturesWithMissing(db, filesDir, entities).files;
+}
+
+/**
+ * The header that tells the web app how many pictures an export had to leave out. It is sent only when some are
+ * missing, and the file itself is the same as before.
+ */
+export const MISSING_PICTURES_HEADER = 'X-Kaiju-Missing-Pictures';
 
 const AGAIN = 'so nothing was imported. Export the file again from the planner it came from, then try again.';
 export const PICTURES_NOT_A_LIST = `The pictures in this file are damaged, ${AGAIN}`;

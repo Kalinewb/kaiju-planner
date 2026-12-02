@@ -11,7 +11,7 @@ import { Auth, ApiTokens, LoginLimiter, isPrivateIp, MIN_PASSWORD, tokenMay, sco
 import { bulkImport } from './bulk.ts';
 import { ignoredFields } from '../shared/fieldNames.ts';
 import type { IgnoredField } from '../shared/fieldNames.ts';
-import { MAX_PICTURE_BYTES, PICTURE_ID, pictureType, picturesFor, readPictures } from './pictures.ts';
+import { MAX_PICTURE_BYTES, PICTURE_ID, pictureType, MISSING_PICTURES_HEADER, picturesWithMissing, readPictures } from './pictures.ts';
 import { Store, HttpError, attribution, checkImportFile } from './store.ts';
 import { buildBrief } from '../shared/brief.ts';
 import { KINDS, SEVERITIES, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
@@ -520,7 +520,8 @@ export function createApp(o: AppOptions) {
   app.get('/api/export', (c) => {
     const data = store.export(c.req.query('project'));
     // The screenshots' pictures travel inside the file, so an export keeps them too.
-    const files = filesDir ? picturesFor(store.db, filesDir, data.entities) : [];
+    const { files, missing } = filesDir ? picturesWithMissing(store.db, filesDir, data.entities) : { files: [], missing: 0 };
+    if (missing) c.header(MISSING_PICTURES_HEADER, String(missing)); // the file stays as it was; Settings reads this to say what is missing
     c.header('Content-Disposition', `attachment; filename="kaiju-planner-export-${new Date().toISOString().slice(0, 10)}.json"`);
     return c.json({ ...data, files });
   });

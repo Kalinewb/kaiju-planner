@@ -34,13 +34,20 @@ async function send(url: string, init: RequestInit): Promise<{ res: Response; js
   return { res, json };
 }
 
+/** The export file, with how many pictures the planner had to leave out of it because it no longer has them. */
+export type ExportBlob = Blob & { missingPictures?: number };
+
 /** The export file byte for byte as the planner wrote it: its size is what importing it is measured by. Not parsed, as it can be large. */
-async function exportFile(project?: string): Promise<Blob> {
+async function exportFile(project?: string): Promise<ExportBlob> {
   let res: Response, file: Blob;
   const query = project ? `?${new URLSearchParams({ project })}` : '';
   try { res = await fetch(`/api/export${query}`, { credentials: 'same-origin' }); file = await res.blob(); } catch { connection.report(false); throw new ApiError(0, { error: OFFLINE }); }
   // A "success" that is not JSON, such as a Wi-Fi sign-in page, is not an export.
-  if (res.ok && res.headers.get('content-type')?.includes('json')) { connection.report(true); return file; }
+  if (res.ok && res.headers.get('content-type')?.includes('json')) {
+    connection.report(true);
+    const missing = Number(res.headers.get('x-kaiju-missing-pictures'));
+    return Object.assign(file, { missingPictures: Number.isInteger(missing) && missing > 0 ? missing : 0 });
+  }
   let json: any;
   try { json = JSON.parse(await file.text()); } catch { json = undefined; }
   connection.report(res.status >= 502 ? typeof json?.error === 'string' : !res.ok);
