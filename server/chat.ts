@@ -63,7 +63,11 @@ export function chatFeed(store: Store, pid: string, before?: string) {
   // cut off and never shown twice. Everything else is paged by time, CHAT_PAGE at a time.
   const pinned = entries.filter((e) => e.type === 'card');
   const older = entries.filter((e) => e.type !== 'card' && (before === undefined || e.at < before)).sort(byTime);
-  const shown = older.slice(-CHAT_PAGE);
+  // The next page starts at "before" = the oldest shown time and keeps only strictly older entries, so entries
+  // that share that time must all be on this page. Extend it back over them (the page may exceed CHAT_PAGE).
+  let start = Math.max(0, older.length - CHAT_PAGE);
+  while (start > 0 && older[start - 1].at === older[start].at) start--;
+  const shown = older.slice(start);
   const page = before === undefined ? [...pinned, ...shown].sort(byTime) : shown;
   return { entries: page, has_more: older.length > shown.length, waiting, unread };
 }
