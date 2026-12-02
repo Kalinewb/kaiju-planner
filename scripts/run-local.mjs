@@ -2,8 +2,7 @@
 // Only Node's own modules are imported here: this runs before any package is installed, and it must be able to
 // explain itself on an old Node. The server's own files are imported after the version check.
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -74,73 +73,22 @@ async function needsPassword(dataDir) {
   }
 }
 
-/** Changes whenever the code that reads the data does. A ZIP download has no git, and the version number stays. */
-function codeFingerprint(root) {
-  const hash = createHash('sha256');
-  const add = (folder) => {
-    const path = join(root, folder);
-    if (!existsSync(path)) return;
-    for (const entry of readdirSync(path, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      const name = `${folder}/${entry.name}`;
-      if (entry.isDirectory()) add(name);
-      else if (entry.isFile()) {
-        const content = readFileSync(join(root, name));
-        hash.update(`${name}\0${content.length}\0`).update(content);
-      }
-    }
-  };
-  add('server');
-  add('shared');
-  return hash.digest('hex');
-}
-
-/** In the data folder: the fingerprint of the code that last had a copy made for it, or that created the data. */
-const FINGERPRINT = 'code-fingerprint';
-
-function saveFingerprint(dataDir, fingerprint) {
-  // If it cannot be saved, the next start only makes one more copy.
-  try { writeFileSync(join(dataDir, FINGERPRINT), `${fingerprint}\n`); } catch { /* nothing is lost */ }
-}
-
 /**
- * Before code that has not seen this data opens it (and may change it), writes
- * `pre-update-copies/kaiju-<time>.db`. Never overwrites an earlier copy. Without the copy, nothing goes on.
+ * Before code that has not seen this data opens it (and may change it), the server's own open step
+ * (server/db.ts) writes `pre-update-copies/kaiju-<time>.db`. It runs here first, before anything else opens the data,
+ * so that its problems are told with this command's advice; the server then finds the copy made and makes no other.
  */
 async function keepCopyBeforeUpdate(dataDir, fingerprint, say) {
-  const file = join(dataDir, 'kaiju.db');
-  if (readText(join(dataDir, FINGERPRINT))?.trim() === fingerprint) return;
-  const { DatabaseSync } = await import('node:sqlite');
-  let db;
+  const { keepCopyBeforeUpdate: keepCopy, UpdateCopyError, copyMade } = await import('../server/db.ts');
+  let copy;
   try {
-    db = new DatabaseSync(file); // not openDb, which changes older data
-    db.prepare('SELECT count(*) FROM sqlite_master').get();
+    copy = keepCopy(dataDir, fingerprint);
   } catch (e) {
-    db?.close();
-    throw cannotOpen(file, dataDir, e);
+    if (!(e instanceof UpdateCopyError)) throw e;
+    if (e.reason === 'open') throw cannotOpen(e.file, dataDir, e.cause);
+    throw new Problem(`Kaiju did not start and nothing was changed, because it could not make a safety copy of your data: free up disk space, check that ${e.folder} is a folder (not a file) that your user may change, then run ${AGAIN} again.${where(saveDetails(e.cause?.stack ?? String(e.cause)))}`);
   }
-  const folder = join(dataDir, 'pre-update-copies');
-  let partial;
-  try {
-    mkdirSync(folder, { recursive: true });
-    const base = join(folder, `kaiju-${new Date().toISOString().replace(/[:.]/g, '-')}`);
-    // lstat, so that a link counts as taken even when it points nowhere.
-    const taken = (path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
-    let copy = `${base}.db`;
-    for (let i = 2; taken(copy) || taken(`${copy}.incomplete`); i++) copy = `${base}-${i}.db`;
-    partial = `${copy}.incomplete`;
-    db.prepare('VACUUM INTO ?').run(partial);
-    renameSync(partial, copy);
-    saveFingerprint(dataDir, fingerprint);
-    say(`Kaiju saved a safety copy of your data in ${copy} before opening it, so keep that file until you have seen that your projects are all there.`);
-  } catch (e) {
-    // Only what this attempt made; it also gives its disk space back.
-    if (partial) for (const left of [partial, `${partial}-journal`]) try { rmSync(left, { force: true }); } catch { /* the message below still helps */ }
-    // 11 and 26 are SQLite's "damaged" and "not a database".
-    if ([11, 26].includes(e.errcode & 0xff)) throw cannotOpen(file, dataDir, e);
-    throw new Problem(`Kaiju did not start and nothing was changed, because it could not make a safety copy of your data: free up disk space, check that ${folder} is a folder (not a file) that your user may change, then run ${AGAIN} again.${where(saveDetails(e.stack))}`);
-  } finally {
-    db.close();
-  }
+  if (copy) say(copyMade(copy));
 }
 
 /** The steps this folder needs, in order. */
@@ -311,6 +259,7 @@ export async function runLocal({
     const settings = settingsFrom(env, root);
     await checkPort(settings);
     const context = { root, env: { ...env, HOST: settings.host, PORT: String(settings.port), KAIJU_DATA: settings.dataDir } };
+    const { codeFingerprint, saveFingerprint } = await import('../server/db.ts');
     const fingerprint = codeFingerprint(root);
     const newData = !existsSync(join(settings.dataDir, 'kaiju.db'));
     // Before chooseSteps, which opens the data and may change it.

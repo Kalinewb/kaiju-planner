@@ -3,7 +3,7 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { openDb } from './db.ts';
+import { openDataOrStop } from './db.ts';
 import { Store } from './store.ts';
 import { Auth } from './auth.ts';
 import { createApp } from './app.ts';
@@ -12,8 +12,8 @@ import { PASSWORD_HELP_TEXT } from '../shared/passwordHelp.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = resolve(process.env.KAIJU_DATA ?? join(root, 'data'));
-const dbPath = join(dataDir, 'kaiju.db');
-const db = openDb(dbPath);
+// Keeps a copy in data/pre-update-copies/ first when this code has not opened the data before.
+const db = openDataOrStop(dataDir, 'Kaiju did not start', 'start Kaiju again');
 
 const filesDir = join(dataDir, 'files');
 

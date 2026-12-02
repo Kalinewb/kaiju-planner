@@ -1,6 +1,153 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** The folder that holds server/ and shared/. */
+const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/** In the data folder: the copies kept before a newer Kaiju first opens older data. */
+export const UPDATE_COPIES = 'pre-update-copies';
+/** In the data folder: the fingerprint of the code that last had a copy made for it, or that created the data. */
+const FINGERPRINT = 'code-fingerprint';
+
+/** Changes whenever the code that reads the data does. A ZIP download has no git, and the version number stays. */
+export function codeFingerprint(root: string = APP_ROOT): string {
+  const hash = createHash('sha256');
+  const add = (folder: string) => {
+    const path = join(root, folder);
+    if (!existsSync(path)) return;
+    for (const entry of readdirSync(path, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const name = `${folder}/${entry.name}`;
+      if (entry.isDirectory()) add(name);
+      else if (entry.isFile()) {
+        const content = readFileSync(join(root, name));
+        hash.update(`${name}\0${content.length}\0`).update(content);
+      }
+    }
+  };
+  add('server');
+  add('shared');
+  return hash.digest('hex');
+}
+
+export function saveFingerprint(dataDir: string, fingerprint: string): void {
+  // If it cannot be saved, the next start only makes one more copy.
+  try { writeFileSync(join(dataDir, FINGERPRINT), `${fingerprint}\n`); } catch { /* nothing is lost */ }
+}
+
+function savedFingerprint(dataDir: string): string | undefined {
+  try { return readFileSync(join(dataDir, FINGERPRINT), 'utf8').trim(); } catch { return undefined; }
+}
+
+/** The data was left as it was and not opened: it could not be read ('open'), or no copy could be made ('copy'). */
+export class UpdateCopyError extends Error {
+  readonly reason: 'open' | 'copy';
+  readonly file: string;
+  readonly folder: string;
+  constructor(reason: 'open' | 'copy', file: string, folder: string, cause: unknown) {
+    super(reason === 'open' ? `Could not open ${file}` : `Could not make a copy in ${folder}`, { cause });
+    this.reason = reason; this.file = file; this.folder = folder;
+  }
+}
+
+/** Every table, index and column in a database. */
+function layout(db: DatabaseSync): Set<string> {
+  const out = new Set<string>();
+  for (const { type, name } of db.prepare("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").all() as { type: string; name: string }[]) {
+    out.add(`${type} ${name}`);
+    if (type === 'table') for (const c of db.prepare('SELECT name FROM pragma_table_info(?)').all(name) as { name: string }[]) out.add(`column ${name}.${c.name}`);
+  }
+  return out;
+}
+
+/** True when openDb would add something to this data: older data placed in a folder this code already used. */
+function olderThanCode(db: DatabaseSync): boolean {
+  const fresh = openDb(':memory:');
+  try {
+    const have = layout(db);
+    return [...layout(fresh)].some((part) => !have.has(part));
+  } finally { fresh.close(); }
+}
+
+export const copyMade = (copy: string) =>
+  `Kaiju saved a safety copy of your data in ${copy} before opening it, so keep that file until you have seen that your projects are all there.`;
+
+/**
+ * Before code that has not seen this data opens it (and may change it), writes `pre-update-copies/kaiju-<time>.db`
+ * and returns its path. Never overwrites an earlier copy. Without the copy it throws UpdateCopyError, and the data
+ * stays as it was. Returns undefined when no copy is needed: no data yet, or this code already had one made.
+ */
+export function keepCopyBeforeUpdate(dataDir: string, fingerprint: string = codeFingerprint()): string | undefined {
+  const file = join(dataDir, 'kaiju.db');
+  const folder = join(dataDir, UPDATE_COPIES);
+  if (!existsSync(file)) return undefined;
+  const seen = savedFingerprint(dataDir) === fingerprint;
+  let db: DatabaseSync | undefined;
+  try {
+    db = new DatabaseSync(file); // not openDb, which changes older data
+    db.prepare('SELECT count(*) FROM sqlite_master').get();
+    if (seen && !olderThanCode(db)) { db.close(); return undefined; }
+  } catch (e) {
+    db?.close();
+    throw new UpdateCopyError('open', file, folder, e);
+  }
+  let partial: string | undefined;
+  try {
+    mkdirSync(folder, { recursive: true });
+    const base = join(folder, `kaiju-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    // lstat, so that a link counts as taken even when it points nowhere.
+    const taken = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+    let copy = `${base}.db`;
+    for (let i = 2; taken(copy) || taken(`${copy}.incomplete`); i++) copy = `${base}-${i}.db`;
+    partial = `${copy}.incomplete`;
+    db.prepare('VACUUM INTO ?').run(partial);
+    renameSync(partial, copy);
+    saveFingerprint(dataDir, fingerprint);
+    return copy;
+  } catch (e) {
+    // Only what this attempt made; it also gives its disk space back.
+    if (partial) for (const left of [partial, `${partial}-journal`]) try { rmSync(left, { force: true }); } catch { /* the error below still helps */ }
+    // 11 and 26 are SQLite's "damaged" and "not a database".
+    throw new UpdateCopyError([11, 26].includes(((e as { errcode?: number }).errcode ?? 0) & 0xff) ? 'open' : 'copy', file, folder, e);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Opens the data in `dataDir` the way every start does (the server, set-password, Docker): first keeps a copy if
+ * this code has not seen the data, then brings it up to date. Data this code creates needs no copy later.
+ * The notice goes to the error output, which logs keep, so a command's own output stays as it was.
+ */
+export function openData(dataDir: string, say: (text: string) => void = console.error,fingerprint: string = codeFingerprint()): DatabaseSync {
+  const file = join(dataDir, 'kaiju.db');
+  const isNew = !existsSync(file);
+  const copy = keepCopyBeforeUpdate(dataDir, fingerprint);
+  if (copy) say(copyMade(copy));
+  const db = openDb(file);
+  if (isNew) saveFingerprint(dataDir, fingerprint);
+  return db;
+}
+
+/** What to tell someone whose data was not opened, and what to do next. `stopped` says what did not happen. */
+export function updateCopyProblem(e: UpdateCopyError, stopped: string, again: string): string {
+  return e.reason === 'open'
+    ? `${stopped}: Kaiju could not open its data file ${e.file}. Nothing was changed. If that file is damaged, put back your latest copy of the data folder. Otherwise check that the disk is not full and that Kaiju may read and change ${dirname(e.file)}, then ${again}.`
+    : `${stopped} and nothing was changed, because Kaiju could not make a safety copy of your data first: free up disk space, check that ${e.folder} is a folder (not a file) that Kaiju may change, then ${again}.`;
+}
+
+/** For the server and its commands: opens the data, or says in plain words why not and ends the program. */
+export function openDataOrStop(dataDir: string, stopped: string, again: string): DatabaseSync {
+  try {
+    return openData(dataDir);
+  } catch (e) {
+    if (!(e instanceof UpdateCopyError)) throw e;
+    console.error(updateCopyProblem(e, stopped, again));
+    console.error(`Details for whoever helps you: ${(e.cause as Error)?.message ?? e.cause}`);
+    process.exit(1);
+  }
+}
 
 export function openDb(path: string): DatabaseSync {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });

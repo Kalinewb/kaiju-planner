@@ -2,11 +2,12 @@
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
-import { openDb } from './db.ts';
+import { openDataOrStop } from './db.ts';
 import { Auth, MIN_PASSWORD } from './auth.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const db = openDb(join(resolve(process.env.KAIJU_DATA ?? join(root, 'data')), 'kaiju.db'));
+// Keeps a copy in data/pre-update-copies/ first when this code has not opened the data before.
+const db = openDataOrStop(resolve(process.env.KAIJU_DATA ?? join(root, 'data')), 'No password was saved', 'run this command again');
 const auth = new Auth(db);
 
 /** Asks for the new password. In a terminal, nothing you type is shown. */
