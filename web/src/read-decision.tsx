@@ -11,7 +11,7 @@ import type { CommentRow } from './api.ts';
 import { QuestionCard } from './question-card.tsx';
 import type { Answer } from './question-card.tsx';
 import { unsaved } from './unsaved.ts';
-import { Button, Card, Drawer, StatusBadge, useAsync } from './ui.tsx';
+import { Button, Card, DeletedElsewhere, Drawer, StatusBadge, useAsync } from './ui.tsx';
 
 /** 'form' is today's panel. The others are read pages: 'waiting' has the answer card, 'settled' links to Chat, 'plain' has no answer controls. */
 export type DecisionMode = 'form' | 'waiting' | 'settled' | 'plain';
@@ -72,8 +72,8 @@ export function DecisionRead({ mode, decision, pid, owner, saved, onAnswered }: 
 export function startEditing(open: () => void) { unsaved.leave({ by: 'leaving edit mode' }, open); }
 
 /** The side panel of a decision when Read first is on. `editor` is today's form; Edit opens it and Done comes back. */
-export function DecisionPanel({ decision, mode, pid, editor, onClose, onAnswered }: {
-  decision: Entity; mode: Exclude<DecisionMode, 'form'>; pid: string; editor: ReactNode; onClose: () => void; onAnswered: () => void;
+export function DecisionPanel({ decision, mode, pid, editor, deleted, onClose, onAnswered }: {
+  decision: Entity; mode: Exclude<DecisionMode, 'form'>; pid: string; editor: ReactNode; deleted?: boolean; onClose: () => void; onAnswered: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState('');
@@ -84,6 +84,7 @@ export function DecisionPanel({ decision, mode, pid, editor, onClose, onAnswered
   return (
     <Drawer key={decision.id} title={decision.title || 'Decision'} onClose={onClose}
       actions={editing ? <Button variant="primary" onClick={done}>Done</Button> : <Button variant="primary" onClick={() => startEditing(() => setEditing(true))}>Edit</Button>}>
+      {deleted && <DeletedElsewhere what="decision" />}
       {editing ? editor : (
         <DecisionRead mode={mode} decision={decision} pid={pid} owner={ownerAnswered(comments.data ?? [])} saved={saved}
           onAnswered={(a) => { if (a.choice) setSaved(a.choice); onAnswered(); }} />)}

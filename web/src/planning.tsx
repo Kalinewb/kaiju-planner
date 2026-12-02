@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { LINK_TYPES, PHASE_STATUSES, TASK_STATUSES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
-import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, Progress, StatusBadge, cx, useAsync, useUnsaved, useNewest } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, Progress, StatusBadge, cx, useAsync, useUnsaved, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -59,6 +59,7 @@ export function Kanban() {
         </>)}
       {open && (
         <Drawer key={open === 'new' ? 'new' : open.id} title={open === 'new' ? 'New task' : open.title || 'Task'} onClose={() => setOpen(null)}>
+          {wasDeleted(opened, tasks.data) && <DeletedElsewhere what="task" />}
           <EntityEditor key={open === 'new' ? 'new' : open.id} kind="task" entity={opened} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ feature: feats.data ?? [], part: parts.data ?? [] }}
             onSaved={() => { setOpen(null); tasks.reload(); }} onDeleted={() => { setOpen(null); tasks.reload(); }} />
         </Drawer>)}
@@ -172,6 +173,7 @@ export function Roadmap() {
       {askPhase && <Confirm title="Mark phase as completed?" confirmLabel="Yes, completed" body={`Please confirm that "${askPhase.p.title}" is really finished.`} onConfirm={() => completePhase(askPhase)} onCancel={() => setAskPhase(null)} />}
       {edit && (
         <Drawer title={edit === 'new' ? 'New phase' : edit.title || 'Phase'} onClose={() => setEdit(null)}>
+          {wasDeleted(edited, phases.data) && <DeletedElsewhere what="phase" />}
           <EntityEditor key={edit === 'new' ? 'new' : edit.id} kind="phase" entity={edited} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} options={{ part: allParts.data ?? [] }} projectId={project.id} onSaved={() => { setEdit(null); reload(); }} onDeleted={() => { setEdit(null); reload(); }} />
         </Drawer>)}
     </>

@@ -10,7 +10,7 @@ import type { TreeNode } from '../../shared/tree.ts';
 import { api, ApiError } from './api.ts';
 import { moveTargets } from './move-targets.ts';
 import { branchesOpenFor, isBranchOpen, openComponentId } from './sidebar-tree.ts';
-import { Button, Card, Confirm, Drawer, Empty, FeatureBar, LoadState, PageError, PageHeader, StatusBadge, TypeBadge, cx, useAsync, useNewest } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, FeatureBar, LoadState, PageError, PageHeader, StatusBadge, TypeBadge, cx, useAsync, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { StatusControl } from './status.tsx';
 import { removeWithUndo } from './undo.ts';
@@ -19,6 +19,7 @@ import { QuickAdd } from './quickadd.tsx';
 import { useProject } from './App.tsx';
 import { ScopeContext } from './scope.tsx';
 import { Tabs, tabId, tabPanelId } from './tabs.tsx';
+import { unsaved } from './unsaved.ts';
 
 function useStructureData(pid: string) {
   const parts = useAsync(() => api.list({ project: pid, kind: 'part' }), [pid]);
@@ -37,6 +38,7 @@ function ComponentDrawer({ pid, parts, target, onClose, onDone }: { pid: string;
   const initial = 'initial' in target ? target.initial : undefined;
   return (
     <Drawer title={existing ? existing.title || 'Component' : initial?.type ? `New ${initial.type.toLowerCase()}` : 'New component'} onClose={onClose}>
+      {wasDeleted(existing, parts) && <DeletedElsewhere what="component" />}
       <EntityEditor key={existing?.id ?? 'new'} kind="part" entity={existing} initial={initial} projectId={pid} options={{ part: parts }} onSaved={onDone} onDeleted={onDone} />
     </Drawer>
   );
@@ -310,6 +312,16 @@ export function Structure() {
 
 const readInside = () => { try { return localStorage.getItem('kaiju-include-inside') === '1'; } catch { return false; } };
 
+/** Where to go from a component that is gone: back to the structure, or to the Trash to bring it back. */
+function GoneLinks({ base, className }: { base: string; className: string }) {
+  return (
+    <div className={cx('flex flex-wrap gap-x-5', className)}>
+      <Link className="tap-link text-accent underline" to={`${base}/structure`}>Back to Structure</Link>
+      <Link className="tap-link text-accent underline" to="/trash">Trash</Link>
+    </div>
+  );
+}
+
 export function NodeLayout() {
   const ctx = useProject();
   const { project } = ctx;
@@ -320,7 +332,13 @@ export function NodeLayout() {
   const loc = useLocation();
   const [moreOpen, setMoreOpen] = useState(() => { try { return localStorage.getItem('kaiju-more-tabs') === '1'; } catch { return false; } });
   const setInsidePersist = (v: boolean) => { setInside(v); try { localStorage.setItem('kaiju-include-inside', v ? '1' : '0'); } catch { /* ignore */ } };
-  const node = d.P.find((p) => p.id === nid);
+  const found = d.P.find((p) => p.id === nid);
+  // The component as last read, so that it can stay on screen if it is deleted somewhere else while something is typed.
+  const [seen, setSeen] = useState(found);
+  if (found && found !== seen) setSeen(found);
+  const keep = !found && d.loaded && seen?.id === nid && (editing || unsaved.mustAsk({ by: 'leaving the app' }));
+  const node = found ?? (keep ? seen : undefined);
+  const deleted = !found && !!node;
   const base = `/p/${project.id}`;
   const scope = useMemo(() => {
     const ids = new Set<string>([nid!]); if (inside) for (const x of descendantIds(d.P, nid!)) ids.add(x);
@@ -328,7 +346,11 @@ export function NodeLayout() {
   }, [nid, inside, d.P, base]);
 
   if (!d.loaded) return <LoadState error={d.error} onRetry={d.reload} />;
-  if (!node) return <Card><p>This component no longer exists.</p><Link className="tap-link text-accent underline" to={`${base}/structure`}>Back to Structure</Link></Card>;
+  if (!node) return (
+    <Card>
+      <p>This component is not here any more. It may be in the Trash.</p>
+      <GoneLinks base={base} className="mt-2" />
+    </Card>);
 
   const trail = pathTo(d.P, node.id);
   const inScope = (partId: string) => scope.ids.has(partId);
@@ -350,12 +372,17 @@ export function NodeLayout() {
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2"><h1 className="min-w-0 break-words text-xl font-semibold tracking-tight">{node.title}</h1><TypeBadge type={node.data.type} /></div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="primary" onClick={() => setEditing(true)}>✎ Edit</Button>
-          <ReportIssueButton partId={node.id} onDone={() => d.reload()} />
+          {!deleted && <Button variant="primary" onClick={() => setEditing(true)}>✎ Edit</Button>}
+          {!deleted && <ReportIssueButton partId={node.id} onDone={() => d.reload()} />}
           <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="!w-auto" checked={inside} onChange={(e) => setInsidePersist(e.target.checked)} /> Also show what is in the components inside this one</label>
-          <StatusControl entity={node} label={false} onChanged={() => d.reload()} />
+          {!deleted && <StatusControl entity={node} label={false} onChanged={() => d.reload()} />}
         </div>
       </div>
+      {deleted && !editing && (
+        <>
+          <DeletedElsewhere what="component" />
+          <GoneLinks base={base} className="-mt-2 mb-4" />
+        </>)}
       <nav aria-label="Pages in this component" className="mb-5 flex overflow-x-auto border-b border-line">
         {tab('', 'Overview')}{tab('/features', 'Features', nF)}{tab('/issues', 'Issues', nI)}{tab('/design', 'Design', d.PG.filter((p) => p.data.part_id === node.id).length + d.SH.filter((p) => p.data.part_id === node.id).length)}{tab('/qa', 'Test checklists', d.QA.filter((p) => scope.ids.has(p.data.part_id)).length)}{tab('/roadmap', 'Roadmap')}
         {/* The working records (mostly kept for Claude) sit behind More, so the everyday tabs stay few. */}

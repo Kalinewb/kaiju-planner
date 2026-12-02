@@ -118,6 +118,15 @@ export function useNewest(opened: Entity | undefined, list: Entity[] | null): En
   return newest;
 }
 
+/**
+ * Whether the record a side panel was opened with is gone from the list that was read again, so it was deleted
+ * somewhere else. Pass the list of every record of that kind in the project: a list narrowed to one component
+ * would also lose a record that was only moved to another one. Nothing is gone before the list has arrived.
+ */
+export function wasDeleted(opened: Entity | undefined, fullList: Entity[] | null | undefined): boolean {
+  return !!opened && !!fullList && !fullList.some((e) => e.id === opened.id);
+}
+
 /** Shown above a form that is kept because it holds typed text, after its record was deleted somewhere else. */
 export function DeletedElsewhere({ what }: { what: string }) {
   return <div role="alert" className="mb-4 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">This {what} was deleted somewhere else, so it cannot be saved now. Copy any text you want to keep, or restore the {what} from the Trash page and then save.</div>;

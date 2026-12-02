@@ -5,7 +5,7 @@ import { api, ApiError } from './api.ts';
 import type { TokenInfo } from './api.ts';
 import { deleteForGood, trashLabel } from './purge-confirm.ts';
 import type { Question } from './purge-confirm.ts';
-import { Button, Card, Confirm, Drawer, Empty, LoadState, PageHeader, StatusBadge, fmtDate, useAsync, useNewest } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, LoadState, PageHeader, StatusBadge, fmtDate, useAsync, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { DecisionPanel, decisionMode } from './read-decision.tsx';
 import { useProject } from './App.tsx';
@@ -64,10 +64,12 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
         const editor = (
           <EntityEditor key={open === 'new' ? 'new' : open.id} kind={kind} entity={opened} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
             onSaved={(e) => { if (open === 'new') reload(); else { items.reload(); setOpen(e); } }} onDeleted={reload} />);
+        const deleted = wasDeleted(opened, items.data);
         const mode = kind === 'decision' && open !== 'new' && opened ? decisionMode(exp.data?.read_first === true, exp.data?.chat === true, opened) : 'form';
-        if (mode !== 'form' && opened) return <DecisionPanel key={opened.id} decision={opened} mode={mode} pid={project.id} editor={editor} onClose={() => setOpen(null)} onAnswered={items.reload} />;
+        if (mode !== 'form' && opened) return <DecisionPanel key={opened.id} decision={opened} mode={mode} pid={project.id} editor={editor} deleted={deleted} onClose={() => setOpen(null)} onAnswered={items.reload} />;
         return (
           <Drawer key={open === 'new' ? 'new' : open.id} title={open === 'new' ? `New ${def.label.toLowerCase()}` : open.title || def.label} onClose={() => setOpen(null)}>
+            {deleted && <DeletedElsewhere what={def.label.toLowerCase()} />}
             {editor}
           </Drawer>);
       })()}

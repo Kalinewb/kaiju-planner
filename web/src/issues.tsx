@@ -4,7 +4,7 @@ import { ISSUE_CLOSED, ISSUE_OPEN, ISSUE_RETEST, KINDS, SEVERITIES } from '../..
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { IssueRow } from './api.ts';
-import { Button, Card, Drawer, Empty, LoadState, PageHeader, StatusBadge, cx, useAsync, useNewest } from './ui.tsx';
+import { Button, Card, Drawer, Empty, LoadState, PageHeader, StatusBadge, cx, useAsync, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -47,11 +47,15 @@ export function IssuesPage() {
   const rows = useAsync(() => api.issues(project.id, params), [project.id, params.part, params.inside]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
+  // Every issue of the project, because the list above is narrowed to a component and an issue moved out of it is not deleted.
+  const every = useAsync(() => api.list({ project: project.id, kind: 'issue' }), [project.id]);
   const [tab, setTab] = useState<'open' | 'retest' | 'closed' | 'all'>('open');
   const [sev, setSev] = useState(''); const [q, setQ] = useState('');
   const [drawer, setDrawer] = useState<null | IssueRow | 'new'>(null);
   const all = rows.data ?? [];
   const opened = useNewest(drawer && drawer !== 'new' ? drawer.issue : undefined, all.map((r) => r.issue));
+  // Gone only when neither list has it: the two are read together, but one can arrive before the other.
+  const known = every.data && [...every.data, ...all.map((r) => r.issue)];
   // A link such as the ones in Search or on Needs you (?issue=…) opens that issue. The address is then cleared, so closing stays closed.
   const [search, setSearch] = useSearchParams();
   const linked = search.get('issue');
@@ -67,7 +71,7 @@ export function IssuesPage() {
   const shown = all.filter((r) => inTab(r, tab) && (!sev || (r.issue.data.severity || 'Not set') === sev) && (!q || (r.issue.title + (r.issue.data.problem ?? '')).toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => SEVERITIES.length - SEVERITIES.indexOf(a.issue.data.severity || 'Not set') - (SEVERITIES.length - SEVERITIES.indexOf(b.issue.data.severity || 'Not set')));
   const briefParams = { ...params, status: tab === 'all' ? 'all' : tab };
-  const done = () => { setDrawer(null); rows.reload(); };
+  const done = () => { setDrawer(null); rows.reload(); every.reload(); };
   if (!rows.data || !parts.data || !feats.data) return <LoadState error={rows.error ?? parts.error ?? feats.error} onRetry={() => { for (const x of [rows, parts, feats]) x.reload(); }} />;
   return (
     <>
@@ -97,10 +101,11 @@ export function IssuesPage() {
         </Card>)}
       {drawer && (
         <Drawer key={drawer === 'new' ? 'new' : drawer.issue.id} title={drawer === 'new' ? 'Report an issue' : drawer.issue.title || 'Issue'} onClose={() => setDrawer(null)}>
+          {wasDeleted(opened, known) && <DeletedElsewhere what="issue" />}
           <EntityEditor key={drawer === 'new' ? 'new' : drawer.issue.id} kind="issue" projectId={project.id} entity={opened}
             initial={drawer === 'new' ? { part_id: scope.nodeId ?? '', type: 'Bug', severity: 'Not set' } : undefined} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
             extraActions={drawer !== 'new' ? <CopyButton load={async () => (await api.issueBrief(drawer.issue.id)).markdown}>Copy for Claude Code</CopyButton> : undefined}
-            onSaved={(e) => { if (drawer === 'new') done(); else { rows.reload(); setDrawer({ ...drawer, issue: e }); } }} onDeleted={done} />
+            onSaved={(e) => { if (drawer === 'new') done(); else { rows.reload(); every.reload(); setDrawer({ ...drawer, issue: e }); } }} onDeleted={done} />
         </Drawer>)}
       <p className="mt-3 text-xs text-muted">{KINDS.issue.help}</p>
     </>
