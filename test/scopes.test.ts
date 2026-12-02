@@ -49,7 +49,8 @@ type Fx = ReturnType<typeof fixtures> & { otherToken: string };
 
 // Every row is a valid request, so the only reason for a refusal is the token's power level.
 // "min" is the weakest level that may do it; everything weaker must get a 403.
-const ROWS: { what: string; min: Scope; m: string; p: (f: Fx) => string; b?: (f: Fx) => unknown }[] = [
+// "refusedAs" is set where a drafts token is stopped by the general route rule first, so the refusal names that level instead of "min".
+const ROWS: { what: string; min: Scope; refusedAs?: Scope; m: string; p: (f: Fx) => string; b?: (f: Fx) => unknown }[] = [
   { what: 'read records', min: 'drafts', m: 'GET', p: () => '/api/entities' },
   { what: 'read a project', min: 'drafts', m: 'GET', p: (f) => `/api/projects/${f.pid}/snapshot` },
   { what: 'read Needs you', min: 'drafts', m: 'GET', p: (f) => `/api/projects/${f.pid}/attention` },
@@ -64,8 +65,8 @@ const ROWS: { what: string; min: Scope; m: string; p: (f: Fx) => string; b?: (f:
   { what: 'restore from trash', min: 'manager', m: 'POST', p: (f) => `/api/trash/${f.trash}/restore`, b: () => ({}) },
   { what: 'approve one', min: 'admin', m: 'POST', p: (f) => `/api/entities/${f.feat}/approve`, b: () => ({}) },
   { what: 'approve selected', min: 'admin', m: 'POST', p: (f) => `/api/projects/${f.pid}/approve-many`, b: (f) => ({ ids: [f.feat, f.feat2] }) },
-  { what: 'verify an issue', min: 'admin', m: 'POST', p: (f) => `/api/entities/${f.issue}/status`, b: () => ({ status: 'Verified', note: 'retested' }) },
-  { what: "won't fix an issue", min: 'admin', m: 'POST', p: (f) => `/api/entities/${f.issue}/status`, b: () => ({ status: "Won't fix", note: 'by design' }) },
+  { what: 'verify an issue', min: 'admin', refusedAs: 'manager', m: 'POST', p: (f) => `/api/entities/${f.issue}/status`, b: () => ({ status: 'Verified', note: 'retested' }) },
+  { what: "won't fix an issue", min: 'admin', refusedAs: 'manager', m: 'POST', p: (f) => `/api/entities/${f.issue}/status`, b: () => ({ status: "Won't fix", note: 'by design' }) },
   { what: 'confirm a relationship', min: 'admin', m: 'POST', p: (f) => `/api/links/${f.link}/confirm`, b: () => ({}) },
   { what: 'remove a relationship', min: 'admin', m: 'DELETE', p: (f) => `/api/links/${f.link}` },
   { what: 'create a brief', min: 'admin', m: 'POST', p: () => '/api/entities', b: (f) => ({ kind: 'brief', project_id: f.pid, data: { name: 'Brief', source_id: f.feat } }) },
@@ -74,7 +75,7 @@ const ROWS: { what: string; min: Scope; m: string; p: (f: Fx) => string; b?: (f:
   { what: 'read AI settings', min: 'admin', m: 'GET', p: () => '/api/ai/status' },
   { what: 'change AI settings', min: 'admin', m: 'POST', p: () => '/api/ai/settings', b: () => ({ model: 'claude-opus-5-5' }) },
   { what: 'import an export', min: 'admin', m: 'POST', p: () => '/api/import', b: (f) => f.exportFile },
-  { what: 'delete a whole project', min: 'admin', m: 'DELETE', p: (f) => `/api/entities/${f.pid}` },
+  { what: 'delete a whole project', min: 'admin', refusedAs: 'manager', m: 'DELETE', p: (f) => `/api/entities/${f.pid}` },
   { what: 'purge one trash item', min: 'admin', m: 'DELETE', p: (f) => `/api/trash/${f.trash}` },
   { what: 'empty the trash', min: 'admin', m: 'POST', p: () => '/api/trash/empty', b: () => ({}) },
   { what: 'list tokens', min: 'full', m: 'GET', p: () => '/api/tokens' },
@@ -95,8 +96,10 @@ for (const scope of SCOPES) {
       if (RANK[scope] >= RANK[row.min]) assert.ok(r.status < 400, label);
       else {
         assert.equal(r.status, 403, label);
-        assert.match(r.json.error, /admin|full|manager/, label); // the refusal names the power level that is needed
-        if (r.json.needs_scope) assert.ok(RANK[r.json.needs_scope as Scope] > RANK[scope], label);
+        const need = scope === 'drafts' && row.refusedAs ? row.refusedAs : row.min; // the level the refusal must name
+        assert.equal(r.json.needs_scope, need, label);
+        assert.equal(r.json.token_scope, scope, label);
+        assert.ok(r.json.error.includes(`"${need}"`), label);
       }
     }
   });
