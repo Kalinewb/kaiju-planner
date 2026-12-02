@@ -125,7 +125,9 @@ const onPhoneChange = (cb: () => void) => {
 function useTheme() {
   const [t, setT] = useState<'light' | 'dark'>(() => (document.documentElement.dataset.theme as 'light' | 'dark') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   const flip = () => { const n = t === 'dark' ? 'light' : 'dark'; setT(n); document.documentElement.dataset.theme = n; paintBar(document, n); try { localStorage.setItem('kaiju-theme', n); } catch { /* ignore */ } };
-  return { label: t === 'dark' ? '☀ Light mode' : '☾ Dark mode', short: t === 'dark' ? '☀ Light' : '☾ Dark', flip };
+  // One name for both buttons, the word they show. The symbol is only decoration, so screen readers and voice control skip it.
+  const label = <><span aria-hidden="true">{t === 'dark' ? '☀' : '☾'}</span> {t === 'dark' ? 'Light' : 'Dark'}</>;
+  return { label, flip };
 }
 
 const logOut = () => unsaved.leave({ by: 'leaving the app' }, () => finishLogOut({
@@ -253,7 +255,7 @@ function Shell() {
             <kbd className="ml-1 rounded border border-line px-1 text-[10px] text-muted max-sm:hidden pointer-coarse:hidden">{searchShortcut(navigator.platform, navigator.userAgent)}</kbd>
           </Button>
           <div className="flex items-center gap-1 max-sm:hidden">
-            <Button variant="ghost" onClick={theme.flip} aria-label="Switch between light and dark">{theme.short}</Button>
+            <Button variant="ghost" onClick={theme.flip}>{theme.label}</Button>
             <Button variant="ghost" onClick={logOut}>Log out</Button></div>
         </header>
         <main id="main" tabIndex={-1} className="mx-auto max-w-6xl p-4 outline-none md:p-8">
