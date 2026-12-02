@@ -7,22 +7,12 @@ import type { StartState } from './connection.ts';
 import { Button, DeletedElsewhere, LoadState, Logo, cx, tabStops, useAsync, useTabTitle } from './ui.tsx';
 import { topLayer } from './layers.ts';
 import { Overview, Projects, NewProject, ProjectDashboard, Definition } from './pages-projects.tsx';
-import { FeaturesPage, FeatureDetail, FeatureWizard } from './features.tsx';
-import { Kanban, Roadmap, Dependencies } from './planning.tsx';
-import { Assistant } from './assistant.tsx';
-import { NeedsYou } from './needs.tsx';
-import { IssuesPage } from './issues.tsx';
-import { DesignTab } from './design-tab.tsx';
-import { QaPage } from './qa.tsx';
-import { LooksPage } from './looks.tsx';
-import { TeamPage } from './team.tsx';
 import { ChatPage, chatBadge } from './chat.tsx';
 import { ProgressPage } from './progress-page.tsx';
 import { ProjectPage } from './project-page.tsx';
 import { projectHome } from './places.ts';
 import type { ExpState } from './places.ts';
 import { CommandPalette } from './palette.tsx';
-import { Structure, NodeLayout, NodeOverview, SidebarTree } from './structure.tsx';
 import { ScopeContext } from './scope.tsx';
 import { ToastHost, toast } from './toast.tsx';
 import { finishLogOut } from './log-out.ts';
@@ -33,10 +23,33 @@ import { headerTitle, searchShortcut } from './phone-header.ts';
 import { PHONE_QUERY, menuAttrs, menuTab } from './phone-menu.ts';
 import { LOGIN_TITLE, OFFLINE_TITLE, pageTitle, recordName, routeParts } from './page-title.ts';
 import { QuickAddDialog } from './quickadd.tsx';
-import { Collection, TrashPage, HistoryPage, SettingsPage } from './pages-misc.tsx';
 import { PASSWORD_ASK, PASSWORD_STEPS } from '../../shared/passwordHelp.ts';
 import { paintBar } from './bar-colour.ts';
 import { KeepLinkedItem } from './linked-item.ts';
+import { lazyPage } from './lazy-page.tsx';
+
+// Pages the first screen does not need are fetched when they open (see lazy-page.tsx).
+const FeaturesPage = lazyPage(() => import('./features.tsx'), 'FeaturesPage');
+const FeatureDetail = lazyPage(() => import('./features.tsx'), 'FeatureDetail');
+const FeatureWizard = lazyPage(() => import('./features.tsx'), 'FeatureWizard');
+const Kanban = lazyPage(() => import('./planning.tsx'), 'Kanban');
+const Roadmap = lazyPage(() => import('./planning.tsx'), 'Roadmap');
+const Dependencies = lazyPage(() => import('./planning.tsx'), 'Dependencies');
+const Assistant = lazyPage(() => import('./assistant.tsx'), 'Assistant');
+const NeedsYou = lazyPage(() => import('./needs.tsx'), 'NeedsYou');
+const IssuesPage = lazyPage(() => import('./issues.tsx'), 'IssuesPage');
+const DesignTab = lazyPage(() => import('./design-tab.tsx'), 'DesignTab');
+const QaPage = lazyPage(() => import('./qa.tsx'), 'QaPage');
+const LooksPage = lazyPage(() => import('./looks.tsx'), 'LooksPage');
+const TeamPage = lazyPage(() => import('./team.tsx'), 'TeamPage');
+const Collection = lazyPage(() => import('./pages-misc.tsx'), 'Collection');
+const TrashPage = lazyPage(() => import('./pages-misc.tsx'), 'TrashPage');
+const HistoryPage = lazyPage(() => import('./pages-misc.tsx'), 'HistoryPage');
+const SettingsPage = lazyPage(() => import('./pages-misc.tsx'), 'SettingsPage');
+const Structure = lazyPage(() => import('./structure.tsx'), 'Structure');
+const NodeLayout = lazyPage(() => import('./structure.tsx'), 'NodeLayout');
+const NodeOverview = lazyPage(() => import('./structure.tsx'), 'NodeOverview');
+const SidebarTree = lazyPage(() => import('./structure.tsx'), 'SidebarTree', null);
 
 /** What every page of a project can use. `expState` is the experimental switches, read once by the Shell. */
 export interface ProjectCtx { project: Entity; reload: () => void; error: string | null; errorStatus?: number; expState: ExpState }

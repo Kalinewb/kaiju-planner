@@ -486,6 +486,8 @@ npm run typecheck
 
 For live reloading run `npm run dev:server` and `npm run dev:web` (port 5173) in two terminals.
 
+The first screen has a size budget: the script a visitor downloads before the login or Overview shows may be at most 149,000 bytes gzipped, and `test/first-screen-size.test.ts` checks it on a fresh build. A new page that the first screen does not need should load on its own with `lazyPage` (`web/src/lazy-page.tsx`), as the pages in `web/src/App.tsx` do. If a page cannot be fetched (offline, or an old file after an update), the app shows its "This page stopped working" screen with a Reload button.
+
 Data lives in `./data/kaiju.db` (override with `KAIJU_DATA`). Settings: `PORT`, `HOST`, `KAIJU_TRUSTED_PROXIES`, `KAIJU_SESSION_DAYS`.
 
 ## How it is built
