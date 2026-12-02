@@ -58,9 +58,14 @@ export function chatFeed(store: Store, pid: string, before?: string) {
     entries.push({ type: 'comment', author: r.author, body: r.body, at: r.at, ...(d ? { decision_id: d.id, decision_title: d.title } : {}) });
     if (r.author !== 'You' && r.at > seen) unread++;
   }
-  const older = entries.filter((e) => before === undefined || e.at < before).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
-  const page = older.slice(-CHAT_PAGE);
-  return { entries: page, has_more: older.length > page.length, waiting, unread };
+  const byTime = (x: ChatEntry, y: ChatEntry) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0);
+  // A question still waiting or suggested is on the first page whatever its age, and only there, so it is never
+  // cut off and never shown twice. Everything else is paged by time, CHAT_PAGE at a time.
+  const pinned = entries.filter((e) => e.type === 'card');
+  const older = entries.filter((e) => e.type !== 'card' && (before === undefined || e.at < before)).sort(byTime);
+  const shown = older.slice(-CHAT_PAGE);
+  const page = before === undefined ? [...pinned, ...shown].sort(byTime) : shown;
+  return { entries: page, has_more: older.length > shown.length, waiting, unread };
 }
 
 /** Marks everything in the conversation as seen, as of now. */

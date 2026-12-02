@@ -257,6 +257,8 @@ function chatLine(e: any): string {
   }
   return `${when(e.at)} ${e.author}${e.decision_title ? ` on "${e.decision_title}"` : ''}: ${indent(e.body)}${e.decision_id ? ` [decision ${e.decision_id}]` : ''}`;
 }
+/** The oldest entry that is not a waiting question: the next older page starts there. */
+const oldest = (l: any[]): string => (l.find((e) => e.type !== 'card') ?? l[0])?.at ?? '';
 /** kaiju_read_chat: the Chat feed as plain lines. With "since", earlier pages are read until that time is reached. */
 async function readChat(a: any): Promise<string> {
   const since = a.since == null || a.since === '' ? null : String(a.since);
@@ -270,9 +272,10 @@ async function readChat(a: any): Promise<string> {
       const page = await api('GET', before ? `${path}?before=${encodeURIComponent(before)}` : path);
       first ??= page;
       entries.unshift(...page.entries);
+      entries.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0)); // a waiting question can be older than the messages on its page
       older = !!page.has_more;
-      if (!older || !page.entries.length || since === null || page.entries[0].at <= after) break;
-      before = page.entries[0].at;
+      if (!older || !page.entries.length || since === null || oldest(page.entries) <= after) break;
+      before = oldest(page.entries);
     }
   } catch (e) {
     if (e instanceof ApiFail && (e.body as any)?.code === 'off') return CHAT_IS_OFF;
@@ -281,7 +284,7 @@ async function readChat(a: any): Promise<string> {
   const shown = since === null ? entries : entries.filter((e) => e.at > after);
   const waiting = first.waiting === 1 ? '1 question is' : `${first.waiting} questions are`;
   const lines = [`Chat: ${waiting} waiting for the owner's answer. Times are UTC, oldest first.`];
-  if (older && (since === null || entries[0]?.at > after)) lines.push(since === null ? 'Older entries are not shown. Give "since" to read further back.' : 'Only the latest entries since then are shown.');
+  if (older && (since === null || oldest(entries) > after)) lines.push(since === null ? 'Older entries are not shown. Give "since" to read further back.' : 'Only the latest entries since then are shown.');
   lines.push(...shown.map(chatLine));
   if (!shown.length) lines.push(since === null ? 'Nothing in Chat yet.' : `Nothing new since ${when(after)}.`);
   return lines.join('\n');

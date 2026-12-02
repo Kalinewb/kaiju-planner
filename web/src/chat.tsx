@@ -17,6 +17,11 @@ export const CHAT_INTRO = 'Messages between you and Claude Code. Claude reads th
 export const NOT_SENT = 'Not sent. Check your connection, then press Send again.';
 const REFRESH_MS = 60_000;
 
+/** Entries in time order. A waiting question stays on the first page whatever its age, so merged pages are sorted (stable). */
+export const byTime = <T extends { at: string }>(list: T[]): T[] => [...list].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+/** Where the next "earlier" page starts: the oldest message that is not a waiting question, which can be older than the messages. */
+export const oldestAt = (list: { type: string; at: string }[]): string | undefined => (list.find((e) => e.type !== 'card') ?? list[0])?.at;
+
 export type ChatView = ({ state: 'chat' } & ChatPageData) | { state: 'off' };
 
 /**
@@ -28,10 +33,10 @@ export async function loadChat(get: (before?: string) => Promise<ChatPageData>, 
   try {
     const first = await get();
     let entries = first.entries; let more = first.has_more;
-    while (upTo && more && entries.length && entries[0].at > upTo) {
-      const page = await get(entries[0].at);
+    while (upTo && more && entries.length && oldestAt(entries)! > upTo) {
+      const page = await get(oldestAt(entries));
       if (!page.entries.length) break;
-      entries = [...page.entries, ...entries]; more = page.has_more;
+      entries = byTime([...page.entries, ...entries]); more = page.has_more;
     }
     return { state: 'chat', ...first, entries, has_more: more };
   } catch (e) {
@@ -120,7 +125,7 @@ export function ChatPage() {
       if (n !== latest.current) return; // a newer reading is on its way
       setView(v); setError(null);
       if (v.state === 'chat') {
-        oldest.current = v.entries[0]?.at ?? oldest.current;
+        oldest.current = oldestAt(v.entries) ?? oldest.current;
         // Opening marks everything as seen; so does a message that arrives while it is open.
         if (!opened.current || v.unread > 0) { opened.current = true; api.chatSeen(pid).catch(() => {}); }
       }
@@ -169,9 +174,9 @@ export function ChatPage() {
     if (view?.state !== 'chat' || !view.entries.length) return;
     setOlder(true);
     try {
-      const page = await api.chat(pid, view.entries[0].at);
-      oldest.current = page.entries[0]?.at ?? oldest.current;
-      setView((v) => (v?.state === 'chat' ? { ...v, entries: [...page.entries, ...v.entries], has_more: page.has_more } : v));
+      const page = await api.chat(pid, oldestAt(view.entries));
+      oldest.current = oldestAt(page.entries) ?? oldest.current;
+      setView((v) => (v?.state === 'chat' ? { ...v, entries: byTime([...page.entries, ...v.entries]), has_more: page.has_more } : v));
     } catch (e) { toast(`Earlier messages could not be read. ${(e as Error).message} Try again in a moment.`, { tone: 'bad' }); }
     finally { setOlder(false); }
   }
