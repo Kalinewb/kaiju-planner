@@ -8,6 +8,7 @@ import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements, remapPageLinks } from '../shared/uikit.ts';
 import { parseItems } from '../shared/qa.ts';
 import { questionWaiting } from '../shared/chatView.ts';
+import { matchesSearch } from '../shared/search.ts';
 import { featureProgress } from '../shared/progress.ts';
 import type { ImportedPicture } from './pictures.ts';
 
@@ -147,9 +148,9 @@ export class Store {
     const where: string[] = []; const args: string[] = [];
     if (opts.project_id) { where.push('project_id = ?'); args.push(opts.project_id); }
     if (opts.kind) { where.push('kind = ?'); args.push(opts.kind); }
-    if (opts.q) { where.push('(title LIKE ? OR data LIKE ?)'); args.push(`%${opts.q}%`, `%${opts.q}%`); }
     const sql = `SELECT * FROM entities ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY sort, created_at`;
-    return this.db.prepare(sql).all(...args).map(toEntity);
+    const all = this.db.prepare(sql).all(...args).map(toEntity);
+    return opts.q ? all.filter((e) => matchesSearch(e, opts.q!)) : all;
   }
 
   private cleanData(kind: string, input: Record<string, unknown>): Record<string, string> {
