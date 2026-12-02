@@ -135,6 +135,7 @@ function TokenSettings() {
           <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><strong>{x.name}</strong> <span className={x.scope === 'admin' || x.scope === 'full' ? 'rounded bg-bad-soft px-1.5 text-xs text-bad' : x.scope === 'manager' ? 'rounded bg-warn-soft px-1.5 text-xs text-warn' : 'rounded bg-sunken px-1.5 text-xs text-muted'}>{x.scope === 'full' ? 'full: everything, including password and tokens' : x.scope === 'admin' ? 'admin: can approve, change settings and delete projects' : x.scope === 'manager' ? 'can change status, comment and delete' : 'drafts only'}</span> <span className="text-muted">created {fmtDate(x.created_at)} · {x.last_used ? `last used ${fmtDate(x.last_used)}` : 'never used'}</span></span>
             <Button variant="danger" onClick={() => setRevoking(x)}>Revoke</Button></li>))}</ul>)}
       {t.data?.length === 0 && !fresh && <p className="text-sm text-muted">No tokens yet.</p>}
+      {!t.data && <LoadState error={t.error === null ? null : `Could not load your access tokens. ${t.error} Check your connection, then press Try again.`} onRetry={t.reload} />}
       {revoking && (
         <Confirm danger title="Revoke this token?" confirmLabel="Revoke"
           body={<p className="break-words">Anything using '{revoking.name}' stops working at once. To connect it again you will need a new token.</p>}
@@ -156,6 +157,7 @@ function AiSettings() {
         <strong>What leaves your server:</strong> the messages you write to the assistant plus a summary of the current project (definition, parts, feature names and descriptions) go to Anthropic to get an answer.
         <strong> The key:</strong> it is stored in this app's database file on your server and never shown in the browser again. Anyone who can read the database or a backup of it could read it, so use a key with a spending limit and delete it here if you stop using the assistant.
       </div>
+      {!a && <LoadState error={st.error === null ? null : `Could not load the assistant settings. ${st.error} Check your connection, then press Try again.`} onRetry={st.reload} />}
       {a && (
         <div className="grid gap-4 md:grid-cols-2">
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run({ apiKey: key }, 'Key saved. Now switch the assistant on.'); }}>
@@ -233,7 +235,7 @@ function ExperimentalSettings() {
 
 export function SettingsPage() {
   const [cur, setCur] = useState(''); const [next, setNext] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
-  const [imp, setImp] = useState(''); const file = useRef<HTMLInputElement>(null);
+  const [imp, setImp] = useState(''); const [importing, setImporting] = useState(false); const importLock = useRef(false); const file = useRef<HTMLInputElement>(null);
   const status = useAsync(() => api.authStatus(), []);
   return (
     <>
@@ -242,11 +244,12 @@ export function SettingsPage() {
         <Card><h2 className="mb-2 font-semibold">Export and import</h2>
           <p className="mb-3 text-sm text-muted">Export saves your projects, with their screenshots, into a file you can keep. Import takes files up to {IMPORT_MAX_MB} MB and adds the projects from such a file <strong>as new projects</strong>. It never replaces or merges with what you already have, and a safety copy of your database is saved first.</p>
           <ExportButtons>
-            <Button onClick={() => file.current?.click()}>Import a file…</Button>
+            <Button disabled={importing} onClick={() => file.current?.click()}>{importing ? 'Importing…' : 'Import a file…'}</Button>
             <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={async (e) => {
-              const f = e.target.files?.[0]; if (!f) return; setImp('');
+              const input = e.target; const f = input.files?.[0]; if (!f || importLock.current) return;
+              importLock.current = true; setImporting(true); setImp('');
               try { const r = await api.importFile(JSON.parse(await f.text())); setImp(importDone(r)); } catch (x) { setImp(importFailed(x)); }
-              e.target.value = '';
+              finally { importLock.current = false; setImporting(false); input.value = ''; }
             }} />
             {imp && <p role="status" className="w-full text-sm [overflow-wrap:anywhere]">{imp}</p>}
           </ExportButtons>
