@@ -4,6 +4,15 @@ A personal planning tool for software projects. You describe what you want, it h
 
 It is not a to-do list. It covers the path from an idea to features, tasks, a roadmap, decisions and documentation, without assuming you know how software development works.
 
+## Getting started
+
+1. **Start Kaiju** if it is not running yet. Pick one of the three ways: [on your own computer](#run-it-on-your-own-computer), [with Docker](#run-it-with-docker) or [on a Proxmox server](#install-on-proxmox).
+2. **Open the address** Kaiju shows you, set your password if it asks, and press **Log in**.
+3. **Make your first project:** open **My projects**, press **New project** and answer what you can. Only the name is required.
+4. **Add your ideas, issues and tasks** with **Quick add**, the button at the top of every project page.
+5. **Open Needs you** in the project's menu to see what is waiting for your approval. Nothing counts until you approve it.
+6. **Optional:** [connect Claude Code](#claude-code-integration-import-and-manage-from-your-computer) so it can read your approved plan.
+
 ## Start Kaiju
 
 Choose one of two ways:
