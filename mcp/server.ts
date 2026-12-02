@@ -285,7 +285,23 @@ async function readChat(a: any): Promise<string> {
   return lines.join('\n');
 }
 
+// A call that sends its fields beside "id" (or "kind") instead of inside "data" would save nothing and still look
+// successful. When "data" is missing or empty and the call carries arguments the tool does not know, say so
+// before anything is sent to the planner. A "data" that is not an object is left to the planner's own answer.
+function refuseBesideData(name: string, a: any) {
+  const props = TOOLS.find((t) => t.name === name)?.inputSchema.properties as Record<string, unknown> | undefined;
+  if (!props || !('data' in props) || !a || typeof a !== 'object') return;
+  const d = a.data;
+  const empty = d === undefined || d === null || (typeof d === 'object' && !Array.isArray(d) && Object.keys(d).length === 0);
+  if (!empty) return;
+  const stray = Object.keys(a).filter((k) => !(k in props));
+  if (!stray.length) return;
+  const list = stray.map((k) => `"${k}"`).join(', ');
+  throw new Error(`Nothing was saved. ${list} ${stray.length === 1 ? 'was' : 'were'} sent next to "${name === 'kaiju_update_item' ? 'id' : 'kind'}", where the planner ignores ${stray.length === 1 ? 'it' : 'them'}. Put ${stray.length === 1 ? 'it' : 'them'} inside "data", for example data: { ${stray.map((k) => `"${k}": …`).join(', ')} }, and send the call again.`);
+}
+
 async function call(name: string, a: any): Promise<unknown> {
+  if (name === 'kaiju_add_item' || name === 'kaiju_update_item') refuseBesideData(name, a);
   switch (name) {
     case 'kaiju_get_schema': {
       // An older planner has no element list yet: the answer then simply leaves it out.
