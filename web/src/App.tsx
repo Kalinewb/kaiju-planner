@@ -55,7 +55,7 @@ export function Login({ onDone }: { onDone: () => void }) {
     <div className="flex min-h-full items-center justify-center p-4">
       <form className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-sm"
         onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { await api.login(pw); onDone(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } }}>
-        <div className="flex items-center gap-3"><Logo /><div><div className="text-lg font-semibold">Kaiju Planner</div><div className="text-sm text-muted">Log in to continue</div></div></div>
+        <div className="flex items-center gap-3"><Logo /><div><h1 className="text-lg font-semibold">Kaiju Planner</h1><div className="text-sm text-muted">Log in to continue</div></div></div>
         {st.data && !st.data.passwordSet && <div className="space-y-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn"><p>No password has been set yet. To choose one:</p><PasswordSteps /><p>Then log in with the new password.</p></div>}
         <div><label htmlFor="pw" className="mb-1 block font-medium">Password</label><input id="pw" type="password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
         {err && <div role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
