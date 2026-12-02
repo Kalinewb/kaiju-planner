@@ -64,11 +64,19 @@ export function Overview() {
   );
 }
 
+/** With this many projects or more, a search box is worth showing. */
+export const SEARCH_FROM = 5;
+
+/** The projects whose title or description contains `q`, ignoring capitals. An empty `q` keeps them all. */
+export function matchProjects<T extends { project: { title: string; data: Record<string, string> } }>(list: T[], q: string): T[] {
+  return list.filter((x) => !q || (x.project.title + x.project.data.description).toLowerCase().includes(q.toLowerCase()));
+}
+
 export function Projects() {
   const ov = useAsync(() => api.overview(), []);
   const nav = useNavigate();
   const [q, setQ] = useState('');
-  const items = (ov.data ?? []).filter((x) => !q || (x.project.title + x.project.data.description).toLowerCase().includes(q.toLowerCase()));
+  const items = matchProjects(ov.data ?? [], q);
   return (
     <>
       <PageHeader title="My projects" actions={<LinkButton to="/projects/new" variant="primary">New project</LinkButton>} />

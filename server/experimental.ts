@@ -4,7 +4,7 @@ import { HttpError } from './store.ts';
 import { getS, setS } from './settings.ts';
 
 /** The known switches: the name in the API, and the settings key that stores it. */
-export const EXPERIMENTAL_KEYS = { team_page: 'exp_team_page', chat: 'exp_chat', read_first: 'exp_read_first', four_places: 'exp_four_places' } as const;
+export const EXPERIMENTAL_KEYS = { team_page: 'exp_team_page', chat: 'exp_chat', read_first: 'exp_read_first', four_places: 'exp_four_places', one_project_list: 'exp_one_project_list' } as const;
 type Switch = keyof typeof EXPERIMENTAL_KEYS;
 const SWITCHES = Object.keys(EXPERIMENTAL_KEYS) as Switch[];
 
