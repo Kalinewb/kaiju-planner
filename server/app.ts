@@ -8,6 +8,7 @@ import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, relative } from 'node:path';
 import { Auth, ApiTokens, LoginLimiter, isPrivateIp, MIN_PASSWORD, tokenMay, scopeNeeded } from './auth.ts';
+import { BUSY_WORDS, isBusy } from './db.ts';
 import { bulkImport } from './bulk.ts';
 import { ignoredFields } from '../shared/fieldNames.ts';
 import type { IgnoredField } from '../shared/fieldNames.ts';
@@ -143,6 +144,7 @@ export function createApp(o: AppOptions) {
 
   app.onError((err, c) => {
     if (err instanceof HttpError) return c.json({ error: err.message, ...(err.extra as object | undefined) }, err.status as 400);
+    if (isBusy(err)) return c.json({ error: BUSY_WORDS }, 503);
     console.error(err);
     return c.json({ error: 'Something went wrong on the server.' }, 500);
   });
@@ -506,7 +508,7 @@ export function createApp(o: AppOptions) {
       if (shared) return c.json({ error: `Too many wrong passwords came from this address with several tokens, so no token here can create tokens for now. Try again in ${minutesLeft(shared)}, or create it in the app under Settings → Claude Code access.` }, 429);
     }
     const b = await c.req.json().catch(() => ({}));
-    try { return c.json(tokens.create(String(b.name ?? ''), String(b.scope ?? 'drafts')), 201); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    try { return c.json(tokens.create(String(b.name ?? ''), String(b.scope ?? 'drafts')), 201); } catch (e) { throw isBusy(e) ? e : new HttpError(400, (e as Error).message); }
   });
   app.delete('/api/tokens/:id', (c) => {
     // A full token may revoke other tokens, but not the one it is using: that would cut the agent off halfway through

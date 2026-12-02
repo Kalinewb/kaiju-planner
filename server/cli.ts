@@ -2,7 +2,7 @@
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
-import { openDataOrStop } from './db.ts';
+import { openDataOrStop, isBusy, BUSY_WORDS } from './db.ts';
 import { Auth, MIN_PASSWORD } from './auth.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,7 +39,10 @@ async function askPassword(): Promise<string> {
 if (process.argv[2] === 'set-password') {
   const pw = process.env.KAIJU_NEW_PASSWORD || await askPassword();
   try { auth.setPassword(pw); console.log('Password saved. All existing logins were signed out.'); }
-  catch (e) { console.error((e as Error).message); process.exit(1); }
+  catch (e) {
+    console.error(isBusy(e) ? `No password was saved. ${BUSY_WORDS} Then run this command again.` : (e as Error).message);
+    process.exit(1);
+  }
 } else {
   console.log('Commands: set-password');
 }

@@ -39,7 +39,7 @@ For Windows, macOS and Linux. Only this computer can open it. (To run it as a se
    The first time, it downloads what it needs (this needs the internet and can take a few minutes) and asks you to choose a password of at least 12 characters. Nothing shows while you type it, not even dots: type it and press Enter.
 5. Open the address it shows, usually `http://127.0.0.1:3210`, and log in with your password.
 
-**To stop Kaiju**, press **Ctrl+C** in the terminal (**Control+C** on a Mac) or close the window. **To start it again**, do steps 3 to 5; it keeps your password and your projects. If something goes wrong, the terminal says what happened and what to do next. Forgot your password? Stop Kaiju, run `npm run set-password` in the same folder, then start it again.
+**To stop Kaiju**, press **Ctrl+C** in the terminal (**Control+C** on a Mac) or close the window. **To start it again**, do steps 3 to 5; it keeps your password and your projects. If something goes wrong, the terminal says what happened and what to do next. Forgot your password? Stop Kaiju, run `npm run set-password` in the same folder, then start it again. If another program is using your data (a copy being made, or a password command), Kaiju waits up to 5 seconds. If that is not enough, it says the planner is busy saving: wait a moment and try again.
 
 **Your data** is in the `data` folder inside the Kaiju folder. Do not delete it.
 

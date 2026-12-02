@@ -57,6 +57,12 @@ export function needsInstall(root) {
     && readJson(join(root, path, 'package.json'))?.version !== p.version);
 }
 
+/** Another program had the data for longer than Kaiju waited: nothing is damaged, so say to wait and start again. */
+const busyProblem = async () => {
+  const { BUSY_WORDS } = await import('../server/db.ts');
+  return new Problem(`Kaiju did not start and nothing was changed. ${BUSY_WORDS} Then run ${AGAIN} again.`);
+};
+
 const cannotOpen = (file, dataDir, e) =>
   new Problem(`Kaiju could not open its data file ${file}. Nothing was changed. If that file is damaged, put back your latest copy of the folder. ${checkData(dataDir)}${where(saveDetails(e.stack))}`);
 
@@ -69,7 +75,8 @@ async function needsPassword(dataDir) {
     const db = openDb(file);
     try { return !new Auth(db).hasPassword(); } finally { db.close(); }
   } catch (e) {
-    throw cannotOpen(file, dataDir, e);
+    const { isBusy } = await import('../server/db.ts');
+    throw isBusy(e) ? await busyProblem() : cannotOpen(file, dataDir, e);
   }
 }
 
@@ -79,12 +86,13 @@ async function needsPassword(dataDir) {
  * so that its problems are told with this command's advice; the server then finds the copy made and makes no other.
  */
 async function keepCopyBeforeUpdate(dataDir, fingerprint, say) {
-  const { keepCopyBeforeUpdate: keepCopy, UpdateCopyError, copyMade } = await import('../server/db.ts');
+  const { keepCopyBeforeUpdate: keepCopy, UpdateCopyError, copyMade, isBusy } = await import('../server/db.ts');
   let copy;
   try {
     copy = keepCopy(dataDir, fingerprint);
   } catch (e) {
     if (!(e instanceof UpdateCopyError)) throw e;
+    if (isBusy(e.cause)) throw await busyProblem();
     if (e.reason === 'open') throw cannotOpen(e.file, dataDir, e.cause);
     throw new Problem(`Kaiju did not start and nothing was changed, because it could not make a safety copy of your data: free up disk space, check that ${e.folder} is a folder (not a file) that your user may change, then run ${AGAIN} again.${where(saveDetails(e.cause?.stack ?? String(e.cause)))}`);
   }
@@ -195,6 +203,8 @@ async function choosePassword({ root, env }, { dataDir }, say) {
     // when piped input just stops (ABORT_ERR is Node's own name for a left prompt).
     if (SIGNALS.includes(signal) || code === 130 || code === 13 || errors.includes('ABORT_ERR'))
       throw new Problem(`\nNo password was saved, so Kaiju did not start. Run ${AGAIN} again to choose one.`);
+    if (errors.includes('The planner is busy saving'))
+      throw new Problem(`\nNo password was saved, so Kaiju did not start. ${(await import('../server/db.ts')).BUSY_WORDS} Then run ${AGAIN} again.`);
     if (!errors.includes('Password must '))
       throw new Problem(`\nKaiju could not save your password, so it did not start. ${checkData(dataDir)}${where(saveDetails(errors || `The password step ended with ${signal ?? `code ${code}`}`))}`);
     say(`That password is too short: it needs at least ${MIN_PASSWORD} characters. Please try a longer one.`);

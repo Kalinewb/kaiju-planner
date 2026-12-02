@@ -11,6 +11,17 @@ export const UPDATE_COPIES = 'pre-update-copies';
 /** In the data folder: the fingerprint of the code that last had a copy made for it, or that created the data. */
 const FINGERPRINT = 'code-fingerprint';
 
+/** How long a write waits for another program that has the data, before it gives up. */
+export const BUSY_MS = 5000;
+/** For someone whose save or start was refused because another program had the data too long. */
+export const BUSY_WORDS = 'The planner is busy saving. Wait a moment and try again. If it keeps happening, close any other program that is using your data (such as a password command or a copy of the data folder).';
+
+/** True for SQLite's "busy" (5) and "locked" (6): another program had the data for longer than we waited. */
+export function isBusy(e: unknown): boolean {
+  const code = (e as { errcode?: number } | null)?.errcode;
+  return typeof code === 'number' && [5, 6].includes(code & 0xff);
+}
+
 /** Changes whenever the code that reads the data does. A ZIP download has no git, and the version number stays. */
 export function codeFingerprint(root: string = APP_ROOT): string {
   const hash = createHash('sha256');
@@ -86,6 +97,7 @@ export function keepCopyBeforeUpdate(dataDir: string, fingerprint: string = code
   let db: DatabaseSync | undefined;
   try {
     db = new DatabaseSync(file); // not openDb, which changes older data
+    db.exec(`PRAGMA busy_timeout = ${BUSY_MS}`);
     db.prepare('SELECT count(*) FROM sqlite_master').get();
     if (seen && !olderThanCode(db)) { db.close(); return undefined; }
   } catch (e) {
@@ -143,15 +155,19 @@ export function openDataOrStop(dataDir: string, stopped: string, again: string):
     return openData(dataDir);
   } catch (e) {
     if (!(e instanceof UpdateCopyError)) throw e;
+    if (isBusy(e.cause)) { console.error(`${stopped}. ${BUSY_WORDS} Then ${again}.`); process.exit(1); }
     console.error(updateCopyProblem(e, stopped, again));
     console.error(`Details for whoever helps you: ${(e.cause as Error)?.message ?? e.cause}`);
     process.exit(1);
   }
 }
 
-export function openDb(path: string): DatabaseSync {
+/** `busyMs` is how long to wait for another program that has the data (tests make it short). */
+export function openDb(path: string, busyMs: number = BUSY_MS): DatabaseSync {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
+  // Before any other statement, so that none of them fails at once when the data is in use.
+  db.exec(`PRAGMA busy_timeout = ${Math.max(0, Math.floor(busyMs))}`);
   db.exec(`
     PRAGMA journal_mode = DELETE;
     PRAGMA foreign_keys = ON;
