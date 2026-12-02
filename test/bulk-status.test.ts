@@ -138,7 +138,10 @@ test('a drafts token changes no status at all through bulk import, also in a dry
   const dry = (await drafts('POST', '/api/bulk', { ...body, dry_run: true })).json;
   assert.equal(dry.warnings.filter((w: string) => /status not set/.test(w)).length, 3);
   const r = (await drafts('POST', '/api/bulk', body)).json;
+  assert.ok(r.project_id);
   const hist = (await owner('GET', `/api/projects/${r.project_id}/history`)).json;
   assert.ok(!hist.some((h: any) => h.action === 'status' || h.action === 'completed'), JSON.stringify(hist));
+  const issueRows = (await owner('GET', `/api/entities?project=${r.project_id}&kind=issue`)).json;
+  assert.equal(issueRows.length, 2);
   assert.equal((await owner('GET', `/api/entities?project=${r.project_id}&kind=issue`)).json.every((e: any) => e.status === 'Open'), true);
 });

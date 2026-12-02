@@ -138,6 +138,8 @@ test('MCP server with an admin token: approve one and a list, close an issue, co
     assert.equal(ai.model, 'claude-opus-5-5'); assert.ok(!('apiKey' in ai));
     const needs = JSON.parse((await tool('kaiju_needs_you', { project_id: pid })).text);
     assert.ok(Array.isArray(needs.drafts));
+    const approvedRows = store.history(pid).filter((h: any) => h.action === 'approved');
+    assert.equal(approvedRows.length, 3);
     assert.ok(store.history(pid).filter((h: any) => h.action === 'approved').every((h: any) => h.via === 'agent (admin token)' && h.actor === 'Claude Code'));
   } finally { child.kill(); server.close(); }
 });

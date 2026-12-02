@@ -281,6 +281,7 @@ test('import with a token: cannot reach into existing projects or speak as you; 
     assert.equal(nf.approved, null); assert.equal(nf.prov.description, 'ai'); assert.equal(nf.data.original_input, '');
     assert.equal(store.get(np).approved, null);
     assert.equal(nf.status, KINDS.feature.statuses![0]); assert.equal(store.get(np).status, KINDS.project.statuses![0]); // fresh draft statuses
+    assert.equal(store.comments(nf.id).length, 1);
     assert.ok(store.comments(nf.id).every((c) => c.author === 'Claude Code (Importer)'));
     // the same file imported by you keeps its authors and approvals, and still cannot reach into your project
     const o = (await owner('POST', '/api/import', file)).json;
