@@ -112,7 +112,7 @@ The progress of a project or component is the number of its features marked *Com
 
 ## Structure: plugins, subplugins, addons
 
-A project is a **tree of components**. Each component has a type you choose (Plugin, Subplugin, Addon, Integration, Module, or your own) and can live inside another one, to any depth. Features, tasks, roadmap phases, decisions, docs and debt can each belong to a component.
+A project is a **tree of components**. Each component has a type you choose (Plugin, Subplugin, Addon, Integration, Module, or your own) and can live inside another one, up to 12 levels deep (a component counts everything inside it when you move it, and the planner tells you if the new place is too deep). Features, tasks, roadmap phases, decisions, docs and debt can each belong to a component.
 
 - **Sidebar:** the tree sits under *Structure*. The sidebar scrolls as one piece, so every link below the tree stays within reach on a phone and on a computer. Only the components that hold the one you have open are unfolded; tap ▸ to unfold another branch, and the open component stays in view. Pick a component and you see **only its own** records, in tabs: *Overview*, *Features*, *Issues*, *Design*, *QA* and *Roadmap*, with *Tasks*, *Decisions*, *Docs* and *Debt* behind *More*. The rarely-needed project-wide pages are folded under *Whole project*.
 - **Roll-up:** tick *Also show what is in the components inside this one* to see a component together with everything nested in it. Progress and counts on the Structure page include what is inside.

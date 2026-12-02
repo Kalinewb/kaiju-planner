@@ -22,6 +22,8 @@ export class HttpError extends Error {
 }
 
 const now = () => new Date().toISOString();
+/** The deepest a tree of components may be nested. */
+const MAX_DEPTH = 12;
 
 export const IMPORT_NOT_AN_EXPORT = 'This is not a Kaiju Planner export file.';
 export const IMPORT_DAMAGED = 'This export file is damaged, so nothing was imported. Export it again from the planner it came from and import the new file.';
@@ -203,8 +205,32 @@ export class Store {
     return false;
   }
 
-  /** A component cannot live inside itself or inside something it contains, and the tree stays a sensible depth. */
-  private checkParent(id: string | null, data: Record<string, string>) {
+  /** How many levels the component "id" and everything beneath it take up (1 for one with nothing inside). Loops in old data are ignored. */
+  private subtreeHeight(project_id: string | null, id: string): number {
+    const kids = new Map<string, string[]>();
+    for (const r of this.db.prepare("SELECT id, data FROM entities WHERE kind = 'part' AND project_id IS ?").all(project_id) as { id: string; data: string }[]) {
+      const p = (JSON.parse(r.data).parent_id as string | undefined) || '';
+      if (p) kids.set(p, [...(kids.get(p) ?? []), r.id]);
+    }
+    const seen = new Set<string>([id]);
+    let level = [id]; let height = 0;
+    while (level.length) {
+      height++;
+      const next: string[] = [];
+      for (const n of level) for (const k of kids.get(n) ?? []) if (!seen.has(k)) { seen.add(k); next.push(k); }
+      level = next;
+    }
+    return height;
+  }
+
+  /**
+   * A component cannot live inside itself or inside something it contains. The tree stays at most 12 levels deep, counting
+   * everything inside the component being placed, but only when it is put somewhere new: a tree that is already deeper
+   * (a restore from Trash may bring one back) can still be edited.
+   * "countContents" is on for every change that comes in through the HTTP API (the app and Claude Code). Direct callers
+   * leave it off, because test/restore-order.test.ts builds a deeper tree by moving a subtree through Store.update.
+   */
+  private checkParent(id: string | null, project_id: string | null, data: Record<string, string>, was?: string, countContents = false) {
     const parent = data.parent_id;
     if (!parent) return;
     if (id && parent === id) throw new HttpError(400, 'A component cannot live inside itself.');
@@ -215,8 +241,12 @@ export class Store {
       if (seen.has(cur)) break;
       seen.add(cur);
       cur = this.parentOf(cur);
-      if (++depth > 12) throw new HttpError(400, 'Components can be nested at most 12 levels deep.');
+      depth++;
     }
+    if (id && parent === (was || '')) return;
+    const levels = depth + (id && countContents ? this.subtreeHeight(project_id, id) : 1) - 1;
+    if (levels > MAX_DEPTH)
+      throw new HttpError(400, `${id ? 'Moving it there' : 'Adding it there'} would nest components more than ${MAX_DEPTH} levels deep. Choose a place higher up in the structure.`);
   }
 
   create(input: { kind: string; project_id?: string | null; data?: Record<string, unknown>; status?: string; prov?: Record<string, 'user' | 'ai'>; flags?: Record<string, 'clarify' | 'undecided'>; actor?: string }): Entity {
@@ -233,7 +263,7 @@ export class Store {
     }
     const data = this.cleanData(input.kind, input.data ?? {});
     this.checkRefs(project_id, input.kind, data);
-    if (input.kind === 'part') this.checkParent(null, data);
+    if (input.kind === 'part') this.checkParent(null, project_id, data);
     if (input.kind === 'page') this.checkElements(data);
     if (input.kind === 'qa') this.checkItems(data);
     if (input.kind === 'shot') this.checkFile(data);
@@ -252,7 +282,7 @@ export class Store {
     return e;
   }
 
-  update(id: string, patch: { data?: Record<string, unknown>; flags?: Record<string, 'clarify' | 'undecided' | null>; prov?: Record<string, 'user' | 'ai'>; actor?: string; ifUpdatedAt?: unknown }): Entity {
+  update(id: string, patch: { data?: Record<string, unknown>; flags?: Record<string, 'clarify' | 'undecided' | null>; prov?: Record<string, 'user' | 'ai'>; actor?: string; ifUpdatedAt?: unknown; countContents?: boolean }): Entity {
     const e = this.get(id);
     // A screen that stayed open says which version it was changing, so it cannot write over a newer one unnoticed
     if (patch.ifUpdatedAt !== undefined && patch.ifUpdatedAt !== e.updated_at)
@@ -264,7 +294,7 @@ export class Store {
     if (e.kind === 'feature' && e.data.original_input) delete incoming.original_input;
     const data = { ...e.data, ...incoming };
     this.checkRefs(e.project_id, e.kind, data);
-    if (e.kind === 'part') this.checkParent(e.id, data);
+    if (e.kind === 'part') this.checkParent(e.id, e.project_id, data, e.data.parent_id, patch.countContents);
     if (e.kind === 'page') this.checkElements(data);
     if (e.kind === 'qa') this.checkItems(data);
     if (e.kind === 'shot') this.checkFile(data);
