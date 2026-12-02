@@ -52,6 +52,19 @@ export function checkImportFile(file: any) {
   for (const e of keep)
     if (!text(e.status) || !text(e.created_at) || !e.created_at || !text(e.updated_at) || !e.updated_at || (e.kind !== 'project' && !text(e.title)))
       throw new HttpError(400, IMPORT_DAMAGED);
+  // Field values are text. A number or a yes/no is turned into text on import; an object or a list cannot be, so the file is refused.
+  for (const e of keep) for (const d of [e.data, e.approved]) {
+    if (d === undefined || d === null) continue;
+    if (typeof d !== 'object' || Array.isArray(d)) throw new HttpError(400, IMPORT_DAMAGED);
+    for (const v of Object.values(d)) if (v !== null && v !== undefined && typeof v === 'object') throw new HttpError(400, IMPORT_DAMAGED);
+    for (const v of Object.values(d)) if (typeof v === 'function' || typeof v === 'symbol' || typeof v === 'bigint') throw new HttpError(400, IMPORT_DAMAGED);
+  }
+}
+
+/** A record's field values as text: numbers and booleans become their text, empty (null) values are left out. Run after checkImportFile. */
+function fieldText(d: any) {
+  if (d === undefined || d === null) return d;
+  return Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, typeof v === 'string' ? v : String(v)]));
 }
 
 export const PICTURES_NOT_SAVED = 'Your planner could not save the pictures from this file, so nothing was imported. Ask whoever set up your planner to check the free disk space and the "files" folder on the server, then try again.';
@@ -835,6 +848,7 @@ export class Store {
   import(file: any, by?: { actor: string; via: string }, pictures?: { dir: string; list: Map<string, ImportedPicture> }) {
     checkImportFile(file);
     const { projectIds, keep } = importRows(file.entities);
+    for (const e of keep) { if (e.data !== undefined) e.data = fieldText(e.data); if (e.approved !== undefined) e.approved = fieldText(e.approved); }
     const map = new Map<string, string>();
     for (const e of keep) map.set(e.id, randomUUID());
     const m = (id: unknown) => (typeof id === 'string' ? map.get(id) : undefined); // only ids created by this import
