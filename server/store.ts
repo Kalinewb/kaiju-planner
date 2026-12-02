@@ -907,6 +907,9 @@ export class Store {
         let data = { ...e.data };
         for (const f of def.fields) if (f.type === 'ref' && data[f.key]) data[f.key] = map.get(data[f.key]) ?? '';
         if (e.kind === 'project') data.name = (data.name || 'Untitled') + suffix;
+        // The shown name is always the one in data (what Approve records). A file title is kept only when data has no name, so no text is lost.
+        else if (!data[def.titleField] && typeof e.title === 'string' && e.title.trim()) data[def.titleField] = e.title;
+        const title = e.kind === 'project' ? data.name : data[def.titleField] ?? '';
         let approved = e.approved ? { ...e.approved } : null;
         if (approved) for (const f of def.fields) if (f.type === 'ref' && approved[f.key]) approved[f.key] = map.get(approved[f.key]) ?? '';
         if (e.kind === 'project' && approved) approved.name = (approved.name || 'Untitled') + suffix;
@@ -921,7 +924,7 @@ export class Store {
         }
         const status = by ? def.statuses?.[0] ?? '' : e.status; // a token's import starts as a fresh draft
         this.db.prepare('INSERT INTO entities (id,project_id,kind,status,title,data,prov,flags,approved,approved_at,sort,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(m(e.id)!, e.kind === 'project' ? null : mp(e.project_id)!, e.kind, status, e.kind === 'project' ? data.name : e.title, J(data), J(prov), J(e.flags ?? {}), approved ? J(approved) : null, approved ? e.approved_at ?? null : null, e.sort ?? 0, e.created_at, e.updated_at);
+          .run(m(e.id)!, e.kind === 'project' ? null : mp(e.project_id)!, e.kind, status, title, J(data), J(prov), J(e.flags ?? {}), approved ? J(approved) : null, approved ? e.approved_at ?? null : null, e.sort ?? 0, e.created_at, e.updated_at);
         n++;
       }
       if (!by) for (const r of file.revisions ?? []) {
