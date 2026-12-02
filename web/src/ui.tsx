@@ -14,6 +14,9 @@ import type { FeatureProgress } from '../../shared/progress.ts';
 
 export const cx = (...a: (string | false | undefined | null)[]) => a.filter(Boolean).join(' ');
 
+/** The look of one option in a segmented control (a switch on a bg-sunken track): the chosen one is accent-coloured in light and dark. */
+export const segmentClass = (selected: boolean) => selected ? 'bg-accent font-medium text-accent-fg' : 'text-muted hover:text-fg';
+
 type Variant = 'default' | 'primary' | 'danger' | 'ghost';
 
 /** How a button looks. Shared by Button and LinkButton, so the two cannot drift apart. */

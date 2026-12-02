@@ -8,7 +8,7 @@ import { couldNot } from './could-not.ts';
 import { DEFAULT_WIDTH, loadSize, shownWidth, sizeFields } from './page-size.ts';
 import type { PageSize } from './page-size.ts';
 import { changedElsewhere, notSaved, pageSaves } from './page-saves.ts';
-import { Button, Confirm, Empty, cx, useAsync, LoadState } from './ui.tsx';
+import { Button, Confirm, Empty, cx, segmentClass, useAsync, LoadState } from './ui.tsx';
 import { useLinkedItem } from './linked-item.ts';
 import { currentSelectPlatform, selectHint } from './select-hint.ts';
 import { useProject } from './App.tsx';
@@ -469,7 +469,7 @@ export function DesignPage() {
             </div>
           </Popover>
         </div>
-        <div className="flex gap-1 rounded-lg bg-sunken p-1" role="tablist" aria-label="Preview look">{Object.keys(THEMES).map((n) => <button key={n} role="tab" aria-selected={themeName === n} onClick={() => setThemeName(n)} className={cx('rounded-md px-2.5 py-1 text-sm', themeName === n ? 'bg-panel font-medium shadow-sm' : 'text-muted')}>{n}</button>)}</div>
+        <div className="flex gap-1 rounded-lg bg-sunken p-1" role="tablist" aria-label="Preview look">{Object.keys(THEMES).map((n) => <button key={n} role="tab" aria-selected={themeName === n} onClick={() => setThemeName(n)} className={cx('rounded-md px-2.5 py-1 text-sm', segmentClass(themeName === n))}>{n}</button>)}</div>
         <label className="flex items-center gap-1.5 text-sm" title="Try it like a user: conditions hide elements, buttons open their pages, controls respond"><input type="checkbox" className="!w-auto" checked={asUser} onChange={(e) => setAsUser(e.target.checked)} /> Preview as user</label>
         {asUser && stack.length > 0 && <Button onClick={goBack}>← Back to {pages.find((p) => p.id === stack[stack.length - 1])?.title}</Button>}
         {spec.gaps.length > 0 && (

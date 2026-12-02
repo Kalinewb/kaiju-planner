@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { pathTo } from '../../shared/tree.ts';
 import { api } from './api.ts';
-import { Button, cx, LoadState, useAsync, useLayer, useTabInside, useUnsaved } from './ui.tsx';
+import { Button, cx, segmentClass, LoadState, useAsync, useLayer, useTabInside, useUnsaved } from './ui.tsx';
 import { holdFocus } from './panel.ts';
 import { isOnTop } from './layers.ts';
 import { dismiss, toast } from './toast.tsx';
@@ -45,7 +45,7 @@ export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, classNa
     <form className={cx('flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel p-2', className)} onSubmit={(e) => { e.preventDefault(); add(); }} aria-label="Quick add">
       {kinds.length > 1 && (
         <div className="flex gap-1 rounded-lg bg-sunken p-1" role="radiogroup" aria-label="What to add">
-          {kinds.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={cx('rounded-md px-2.5 py-1 text-sm', kind === k ? 'bg-panel font-medium shadow-sm' : 'text-muted hover:text-fg')}>{LABEL[k]}</button>)}
+          {kinds.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={cx('rounded-md px-2.5 py-1 text-sm', segmentClass(kind === k))}>{LABEL[k]}</button>)}
         </div>)}
       <input aria-label={`New ${LABEL[kind].toLowerCase()} title`} className="min-w-48 flex-1" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} />
       <Button variant="primary" disabled={busy || !title.trim()}>+ Add {LABEL[kind].toLowerCase()}</Button>
@@ -98,7 +98,7 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
       // Escape closes it wherever in the box the keyboard is, unless a question opened over it: that one takes the key.
       onKeyDown={(e) => { if (e.nativeEvent.isComposing || !isOnTop(dialog.current)) return; if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <form className="w-full max-w-lg space-y-3 rounded-xl border border-line bg-panel p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); add(); }}>
-        <div className="flex gap-1 rounded-lg bg-sunken p-1" role="radiogroup" aria-label="What to add">{(['feature', 'issue', 'task'] as QuickKind[]).map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={cx('flex-1 rounded-md px-3 py-1.5 text-sm', kind === k ? 'bg-panel font-medium shadow-sm' : 'text-muted')}>{LABEL[k]}</button>)}</div>
+        <div className="flex gap-1 rounded-lg bg-sunken p-1" role="radiogroup" aria-label="What to add">{(['feature', 'issue', 'task'] as QuickKind[]).map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={cx('flex-1 rounded-md px-3 py-1.5 text-sm', segmentClass(kind === k))}>{LABEL[k]}</button>)}</div>
         <input ref={field} autoFocus readOnly={busy} aria-label="Title" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} />
         {kind === 'feature' && <p id={note} className="text-sm text-muted">{IDEA_NOTE}</p>}
         {failed && <LoadState error={`Could not load the list of components. ${parts.error}`} onRetry={parts.reload}>{!part && <p className="mt-2 text-sm text-muted">You can still add this to the whole project.</p>}</LoadState>}

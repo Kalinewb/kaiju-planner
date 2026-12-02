@@ -4,7 +4,7 @@ import { ISSUE_CLOSED, ISSUE_OPEN, ISSUE_RETEST, KINDS, SEVERITIES } from '../..
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { IssueRow } from './api.ts';
-import { Button, Card, Drawer, Empty, LoadState, PageHeader, StatusBadge, cx, useAsync, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
+import { Button, Card, Drawer, Empty, LoadState, PageHeader, StatusBadge, cx, segmentClass, useAsync, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -81,7 +81,7 @@ export function IssuesPage() {
       <QuickAdd kinds={['issue']} className="mb-3" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex gap-1 rounded-lg bg-sunken p-1" role="tablist" aria-label="State">
-          {TABS.map((t) => <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={cx('rounded-md px-3 py-1 text-sm', tab === t.key ? 'bg-panel font-medium shadow-sm' : 'text-muted hover:text-fg')}>{t.label} <span className="text-xs text-muted">{all.filter((r) => inTab(r, t.key)).length}</span></button>)}
+          {TABS.map((t) => <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={cx('rounded-md px-3 py-1 text-sm', segmentClass(tab === t.key))}>{t.label} <span className={cx('text-xs', tab !== t.key && 'text-muted')}>{all.filter((r) => inTab(r, t.key)).length}</span></button>)}
         </div>
         <select aria-label="Severity" className="!w-auto" value={sev} onChange={(e) => setSev(e.target.value)}><option value="">Any severity</option>{SEVERITIES.map((s) => <option key={s}>{s}</option>)}</select>
         <input aria-label="Search issues" placeholder="Search…" className="!w-48" value={q} onChange={(e) => setQ(e.target.value)} />

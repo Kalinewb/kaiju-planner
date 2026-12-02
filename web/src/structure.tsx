@@ -10,7 +10,7 @@ import type { TreeNode } from '../../shared/tree.ts';
 import { api, ApiError } from './api.ts';
 import { moveTargets } from './move-targets.ts';
 import { branchesOpenFor, isBranchOpen, openComponentId } from './sidebar-tree.ts';
-import { Button, Card, Confirm, Drawer, Empty, FeatureBar, LoadState, PageError, PageHeader, StatusBadge, TypeBadge, cx, useAsync, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, FeatureBar, LoadState, PageError, PageHeader, StatusBadge, TypeBadge, cx, segmentClass, useAsync, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { StatusControl } from './status.tsx';
 import { removeWithUndo } from './undo.ts';
@@ -285,7 +285,7 @@ export function Structure() {
         actions={<Button variant="primary" onClick={() => setDrawer({ initial: { type: 'Plugin' } })}>Add top-level component</Button>} />
       <Tabs label="View" idBase={viewId} value={view} onChange={setViewP} items={[{ value: 'tree', label: 'Tree' }, { value: 'table', label: 'Table' }, { value: 'map', label: 'Map' }]}
         className="mb-3 flex items-center gap-1 rounded-lg bg-sunken p-1 w-fit"
-        tabClass={(on) => cx('rounded-md px-3 py-1 text-sm', on ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:text-fg')} />
+        tabClass={(on) => cx('rounded-md px-3 py-1 text-sm', segmentClass(on))} />
       <div role="tabpanel" id={tabPanelId(viewId)} aria-labelledby={tabId(viewId, view)}>
       {err && <PageError text={err} className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad" />}
       {d.P.length === 0 && <Empty>Nothing here yet. Add your first component, for example a plugin. You can then add subplugins, addons or integrations inside it.</Empty>}
