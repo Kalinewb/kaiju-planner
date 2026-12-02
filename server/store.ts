@@ -281,16 +281,19 @@ export class Store {
     // Later than the version it replaces, even within the same millisecond, so the two can be told apart
     const last = Date.parse(e.updated_at);
     const at = new Date(Math.max(Date.now(), Number.isFinite(last) ? last + 1 : 0)).toISOString();
-    this.db.prepare('UPDATE entities SET data=?, prov=?, flags=?, title=?, updated_at=? WHERE id=?').run(J(data), J(prov), J(flags), title, at, id);
-    const rechosen = def.fields.filter((f) => f.type === 'ref' && (before[f.key] ?? '') !== (data[f.key] ?? '')).map((f) => f.key);
-    if (rechosen.length) this.stopWaiting(e.project_id!, id, rechosen);
-    // Autosaving a design would flood the history, so the elements of a page are not logged one save at a time.
-    const changed = Object.keys(incoming).filter((k) => (before[k] ?? '') !== (data[k] ?? '') && !(e.kind === 'page' && (k === 'elements' || k === 'width' || k === 'height' || k === 'surface' || k === 'samples')) && !(e.kind === 'qa' && (k === 'items' || k === 'runs')));
-    if (changed.length) {
-      const labels = changed.map((k) => def.fields.find((f) => f.key === k)?.label ?? k).join(', ');
-      const note = e.approved ? ' (approved version kept until you approve the change)' : '';
-      this.log(e.project_id ?? id, id, e.kind, 'edited', `Edited ${def.label.toLowerCase()} "${title}": ${labels}${note}`, patch.actor ?? 'You', before, data);
-    }
+    // The record, the Trash entries that stop waiting for an old value and the history line are saved together or not at all.
+    this.atomic(() => {
+      this.db.prepare('UPDATE entities SET data=?, prov=?, flags=?, title=?, updated_at=? WHERE id=?').run(J(data), J(prov), J(flags), title, at, id);
+      const rechosen = def.fields.filter((f) => f.type === 'ref' && (before[f.key] ?? '') !== (data[f.key] ?? '')).map((f) => f.key);
+      if (rechosen.length) this.stopWaiting(e.project_id!, id, rechosen);
+      // Autosaving a design would flood the history, so the elements of a page are not logged one save at a time.
+      const changed = Object.keys(incoming).filter((k) => (before[k] ?? '') !== (data[k] ?? '') && !(e.kind === 'page' && (k === 'elements' || k === 'width' || k === 'height' || k === 'surface' || k === 'samples')) && !(e.kind === 'qa' && (k === 'items' || k === 'runs')));
+      if (changed.length) {
+        const labels = changed.map((k) => def.fields.find((f) => f.key === k)?.label ?? k).join(', ');
+        const note = e.approved ? ' (approved version kept until you approve the change)' : '';
+        this.log(e.project_id ?? id, id, e.kind, 'edited', `Edited ${def.label.toLowerCase()} "${title}": ${labels}${note}`, patch.actor ?? 'You', before, data);
+      }
+    });
     return this.get(id);
   }
 
