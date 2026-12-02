@@ -73,7 +73,7 @@ test('component page: the row of links is navigation, not a tab list', async (t)
   const navs = box.all().filter((n) => n.nodeName === 'NAV' && n.attributes['aria-label'] === 'Pages in this component');
   assert.equal(navs.length, 1, 'one labelled navigation holds the row');
   const links = navs[0].all().filter((n) => n.nodeName === 'A');
-  assert.deepEqual(links.map((n) => n.childNodes[0]?.textContent), ['Overview', 'Features', 'Issues', 'Design', 'QA', 'Roadmap']);
+  assert.deepEqual(links.map((n) => n.childNodes[0]?.textContent), ['Overview', 'Features', 'Issues', 'Design', 'Test checklists', 'Roadmap']);
 });
 
 test('component page: the current page is marked with aria-current, and only that one', async (t) => {

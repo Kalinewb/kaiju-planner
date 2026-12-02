@@ -34,7 +34,7 @@ export const PLACE_LINKS: Record<PlaceId, PlaceLink[]> = {
     link('decisions', 'What was decided, and why'),
     link('docs', 'Notes and guides'),
     link('looks', 'Pictures of how it looks'),
-    link('qa', 'Test checklists'),
+    link('qa', 'Things to try out, ticked pass or fail'),
     link('dependencies', 'What depends on what'),
     link('debt', 'Things to tidy up later'),
     link('history', 'Everything that changed, and who changed it'),

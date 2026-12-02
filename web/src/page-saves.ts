@@ -40,7 +40,7 @@ export const CHANGED_UNSEEN = 'A design page was changed somewhere else, so your
 export const changedElsewhere = (title: string, deleted: boolean) => deleted
   ? `The page “${title || 'Untitled'}” was deleted somewhere else while you had it open, so your latest change is not saved. Keep this tab open and press “Save mine as a copy” to keep your version.`
   : `The page “${title || 'Untitled'}” was changed somewhere else (another tab, or Claude Code) while you had it open. Your latest change is not saved, so nothing was written over. Keep this tab open and press “Save mine as a copy” to keep both versions.`;
-export const QA_UNSEEN = 'A change to a QA checklist is not saved yet. Keep this tab open, go back to that checklist on the QA page and press “Try again”.';
+export const QA_UNSEEN = 'A change to a test checklist is not saved yet. Keep this tab open, go back to that checklist on the Test checklists page and press “Try again”.';
 export const qaNotSaved = (title: string, why: string) => `Your latest change to the checklist “${title || 'Untitled'}” is not saved yet. Keep this tab open and press “Try again”. What went wrong: ${why}`;
 
 export function createPageSaves(send: (id: string, body: Body) => Promise<Entity>, unseen: (changedElsewhere: boolean) => void = () => {}) {

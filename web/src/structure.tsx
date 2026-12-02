@@ -357,7 +357,7 @@ export function NodeLayout() {
         </div>
       </div>
       <nav aria-label="Pages in this component" className="mb-5 flex overflow-x-auto border-b border-line">
-        {tab('', 'Overview')}{tab('/features', 'Features', nF)}{tab('/issues', 'Issues', nI)}{tab('/design', 'Design', d.PG.filter((p) => p.data.part_id === node.id).length + d.SH.filter((p) => p.data.part_id === node.id).length)}{tab('/qa', 'QA', d.QA.filter((p) => scope.ids.has(p.data.part_id)).length)}{tab('/roadmap', 'Roadmap')}
+        {tab('', 'Overview')}{tab('/features', 'Features', nF)}{tab('/issues', 'Issues', nI)}{tab('/design', 'Design', d.PG.filter((p) => p.data.part_id === node.id).length + d.SH.filter((p) => p.data.part_id === node.id).length)}{tab('/qa', 'Test checklists', d.QA.filter((p) => scope.ids.has(p.data.part_id)).length)}{tab('/roadmap', 'Roadmap')}
         {/* The working records (mostly kept for Claude) sit behind More, so the everyday tabs stay few. */}
         <button className={cx('ml-auto whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm', showMore ? 'text-fg' : 'text-muted hover:text-fg')} aria-expanded={showMore} onClick={() => setMoreOpen((o) => { try { localStorage.setItem('kaiju-more-tabs', o ? '0' : '1'); } catch { /* ignore */ } return !o; })}>More {showMore ? '▴' : '▾'}</button>
         {showMore && <>{tab('/tasks', 'Tasks', nT)}{tab('/decisions', 'Decisions')}{tab('/docs', 'Docs')}{tab('/debt', 'Debt')}</>}

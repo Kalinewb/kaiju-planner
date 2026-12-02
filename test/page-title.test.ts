@@ -46,7 +46,7 @@ test('tab title: component pages name the component too', () => {
 test('tab title: loading or missing names are left out, never replaced by an id', () => {
   assert.equal(pageTitle(`${P}/needs`), 'Needs you · Kaiju Planner');
   assert.equal(pageTitle(N), 'Component · Kaiju Planner');
-  assert.equal(pageTitle(`${N}/qa`, { project: 'My app' }), 'QA · My app · Kaiju Planner');
+  assert.equal(pageTitle(`${N}/qa`, { project: 'My app' }), 'Test checklists · My app · Kaiju Planner');
   assert.equal(pageTitle(`${P}/features/${F}`), 'Feature · Kaiju Planner');
   assert.equal(pageTitle('/nowhere'), 'Kaiju Planner');
   assert.equal(pageTitle(`${P}/nowhere`), 'Kaiju Planner');

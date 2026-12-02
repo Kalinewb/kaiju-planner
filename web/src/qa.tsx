@@ -291,7 +291,7 @@ export function QaPage() {
   const newChecklist = <NewChecklist parts={P} feats={F} typing={typing} onCreated={(id) => { setCreating(false); setSel(id); all.reload(); }} onCancel={() => setCreating(false)} />;
   return (
     <>
-      <PageHeader title="QA" help="Checklists for testing: one per feature, one per component, whatever fits. Tick each check as pass, fail or skip, and report a failure as an issue with one click."
+      <PageHeader title="Test checklists" help="Checklists for testing: one per feature, one per component, whatever fits. Tick each check as pass, fail or skip, and report a failure as an issue with one click."
         actions={<Button variant="primary" onClick={startNew}>New checklist</Button>} />
       {list.length === 0 && !creating && <Empty><p className="mb-3">No checklists yet. Start one from a feature's acceptance criteria, from a design, or from scratch.</p><Button variant="primary" onClick={startNew}>New checklist</Button></Empty>}
       {(list.length > 0 || creating) && (

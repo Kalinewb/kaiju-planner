@@ -191,7 +191,7 @@ function Shell() {
             {experimental.data?.team_page && <NavLink to={`/p/${pid}/team`} className={linkCls}>AI team</NavLink>}
             <NavLink to={`/p/${pid}/issues`} className={linkCls}><span className="flex items-center justify-between">Issues{(attn.data?.issues_open ?? 0) > 0 && <span className="rounded-full bg-bad-soft px-2 text-xs text-bad">{attn.data!.issues_open}</span>}</span></NavLink>
             <NavLink to={`/p/${pid}/looks`} className={linkCls}>Screenshots</NavLink>
-            <NavLink to={`/p/${pid}/qa`} className={linkCls}>QA</NavLink>
+            <NavLink to={`/p/${pid}/qa`} className={linkCls}>Test checklists</NavLink>
             <NavLink to={`/p/${pid}/structure`} className={linkCls}>Structure</NavLink>
             {/* One scroll area: the whole sidebar. Branches without the open component start folded, so the links below stay near. */}
             <div className="mb-1 ml-1 py-1 pr-1"><SidebarTree pid={pid} menuOpen={open} /></div>
