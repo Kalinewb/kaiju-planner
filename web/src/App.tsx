@@ -192,7 +192,7 @@ function Shell() {
     <div className="flex min-h-full">
       {/* First Tab stop on every page: jumps over the sidebar. A plain focus() keeps the address and the router out of it. */}
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:flex focus:min-h-11 focus:items-center focus:rounded-lg focus:bg-accent focus:px-4 focus:font-semibold focus:text-accent-fg" onClick={(e) => { e.preventDefault(); const main = document.getElementById('main'); main?.focus(); main?.scrollIntoView?.(); }}>Skip to content</a>
-      <aside ref={sidebar} data-menu={open && phone ? '' : undefined} {...menuAttrs(open, phone)} className={cx('fixed inset-y-0 left-0 z-40 w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-panel p-3 md:sticky md:top-0 md:flex md:h-screen', open ? 'flex' : 'hidden')}>
+      <aside ref={sidebar} data-menu={open && phone ? '' : undefined} {...menuAttrs(open, phone)} className={cx('fixed inset-y-0 left-0 z-40 w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-panel p-3 md:sticky md:top-0 md:flex md:h-screen', open ? 'enter-menu flex' : 'hidden')}>
         <div className="mb-4 flex items-center gap-2 px-1"><Logo /><span className="font-semibold">Kaiju Planner</span>
           <Button ref={closeButton} variant="ghost" className="ml-auto h-11 w-11 md:hidden" onClick={closeMenu} aria-label="Close menu"><span aria-hidden>✕</span></Button>
         </div>
@@ -236,7 +236,7 @@ function Shell() {
           <Button variant="ghost" className="min-h-11 !justify-start" onClick={logOut}>Log out</Button>
         </div>
       </aside>
-      {open && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={closeMenu} />}
+      {open && <div className="fixed inset-0 z-30 bg-black/40 enter-layer md:hidden" onClick={closeMenu} />}
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <ToastHost />
       <div className="min-w-0 flex-1">

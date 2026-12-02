@@ -54,3 +54,19 @@ textarea { resize: vertical; min-height: 84px; }
 }
 /* Suggestions are visibly different from things you wrote or approved */
 .ai-suggestion { border: 1px dashed var(--ai) !important; background: var(--ai-soft) !important; }
+/* Entrances: one short motion each, ease-out, 150 ms, opacity and transform only. Closing stays instant.
+   Everything is inside no-preference, so people who ask for less motion get none. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes enter-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes enter-from-right { from { transform: translateX(100%); } to { transform: translateX(0); } }
+  @keyframes enter-from-left { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+  @keyframes enter-scale { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+  @keyframes enter-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .enter-layer { animation: enter-fade 150ms ease-out; }
+  .enter-panel { animation: enter-from-right 200ms ease-out; }
+  .enter-menu { animation: enter-from-left 200ms ease-out; }
+  .enter-question { animation: enter-scale 150ms ease-out; }
+  .enter-toast { animation: enter-rise 150ms ease-out; }
+  /* The design preview is a picture of another app: nothing in it moves. */
+  .design-preview, .design-preview * { animation: none !important; }
+}

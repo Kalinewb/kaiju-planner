@@ -187,8 +187,8 @@ export function Confirm({ title, body, confirmLabel, cancelLabel = 'Cancel', foc
     window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
   }, []);
   return (
-    <div ref={dialog} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-xl">
+    <div ref={dialog} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 enter-layer" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="enter-question w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-xl">
         <h2 className="break-words text-lg font-semibold">{title}</h2>
         <div className="mt-2 text-muted">{body}</div>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
@@ -278,8 +278,8 @@ export function Drawer({ title, onClose, actions, children }: { title: string; o
   }, [close]);
   const closeButton = <Button variant="ghost" onClick={close}>Close</Button>;
   return (
-    <div ref={shell} className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={close}>
-      <div ref={panel} data-panel role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="h-full w-full max-w-lg overflow-y-auto bg-panel p-5 outline-none" onClick={(e) => e.stopPropagation()}>
+    <div ref={shell} className="fixed inset-0 z-40 flex justify-end bg-black/40 enter-layer" onClick={close}>
+      <div ref={panel} data-panel role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="enter-panel h-full w-full max-w-lg overflow-y-auto bg-panel p-5 outline-none" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-start justify-between gap-2"><h2 className="min-w-0 break-words text-lg font-semibold">{title}</h2>{actions ? <div className="flex shrink-0 gap-2">{actions}{closeButton}</div> : closeButton}</div>
         <PanelContext.Provider value={id}>{children}</PanelContext.Provider>
       </div>
