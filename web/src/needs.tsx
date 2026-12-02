@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
-import { DRAFTS_PER_PAGE, allPicked, featureUndo, hiddenWarning, pageGroup, runUndos, saidNoMessage, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
+import { DRAFTS_PER_PAGE, allPicked, detailValue, featureUndo, hiddenWarning, pageGroup, runUndos, saidNoMessage, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
 import { ApiError, api } from './api.ts';
 import type { AttentionItem } from './api.ts';
 import type { Undo } from '../../shared/needsPage.ts';
@@ -15,6 +15,9 @@ import { ChatWaitingLine } from './chat.tsx';
 
 const KIND_ORDER = ['project', 'part', 'feature', 'decision'];
 const KIND_LABEL: Record<string, string> = { project: 'Project definition', part: 'Components', feature: 'Features', decision: 'Decisions' };
+// What "✕ No" does, said on the page itself: a hover tooltip never shows on a touch screen.
+const NO_FEATURE = 'Mark it Rejected (kept so you remember). Undo is offered.';
+const NO_OTHER = 'Move it to the Trash. Undo is offered.';
 
 /** Where a row on Needs you leads: to the record itself. */
 export function needsPath(pid: string, it: Pick<AttentionItem, 'id' | 'kind' | 'part_id'>): string {
@@ -109,6 +112,8 @@ export function NeedsYou() {
   // Which of the two buttons for the ticked drafts is working.
   const [working, setWorking] = useState({ approve: false, reject: false });
   const P = parts.data ?? [];
+  // Only a list that arrived without an error can say that a component is gone.
+  const partsLoaded = !!parts.data && !parts.error;
   const where = (id: string) => (id ? pathTo(P, id).map((x) => x.title).join(' › ') : '');
   const inComp = useMemo(() => (compFilter ? new Set([compFilter, ...descendantIds(P, compFilter)]) : null), [compFilter, P]);
   const drafts = (att.data?.drafts ?? []).filter((d) => (!kindFilter || d.kind === kindFilter) && (!inComp || inComp.has(d.part_id)) && (!q || d.title.toLowerCase().includes(q.toLowerCase())));
@@ -233,6 +238,7 @@ export function NeedsYou() {
                   <span className="font-medium">{KIND_LABEL[g.kind]}</span><span className="text-xs text-muted">{g.items.length}</span></label>
                 {g.hidden > 0 && <span className="text-xs text-muted">Showing {g.shown.length}. This box selects only those.</span>}
               </div>
+              {g.kind !== 'project' && <p id={`no-help-${g.kind}`} className="border-b border-line px-4 py-1.5 text-xs text-muted"><span className="font-medium">✕ No:</span> {g.kind === 'feature' ? NO_FEATURE : NO_OTHER}</p>}
               <ul className="divide-y divide-line">{g.shown.map((d) => (
                 <li key={d.id} className={cx('px-4 py-1.5', picked.has(d.id) && 'bg-accent-soft/50')}>
                   <div className="flex flex-wrap items-center gap-2">
@@ -244,7 +250,7 @@ export function NeedsYou() {
                     </button>
                     <StatusBadge status={d.status} />
                     <Button className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => approveOne(d)} aria-label={busy.get(d.id) === 'approve' ? `Approving… ${d.title}` : `Approve ${d.title}`}>{busy.get(d.id) === 'approve' ? 'Approving…' : '✓ Approve'}</Button>
-                    {d.kind !== 'project' && <Button variant="ghost" className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => reject([d], 'reject')} aria-label={busy.get(d.id) === 'reject' ? `Saying no… ${d.title}` : `Say no to ${d.title}`} title={d.kind === 'feature' ? 'Mark it Rejected (kept so you remember). Undo is offered.' : 'Move it to the Trash. Undo is offered.'}>{busy.get(d.id) === 'reject' ? 'Saying no…' : '✕ No'}</Button>}
+                    {d.kind !== 'project' && <Button variant="ghost" className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => reject([d], 'reject')} aria-label={busy.get(d.id) === 'reject' ? `Saying no… ${d.title}` : `Say no to ${d.title}`} aria-describedby={`no-help-${g.kind}`}>{busy.get(d.id) === 'reject' ? 'Saying no…' : '✕ No'}</Button>}
                     <Link className="tap-link px-1 text-xs text-accent" to={pathOf(d)}>Open</Link>
                   </div>
                   {open.has(d.id) && (!details[d.id] || detailErrors[d.id]) && (
@@ -252,7 +258,7 @@ export function NeedsYou() {
                   {open.has(d.id) && details[d.id] && (
                     <dl className={cx('mt-2 space-y-1 rounded-lg bg-sunken p-3 text-sm')}>
                       {Object.entries(details[d.id]).filter(([k, v]) => v && k !== 'origin' && k !== 'name').map(([k, v]) => (
-                        <div key={k}><dt className="inline text-muted">{KINDS[d.kind]?.fields.find((f) => f.key === k)?.label ?? k}: </dt><dd className="inline whitespace-pre-wrap">{k.endsWith('_id') ? where(v) || v : v}</dd></div>))}
+                        <div key={k}><dt className="inline text-muted">{KINDS[d.kind]?.fields.find((f) => f.key === k)?.label ?? k}: </dt><dd className="inline whitespace-pre-wrap">{detailValue(k, v, where, partsLoaded)}</dd></div>))}
                       {Object.values(details[d.id]).every((v) => !v) && <div className="text-muted">No details yet.</div>}
                     </dl>)}
                 </li>))}</ul>

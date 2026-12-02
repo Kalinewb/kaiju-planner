@@ -85,6 +85,8 @@ async function screen(t: { after(f: () => unknown): void }) {
   return {
     server, retry, press, settle,
     text: () => box.textContent as string,
+    noButton: () => buttons().find((b) => b.textContent === '✕ No'),
+    byId: (id: string) => box.all().find((n: any) => n.attributes.id === id),
     /** Presses the draft's name, which opens and closes it. */
     toggle: () => press(buttons().find((b) => b.textContent.startsWith('Dark mode'))),
   };
@@ -166,4 +168,83 @@ test('needs details: when it works, Loading… gives way to the fields', async (
   await s.toggle();
   assert.match(s.text(), /Easy on the eyes at night/);
   assert.equal(s.server.asked, 2);
+});
+
+// ---- Names, never raw ids, in the details of a draft; and what "✕ No" does, said on the page ----
+const { detailValue } = await import('../shared/needsPage.ts');
+const PART = 'part-7f3a9c';
+const GONE = 'part-deadbeef-trashed';
+const known = (id: string) => (id === PART ? 'Garden › Watering' : '');
+
+test('needs details: loaded and known gives the path of the component', () => {
+  assert.equal(detailValue('part_id', PART, known, true), 'Garden › Watering');
+  assert.equal(detailValue('parent_id', PART, known, true), 'Garden › Watering');
+});
+
+test('needs details: loaded and unknown says the component was removed, never the id', () => {
+  for (const key of ['part_id', 'parent_id']) {
+    const out = detailValue(key, GONE, known, true);
+    assert.equal(out, 'a component that was removed (see the Trash)');
+    assert.ok(!out.includes(GONE));
+  }
+});
+
+test('needs details: not loaded or failed gives a neutral phrase, never the id or "removed"', () => {
+  for (const key of ['part_id', 'parent_id']) {
+    for (const id of [GONE, PART]) {
+      const out = detailValue(key, id, () => '', false);
+      assert.equal(out, 'a component (still loading)');
+      assert.ok(!out.includes(id));
+      assert.doesNotMatch(out, /removed/i);
+    }
+  }
+  // A path that is known is still shown, whatever the loading state says.
+  assert.equal(detailValue('part_id', PART, known, false), 'Garden › Watering');
+});
+
+test('needs details: links to other records never show an id', () => {
+  for (const key of ['feature_id', 'phase_id', 'source_id', 'anything_id']) {
+    for (const loaded of [true, false]) {
+      const out = detailValue(key, 'feat-123456', known, loaded);
+      assert.ok(!out.includes('feat-123456'), `${key}: ${out}`);
+      assert.doesNotMatch(out, /removed/i);
+      assert.ok(out.length > 0);
+    }
+  }
+});
+
+test('needs details: fields that are not ids pass through unchanged', () => {
+  for (const [key, value] of [['description', 'Easy on the eyes'], ['status', 'Proposed'], ['text', GONE], ['identity', PART]]) {
+    for (const loaded of [true, false]) assert.equal(detailValue(key, value, known, loaded), value);
+  }
+});
+
+test('needs details: the page names components only from a list that loaded without an error', () => {
+  const source = readFileSync(new URL('../web/src/needs.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const partsLoaded = !!parts\.data && !parts\.error;/);
+  assert.match(source, /detailValue\(k, v, where, partsLoaded\)/);
+  assert.doesNotMatch(source, /where\(v\) \|\| v/);
+});
+
+test('needs details: what "✕ No" does is visible text, tied to the button, and not only a title tooltip', () => {
+  const source = readFileSync(new URL('../web/src/needs.tsx', import.meta.url), 'utf8');
+  for (const sentence of ['Mark it Rejected (kept so you remember). Undo is offered.', 'Move it to the Trash. Undo is offered.']) {
+    const lines = source.split('\n').filter((l) => l.includes(sentence));
+    assert.ok(lines.length > 0, `"${sentence}" is not in needs.tsx`);
+    for (const l of lines) assert.doesNotMatch(l, /title=/, 'the sentence is in a title= attribute');
+  }
+  // The sentence is shown in a paragraph, and the button points at it.
+  assert.match(source, /<p id=\{`no-help-\$\{g\.kind\}`\}[^>]*>.*NO_FEATURE.*NO_OTHER/);
+  assert.match(source, /aria-describedby=\{`no-help-\$\{g\.kind\}`\}/);
+  const button = source.split('\n').find((l) => l.includes('Say no to ${d.title}'))!;
+  assert.ok(button.includes("'✕ No'"), 'the button keeps its label');
+  assert.doesNotMatch(button, /title=/);
+});
+
+test('needs details: on screen, the feature "✕ No" sentence is text and its button points at it', async (t) => {
+  const s = await screen(t);
+  assert.ok(s.text().includes('Mark it Rejected (kept so you remember). Undo is offered.'), s.text());
+  assert.ok(s.noButton().attributes['aria-describedby'], 'the button is not tied to the sentence');
+  assert.ok(s.byId(s.noButton().attributes['aria-describedby']).textContent.includes('Undo is offered.'));
+  assert.equal(s.noButton().attributes.title, undefined);
 });

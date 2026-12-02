@@ -37,6 +37,24 @@ export function hiddenWarning(hidden: number): string {
   return `${hidden} of them ${hidden === 1 ? 'is' : 'are'} not shown in the list right now. To check ${hidden === 1 ? 'it' : 'them'} first, press Cancel, then use Show more, or clear the search and filters.`;
 }
 
+/**
+ * What an expanded draft shows for one field. Fields that point at another record (`*_id`) never show the id:
+ * a component shows its path, and anything else gets a plain phrase. `pathOf` gives a component's path, or ''
+ * when it is not in the list. `loaded` is true only once the list of components has arrived without an error;
+ * until then an empty path says nothing about the component, so it is never called removed.
+ */
+export function detailValue(key: string, value: string, pathOf: (id: string) => string, loaded: boolean): string {
+  if (!key.endsWith('_id')) return value;
+  if (key === 'part_id' || key === 'parent_id') {
+    const path = pathOf(value);
+    if (path) return path;
+    return loaded ? 'a component that was removed (see the Trash)' : 'a component (still loading)';
+  }
+  if (key === 'feature_id') return 'a linked feature';
+  if (key === 'phase_id') return 'a roadmap phase';
+  return 'another item';
+}
+
 /** One thing to put back after saying no. */
 export type Undo = { title: string; run: () => Promise<unknown> };
 
