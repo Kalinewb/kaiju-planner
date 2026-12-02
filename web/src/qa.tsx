@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
-import { QA_LABEL, QA_STATES, newItem, parseItems, parseRuns, tally, checksFromDesign, removeCheck, restoreCheck } from '../../shared/qa.ts';
+import { QA_LABEL, QA_STATES, newItem, parseItems, parseRuns, tally, runWords, checksFromDesign, removeCheck, restoreCheck } from '../../shared/qa.ts';
 import type { QaItem, QaRun, QaState, RemovedCheck } from '../../shared/qa.ts';
 import { lines } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
@@ -112,7 +112,7 @@ function Summary({ items }: { items: QaItem[] }) {
   return (
     <div>
       <Progress value={t.total ? Math.round((done / t.total) * 100) : 0} />
-      <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted"><span className="text-ok">✓ {t.pass} pass</span><span className="text-bad">✕ {t.fail} fail</span><span>– {t.skip} skip</span><span>○ {t.todo} not tested</span><span>{t.total} checks</span></div>
+      <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted"><span className="text-ok">✓ {t.pass} passed</span><span className="text-bad">✕ {t.fail} failed</span><span>– {t.skip} skipped</span><span>○ {t.todo} not tested</span><span>{t.total} checks</span></div>
     </div>
   );
 }
@@ -314,7 +314,7 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
 
       {runs.length > 0 && (
         <Card><h3 className="mb-2 font-semibold">Past runs</h3>
-          <ul className="space-y-1 text-sm">{[...runs].reverse().slice(0, 8).map((r) => <li key={r.at} className="flex justify-between gap-2"><span>{fmtDate(r.at)}</span><span className="text-muted"><span className="text-ok">✓ {r.pass}</span> · <span className="text-bad">✕ {r.fail}</span> · – {r.skip} · of {r.total}</span></li>)}</ul></Card>)}
+          <ul className="space-y-1 text-sm">{[...runs].reverse().slice(0, 8).map((r) => <li key={r.at} className="flex justify-between gap-2"><span>{fmtDate(r.at)}</span><span className="text-right text-muted">{runWords(r)}</span></li>)}</ul></Card>)}
 
       {askDelete && <Confirm danger title={`Delete "${qa.title}"?`} confirmLabel="Delete" body="It moves to the trash and you can undo it." onConfirm={remove} onCancel={() => setAskDelete(false)} />}
       {askReset && <Confirm title="Save this run and reset?" confirmLabel="Save and reset" body="The result of every check goes back to Not tested. This run's totals are kept under Past runs." onConfirm={async () => { setAskReset(false); await finishRun(true); }} onCancel={() => setAskReset(false)} />}

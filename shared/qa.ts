@@ -10,6 +10,12 @@ export const newItem = (text: string): QaItem => ({ id: uid(), text, state: 'tod
 export function parseRuns(json: string | undefined): QaRun[] {
   try { const v = JSON.parse(json || '[]'); return Array.isArray(v) ? v.slice(-50) : []; } catch { return []; }
 }
+/** One QA run in plain words, such as "3 passed, 1 failed, 2 skipped, of 6 checks"; parts that are 0 are left out. */
+export function runWords(r: { pass: number; fail: number; skip: number; total: number }): string {
+  const parts = [[r.pass, 'passed'], [r.fail, 'failed'], [r.skip, 'skipped']].filter(([n]) => (n as number) > 0).map(([n, w]) => `${n} ${w}`);
+  parts.push(`of ${r.total} ${r.total === 1 ? 'check' : 'checks'}`);
+  return parts.join(', ');
+}
 export const tally = (items: QaItem[]) => ({
   pass: items.filter((i) => i.state === 'pass').length, fail: items.filter((i) => i.state === 'fail').length,
   skip: items.filter((i) => i.state === 'skip').length, todo: items.filter((i) => i.state === 'todo').length, total: items.length,
