@@ -23,7 +23,11 @@ export function StatusControl({ entity, onChanged, className, label = true, desc
   async function change(to: string, confirmed = false) {
     setErr(''); setBusy(true);
     try { onChanged(await api.setStatus(entity.id, to, confirmed)); setAskDone(null); }
-    catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setAskDone(to); else setErr((x as Error).message); }
+    catch (x) {
+      if (confirmed) { setAskDone(null); setErr(`Could not mark "${entity.title || 'this'}" as completed. Check your connection and try again.`); } // the question is answered; say what happened
+      else if (x instanceof ApiError && x.body?.needsConfirmation) setAskDone(to);
+      else setErr((x as Error).message);
+    }
     finally { setBusy(false); }
   }
   return (
