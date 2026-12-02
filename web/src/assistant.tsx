@@ -26,7 +26,7 @@ function ProposalCard({ p, pid, onDismiss }: { p: Proposal; pid: string; onDismi
 
   return (
     <div className="ai-suggestion mt-2 rounded-xl p-4 text-sm">
-      <div className="mb-1 flex items-center justify-between"><span className="rounded bg-ai-soft px-1.5 py-0.5 text-[11px] font-medium text-ai">AI suggestion: draft feature</span></div>
+      <div className="mb-1 flex items-center justify-between"><span className="rounded bg-ai-soft px-1.5 py-0.5 text-xs font-medium text-ai">AI suggestion: draft feature</span></div>
       <div className="text-base font-semibold">{p.data.name}</div>
       {p.user_said && <p className="mt-1"><span className="text-muted">Based on what you said:</span> “{p.user_said}”</p>}
       <dl className="mt-2 space-y-1">{shown.map(([k, v]) => <div key={k}><dt className="inline text-muted">{label(k)}: </dt><dd className="inline whitespace-pre-wrap">{v}</dd></div>)}</dl>

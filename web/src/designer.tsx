@@ -503,7 +503,7 @@ export function DesignPage() {
               <input autoFocus aria-label="Search elements" placeholder="Search elements (selector, slider, card…)" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && matches[0]) addEl(matches[0].type); }} />
               <div className="mt-2 max-h-72 overflow-y-auto" role="listbox" aria-label="Elements">
                 {groups.map(({ g, items }) => (
-                  <div key={g} className="mb-2"><div className={cx('px-1 text-[11px] font-semibold uppercase', g === 'Not in the kit yet' ? 'text-warn' : 'text-muted')}>{g}</div>
+                  <div key={g} className="mb-2"><div className={cx('px-1 text-xs font-semibold uppercase', g === 'Not in the kit yet' ? 'text-warn' : 'text-muted')}>{g}</div>
                     {items.map((d) => <button key={d.type} role="option" aria-selected="false" onClick={() => addEl(d.type)} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sunken"><span>{d.label}</span><span className={cx('text-xs', d.kit ? 'text-muted' : 'text-warn')}>{d.kit ?? 'not in kit'}</span></button>)}
                   </div>))}
                 {groups.length === 0 && <p className="p-2 text-sm text-muted">Nothing matches.</p>}
@@ -524,7 +524,7 @@ export function DesignPage() {
                 <li key={e.id} draggable onDragStart={() => { dragFrom.current = i; }} onDragOver={(ev) => ev.preventDefault()} onDrop={() => dropOn(i)} className={cx('flex items-center gap-1 rounded-md', (e.id === selEl || multi.includes(e.id)) && 'bg-accent-soft')}>
                   <span aria-hidden className="cursor-grab px-1 text-muted" title="Drag to reorder">⠿</span>
                   <button onClick={(ev) => onOutlineClick(e, ev)} aria-pressed={multi.includes(e.id)} className="min-w-0 flex-1 break-words px-2 py-1 text-left text-sm">
-                    <span className={cx(!ELEMENT_BY_TYPE[e.type].kit && 'text-warn')}>{ELEMENT_BY_TYPE[e.type].label}</span> <span className="text-muted">{nameOf(e) !== ELEMENT_BY_TYPE[e.type].label ? `· ${nameOf(e)}` : ''}</span>{e.props.if_el ? <span className="ml-1 rounded bg-sunken px-1 text-[10px] text-muted">if</span> : null}{e.props.col ? <span className="ml-1 rounded bg-sunken px-1 text-[10px] text-muted">{e.props.col}</span> : null}
+                    <span className={cx(!ELEMENT_BY_TYPE[e.type].kit && 'text-warn')}>{ELEMENT_BY_TYPE[e.type].label}</span> <span className="text-muted">{nameOf(e) !== ELEMENT_BY_TYPE[e.type].label ? `· ${nameOf(e)}` : ''}</span>{e.props.if_el ? <span className="ml-1 rounded bg-sunken px-1 text-xs text-muted">if</span> : null}{e.props.col ? <span className="ml-1 rounded bg-sunken px-1 text-xs text-muted">{e.props.col}</span> : null}
                   </button>
                   <button className="px-1 text-muted hover:text-fg disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === 0} onClick={() => moveEl(i, -1)} aria-label={`Move ${nameOf(e)} up`}>↑</button>
                   <button className="px-1 text-muted hover:text-fg disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === els.length - 1} onClick={() => moveEl(i, 1)} aria-label={`Move ${nameOf(e)} down`}>↓</button>

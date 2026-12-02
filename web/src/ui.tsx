@@ -86,7 +86,7 @@ const CAT_TONE: Record<Category, string> = {
   clarify: 'bg-warn-soft text-warn', undecided: 'bg-warn-soft text-warn',
 };
 export function CategoryBadge({ cat }: { cat: Category }) {
-  return <span className={cx('inline-block rounded px-1.5 py-0.5 text-[11px] font-medium', CAT_TONE[cat])}>{CATEGORY_LABEL[cat]}</span>;
+  return <span className={cx('inline-block rounded px-1.5 py-0.5 text-xs font-medium', CAT_TONE[cat])}>{CATEGORY_LABEL[cat]}</span>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {
@@ -288,5 +288,5 @@ export function Drawer({ title, onClose, actions, children }: { title: string; o
 }
 
 export function TypeBadge({ type }: { type?: string }) {
-  return <span className="inline-block whitespace-nowrap rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">{type || 'Component'}</span>;
+  return <span className="inline-block whitespace-nowrap rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">{type || 'Component'}</span>;
 }
