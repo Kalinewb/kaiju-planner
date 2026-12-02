@@ -270,11 +270,19 @@ export function createApp(o: AppOptions) {
     : { via: 'login', name: 'You', scope: 'owner' }));
 
   // ---------- records ----------
+  // "data" holds the fields. Text, a number, true/false or a list there (a stringified object, say) would be spread into
+  // meaningless keys and save nothing, while the answer said "saved". Refuse it before anything is created or changed.
+  const requireDataObject = (b: Record<string, any>) => {
+    const d = b.data;
+    if (d === undefined || d === null || (typeof d === 'object' && !Array.isArray(d))) return;
+    throw new HttpError(400, 'The fields must be sent in "data" as an object, for example {"name": "Export"}, not as text, a number or a list. Nothing was saved. Send them again as an object.');
+  };
   app.get('/api/kinds', (c) => c.json(KINDS));
   app.get('/api/page-elements', (c) => c.json(pageElementTypes()));
   app.get('/api/entities', (c) => c.json(store.list({ project_id: c.req.query('project'), kind: c.req.query('kind'), q: c.req.query('q') })));
   app.post('/api/entities', async (c) => {
     const b = await jsonObject(c);
+    requireDataObject(b);
     if (c.get('principal') === 'claude') {
       if (b.kind === 'brief') throw new HttpError(403, `Briefs are made and approved in the app (or with an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
       const data: Record<string, unknown> = { ...(b.data ?? {}) };
@@ -298,6 +306,7 @@ export function createApp(o: AppOptions) {
   });
   app.patch('/api/entities/:id', async (c) => {
     const b = await jsonObject(c);
+    requireDataObject(b);
     if (c.get('principal') === 'claude') {
       const data: Record<string, unknown> = { ...(b.data ?? {}) };
       delete data.original_input; delete data.origin;
