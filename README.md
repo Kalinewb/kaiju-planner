@@ -393,6 +393,8 @@ On an existing container it detects the install and updates. Before updating it 
 
 After starting the new version, the update waits up to about a minute for it to answer. If a step fails, the new version does not answer, or the update is interrupted (Ctrl+C, a closed window or a dropped connection), it puts the previous version back and starts it without changing your data; try again later, or, if the message says it needs a manual fix (or the planner does not open), follow **Go back by hand** below.
 
+Going back does not need the internet: before it installs the new version, the update sets the installed packages and the build of your current version aside (in `/opt/kaiju-planner/.kaiju-previous-build`) and puts them back if it has to go back. They are deleted only once the version that is running has answered. If nothing could be set aside, going back downloads the packages again, as before.
+
 ### Deploying from the build loop (over SSH)
 
 The build loop on the laptop can push a tested version to the container itself. Nothing runs on a timer inside the container; the laptop starts each deploy.

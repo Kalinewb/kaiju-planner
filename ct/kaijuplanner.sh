@@ -113,6 +113,48 @@ install_version() { # commit
   )
 }
 
+# Where the previous version's packages and build are kept while an update runs, so going back never needs the
+# internet (the registry may be the very reason the update failed). Beside the app, on the same disk, so keeping and
+# putting back are renames and use no extra space.
+kept_build_dir() { printf '%s/.kaiju-previous-build' "${KAIJU_APP_DIR:-/opt/kaiju-planner}"; }
+
+# Sets the installed packages (node_modules) and the build (dist) aside, in the folder above. Best effort: when there is
+# nothing complete to keep, or it cannot be moved, the previous version is rebuilt with npm when going back, as before.
+# Run in the app folder. Whatever an earlier update left in that folder is removed first (it is from an older version).
+keep_current_build() { # keep_dir
+  local keep="$1"
+  rm -rf -- "$keep" || true
+  [[ -d node_modules && ! -L node_modules && -d dist && ! -L dist ]] || return 0
+  if ! { mkdir "$keep" && mv -T node_modules "$keep/node_modules" && mv -T dist "$keep/dist"; }; then
+    # Put back whatever was moved, so the folder is as it was.
+    [[ ! -e "$keep/node_modules" || -e node_modules ]] || mv -T "$keep/node_modules" node_modules || true
+    [[ ! -e "$keep/dist" || -e dist ]] || mv -T "$keep/dist" dist || true
+    rm -rf -- "$keep" || true
+  fi
+  return 0
+}
+
+# Puts the version before the update back with no download: the code at that commit, and the packages and build kept
+# before the update in place of the new ones. The new ones are only moved aside (into "failed" in the kept folder), not
+# deleted. Fails, so the caller rebuilds with npm, when nothing complete was kept or a step does not work.
+restore_kept_build() { # commit keep_dir
+  local keep="$2"
+  [[ -d "$keep/node_modules" && -d "$keep/dist" ]] || return 1
+  (
+    $STD git reset --hard "$1" &&
+      mkdir -p "$keep/failed" &&
+      { [[ ! -e node_modules && ! -L node_modules ]] || mv -T node_modules "$keep/failed/node_modules"; } &&
+      { [[ ! -e dist && ! -L dist ]] || mv -T dist "$keep/failed/dist"; } &&
+      mv -T "$keep/node_modules" node_modules &&
+      mv -T "$keep/dist" dist
+  )
+}
+
+# Removes the kept packages and build. Only called once the version running now has answered its health check.
+discard_kept_build() { # keep_dir
+  rm -rf -- "$1" || true
+}
+
 # Where the planner answers: this computer, on the port and address set in its settings file.
 health_url() {
   local settings="${KAIJU_ENV_FILE:-/etc/kaiju-planner.env}" port="" host=""
@@ -249,7 +291,8 @@ put_previous_version_back() { # commit copy [why]
   if [[ "$UPDATE_STARTED" == yes && -z "$UPDATE_DATA" ]]; then
     UPDATE_DATA="$(data_after_start "$UPDATE_DATA_DIR" "$UPDATE_APP_USER")"
   fi
-  if install_version "$previous"; then
+  # Go back with the packages and build kept before the update (no download), or rebuild them when none were kept.
+  if restore_kept_build "$previous" "$(kept_build_dir)" || install_version "$previous"; then
     if [[ "$UPDATE_DATA" == changed ]]; then
       # A few quick steps that must not be cut in half by a signal.
       traps="$(trap -p INT TERM HUP)"
@@ -269,6 +312,8 @@ put_previous_version_back() { # commit copy [why]
   systemctl start kaiju-planner || started=no
   if [[ "$restored" == yes && "$started" == yes ]]; then
     planner_answers "$previous" || answers=no
+    # The kept packages and build were needed until now.
+    [[ "$answers" == no ]] || discard_kept_build "$(kept_build_dir)"
   fi
 
   if [[ "$restored" == no ]]; then
@@ -377,6 +422,7 @@ function update_script() {
 
   msg_info "Updating ${APP}"
   UPDATE_CODE_CHANGED=yes
+  keep_current_build "$(kept_build_dir)"
   if ! install_version FETCH_HEAD; then
     put_previous_version_back "$previous" "$copy"
   fi
@@ -392,6 +438,8 @@ function update_script() {
   # The new version runs: hand the signals back to the engine.
   trap - INT TERM HUP
   eval "$engine_traps"
+  # It answers, so the previous packages and build are no longer needed.
+  discard_kept_build "$(kept_build_dir)"
   msg_ok "Started ${APP}"
   msg_ok "Updated successfully!"
   exit

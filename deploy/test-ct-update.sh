@@ -86,12 +86,22 @@ GIT
 #!/usr/bin/env bash
 echo "npm $*" >>"$FAKE/calls"
 if [[ "$(cat "$FAKE/head")" == "$(cat "$FAKE/remote")" ]]; then interrupt npm_interrupted; else interrupt rollback_interrupted; fi
+# npm_writes: like the real npm, "ci" empties node_modules first and fills it, and "run build" rewrites dist; each
+# file says which commit it was made for. A failing "ci" leaves node_modules gone (the real one does too).
+npm_write() { # folder
+  rm -rf "$KAIJU_APP_DIR/$1"; mkdir -p "$KAIJU_APP_DIR/$1"; cat "$FAKE/head" >"$KAIJU_APP_DIR/$1/made-for"
+}
+if [[ -f "$FAKE/npm_writes" && "$*" == ci ]]; then rm -rf "$KAIJU_APP_DIR/node_modules"; fi
 # npm_fails: fails only while the new commit is checked out (for the command named in the file, or for all).
 if [[ -f "$FAKE/npm_fails" && "$(cat "$FAKE/head")" == "$(cat "$FAKE/remote")" ]]; then
   only="$(cat "$FAKE/npm_fails")"
   [[ -z "$only" || "$*" == "$only" ]] && exit 1
 fi
 [[ -f "$FAKE/npm_always_fails" ]] && exit 1
+if [[ -f "$FAKE/npm_writes" ]]; then
+  [[ "$*" == ci ]] && npm_write node_modules
+  [[ "$*" == "run build" ]] && npm_write dist
+fi
 exit 0
 NPM
   cat >"$FAKE/bin/systemctl" <<'SYS'
@@ -188,6 +198,107 @@ pictures_section() {
   new_env; mkdir "$T/data/files"; touch "$FAKE/copy_fails"; run
   expect "database copy fails: refused too" "$((RC != 0))" 1; expect "no pictures copied" "$(calls | grep -c 'cp -R')" 0
 }
+# The kept packages and build: going back to the previous version never runs npm, so it works with no internet.
+KEPT=".kaiju-previous-build"
+with_packages() { # sets up an installed previous version: node_modules and dist made for the previous commit
+  mkdir -p "$T/app/node_modules/pkg" "$T/app/dist"; echo "$P" >"$T/app/node_modules/made-for"; echo "$P" >"$T/app/dist/made-for"
+  echo "package code" >"$T/app/node_modules/pkg/index.js"; touch "$FAKE/npm_writes"
+}
+# The health check also notes whether the kept folder is still there when it is asked.
+health_notes_kept() {
+  cat >"$FAKE/bin/curl" <<'CURL'
+#!/usr/bin/env bash
+if [[ "$*" == */api/health* ]]; then
+  echo "curl $*" >>"$FAKE/health"
+  [[ -d "$KAIJU_APP_DIR/.kaiju-previous-build" ]] && echo yes >>"$FAKE/kept_at_health" || echo no >>"$FAKE/kept_at_health"
+  head="$(cat "$FAKE/head")"
+  [[ -f "$FAKE/health_fails" && ( "$head" == "$(cat "$FAKE/remote")" || "$(cat "$FAKE/health_fails")" == all ) ]] && exit 22
+  echo "{\"ok\":true,\"commit\":\"$head\"}"; exit 0
+fi
+cat "$FAKE/build.func"
+CURL
+  chmod +x "$FAKE/bin/curl"
+}
+# What must hold after going back with the kept packages and build: the old ones are in place, nothing ran npm after
+# going back, the app answers, and the kept folder is gone.
+back_with_kept() { # label
+  expect "$1: exit nonzero" "$((RC != 0))" 1
+  expect "$1: old version checked out" "$(cat "$FAKE/head")" "$P"
+  expect "$1: old packages in place" "$(cat "$T/app/node_modules/made-for")" "$P"
+  expect "$1: old package files in place" "$(cat "$T/app/node_modules/pkg/index.js")" "package code"
+  expect "$1: old build in place" "$(cat "$T/app/dist/made-for")" "$P"
+  expect "$1: npm not run after going back" "$(after_reset | grep -c '^npm')" 0
+  expect "$1: last systemctl call is a start" "$(calls | grep '^systemctl' | tail -n 1)" "systemctl start kaiju-planner"
+  has "$1: says put back and started" "$OUT" "previous version was put back and started"
+  [[ ! -e "$T/app/$KEPT" ]] && ok || bad "$1: the kept folder is removed once the version put back answers"
+  expect "$1: the version put back was asked last, with the kept folder still there" "$(tail -n 1 "$FAKE/kept_at_health")" yes
+  expect "$1: data unchanged" "$(cat "$T/data/kaiju.db")" "live data"
+}
+offline_section() {
+  local how
+  echo "27. the package install always fails (no internet): the previous version is put back from what was kept"
+  for mode in "${MODES[@]}"; do
+    new_env; with_packages; health_notes_kept; touch "$FAKE/npm_always_fails"; std_mode "$mode"; run
+    back_with_kept "install always fails ($mode)"
+    expect "install always fails ($mode): the install was tried once" "$(count '^npm ci')" 1
+    expect "install always fails ($mode): no rebuild" "$(count 'npm run build')" 0
+  done
+  std_mode silent
+
+  echo "28. only the build fails, or the new version does not answer, or it is interrupted: same"
+  new_env; with_packages; health_notes_kept; echo "run build" >"$FAKE/npm_fails"; touch "$FAKE/npm_always_fails"; run
+  back_with_kept "build fails"
+  new_env; with_packages; health_notes_kept; touch "$FAKE/health_fails"; run
+  back_with_kept "new version does not answer"
+  expect "new version does not answer: new version was installed first" "$(calls | grep -c 'npm run build')" 1
+  new_env; with_packages; health_notes_kept; touch "$FAKE/npm_always_fails"; echo INT >"$FAKE/npm_interrupted"; run
+  back_with_kept "interrupted while installing"; has "says interrupted" "$OUT" "The update was interrupted"
+  new_env; with_packages; health_notes_kept; touch "$FAKE/reset_fails"; run
+  expect "git step fails: old packages in place" "$(cat "$T/app/node_modules/made-for")" "$P"
+  expect "git step fails: old build in place" "$(cat "$T/app/dist/made-for")" "$P"
+
+  echo "29. the kept packages and build stay until the version put back answers"
+  new_env; with_packages; health_notes_kept; echo all >"$FAKE/health_fails"; run
+  has "no answer: says manual fix" "$OUT" "needs a manual fix"
+  expect "no answer: old packages in place" "$(cat "$T/app/node_modules/made-for")" "$P"
+  [[ -d "$T/app/$KEPT/failed/node_modules" && -d "$T/app/$KEPT/failed/dist" ]] && ok || bad "no answer: nothing was deleted"
+  expect "no answer: always asked with the kept folder there" "$(sort -u "$FAKE/kept_at_health")" yes
+
+  echo "30. a good update removes the kept packages and build, and keeps the new ones"
+  new_env; with_packages; health_notes_kept; run
+  expect "exit" "$RC" 0; has "says updated" "$OUT" "Updated successfully"
+  expect "new packages in place" "$(cat "$T/app/node_modules/made-for")" "$N"; expect "new build in place" "$(cat "$T/app/dist/made-for")" "$N"
+  [[ ! -e "$T/app/$KEPT" ]] && ok || bad "kept folder removed after the new version answers"
+  expect "the new version was asked while the old was still kept" "$(cat "$FAKE/kept_at_health")" yes
+  expect "stale kept folder from an earlier update is removed first" "$(
+    new_env; with_packages; mkdir -p "$T/app/$KEPT/node_modules"; echo old >"$T/app/$KEPT/node_modules/stale"; run; ls -A "$T/app" | grep -c kept)" 0
+
+  echo "31. nothing complete was kept: the previous version is rebuilt with npm, as before"
+  new_env; mkdir -p "$T/app/node_modules"; touch "$FAKE/npm_writes"; echo "run build" >"$FAKE/npm_fails"; run   # no dist
+  expect "no dist: exit nonzero" "$((RC != 0))" 1; has "no dist: says put back" "$OUT" "previous version was put back and started"
+  expect "no dist: rebuilt" "$(after_reset | grep '^npm' | paste -sd,)" "npm ci,npm run build,npm prune --omit=dev"
+  expect "no dist: nothing kept left" "$(ls -A "$T/app" | grep -c kept)" 0
+  new_env; with_packages; health_notes_kept; touch "$FAKE/health_fails"
+  # the kept folder cannot be used (its build is gone): falls back to the rebuild
+  cat >"$FAKE/bin/git" <<'GIT'
+#!/usr/bin/env bash
+echo "git $*" >>"$FAKE/calls"
+case "$1" in
+  rev-parse) case "$2" in HEAD) cat "$FAKE/head" ;; FETCH_HEAD) cat "$FAKE/remote" ;; --short) cut -c1-7 "$FAKE/head" ;; esac ;;
+  reset) if [[ "$3" == FETCH_HEAD ]]; then cat "$FAKE/remote"; else echo "$3"; rm -rf "$KAIJU_APP_DIR/.kaiju-previous-build/dist"; fi >"$FAKE/head" ;;
+esac
+exit 0
+GIT
+  run
+  has "kept build unusable: says put back and started" "$OUT" "previous version was put back and started"
+  expect "kept build unusable: rebuilt" "$(after_reset | grep '^npm' | paste -sd,)" "npm ci,npm run build,npm prune --omit=dev"
+}
+if [[ "${KAIJU_TEST_ONLY:-}" == offline ]]; then
+  MODES=(silent "silent exits" verbose)
+  std_mode() { export FAKE_STD=silent FAKE_SILENT_EXITS=; case "$1" in verbose) FAKE_STD= ;; "silent exits") FAKE_SILENT_EXITS=1 ;; esac; }
+  after_reset() { calls | sed -n "/git reset --hard $P/,\$ p"; }
+  offline_section; echo "passed: $PASS  failed: $FAIL"; [[ $FAIL -eq 0 ]]; exit
+fi
 if [[ "${KAIJU_TEST_ONLY:-}" == pictures ]]; then
   pictures_section; echo "passed: $PASS  failed: $FAIL"; [[ $FAIL -eq 0 ]]; exit
 fi
@@ -635,6 +746,8 @@ expect "layout unreadable: the live database is kept" "$(tail -n 1 "$T/data/kaij
 expect "layout unreadable: only the copy from before" "$(copies_list)" "$COPY_NAME"
 has "layout unreadable: says it could not be checked" "$OUT" "may have changed it, and that could not be checked"
 nothing_deleted "layout unreadable"; no_false_claim "layout unreadable"
+
+offline_section
 
 echo "passed: $PASS  failed: $FAIL"
 [[ $FAIL -eq 0 ]]
