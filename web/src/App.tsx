@@ -4,7 +4,8 @@ import type { Entity } from '../../shared/schema.ts';
 import { api, setUnauthorizedHandler } from './api.ts';
 import { connection, retryWhileLost, startState } from './connection.ts';
 import type { StartState } from './connection.ts';
-import { Button, DeletedElsewhere, LoadState, Logo, cx, useAsync, useTabTitle } from './ui.tsx';
+import { Button, DeletedElsewhere, LoadState, Logo, cx, tabStops, useAsync, useTabTitle } from './ui.tsx';
+import { topLayer } from './layers.ts';
 import { Overview, Projects, NewProject, ProjectDashboard, Definition } from './pages-projects.tsx';
 import { FeaturesPage, FeatureDetail, FeatureWizard } from './features.tsx';
 import { Kanban, Roadmap, Dependencies } from './planning.tsx';
@@ -25,6 +26,7 @@ import { LeaveGuard } from './leave-guard.tsx';
 import { unsaved } from './unsaved.ts';
 import { onAttentionChanged } from './attention-events.ts';
 import { headerTitle, searchShortcut } from './phone-header.ts';
+import { PHONE_QUERY, menuAttrs, menuTab } from './phone-menu.ts';
 import { LOGIN_TITLE, OFFLINE_TITLE, pageTitle, recordName, routeParts } from './page-title.ts';
 import { QuickAddDialog } from './quickadd.tsx';
 import { Collection, TrashPage, HistoryPage, SettingsPage } from './pages-misc.tsx';
@@ -111,6 +113,13 @@ function OfflineBanner() {
   );
 }
 
+/** Whether the screen is narrower than md, where the sidebar is the phone menu. */
+const isPhone = () => typeof matchMedia === 'function' && matchMedia(PHONE_QUERY).matches;
+const onPhoneChange = (cb: () => void) => {
+  if (typeof matchMedia !== 'function') return () => {};
+  const q = matchMedia(PHONE_QUERY); q.addEventListener('change', cb); return () => q.removeEventListener('change', cb);
+};
+
 /** One shared state, so the button in the top bar and the one in the phone menu always agree. */
 function useTheme() {
   const [t, setT] = useState<'light' | 'dark'>(() => (document.documentElement.dataset.theme as 'light' | 'dark') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
@@ -150,14 +159,23 @@ function Shell() {
   const theme = useTheme();
   const menuButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const phone = useSyncExternalStore(onPhoneChange, isPhone, () => false);
   // Closing by hand puts the keyboard back on the button that opened the menu.
   const closeMenu = () => { setOpen(false); menuButton.current?.focus(); };
   useEffect(() => {
     if (!open) return;
     closeButton.current?.focus();
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') closeMenu(); };
-    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
-  }, [open]);
+    // Tab stays in the menu, unless a question, panel or search box is open above it: that one owns Tab.
+    const tab = (e: KeyboardEvent) => {
+      const covered = topLayer() !== null || document.querySelector('[aria-modal="true"]:not([data-menu])') !== null;
+      const next = menuTab(e, { open, phone, covered }, tabStops(sidebar.current!), document.activeElement);
+      if (next) { e.preventDefault(); next.focus(); }
+    };
+    window.addEventListener('keydown', h); window.addEventListener('keydown', tab, true);
+    return () => { window.removeEventListener('keydown', h); window.removeEventListener('keydown', tab, true); };
+  }, [open, phone]);
   const loaded = project.data?.entity.id === pid ? project.data?.entity : undefined;
   const title = headerTitle(loc.pathname, loaded?.title);
   // The browser tab names the page, and the component or feature on it.
@@ -173,7 +191,7 @@ function Shell() {
     <div className="flex min-h-full">
       {/* First Tab stop on every page: jumps over the sidebar. A plain focus() keeps the address and the router out of it. */}
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:flex focus:min-h-11 focus:items-center focus:rounded-lg focus:bg-accent focus:px-4 focus:font-semibold focus:text-accent-fg" onClick={(e) => { e.preventDefault(); const main = document.getElementById('main'); main?.focus(); main?.scrollIntoView?.(); }}>Skip to content</a>
-      <aside className={cx('fixed inset-y-0 left-0 z-40 w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-panel p-3 md:sticky md:top-0 md:flex md:h-screen', open ? 'flex' : 'hidden')}>
+      <aside ref={sidebar} data-menu={open && phone ? '' : undefined} {...menuAttrs(open, phone)} className={cx('fixed inset-y-0 left-0 z-40 w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-panel p-3 md:sticky md:top-0 md:flex md:h-screen', open ? 'flex' : 'hidden')}>
         <div className="mb-4 flex items-center gap-2 px-1"><Logo /><span className="font-semibold">Kaiju Planner</span>
           <Button ref={closeButton} variant="ghost" className="ml-auto h-11 w-11 md:hidden" onClick={closeMenu} aria-label="Close menu"><span aria-hidden>✕</span></Button>
         </div>

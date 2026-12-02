@@ -262,7 +262,8 @@ export function Drawer({ title, onClose, actions, children }: { title: string; o
   useEffect(() => holdFocus<HTMLElement>(panel.current!, before), [before]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      const modals = document.querySelectorAll('[aria-modal="true"]');
+      // The phone menu is a dialog too (App.tsx), but it never takes Tab or Escape from a panel opened over it.
+      const modals = document.querySelectorAll('[aria-modal="true"]:not([data-menu])');
       // Tab stays in the panel, unless a question or search box is open over it.
       if ([...modals].every((m) => m === panel.current)) {
         const next = keepTabInside(e, tabStops(panel.current!), document.activeElement);
