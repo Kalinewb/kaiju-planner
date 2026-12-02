@@ -17,7 +17,7 @@ import { buildBrief } from '../shared/brief.ts';
 import { KINDS, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
 import type { Entity } from '../shared/schema.ts';
 import { buildIssueBrief } from '../shared/issue-brief.ts';
-import { buildDesignSpec, parseElements, specPage } from '../shared/uikit.ts';
+import { buildDesignSpec, pageElementTypes, parseElements, specPage } from '../shared/uikit.ts';
 import { descendantIds, pathTo } from '../shared/tree.ts';
 import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
@@ -271,6 +271,7 @@ export function createApp(o: AppOptions) {
 
   // ---------- records ----------
   app.get('/api/kinds', (c) => c.json(KINDS));
+  app.get('/api/page-elements', (c) => c.json(pageElementTypes()));
   app.get('/api/entities', (c) => c.json(store.list({ project_id: c.req.query('project'), kind: c.req.query('kind'), q: c.req.query('q') })));
   app.post('/api/entities', async (c) => {
     const b = await jsonObject(c);

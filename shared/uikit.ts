@@ -54,6 +54,12 @@ export const ELEMENTS: ElementDef[] = [
   { type: 'custom', label: 'Custom element', group: 'Not in the kit yet', kit: null, help: 'Anything else (for example a drawn glyph or an animated graphic). Describe it so it can be turned into a kit component.', props: [label, { key: 'description', label: 'What it should look like and do', type: 'text', def: '' }, icon] },
 ];
 
+/** The short list of element types for a page drawn through the MCP connector: type, label and each property's key, type and allowed values. */
+export const pageElementTypes = () => ELEMENTS.map((e) => ({
+  type: e.type, label: e.label,
+  props: e.props.map((p) => (p.options ? { key: p.key, type: p.type, options: p.options } : { key: p.key, type: p.type })),
+}));
+
 /** Reserved properties on every element: "show only if" another element, earlier on the page, has a value. */
 export const LOOKS = ['hover', 'focused', 'selected', 'disabled'];
 const COND_KEYS = ['if_el', 'if_op', 'if_val', 'if_join', 'if2_el', 'if2_op', 'if2_val'] as const;
