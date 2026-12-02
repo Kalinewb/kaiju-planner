@@ -666,6 +666,21 @@ export class Store {
   links(project_id: string): Link[] {
     return this.db.prepare('SELECT * FROM links WHERE project_id = ? ORDER BY created_at').all(project_id).map(toLink);
   }
+  /**
+   * The project's relationships as `links()` gives them, with `made_by_claude: true` added to the ones a token made (what the Dependencies page reads; the others are left exactly as `links()` gives them).
+   * The author is not stored on the link, only in its first history line: a link counts as made by Claude only when a token saved it already confirmed ("Linked:"). A first line
+   * of "Possible link:" never counts, even if the owner confirmed it later, and a link with no such line (an old one, or
+   * an imported one) is never marked, because nothing says who made it.
+   */
+  linksWithAuthor(project_id: string): Link[] {
+    const first = new Map<string, { summary: string; via: string | null }>();
+    const rows = this.db.prepare("SELECT entity_id, summary, via FROM history WHERE project_id = ? AND kind = 'link' ORDER BY at, rowid").all(project_id) as { entity_id: string; summary: string; via: string | null }[];
+    for (const h of rows) if (!first.has(h.entity_id)) first.set(h.entity_id, h);
+    return this.links(project_id).map((l) => {
+      const h = first.get(l.id);
+      return h && h.via != null && h.summary.startsWith('Linked:') ? { ...l, made_by_claude: true } : l;
+    });
+  }
   addLink(input: { project_id: string; from_id: string; to_id: string; type: string; confirmed?: boolean; source?: 'user' | 'ai'; note?: string; actor?: string }): Link {
     // These three arrive straight from a request, so check them before anything is saved. 'phase_feature' is the app's own (roadmap).
     if (typeof input.type !== 'string' || !Object.hasOwn(LINK_TYPES, input.type))

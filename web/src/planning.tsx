@@ -272,7 +272,8 @@ export function Dependencies() {
           <ul className="divide-y divide-line">{rel.map((l) => (
             <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className={cx(!l.confirmed && 'italic text-muted')}>{sentence(l)}</span>
-              <span className="flex items-center gap-2"><span className={cx('rounded px-1.5 py-0.5 text-xs', l.confirmed ? 'bg-ok-soft text-ok' : l.source === 'ai' ? 'bg-ai-soft text-ai' : 'bg-warn-soft text-warn')}>{l.confirmed ? 'Confirmed' : l.source === 'ai' ? 'AI suggestion' : 'Possible'}</span>
+              <span className="flex flex-wrap items-center gap-2"><span className={cx('rounded px-1.5 py-0.5 text-xs', l.confirmed ? 'bg-ok-soft text-ok' : l.source === 'ai' ? 'bg-ai-soft text-ai' : 'bg-warn-soft text-warn')}>{l.confirmed ? 'Confirmed' : l.source === 'ai' ? 'AI suggestion' : 'Possible'}</span>
+                {l.confirmed && l.made_by_claude && <span className="rounded bg-ai-soft px-1.5 py-0.5 text-xs text-ai">Made by Claude. Check it.</span>}
                 {!l.confirmed && <Button onClick={() => confirmRelation(l.id)}>Confirm</Button>}
                 <Button variant="ghost" onClick={() => removeRelation(l.id)}>Remove</Button></span>
             </li>))}</ul>)}

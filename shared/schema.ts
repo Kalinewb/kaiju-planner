@@ -320,6 +320,8 @@ export interface Link {
   source: 'user' | 'ai';
   note: string;
   created_at: string;
+  /** Only ever true, and only in the Dependencies list: a token saved this relationship already confirmed. Absent when someone else did, or when nobody knows. */
+  made_by_claude?: boolean;
 }
 
 export function fieldCategory(e: Pick<Entity, 'data' | 'prov' | 'flags' | 'approved'>, key: string): Category {

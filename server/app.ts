@@ -371,7 +371,7 @@ export function createApp(o: AppOptions) {
 
   app.get('/api/overview', (c) => c.json(store.list({ kind: 'project' }).map((p) => ({ project: p, summary: store.summary(p.id, { chat: chatIsOn(store.db) }) }))));
   app.get('/api/projects/:id/summary', (c) => c.json(store.summary(c.req.param('id'), { chat: chatIsOn(store.db) })));
-  app.get('/api/projects/:id/links', (c) => c.json(store.links(c.req.param('id'))));
+  app.get('/api/projects/:id/links', (c) => c.json(store.linksWithAuthor(c.req.param('id'))));
   app.get('/api/projects/:id/history', (c) => c.json(store.history(c.req.param('id'))));
   // As many as a project's history: team reports are folded into one line a day on screen and must not push your changes out.
   app.get('/api/history', (c) => c.json(store.history(null)));
