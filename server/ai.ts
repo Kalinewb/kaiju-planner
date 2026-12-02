@@ -16,6 +16,12 @@ const HISTORY_LIMIT = 24;
 
 export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>;
 
+// The saved model, or the first offered one when none is saved or the saved one is no longer offered.
+function currentModel(db: DatabaseSync): string {
+  const m = getS(db, 'ai_model');
+  return m && AI_MODELS.includes(m) ? m : AI_MODELS[0];
+}
+
 // ---------- settings (the key stays on the server and is never sent to the browser) ----------
 export function aiStatus(db: DatabaseSync) {
   const key = getS(db, 'ai_key');
@@ -23,7 +29,7 @@ export function aiStatus(db: DatabaseSync) {
     hasKey: !!key,
     keyHint: key ? `…${key.slice(-4)}` : '',
     enabled: getS(db, 'ai_enabled') === '1' && !!key,
-    model: getS(db, 'ai_model') ?? AI_MODELS[0],
+    model: currentModel(db),
     models: AI_MODELS,
   };
 }
@@ -38,7 +44,7 @@ export function saveAiSettings(db: DatabaseSync, b: { apiKey?: unknown; enabled?
     }
   }
   if (typeof b.model === 'string') {
-    if (!AI_MODELS.includes(b.model)) throw new HttpError(400, 'Unknown model');
+    if (!AI_MODELS.includes(b.model)) throw new HttpError(400, `Kaiju does not offer the model "${b.model.slice(0, 60)}". Choose one of: ${AI_MODELS.join(', ')}. Your setting was not changed.`);
     setS(db, 'ai_model', b.model);
   }
   if (typeof b.enabled === 'boolean') {
@@ -138,7 +144,7 @@ async function callClaude(db: DatabaseSync, f: FetchLike, body: Record<string, u
     res = await f(API_URL, {
       method: 'POST', signal: ctl.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: getS(db, 'ai_model') ?? AI_MODELS[0], max_tokens: 2500, ...body }),
+      body: JSON.stringify({ model: currentModel(db), max_tokens: 2500, ...body }),
     });
   } catch {
     throw new HttpError(502, 'Could not reach Claude. Check the server\'s internet connection and try again.');
