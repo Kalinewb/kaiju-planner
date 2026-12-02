@@ -56,6 +56,19 @@ export function RetestList({ items, to, where }: { items: AttentionItem[]; to: (
   );
 }
 
+/** A problem on the page that does not stop the rest of it: what happened, what to do, and a finger-sized Try again. */
+function ReloadNotice({ children, onRetry }: { children: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
+      <span className="min-w-0 break-words">{children}</span>
+      <Button type="button" className="min-h-11" onClick={onRetry}>Try again</Button>
+    </div>
+  );
+}
+// Said when a reload of the list, or of the component names, failed. Each is true whether the first read or a later one failed.
+export const LIST_STALE = 'Could not refresh this list, so what you see may be out of date. Check your connection, then try again.';
+export const NAMES_MISSING = 'Could not load the component names. Some items may not show which component they belong to, and the Component filter may be missing some. Check your connection, then try again.';
+
 /** Why a draft is busy: its own button was pressed, or one of the buttons for the ticked drafts. */
 type Press = 'approve' | 'reject' | 'selected';
 
@@ -211,6 +224,8 @@ export function NeedsYou() {
         : 'Everything waiting for your call. Open decisions and questions come first. Fixes waiting to be checked are listed last.'} />
       {msg && <div role="status" className="mb-3 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{msg}</div>}
       {err && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
+      {att.error && <ReloadNotice onRetry={att.reload}>{LIST_STALE}</ReloadNotice>}
+      {parts.error && <ReloadNotice onRetry={parts.reload}>{NAMES_MISSING}</ReloadNotice>}
 
       {(a.chat_waiting?.length ?? 0) > 0 && <div className="mb-4"><ChatWaitingLine pid={project.id} count={a.chat_waiting!.length} /></div>}
       <h2 className="mb-2 font-semibold">Decisions and questions <span className="text-muted">({a.decide.length})</span></h2>
