@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { openDataOrStop } from './db.ts';
 import { Store } from './store.ts';
-import { Auth } from './auth.ts';
+import { Auth, DEFAULT_SESSION_DAYS, sessionDaysNotice } from './auth.ts';
 import { createApp } from './app.ts';
 import { safetyCopy as copyBeforeImport } from './backup.ts';
 import { PASSWORD_HELP_TEXT } from '../shared/passwordHelp.ts';
@@ -27,7 +27,9 @@ function runningCommit(): string {
 const version: string = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version ?? 'unknown';
 
 const store = new Store(db);
-const auth = new Auth(db, Number(process.env.KAIJU_SESSION_DAYS ?? 14));
+const auth = new Auth(db, Number(process.env.KAIJU_SESSION_DAYS ?? DEFAULT_SESSION_DAYS));
+const sessionNotice = sessionDaysNotice(process.env.KAIJU_SESSION_DAYS);
+if (sessionNotice) console.warn(sessionNotice);
 const app = createApp({ store, auth, trustedProxies: (process.env.KAIJU_TRUSTED_PROXIES ?? '').split(',').map((x) => x.trim().replace(/^::ffff:/, '')).filter(Boolean), webDir: join(root, 'dist', 'web'), filesDir, safetyCopy, version, commit: runningCommit() });
 
 const port = Number(process.env.PORT ?? 3210);

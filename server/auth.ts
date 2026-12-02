@@ -16,10 +16,35 @@ function verifyPassword(pw: string, stored: string): boolean {
 
 export const MIN_PASSWORD = 12;
 
+/** How long a login lasts when KAIJU_SESSION_DAYS is unset or unusable. */
+export const DEFAULT_SESSION_DAYS = 14;
+/** The longest login cookie the web framework accepts (400 days); a longer one makes every login fail. */
+export const MAX_SESSION_DAYS = 400;
+
+/** The number of days a login lasts: the default for anything that is not a number above 0, at most 400. */
+export function usableSessionDays(days: number): number {
+  if (!Number.isFinite(days) || days <= 0) return DEFAULT_SESSION_DAYS;
+  return Math.min(days, MAX_SESSION_DAYS);
+}
+
+/**
+ * One plain sentence for the start-up log when the KAIJU_SESSION_DAYS setting is replaced or capped,
+ * or null when it is unset or used as written.
+ */
+export function sessionDaysNotice(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  const asked = Number(raw);
+  const used = usableSessionDays(asked);
+  if (used === asked) return null;
+  return used === MAX_SESSION_DAYS && Number.isFinite(asked) && asked > MAX_SESSION_DAYS
+    ? `KAIJU_SESSION_DAYS is ${raw.trim()}, which is longer than the ${MAX_SESSION_DAYS} days a login can last, so logins last ${used} days.`
+    : `KAIJU_SESSION_DAYS is ${raw.trim() ? `"${raw}"` : 'empty'}, which is not a number of days above 0, so logins last ${used} days.`;
+}
+
 export class Auth {
   db: DatabaseSync;
   sessionDays: number;
-  constructor(db: DatabaseSync, sessionDays = 14) { this.db = db; this.sessionDays = sessionDays; }
+  constructor(db: DatabaseSync, sessionDays = DEFAULT_SESSION_DAYS) { this.db = db; this.sessionDays = usableSessionDays(sessionDays); }
 
   hasPassword(): boolean { return !!this.db.prepare("SELECT 1 FROM settings WHERE key='password'").get(); }
   setPassword(pw: string) {
