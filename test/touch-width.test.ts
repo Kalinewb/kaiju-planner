@@ -33,6 +33,7 @@ const narrow: [file: string, what: string, count: number, match: (t: Tag) => boo
   ['qa.tsx', 'remove', 1, (t) => attr(t, 'aria-label') === '"Remove check"'],
   ['structure.tsx', 'tree expand', 2, (t) => (attr(t, 'aria-label') ?? '').includes('Expand ')],
   ['designer.tsx', 'outline arrow', 2, (t) => /Move \$\{nameOf\(e\)\} (up|down)/.test(attr(t, 'aria-label') ?? '')],
+  ['toast.tsx', 'dismiss', 1, (t) => attr(t, 'aria-label') === '"Dismiss"'],
 ];
 for (const [file, what, count, match] of narrow) {
   test(`touch width: ${file} ${what} buttons are at least 44px wide on touch screens only`, () => {

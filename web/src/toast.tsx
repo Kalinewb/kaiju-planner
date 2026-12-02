@@ -55,7 +55,7 @@ export function ToastHost() {
           className={`enter-toast pointer-events-auto flex items-center gap-3 rounded-lg px-3 py-2 text-sm shadow-lg ${t.tone === 'bad' ? 'bg-bad-soft text-bad' : 'border border-line bg-panel'}`}>
           <span className="max-h-[50vh] min-w-0 flex-1 overflow-y-auto [overflow-wrap:anywhere]">{t.text}</span>
           {t.action && <button className="font-medium text-accent underline" onClick={async () => { dismiss(t.id); await t.action!.run(); }}>{t.action.label}</button>}
-          <button className="-my-2 -mr-3 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center text-lg text-muted" aria-label="Dismiss" onClick={() => dismiss(t.id)}>×</button>
+          <button className="-my-2 -mr-3 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center text-lg text-muted hover:text-fg pointer-coarse:min-w-11" aria-label="Dismiss" onClick={() => dismiss(t.id)}>×</button>
         </div>))}
       </div>
     </div>
