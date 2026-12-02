@@ -1,4 +1,5 @@
 import { ApiError, BAD_ANSWER } from './api.ts';
+import { IMPORT_MAX_MB, megabytes, overImportLimit } from '../../shared/importLimit.ts';
 
 const FAILED = 'Could not import the file.';
 const PICK_EXPORT = "Choose a file made with 'Export everything', then try again.";
@@ -22,4 +23,18 @@ export function importFailed(error: unknown): string {
 export function importDone(r: { imported: number; pictures?: number; projects: string[] }): string {
   const pictures = r.pictures ? ` and ${r.pictures} ${r.pictures === 1 ? 'picture' : 'pictures'}` : '';
   return `Imported ${r.imported} records${pictures} as ${r.projects.length === 1 ? '1 new project' : `${r.projects.length} new projects`}. Safety copy kept on the server.`;
+}
+
+/** What Settings says when the chosen file is over the import limit. Nothing was read or sent. */
+export function importTooLarge(bytes: number): string {
+  return `${FAILED} The file is ${megabytes(bytes)}, and the planner imports files up to ${IMPORT_MAX_MB} MB, so nothing was imported. On the planner the file came from, open 'Export one project' to save each project in its own file, then import those files one at a time.`;
+}
+
+/** Imports the file the user chose and says how it went. A file over the limit is refused before it is read. */
+export async function importChosenFile(
+  file: { size: number; text(): Promise<string> },
+  send: (data: unknown) => Promise<{ imported: number; pictures?: number; projects: string[] }>,
+): Promise<string> {
+  if (overImportLimit(file.size)) return importTooLarge(file.size);
+  try { return importDone(await send(JSON.parse(await file.text()))); } catch (x) { return importFailed(x); }
 }

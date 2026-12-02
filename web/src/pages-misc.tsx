@@ -14,7 +14,7 @@ import { ConnectClaude } from './connect-claude.tsx';
 import { InstallCard } from './install-card.tsx';
 import { HistoryList } from './history-list.tsx';
 import { useLinkedItem } from './linked-item.ts';
-import { importDone, importFailed } from './import-message.ts';
+import { importChosenFile } from './import-message.ts';
 import { ExportButtons } from './export-buttons.tsx';
 import { IMPORT_MAX_MB } from '../../shared/importLimit.ts';
 
@@ -248,7 +248,7 @@ export function SettingsPage() {
             <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={async (e) => {
               const input = e.target; const f = input.files?.[0]; if (!f || importLock.current) return;
               importLock.current = true; setImporting(true); setImp('');
-              try { const r = await api.importFile(JSON.parse(await f.text())); setImp(importDone(r)); } catch (x) { setImp(importFailed(x)); }
+              try { setImp(await importChosenFile(f, (d) => api.importFile(d))); } catch { setImp('Could not import the file. Reload the page, then try again.'); }
               finally { importLock.current = false; setImporting(false); input.value = ''; }
             }} />
             {imp && <p role="status" className="w-full text-sm [overflow-wrap:anywhere]">{imp}</p>}
