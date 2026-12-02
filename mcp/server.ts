@@ -195,6 +195,24 @@ const TEXT_EXT = new Set(['.md', '.markdown', '.txt', '.html']);
 const IMG_EXT: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
 const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
 
+/** Why a local file was skipped, as one plain sentence that says what to do next. Raw file system errors never reach the reader. */
+class Skip extends Error {}
+function statFile(path: string, limit: number, over: string): number {
+  let st;
+  try { st = statSync(path); } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    throw new Skip(code === 'ENOENT' || code === 'ENOTDIR' ? 'There is no file at this path. Check the path and try again.' : 'Could not read this file. Check the path and that you can open it.');
+  }
+  if (!st.isFile()) throw new Skip('This is a folder, not a file. Give the path of a file.');
+  if (st.size > limit) throw new Skip(over);
+  return st.size;
+}
+function readLocal<T>(read: () => T): T {
+  try { return read(); } catch { throw new Skip('Could not read this file. Check the path and that you can open it.'); }
+}
+/** The reason shown for a skipped file. A refusal from the planner (the upload) is already plain and passes through. */
+const skipReason = (e: unknown) => (e as Error).message;
+
 async function upload(bytes: Buffer, name: string) {
   if (!BASE || !TOKEN) throw new Error('KAIJU_URL and KAIJU_TOKEN must be set for this MCP server.');
   const res = await fetch(BASE + '/api/files', { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'x-filename': name }, body: new Uint8Array(bytes) });
@@ -299,10 +317,10 @@ async function call(name: string, a: any): Promise<unknown> {
       for (const f of a.files ?? []) {
         const path = resolve(String(f.path)); const ext = extname(path).toLowerCase();
         try {
-          if (!TEXT_EXT.has(ext)) throw new Error('only .md, .txt and .html files are imported');
-          const st = statSync(path); if (!st.isFile()) throw new Error('not a file'); if (st.size > 300_000) throw new Error('over 300 KB');
-          docs.push({ name: f.title || basename(path, ext).replace(/[-_]+/g, ' '), section: f.section || 'General', body: readFileSync(path, 'utf8'), part: f.part, phase: f.phase });
-        } catch (e) { skipped.push({ path, reason: (e as Error).message }); }
+          if (!TEXT_EXT.has(ext)) throw new Skip('This file was not imported: only .md, .txt and .html files are imported. Give a file of one of those types.');
+          statFile(path, 300_000, 'The file is over 300 KB, so it was not imported. Split it into smaller files.');
+          docs.push({ name: f.title || basename(path, ext).replace(/[-_]+/g, ' '), section: f.section || 'General', body: readLocal(() => readFileSync(path, 'utf8')), part: f.part, phase: f.phase });
+        } catch (e) { skipped.push({ path, reason: skipReason(e) }); }
       }
       const r: any = docs.length ? await api('POST', '/api/bulk', { project_id: a.project_id, docs }) : { created: [], skipped: [], warnings: [] };
       r.skipped = [...(r.skipped ?? []), ...skipped.map((x) => ({ kind: 'file', title: x.path, reason: x.reason }))];
@@ -314,11 +332,12 @@ async function call(name: string, a: any): Promise<unknown> {
       for (const it of a.items ?? []) {
         const path = resolve(String(it.path)); const ext = extname(path).toLowerCase();
         try {
-          if (!IMG_EXT[ext]) throw new Error('only png, jpg, gif and webp pictures are uploaded');
-          const st = statSync(path); if (!st.isFile()) throw new Error('not a file'); if (st.size > 10 * 1024 * 1024) throw new Error('over 10 MB');
+          if (!IMG_EXT[ext]) throw new Skip('This file was not added: only png, jpg, gif and webp pictures are added. Give a picture of one of those types.');
+          statFile(path, 10 * 1024 * 1024, 'The picture is over 10 MB, so it was not added. Make it smaller, for example save it as JPEG.');
           const part = it.part ? parts.find((p) => norm(p.title) === norm(it.part)) : undefined;
-          if (it.part && !part) throw new Error(`component "${it.part}" was not found`);
-          const file = await upload(readFileSync(path), basename(path));
+          if (it.part && !part) throw new Skip(`This project has no component named "${it.part}". Check the name with kaiju_get_project, or leave "part" out.`);
+          const bytes = readLocal(() => readFileSync(path));
+          const file = await upload(bytes, basename(path));
           const e = await api('POST', '/api/entities', { kind: 'shot', project_id: a.project_id, data: { name: it.title || basename(path, ext).replace(/[-_]+/g, ' '), part_id: part?.id ?? '', file, caption: it.caption ?? '', source: it.source ?? 'Real screenshot', taken_on: new Date(statSync(path).mtimeMs).toISOString().slice(0, 10) } });
           added.push(e.title);
         } catch (e) { skipped.push({ path, reason: (e as Error).message }); }
