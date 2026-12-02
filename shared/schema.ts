@@ -210,7 +210,7 @@ export const KINDS: Record<string, KindDef> = {
       l('fix', 'Suggested fix', 'Your idea, or leave empty and ask Claude for one. Claude\'s suggestions are labelled.'),
       l('steps', 'How to see it', 'Steps to reproduce, one per line.'),
       l('expected', 'What you expected instead'),
-      t('found_in', 'Found in version or commit'),
+      t('found_in', 'Which version were you using? (optional)'),
     ],
   },
   page: {
