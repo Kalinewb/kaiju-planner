@@ -140,7 +140,8 @@ const TOOLS = [
   tool('kaiju_confirm_link', 'Confirms a possible relationship (shown with confirmed=false in kaiju_get_project) so it counts as real. Needs an admin or full token.', { link_id: { type: 'string' } }, ['link_id']),
   tool('kaiju_assistant_settings', 'Reads the settings of the built-in Claude planning assistant, and with "enabled" or "model" changes them. Needs an admin or full token. The API key is never sent through here: the owner pastes it in Settings.', { enabled: { type: 'boolean' }, model: { type: 'string' } }),
   tool('kaiju_get_brief', 'Builds the implementation brief for a feature or task (approved information only, with "Questions Before Implementation"). Read-only. Use it as the instructions for coding work, and ask the owner about every open question.', { id: { type: 'string' } }, ['id']),
-  tool('kaiju_read_chat', 'Reads a project\'s Chat as plain lines, oldest first: the owner\'s answers to your questions, their messages, the team\'s messages and the questions still waiting. Any token. Read-only. With "since" (a date and time, for example 2026-11-30T22:40:00Z) only what came after it. To ask the owner something, add a decision with kaiju_add_item (kind "decision", data {name, question, options}) and write the options one per line: at most 8 options, each under 120 characters, so the owner can answer with one tap. To send the owner a message, use kaiju_add_comment on the project id. Chat works only when the owner has turned it on (Settings, Experimental, "Chat").', { project_id: { type: 'string' }, since: { type: 'string', description: 'Optional. Only what came after this date and time.' } }, ['project_id']),
+  tool('kaiju_read_chat', 'Reads a project\'s Chat as plain lines, oldest first: the owner\'s answers to your questions, their messages, the team\'s messages and the questions still waiting. Any token. Read-only. (When the owner has turned on Read and done marks, a read also records the time you last read the chat, and the owner\'s lines end with [message <id>] and whether you have marked them.) With "since" (a date and time, for example 2026-11-30T22:40:00Z) only what came after it. To ask the owner something, add a decision with kaiju_add_item (kind "decision", data {name, question, options}) and write the options one per line: at most 8 options, each under 120 characters, so the owner can answer with one tap. To send the owner a message, use kaiju_add_comment on the project id. Chat works only when the owner has turned it on (Settings, Experimental, "Chat").', { project_id: { type: 'string' }, since: { type: 'string', description: 'Optional. Only what came after this date and time.' } }, ['project_id']),
+  tool('kaiju_mark_chat', 'Marks one of the owner\'s Chat messages so they can see what you did with it. After reading one of the owner\'s messages and starting on it, mark it "working"; when finished, mark it "done" with one short sentence in "note". Use the id in [message <id>] on the line from kaiju_read_chat. Needs an admin or full token. Works only when the owner has turned on Read and done marks (Settings, Experimental) and Chat.', { message_id: { type: 'string' }, state: { type: 'string', enum: ['working', 'done'] }, note: { type: 'string', description: 'Optional. One short sentence, at most 500 characters.' } }, ['message_id', 'state']),
 ];
 
 class ApiFail extends Error { body: unknown; constructor(m: string, body: unknown) { super(m); this.body = body; } }
@@ -245,9 +246,11 @@ const CHAT_PAGES = 20; // at most 1000 entries in one read
 /** A time from the planner as "2026-11-30 22:40" (UTC). */
 const when = (iso: string) => String(iso ?? '').replace('T', ' ').slice(0, 16);
 /** One line per Chat entry; the lines after the first of a long message are indented. */
-function chatLine(e: any): string {
+function chatLine(e: any, receipts = false): string {
   const indent = (t: string) => String(t ?? '').replace(/\n/g, '\n    ');
-  if (e.type === 'answered') return `${when(e.at)} You chose "${e.chosen}" for "${e.title}"${e.note ? `: ${indent(e.note)}` : ''}${e.latest ? '' : ' (changed later)'} [decision ${e.decision_id}]`;
+  /** With Read and done marks on, the owner's lines end with the id to mark and where the mark stands. */
+  const mark = receipts && e.id ? ` [message ${e.id}] (${e.mark === 'done' ? 'done' : e.mark === 'working' ? 'working on it' : 'not marked yet'})` : '';
+  if (e.type === 'answered') return `${when(e.at)} You chose "${e.chosen}" for "${e.title}"${e.note ? `: ${indent(e.note)}` : ''}${e.latest ? '' : ' (changed later)'} [decision ${e.decision_id}]${mark}`;
   if (e.type === 'card') {
     const options = e.options?.length ? ` Options: ${e.options.join(' | ')}.` : '';
     const suggested = e.state === 'suggested' ? ` Claude suggested "${e.chosen}".` : '';
@@ -255,7 +258,17 @@ function chatLine(e: any): string {
     const question = String(e.question ?? '').trim();
     return `${when(e.at)} Waiting for the owner's answer to "${e.title}"${question ? `: ${indent(question)}${/[.?!:]$/.test(question) ? '' : '.'}` : '.'}${options}${suggested}${prose} [decision ${e.decision_id}]`;
   }
-  return `${when(e.at)} ${e.author}${e.decision_title ? ` on "${e.decision_title}"` : ''}: ${indent(e.body)}${e.decision_id ? ` [decision ${e.decision_id}]` : ''}`;
+  return `${when(e.at)} ${e.author}${e.decision_title ? ` on "${e.decision_title}"` : ''}: ${indent(e.body)}${e.decision_id ? ` [decision ${e.decision_id}]` : ''}${mark}`;
+}
+/** kaiju_mark_chat: the planner's plain refusals come back unchanged; "off" says where to turn the marks on. */
+async function markChat(a: any): Promise<string> {
+  try {
+    const r = await api('POST', `/api/comments/${encodeURIComponent(a.message_id)}/mark`, { state: a.state, ...(a.note == null ? {} : { note: a.note }) });
+    return `Marked as ${r.mark === 'done' ? 'done' : 'working on it'}.`;
+  } catch (e) {
+    if (e instanceof ApiFail && (e.body as any)?.code === 'off') return `${e.message} Read and done marks are off, so nothing was marked. The owner can turn them on in the app: Settings, Experimental, "Read and done marks in Chat".`;
+    throw e;
+  }
 }
 /** The oldest entry that is not a waiting question: the next older page starts there. */
 const oldest = (l: any[]): string => (l.find((e) => e.type !== 'card') ?? l[0])?.at ?? '';
@@ -285,7 +298,7 @@ async function readChat(a: any): Promise<string> {
   const waiting = first.waiting === 1 ? '1 question is' : `${first.waiting} questions are`;
   const lines = [`Chat: ${waiting} waiting for the owner's answer. Times are UTC, oldest first.`];
   if (older && (since === null || oldest(entries) > after)) lines.push(since === null ? 'Older entries are not shown. Give "since" to read further back.' : 'Only the latest entries since then are shown.');
-  lines.push(...shown.map(chatLine));
+  lines.push(...shown.map((e) => chatLine(e, first.receipts === true)));
   if (!shown.length) lines.push(since === null ? 'Nothing in Chat yet.' : `Nothing new since ${when(after)}.`);
   return lines.join('\n');
 }
@@ -413,6 +426,7 @@ async function call(name: string, a: any): Promise<unknown> {
     case 'kaiju_get_brief': return api('GET', `/api/entities/${encodeURIComponent(a.id)}/brief`);
     case 'kaiju_whoami': return api('GET', '/api/whoami');
     case 'kaiju_read_chat': return readChat(a);
+    case 'kaiju_mark_chat': return markChat(a);
     case 'kaiju_needs_you': return api('GET', `/api/projects/${encodeURIComponent(a.project_id)}/attention`);
     case 'kaiju_approve': return slim(await api('POST', `/api/entities/${encodeURIComponent(a.id)}/approve`, {}));
     case 'kaiju_approve_many': return api('POST', `/api/projects/${encodeURIComponent(a.project_id)}/approve-many`, { ids: a.ids });
