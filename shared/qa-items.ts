@@ -27,7 +27,7 @@ export function parseItems(json: string | undefined): QaItem[] {
     if (typeof r?.text !== 'string' || !r.text.trim()) throw new Error(`Check ${i + 1} needs some text.`);
     if (r.text.length > 500) throw new Error(`Check ${i + 1} is longer than 500 characters.`);
     const state = QA_STATES.includes(r.state as QaState) ? (r.state as QaState) : 'todo';
-    const note = typeof r.note === 'string' ? r.note.slice(0, 1000) : '';
+    const note = typeof r.note === 'string' ? r.note : ''; // never cut: the next save would keep the cut text
     const text = r.text.trim();
     return { id: ownId(r.id) || textId(text, taken), text, state, note };
   });
