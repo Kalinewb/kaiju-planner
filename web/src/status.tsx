@@ -34,7 +34,8 @@ export function StatusControl({ entity, onChanged, className, label = true, desc
     <div className={cx('flex flex-col gap-1', className)}>
       <div className="flex flex-wrap items-center gap-2">
         {label && <label htmlFor={`status-${entity.id}`} className="font-medium">Status</label>}
-        <select id={`status-${entity.id}`} aria-label="Status" aria-describedby={describedBy} disabled={busy} className="!w-auto" value={entity.status} onChange={(ev) => { const to = ev.target.value; guard(() => change(to)); }}>
+        {/* Not `disabled` while saving: that drops the keyboard, and a question that follows could not give it back. */}
+        <select id={`status-${entity.id}`} aria-label="Status" aria-describedby={describedBy} aria-disabled={busy} className="!w-auto aria-disabled:opacity-50" value={entity.status} onChange={(ev) => { const to = ev.target.value; if (!busy) guard(() => change(to)); }}>
           {def.statuses.map((s) => <option key={s} value={s} disabled={locked(s)}>{s}{locked(s) ? ' (approve first)' : ''}</option>)}
         </select>
       </div>

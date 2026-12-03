@@ -1,5 +1,5 @@
 // The keyboard behaviour of a side panel and a question (Drawer and Confirm in ui.tsx), kept apart so it can be tested without a browser.
-import { layerHolding, returnTarget } from './layers.ts';
+import { layerHolding, returnTarget, topLayer } from './layers.ts';
 
 /** Escape closes the panel, unless a question or search box is open over it: that one takes the key. */
 export function closesPanel(e: { key: string; repeat?: boolean; isComposing?: boolean }, panel: unknown, modals: Iterable<unknown>): boolean {
@@ -23,9 +23,21 @@ export function keepTabInside(e: { key: string; shiftKey: boolean }, focusables:
 /**
  * Move the keyboard into a panel that just opened. The returned function gives it back to where it was. When that control
  * is gone because the dialog it was in answered by opening this one, it goes to where that dialog took it from (layers.ts).
+ * When no such control can take it, it goes to the dialog still open, or else to the page's content.
  */
 export function holdFocus<T extends Focusable>(panel: Focusable & { contains(el: T | null): boolean }, before: T | null): () => void {
   const from = layerHolding(before);
   if (!panel.contains(before)) panel.focus();
-  return () => returnTarget(before, from)?.focus();
+  return () => {
+    returnTarget(before, from)?.focus();
+    if (typeof document !== 'undefined') keepSomewhere(document);
+  };
+}
+
+/** A control that was removed or switched off cannot take the keyboard, which would leave it nowhere. */
+function keepSomewhere(page: Document) {
+  if (page.activeElement && page.activeElement !== page.body) return; // something has it
+  const open = topLayer() as HTMLElement | null;
+  const place = open ? open.querySelector?.<HTMLElement>('[data-panel]') ?? open : page.getElementById?.('main');
+  place?.focus?.({ preventScroll: true }); // a question itself has nothing to focus
 }
