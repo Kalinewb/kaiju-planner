@@ -145,8 +145,28 @@ export function openData(dataDir: string, say: (text: string) => void = console.
 /** What to tell someone whose data was not opened, and what to do next. `stopped` says what did not happen. */
 export function updateCopyProblem(e: UpdateCopyError, stopped: string, again: string): string {
   return e.reason === 'open'
-    ? `${stopped}: Kaiju could not open its data file ${e.file}. Nothing was changed. If that file is damaged, put back your latest copy of the data folder. Otherwise check that the disk is not full and that Kaiju may read and change ${dirname(e.file)}, then ${again}.`
+    ? `${stopped}: Kaiju could not open its data file ${e.file}. Nothing was changed. Do not delete that file. If it is damaged, put back your latest backup copy of it. Otherwise check that the disk is not full and that Kaiju may read and change ${dirname(e.file)}, then ${again}.`
     : `${stopped} and nothing was changed, because Kaiju could not make a safety copy of your data first: free up disk space, check that ${e.folder} is a folder (not a file) that Kaiju may change, then ${again}.`;
+}
+
+/** The first line of an error, for the person helping: never a stack trace. */
+export const details = (e: unknown): string => {
+  const { code, message } = (e ?? {}) as { code?: string; message?: string };
+  const text = String(message ?? e).split('\n')[0];
+  return `Details: ${code && !text.includes(code) ? `${code}: ` : ''}${text}`;
+};
+
+/** Why opening the data failed, when it is not about the safety copy. */
+function openProblem(e: unknown, dataDir: string, stopped: string, again: string): string {
+  if (isBusy(e)) return `${stopped}. ${BUSY_WORDS} Then ${again}.`;
+  const { code, errcode } = (e ?? {}) as { code?: string; errcode?: number };
+  const sqlite = (errcode ?? 0) & 0xff;
+  // SQLite's "damaged" and "not a database".
+  if (sqlite === 11 || sqlite === 26) return updateCopyProblem(new UpdateCopyError('open', join(dataDir, 'kaiju.db'), '', e), stopped, again);
+  // File system errors, and SQLite's "no permission", "read only", "disk error", "disk full" and "cannot open".
+  if (['EACCES', 'EPERM', 'EEXIST', 'ENOTDIR', 'ENOENT', 'EROFS', 'ENOSPC', 'EIO'].includes(code ?? '') || [3, 8, 10, 13, 14].includes(sqlite))
+    return `${stopped}: Kaiju could not use its data folder ${dataDir}. Check that the folder exists, is not a file and can be written to, and that the disk is not full, then ${again}.`;
+  return `${stopped} because something unexpected went wrong. Try to ${again}; if it happens again, give the line below to whoever helps you.`;
 }
 
 /** For the server and its commands: opens the data, or says in plain words why not and ends the program. */
@@ -154,10 +174,11 @@ export function openDataOrStop(dataDir: string, stopped: string, again: string):
   try {
     return openData(dataDir);
   } catch (e) {
-    if (!(e instanceof UpdateCopyError)) throw e;
-    if (isBusy(e.cause)) { console.error(`${stopped}. ${BUSY_WORDS} Then ${again}.`); process.exit(1); }
-    console.error(updateCopyProblem(e, stopped, again));
-    console.error(`Details for whoever helps you: ${(e.cause as Error)?.message ?? e.cause}`);
+    const copy = e instanceof UpdateCopyError ? e : undefined;
+    const cause = copy ? copy.cause : e;
+    console.error(copy && !isBusy(cause) ? updateCopyProblem(copy, stopped, again) : openProblem(cause, dataDir, stopped, again));
+    // Busy is understood and the sentence says it all.
+    if (!isBusy(cause)) console.error(details(cause));
     process.exit(1);
   }
 }

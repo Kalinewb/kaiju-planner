@@ -3,7 +3,8 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { openDataOrStop } from './db.ts';
+import { openDataOrStop, details } from './db.ts';
+import { listenProblem, UNEXPECTED } from './start-errors.ts';
 import { Store } from './store.ts';
 import { Auth, DEFAULT_SESSION_DAYS, sessionDaysNotice } from './auth.ts';
 import { createApp } from './app.ts';
@@ -14,6 +15,16 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = resolve(process.env.KAIJU_DATA ?? join(root, 'data'));
 // Keeps a copy in data/pre-update-copies/ first when this code has not opened the data before.
 const db = openDataOrStop(dataDir, 'Kaiju did not start', 'start Kaiju again');
+
+/** Says in plain words why Kaiju could not start, without a stack trace, and ends the program. */
+function stop(problem: string, e: unknown): never {
+  console.error(problem);
+  console.error(details(e));
+  process.exit(1);
+}
+// Anything not foreseen while starting. Removed once Kaiju listens, so later errors behave as before.
+const unexpected = (e: unknown) => stop(UNEXPECTED, e);
+process.on('uncaughtException', unexpected);
 
 const filesDir = join(dataDir, 'files');
 
@@ -34,7 +45,12 @@ const app = createApp({ store, auth, trustedProxies: (process.env.KAIJU_TRUSTED_
 
 const port = Number(process.env.PORT ?? 3210);
 const host = process.env.HOST ?? '0.0.0.0';
-serve({ fetch: app.fetch, port, hostname: host }, () => {
+if (!Number.isInteger(port) || port < 0 || port > 65535) stop(listenProblem('ERR_SOCKET_BAD_PORT', host, port), new Error(`PORT is "${process.env.PORT}"`));
+const cannotListen = (e: NodeJS.ErrnoException) => stop(listenProblem(e.code, host, port), e);
+const server = serve({ fetch: app.fetch, port, hostname: host }, () => {
+  server.off('error', cannotListen);
+  process.off('uncaughtException', unexpected);
   console.log(`Kaiju Planner listening on http://${host}:${port}`);
   if (!auth.hasPassword()) console.warn(`No password is set yet. To choose one:\n${PASSWORD_HELP_TEXT}`);
 });
+server.once('error', cannotListen);
