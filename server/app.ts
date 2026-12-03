@@ -400,7 +400,9 @@ export function createApp(o: AppOptions) {
   });
   app.post('/api/bulk', bodyLimit({ maxSize: 5 * 1024 * 1024 }), async (c) => {
     const b = await c.req.json().catch(() => null);
-    // A preview sent as "true" or 1 must never turn into a real import, so anything unclear is refused before anything runs.
+    // A preview sent as "true" or 1, or under another spelling, must never turn into a real import, so anything unclear is refused before anything runs.
+    const misspelled = b && typeof b === 'object' ? ['dryRun', 'dry-run'].find((k) => Object.hasOwn(b, k)) : undefined;
+    if (misspelled) throw new HttpError(400, `Nothing was saved: "${misspelled}" is not understood. Write it as "dry_run": send true to preview, or false (or leave it out) to import.`);
     const dryRun: unknown = b?.dry_run ?? false;
     if (typeof dryRun !== 'boolean') throw new HttpError(400, 'Nothing was saved: "dry_run" must be true or false, without quotes. Send true to preview, or false (or leave it out) to import.');
     // Verified and Won't fix on an issue stay with you (login, or an admin/full token), as on the single status route.

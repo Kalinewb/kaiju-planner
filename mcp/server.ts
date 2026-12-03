@@ -125,7 +125,7 @@ const TOOLS = [
   tool('kaiju_delete_item', 'Deletes one record. Needs a manager, admin or full token and a reason; deleting a whole project needs an admin or full token. It is snapshotted into the trash first, so it can be restored with kaiju_restore or by the owner.', { id: { type: 'string' }, reason: { type: 'string', description: 'Why, at least 3 characters.' } }, ['id', 'reason']),
   tool('kaiju_list_trash', 'Lists deleted records, removed comments and removed relationships that can still be restored. Read-only.', { project_id: { type: 'string' } }),
   tool('kaiju_restore', 'Restores a deleted record from the trash with its comments, relationships and the references that pointed at it, or a single removed comment or relationship (once the records it belongs to are back). Needs a manager, admin or full token.', { trash_id: { type: 'string' } }, ['trash_id']),
-  tool('kaiju_import_documents', 'Reads LOCAL text files (.md, .txt, .html) from this computer and stores them in the planner as documentation pages, so their content never has to pass through the chat. Each entry may name the component (part) and roadmap phase it belongs to, by name. Files over 300 KB are skipped. Existing pages with the same title are skipped, not overwritten. A large folder is sent in several requests; if one fails the answer lists the files not imported (not_imported): run the same call again.', { project_id: { type: 'string' }, files: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, title: { type: 'string' }, section: { type: 'string', description: 'General, How the application is structured, Technical setup, Data storage, Integrations, Feature descriptions, Known limitations, Future improvements, Technical issues or Important decisions' }, part: { type: 'string' }, phase: { type: 'string' } }, required: ['path'] } } }, ['project_id', 'files']),
+  tool('kaiju_import_documents', 'Reads LOCAL text files (.md, .txt, .html) from this computer and stores them in the planner as documentation pages, so their content never has to pass through the chat. Each entry may name the component (part) and roadmap phase it belongs to, by name. Files over 300 KB are skipped. Existing pages with the same title are skipped, not overwritten. A large folder is sent in several requests; if one fails the answer lists the files not imported (not_imported): run the same call again. Also takes dry_run=true: it reports what would be added or skipped and saves nothing.', { project_id: { type: 'string' }, files: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, title: { type: 'string' }, section: { type: 'string', description: 'General, How the application is structured, Technical setup, Data storage, Integrations, Feature descriptions, Known limitations, Future improvements, Technical issues or Important decisions' }, part: { type: 'string' }, phase: { type: 'string' } }, required: ['path'] } } }, ['project_id', 'files']),
   tool('kaiju_upload_screenshots', 'Reads LOCAL picture files (png, jpg, gif, webp, up to 10 MB) and adds them to the planner as screenshots under a component, so the owner can see what something really looks like. Use real screenshots, not made-up pictures.', { project_id: { type: 'string' }, items: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, part: { type: 'string', description: 'Component name' }, title: { type: 'string' }, caption: { type: 'string' }, source: { type: 'string', enum: ['Real screenshot', 'Mock-up', 'Reference from somewhere else'] } }, required: ['path'] } } }, ['project_id', 'items']),
   tool('kaiju_send_team_report', 'Sends a build loop\'s status report for one project to the planner\'s experimental "AI team page", replacing the previous one. Reads ONE LOCAL .json file (at most 1 MB) from this computer, so the report never has to pass through the chat. The file holds one object: generated_at (date and time, required), roles [{handle, name, job, model, now, last_result, last_at}], tasks [{id, title, status: ready|running|blocked|done|dropped, holder, bar}], feed [{at, from, text}], standup (text), scorecard [{label, value, ok}], needs_you [{text, at}]. Needs an admin or full token, and the owner must have turned the page on (Settings, Experimental).', { project_id: { type: 'string' }, path: { type: 'string' } }, ['project_id', 'path']),
   tool('kaiju_get_design', 'Reads the screen design of a component made in the planner\'s UI builder: its pages, the omarchy-ui components used, placeholder icons and the gaps in the kit. Returns a written spec to build from. Read-only. To draw a page yourself use kaiju_add_item with kind "page" and data {name, part_id, elements} where elements is a JSON string of [{type, props}]; kaiju_get_schema lists the element types and their properties under "page_elements".', { part_id: { type: 'string' } }, ['part_id']),
@@ -347,6 +347,11 @@ async function call(name: string, a: any): Promise<unknown> {
     case 'kaiju_list_trash': return api('GET', `/api/trash${a.project_id ? `?project=${encodeURIComponent(a.project_id)}` : ''}`);
     case 'kaiju_restore': return slim(await api('POST', `/api/trash/${encodeURIComponent(a.trash_id)}/restore`, {}));
     case 'kaiju_import_documents': {
+      // Refused here, before any file is read: the planner never sees these arguments, so it cannot refuse them itself.
+      const misspelled = ['dryRun', 'dry-run'].find((k) => Object.hasOwn(a, k));
+      if (misspelled) throw new Error(`Nothing was saved: "${misspelled}" is not understood. Write it as "dry_run": send true to preview, or false (or leave it out) to import.`);
+      const preview: unknown = a.dry_run ?? false;
+      if (typeof preview !== 'boolean') throw new Error('Nothing was saved: "dry_run" must be true or false, without quotes. Send true to preview, or false (or leave it out) to import.');
       const docs: any[] = []; const paths: string[] = []; const skipped: { path: string; reason: string }[] = [];
       for (const f of a.files ?? []) {
         const path = resolve(String(f.path)); const ext = extname(path).toLowerCase();
@@ -366,16 +371,25 @@ async function call(name: string, a: any): Promise<unknown> {
       });
       if (cur.length) batches.push(cur);
       const r: any = { created: [], skipped: [], warnings: [] };
+      // A preview keeps nothing between requests, so a title repeated in a later one has to be caught here.
+      const earlier = new Set<string>();
       for (let b = 0; b < batches.length; b++) {
         const idx = batches[b];
         try {
-          const part: any = await api('POST', '/api/bulk', { project_id: a.project_id, docs: idx.map((i) => docs[i]) });
+          const part: any = await api('POST', '/api/bulk', { project_id: a.project_id, docs: idx.map((i) => docs[i]), ...(preview ? { dry_run: true } : {}) });
+          if (preview) {
+            const repeated = (c: any) => earlier.has(norm(c.title));
+            part.skipped = [...(part.skipped ?? []), ...(part.created ?? []).filter(repeated).map((c: any) => ({ kind: c.kind, title: c.title, reason: 'already exists. Not changed.' }))];
+            part.created = (part.created ?? []).filter((c: any) => !repeated(c));
+            for (const c of part.created) earlier.add(norm(c.title));
+          }
           for (const k of Object.keys(part)) if (!['created', 'skipped', 'warnings'].includes(k)) r[k] = part[k];
           r.created.push(...(part.created ?? [])); r.skipped.push(...(part.skipped ?? []));
           // A batch counts docs from 0: name the file, so the warning still points at the right one.
           r.warnings.push(...(part.warnings ?? []).map((w: string) => w.replace(/^docs\[(\d+)\]/, (m, n) => paths[idx[Number(n)]] ? `docs[${idx[Number(n)]}] (${paths[idx[Number(n)]]})` : m)));
         } catch (e) {
           if (b === 0) throw e;
+          if (preview) throw new Error(`Nothing was saved. The preview could not be finished: ${(e as Error).message} Run the same call again.`);
           const why = (e as Error).message;
           const left = batches.slice(b).flat().map((i) => paths[i]);
           r.not_imported = left.map((path) => ({ path, reason: `Not imported: ${why}` }));
@@ -384,6 +398,7 @@ async function call(name: string, a: any): Promise<unknown> {
         }
       }
       r.skipped = [...r.skipped, ...skipped.map((x) => ({ kind: 'file', title: x.path, reason: x.reason }))];
+      if (preview) { r.dry_run = true; r.message = 'This was a preview: nothing was saved. To import, run the same call without dry_run.'; }
       return r;
     }
     case 'kaiju_upload_screenshots': {
