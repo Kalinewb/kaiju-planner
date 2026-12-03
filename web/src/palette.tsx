@@ -51,7 +51,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, rows.length - 1)); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
-            else if ((e.key === 'Enter' || e.code === 'Enter' || e.key === 'Return') && rows[sel]) go(rows[sel]);
+            // While newer text is being searched, the rows listed are for earlier text, so Enter waits for the answer.
+            else if (done?.text === q.trim() && (e.key === 'Enter' || e.code === 'Enter' || e.key === 'Return') && rows[sel]) go(rows[sel]);
           }} />
         <ul className="max-h-[50vh] overflow-y-auto" role="listbox">
           {rows.map((e, i) => (
