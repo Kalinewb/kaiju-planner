@@ -68,9 +68,10 @@ export function IssuesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [found, setSearch]);
   const inTab = (r: IssueRow, t: string) => t === 'all' || (t === 'open' ? ISSUE_OPEN : t === 'retest' ? ISSUE_RETEST : ISSUE_CLOSED).includes(r.issue.status);
-  const shown = all.filter((r) => inTab(r, tab) && (!sev || (r.issue.data.severity || 'Not set') === sev) && (!q || (r.issue.title + (r.issue.data.problem ?? '')).toLowerCase().includes(q.toLowerCase())))
+  const shown = all.filter((r) => inTab(r, tab) && (!sev || (r.issue.data.severity || 'Not set') === sev) && (!q || (r.issue.title + ' ' + (r.issue.data.problem ?? '')).toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => SEVERITIES.length - SEVERITIES.indexOf(a.issue.data.severity || 'Not set') - (SEVERITIES.length - SEVERITIES.indexOf(b.issue.data.severity || 'Not set')));
-  const briefParams = { ...params, status: tab === 'all' ? 'all' : tab };
+  // The copy asks for the same issues as the list shows, so every filter above goes with it.
+  const briefParams = { ...params, status: tab, ...(sev ? { severity: sev } : {}), ...(q ? { q } : {}) };
   const done = () => { setDrawer(null); rows.reload(); every.reload(); };
   if (!rows.data || !parts.data || !feats.data) return <LoadState error={rows.error ?? parts.error ?? feats.error} onRetry={() => { for (const x of [rows, parts, feats]) x.reload(); }} />;
   return (
