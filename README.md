@@ -205,6 +205,10 @@ A page that cannot load, such as **Features**, **Issues**, **Tasks**, **Roadmap*
 
 If something in the app goes wrong while showing a page, you see **This page stopped working** instead of a blank screen. Press **Reload page**. What you had already saved is still there; if you were typing something that was not saved, you may need to type it again. If the same page keeps failing, press **Still not working? Go to Overview** (or use your browser's Back button) and carry on from there.
 
+## Faster loading
+
+There is nothing to set up. Your planner sends the app's files compressed, so the first visit downloads less, and your browser keeps the large files for later visits. After an update, reload the page to get the new version.
+
 ## Install it as an app
 
 Open your planner in the browser, then open **Settings** and find **Install as an app**.

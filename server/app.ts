@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
+import { compress } from 'hono/compress';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -606,7 +607,19 @@ export function createApp(o: AppOptions) {
   // ---------- web app ----------
   if (o.webDir && existsSync(o.webDir)) {
     const rel = relative(process.cwd(), o.webDir) || '.';
+    // Registered after every /api/ route and the connector, which answer first: only the web app's files pass here.
+    app.use('/*', compress());
+    app.use('/*', async (c, next) => {
+      await next();
+      if (!c.res.ok) return;
+      // A built file's name changes whenever its content does, so the browser may keep it for good.
+      if (c.req.path.startsWith('/assets/')) c.header('Cache-Control', 'public, max-age=31536000, immutable');
+      // The page names those files, so the browser must ask for it again to see a new deploy.
+      else if (c.res.headers.get('content-type')?.startsWith('text/html')) c.header('Cache-Control', 'no-cache');
+    });
     app.use('/*', serveStatic({ root: rel }));
+    // A built file that is gone (an old page after an update) must not be answered with the app's page.
+    app.get('/assets/*', (c) => c.text('This file is no longer on your planner. Reload the page to get the newest version.', 404));
     const index = readFileSync(join(o.webDir, 'index.html'), 'utf8');
     app.get('*', (c) => c.html(index));
   }
