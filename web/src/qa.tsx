@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { RefObject } from 'react';
+import type { KeyboardEvent, RefObject } from 'react';
 import { QA_LABEL, QA_STATES, newItem, parseItems, parseRuns, tally, runWords, checksFromDesign, removeCheck, restoreCheck } from '../../shared/qa.ts';
 import type { QaItem, QaRun, QaState, RemovedCheck } from '../../shared/qa.ts';
 import { lines } from '../../shared/schema.ts';
@@ -19,6 +19,9 @@ import { removeWithUndo } from './undo.ts';
 
 const GLYPH: Record<QaState, string> = { todo: '○', pass: '✓', fail: '✕', skip: '–' };
 const TONE: Record<QaState, string> = { todo: 'text-muted', pass: 'bg-ok-soft text-ok', fail: 'bg-bad-soft text-bad', skip: 'bg-warn-soft text-warn' };
+
+/** How far each arrow key moves along a check's results. */
+const ARROW_STEP: Record<string, number> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 
 // A change that cannot be saved yet (an empty check, say) still has to be shown as typed: showing no checks
 // instead would let the next change replace every stored one.
@@ -150,6 +153,15 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
   }, [qa.id]);
   const change = (next: QaItem[]) => { latest.current = next; setItems(next); save({ items: JSON.stringify(next) }); };
   const set = (id: string, patch: Partial<QaItem>) => change(items.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  // A check's results are one choice: Tab reaches the ticked one, and the arrow keys tick the one before or after it.
+  const arrow = (e: KeyboardEvent<HTMLButtonElement>, id: string, from: QaState) => {
+    const step = ARROW_STEP[e.key];
+    if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return; // Alt+Left, say, still goes back a page
+    e.preventDefault(); // the page must not scroll
+    const to = (QA_STATES.indexOf(from) + step + QA_STATES.length) % QA_STATES.length;
+    (e.currentTarget.parentElement?.children[to] as HTMLElement | undefined)?.focus();
+    set(id, { state: QA_STATES[to] });
+  };
   const addLines = (text: string) => { const ls = text.split('\n').map((l) => l.trim()).filter(Boolean); if (ls.length) change([...items, ...ls.map(newItem)]); setDraft(''); };
   const move = (i: number, d: number) => { const n = [...items]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; change(n); };
   const removeOne = (id: string) => {
@@ -290,7 +302,7 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
             <li key={it.id} className="px-3 py-2">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex shrink-0 overflow-hidden rounded-lg border border-line" role="radiogroup" aria-label={`Result of ${it.text}`}>
-                  {QA_STATES.map((s) => <button key={s} role="radio" aria-checked={it.state === s} title={QA_LABEL[s]} aria-label={QA_LABEL[s]} onClick={() => set(it.id, { state: s })} className={cx('h-8 w-8 text-sm pointer-coarse:min-w-11', it.state === s ? TONE[s] + ' font-semibold' : 'text-muted hover:bg-sunken')}>{GLYPH[s]}</button>)}
+                  {QA_STATES.map((s) => <button key={s} role="radio" aria-checked={it.state === s} title={QA_LABEL[s]} aria-label={QA_LABEL[s]} tabIndex={it.state === s ? 0 : -1} onKeyDown={(e) => arrow(e, it.id, s)} onClick={() => set(it.id, { state: s })} className={cx('h-8 w-8 text-sm focus-visible:!-outline-offset-2 pointer-coarse:min-w-11', it.state === s ? TONE[s] + ' font-semibold' : 'text-muted hover:bg-sunken')}>{GLYPH[s]}</button>)}
                 </div>
                 <input aria-label="Check" className="min-w-40 flex-1 !border-transparent !bg-transparent hover:!border-field" value={it.text} onChange={(e) => set(it.id, { text: e.target.value })} />
                 {it.state === 'fail' && <Button disabled={reports.has(`${qa.id}/${it.id}`)} onClick={() => reportIssue(it)}>{reports.has(`${qa.id}/${it.id}`) ? 'Creating issue…' : 'Report issue'}</Button>}
