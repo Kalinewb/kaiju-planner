@@ -12,7 +12,7 @@ import { buildTree, nodeStats, pathTo } from '../../shared/tree.ts';
 import { progressText } from '../../shared/progress.ts';
 import { TypeBadge } from './ui.tsx';
 import { QuickAdd } from './quickadd.tsx';
-import { historyEntries } from './history-view.ts';
+import { lazyPage } from './lazy-page.tsx';
 import { openUrl } from './item-url.ts';
 import { DecideRow, needsPath } from './needs.tsx';
 import { ChatWaitingLine } from './chat.tsx';
@@ -36,10 +36,12 @@ function ProjectCard({ p, s }: { p: Entity; s: Summary }) {
   );
 }
 
+/** Loaded apart from the first screen: it pages back past records Claude created until it has enough of your lines. */
+const RecentActivity = lazyPage(() => import('./recent-activity.tsx'), 'RecentActivity');
+
 export function Overview() {
   const ov = useAsync(() => api.overview(), []);
-  const recent = useAsync(() => api.recent(), []);
-  if (!ov.data) return <LoadState error={ov.error} onRetry={() => { ov.reload(); recent.reload(); }} />;
+  if (!ov.data) return <LoadState error={ov.error} onRetry={ov.reload} />;
   return (
     <>
       <PageHeader title="Overview" help="Where every project stands. Everything here comes from what you entered." actions={<LinkButton to="/projects/new" variant="primary">New project</LinkButton>} />
@@ -59,7 +61,7 @@ export function Overview() {
         </>
       )}
       <h2 className="mb-2 mt-8 font-semibold">Recent activity</h2>
-      <Card>{recent.data?.length ? <ul className="divide-y divide-line">{historyEntries(recent.data).slice(0, 10).map((h) => <li key={h.id} className="flex justify-between gap-3 py-1.5"><span className="min-w-0 wrap-anywhere">{h.text}</span><span className="shrink-0 text-xs text-muted">{h.count > 1 ? 'latest ' : ''}{fmtDate(h.at)}</span></li>)}</ul> : <span className="text-muted">Nothing yet.</span>}</Card>
+      <Card><RecentActivity pid={null} want={10} /></Card>
     </>
   );
 }
@@ -210,7 +212,7 @@ export function ProjectDashboard() {
           {upcoming.length ? <ul>{upcoming.map((p) => <li key={p.id} className="wrap-anywhere"><Link className="tap-link text-accent" to={openUrl(p)}>{p.title}</Link>: ends {fmtDay(p.data.end)}</li>)}</ul> : <p className="text-muted">No dates entered. Dates only appear when you add them to a roadmap phase.</p>}
         </Card>
         <Card><h2 className="mb-2 font-semibold">Recent activity</h2>
-          {s.recent.length ? <ul className="space-y-1">{historyEntries(s.recent).map((h) => <li key={h.id} className="wrap-anywhere">{h.text} <span className="text-xs text-muted">{h.count > 1 ? 'latest ' : ''}{fmtDate(h.at)}</span></li>)}</ul> : <p className="text-muted">Nothing yet.</p>}
+          <RecentActivity pid={project.id} want={8} newest={s.recent} />
         </Card>
       </div>
     </>

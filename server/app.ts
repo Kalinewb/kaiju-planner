@@ -71,6 +71,13 @@ function minutesLeft(seconds: number): string {
   return n === 1 ? '1 minute' : `${n} minutes`;
 }
 
+/** `?offset=N` on a history route skips the newest N entries, so Recent activity can page back. Left out, nothing changes. */
+function historyOffset(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  if (!/^\d{1,9}$/.test(raw)) throw new HttpError(400, 'The offset must be a whole number, 0 or more. Leave it out to get the newest entries.');
+  return Number(raw);
+}
+
 /** A build loop sends this every few minutes, so a history line for each one would bury everything else. */
 const NO_HISTORY = /^\/api\/projects\/[^/]+\/loop-usage$/;
 
@@ -375,9 +382,9 @@ export function createApp(o: AppOptions) {
   app.get('/api/overview', (c) => c.json(store.list({ kind: 'project' }).map((p) => ({ project: p, summary: store.summary(p.id, { chat: chatIsOn(store.db) }) }))));
   app.get('/api/projects/:id/summary', (c) => c.json(store.summary(c.req.param('id'), { chat: chatIsOn(store.db) })));
   app.get('/api/projects/:id/links', (c) => c.json(store.linksWithAuthor(c.req.param('id'))));
-  app.get('/api/projects/:id/history', (c) => c.json(store.history(c.req.param('id'))));
+  app.get('/api/projects/:id/history', (c) => c.json(store.history(c.req.param('id'), 200, historyOffset(c.req.query('offset')))));
   // As many as a project's history: team reports are folded into one line a day on screen and must not push your changes out.
-  app.get('/api/history', (c) => c.json(store.history(null)));
+  app.get('/api/history', (c) => c.json(store.history(null, 200, historyOffset(c.req.query('offset')))));
 
   app.post('/api/links', async (c) => {
     const b = await jsonObject(c);

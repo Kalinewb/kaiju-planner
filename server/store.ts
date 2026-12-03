@@ -144,10 +144,17 @@ export class Store {
       throw err;
     }
   }
-  history(project_id: string | null, limit = 200) {
+  /**
+   * The newest `limit` history entries. With an `offset`, the entries after the first `offset` of them, so a screen
+   * can page back; entries that share a time then keep the order they were written in, so none is lost between pages.
+   */
+  history(project_id: string | null, limit = 200, offset?: number) {
+    // Without an offset the query is exactly the one every caller has always had.
+    const page = offset === undefined ? 'ORDER BY at DESC LIMIT ?' : 'ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?';
+    const args = offset === undefined ? [limit] : [limit, offset];
     const rows = project_id
-      ? this.db.prepare('SELECT * FROM history WHERE project_id = ? ORDER BY at DESC LIMIT ?').all(project_id, limit)
-      : this.db.prepare('SELECT * FROM history ORDER BY at DESC LIMIT ?').all(limit);
+      ? this.db.prepare(`SELECT * FROM history WHERE project_id = ? ${page}`).all(project_id, ...args)
+      : this.db.prepare(`SELECT * FROM history ${page}`).all(...args);
     return rows.map((r: Row) => ({ ...r, before: r.before ? JSON.parse(r.before) : null, after: r.after ? JSON.parse(r.after) : null }));
   }
 

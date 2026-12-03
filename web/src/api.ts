@@ -57,7 +57,7 @@ async function exportFile(project?: string): Promise<ExportBlob> {
   throw new ApiError(res.status, json);
 }
 
-async function req<T>(method: string, path: string, body?: unknown, silent = false): Promise<T> {
+export async function req<T>(method: string, path: string, body?: unknown, silent = false): Promise<T> {
   const text = body === undefined ? undefined : JSON.stringify(body);
   const { res, json } = await send('/api' + path, {
     method, credentials: 'same-origin',
@@ -166,7 +166,6 @@ export const api = {
   confirmLink: (id: string) => req('POST', `/links/${id}/confirm`, {}),
   removeLink: (id: string) => req<{ ok: true; trash_id: string }>('DELETE', `/links/${id}`),
   history: (pid: string) => req<HistoryItem[]>('GET', `/projects/${pid}/history`),
-  recent: () => req<HistoryItem[]>('GET', '/history'),
   brief: (id: string) => req<Brief>('GET', `/entities/${id}/brief`),
   exportFile,
   importFile: (file: unknown) => req<{ imported: number; pictures?: number; projects: string[]; safetyCopy: string | null }>('POST', '/import', file),
