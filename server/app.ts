@@ -380,12 +380,15 @@ export function createApp(o: AppOptions) {
   app.post('/api/trash/empty', (c) => { store.purgeTrash(); return c.json({ ok: true }); });
   app.post('/api/reorder', async (c) => { const b = await jsonObject(c); store.reorder(b.ids); return c.json({ ok: true }); });
 
-  app.get('/api/overview', (c) => c.json(store.list({ kind: 'project' }).map((p) => ({ project: p, summary: store.summary(p.id, { chat: chatIsOn(store.db) }) }))));
-  app.get('/api/projects/:id/summary', (c) => c.json(store.summary(c.req.param('id'), { chat: chatIsOn(store.db) })));
+  // ?changes=0 leaves the old and new copies of each record out of history entries: no screen shows them, and an
+  // imported document would otherwise be sent again with every entry about it. Without it the answer is complete.
+  const withChanges = (c: { req: { query: (k: string) => string | undefined } }) => c.req.query('changes') !== '0';
+  app.get('/api/overview', (c) => c.json(store.list({ kind: 'project' }).map((p) => ({ project: p, summary: store.summary(p.id, { chat: chatIsOn(store.db), changes: withChanges(c) }) }))));
+  app.get('/api/projects/:id/summary', (c) => c.json(store.summary(c.req.param('id'), { chat: chatIsOn(store.db), changes: withChanges(c) })));
   app.get('/api/projects/:id/links', (c) => c.json(store.linksWithAuthor(c.req.param('id'))));
-  app.get('/api/projects/:id/history', (c) => c.json(store.history(c.req.param('id'), 200, historyOffset(c.req.query('offset')))));
+  app.get('/api/projects/:id/history', (c) => c.json(store.history(c.req.param('id'), 200, historyOffset(c.req.query('offset')), withChanges(c))));
   // As many as a project's history: team reports are folded into one line a day on screen and must not push your changes out.
-  app.get('/api/history', (c) => c.json(store.history(null, 200, historyOffset(c.req.query('offset')))));
+  app.get('/api/history', (c) => c.json(store.history(null, 200, historyOffset(c.req.query('offset')), withChanges(c))));
 
   app.post('/api/links', async (c) => {
     const b = await jsonObject(c);

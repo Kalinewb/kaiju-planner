@@ -43,7 +43,7 @@ export type ExportBlob = Blob & { missingPictures?: number };
 async function exportFile(project?: string): Promise<ExportBlob> {
   let res: Response, file: Blob;
   const query = project ? `?${new URLSearchParams({ project })}` : '';
-  try { res = await fetch(`/api/export${query}`, { credentials: 'same-origin' }); file = await res.blob(); } catch { connection.report(false); throw new ApiError(0, { error: OFFLINE }); }
+  try { res = await fetch(`/api/export${query}`); file = await res.blob(); } catch { connection.report(false); throw new ApiError(0, { error: OFFLINE }); }
   // A "success" that is not JSON, such as a Wi-Fi sign-in page, is not an export.
   if (res.ok && res.headers.get('content-type')?.includes('json')) {
     connection.report(true);
@@ -60,7 +60,7 @@ async function exportFile(project?: string): Promise<ExportBlob> {
 export async function req<T>(method: string, path: string, body?: unknown, silent = false): Promise<T> {
   const text = body === undefined ? undefined : JSON.stringify(body);
   const { res, json } = await send('/api' + path, {
-    method, credentials: 'same-origin',
+    method,
     headers: body === undefined ? undefined : { 'content-type': 'application/json' },
     body: text,
     // A quiet save may be sent while the tab is closing, so let it finish. Browsers refuse this above 64 KB.
@@ -155,17 +155,17 @@ export const api = {
   upload: async (file: File | Blob, name = '') => {
     // A header cannot carry every character (macOS puts a narrow space in screenshot names), and fetch throws on those.
     const filename = (name || (file as File).name || '').replace(/[^\x20-\x7e\xa0-\xff]/g, '_');
-    const { res, json } = await send('/api/files', { method: 'POST', credentials: 'same-origin', headers: { 'x-filename': filename }, body: file });
+    const { res, json } = await send('/api/files', { method: 'POST', headers: { 'x-filename': filename }, body: file });
     if (!res.ok || !json) throw new ApiError(res.status, json);
     return json as { id: string; url: string };
   },
-  overview: () => req<{ project: Entity; summary: Summary }[]>('GET', '/overview'),
-  summary: (pid: string) => req<Summary>('GET', `/projects/${pid}/summary`),
+  overview: () => req<{ project: Entity; summary: Summary }[]>('GET', '/overview?changes=0'),
+  summary: (pid: string) => req<Summary>('GET', `/projects/${pid}/summary?changes=0`),
   links: (pid: string) => req<Link[]>('GET', `/projects/${pid}/links`),
   addLink: (b: { project_id: string; from_id: string; to_id: string; type: string; confirmed?: boolean }) => req<Link>('POST', '/links', b),
   confirmLink: (id: string) => req('POST', `/links/${id}/confirm`, {}),
   removeLink: (id: string) => req<{ ok: true; trash_id: string }>('DELETE', `/links/${id}`),
-  history: (pid: string) => req<HistoryItem[]>('GET', `/projects/${pid}/history`),
+  history: (pid: string) => req<HistoryItem[]>('GET', `/projects/${pid}/history?changes=0`),
   brief: (id: string) => req<Brief>('GET', `/entities/${id}/brief`),
   exportFile,
   importFile: (file: unknown) => req<{ imported: number; pictures?: number; projects: string[]; safetyCopy: string | null }>('POST', '/import', file),

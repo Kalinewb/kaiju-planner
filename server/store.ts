@@ -147,14 +147,17 @@ export class Store {
   /**
    * The newest `limit` history entries. With an `offset`, the entries after the first `offset` of them, so a screen
    * can page back; entries that share a time then keep the order they were written in, so none is lost between pages.
+   * With `changes` false the old and new copies of the record (`before`, `after`) are not even read.
    */
-  history(project_id: string | null, limit = 200, offset?: number) {
+  history(project_id: string | null, limit = 200, offset?: number, changes = true) {
     // Without an offset the query is exactly the one every caller has always had.
     const page = offset === undefined ? 'ORDER BY at DESC LIMIT ?' : 'ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?';
     const args = offset === undefined ? [limit] : [limit, offset];
+    const columns = changes ? '*' : 'id, project_id, entity_id, kind, action, summary, actor, at, via';
     const rows = project_id
-      ? this.db.prepare(`SELECT * FROM history WHERE project_id = ? ${page}`).all(project_id, ...args)
-      : this.db.prepare(`SELECT * FROM history ${page}`).all(...args);
+      ? this.db.prepare(`SELECT ${columns} FROM history WHERE project_id = ? ${page}`).all(project_id, ...args)
+      : this.db.prepare(`SELECT ${columns} FROM history ${page}`).all(...args);
+    if (!changes) return rows.map((r: Row) => ({ ...r }));
     return rows.map((r: Row) => ({ ...r, before: r.before ? JSON.parse(r.before) : null, after: r.after ? JSON.parse(r.after) : null }));
   }
 
@@ -814,8 +817,11 @@ export class Store {
   }
 
   // ---------- summaries ----------
-  /** With { chat: true }, the questions Chat shows leave `questions` and are listed in `chat_waiting`, as in attention(). */
-  summary(project_id: string, opts: { chat?: boolean } = {}) {
+  /**
+   * With { chat: true }, the questions Chat shows leave `questions` and are listed in `chat_waiting`, as in attention().
+   * With { changes: false }, `recent` leaves out `before` and `after`, as in history().
+   */
+  summary(project_id: string, opts: { chat?: boolean; changes?: boolean } = {}) {
     const all = this.list({ project_id });
     const asked = [...this.db.prepare("SELECT * FROM entities WHERE id = ? AND kind = 'project'").all(project_id).map(toEntity), ...all];
     const { decide: questions, chat_waiting } = this.splitForChat(this.decisionsAndQuestions(asked), asked, !!opts.chat);
@@ -842,7 +848,7 @@ export class Store {
       openQuestions: open,
       // The same list as Needs you, which also counts the project definition itself.
       questions,
-      recent: this.history(project_id, 8),
+      recent: this.history(project_id, 8, undefined, opts.changes),
       ...(chat_waiting ? { chat_waiting } : {}),
     };
   }

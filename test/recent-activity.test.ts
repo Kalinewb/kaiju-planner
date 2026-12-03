@@ -98,7 +98,7 @@ test('recent activity: the Dashboard pages back past 250 records Claude created 
   assert.match(shown, /Created feature "Seed beds"/);
   assert.doesNotMatch(shown, /Idea \d+/);
   // It read the history a page at a time, past the newest 200.
-  assert.deepEqual(asked, [`/api/projects/${project.id}/history?offset=0`, `/api/projects/${project.id}/history?offset=200`]);
+  assert.deepEqual(asked, [`/api/projects/${project.id}/history?offset=0&changes=0`, `/api/projects/${project.id}/history?offset=200&changes=0`]);
 });
 
 test('recent activity: the Overview pages back past 250 records Claude created to show your older change', async (t) => {
@@ -107,7 +107,7 @@ test('recent activity: the Overview pages back past 250 records Claude created t
   const shown = await overview(t, store, asked);
   assert.match(shown, /Created feature "Seed beds"/);
   assert.doesNotMatch(shown, /Idea \d+/);
-  assert.deepEqual(asked, ['/api/history?offset=0', '/api/history?offset=200']);
+  assert.deepEqual(asked, ['/api/history?offset=0&changes=0', '/api/history?offset=200&changes=0']);
 });
 
 test('recent activity: a history of only records Claude created says so in plain words, on both lists', async (t) => {

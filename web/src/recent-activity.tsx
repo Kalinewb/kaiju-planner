@@ -13,7 +13,7 @@ export async function ownerHistory(pid: string | null, want: number): Promise<Hi
   const kept: HistoryItem[] = [];
   const seen = new Set<string>();
   for (let offset = 0; ; offset += HISTORY_LIMIT) {
-    const page = await req<HistoryItem[]>('GET', `${pid ? `/projects/${pid}` : ''}/history?offset=${offset}`);
+    const page = await req<HistoryItem[]>('GET', `${pid ? `/projects/${pid}` : ''}/history?offset=${offset}&changes=0`);
     // An entry written while paging pushes the older ones down a place, so the next page can repeat one.
     for (const x of ownerActivity(page)) if (!seen.has(x.id)) { seen.add(x.id); kept.push(x); }
     if (page.length < HISTORY_LIMIT || historyEntries(kept).length >= want) return kept;
