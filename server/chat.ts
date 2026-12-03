@@ -1,25 +1,34 @@
 // Chat: one conversation per project, made from decisions and comments that already exist. Nothing is stored for it
-// except when the owner last looked (settings key chat_seen:<project id>).
+// except when the owner last looked (settings key chat_seen:<project id>) and, with Read and done marks on, when a
+// token last read the latest page (chat_read:<project id>) and what Claude Code said about a message (chat_marks).
 import type { DatabaseSync } from 'node:sqlite';
 import { HttpError } from './store.ts';
 import type { Store } from './store.ts';
-import { chatIsOn } from './experimental.ts';
+import { chatIsOn, chatReceiptsOn, EXPERIMENTAL_KEYS } from './experimental.ts';
 import { getS, setS } from './settings.ts';
-import type { ChatCard } from '../shared/chatView.ts';
-import { cardFor, cardState, parseOptions } from '../shared/chatView.ts';
+import type { ChatCard, ChatMarkRow, ChatReceipt } from '../shared/chatView.ts';
+import { cardFor, cardState, parseOptions, receiptFor } from '../shared/chatView.ts';
 
 export const CHAT_PAGE = 50;
 export const CHAT_OFF = 'Chat is turned off. Turn it on in Settings, Experimental.';
 export const CHAT_OWNER_ONLY = "Only you can answer your AI team's questions, in the app.";
 export const NOT_AN_OPTION = 'That is not one of the options. Pick one of the buttons, or write your answer.';
+export const RECEIPTS_OFF = 'Read and done marks are turned off. Turn them on in Settings, Experimental.';
+export const RECEIPTS_NEED_CHAT = 'Read and done marks are turned off because Chat is off. Turn Chat on in Settings, Experimental.';
+export const MARK_OWNER_ONLY = 'Claude Code sets these marks; you do not need to.';
+export const MARK_NOTE_MAX = 500;
+export const MARK_HISTORY = 'Marked one of your Chat messages as being worked on or done';
 const CHOSE = /^Chose:\s*/;
 
 type Card = ChatCard;
-type Answered = { type: 'answered'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'answered'; chosen: string; note: string; latest: boolean; at: string };
-type Message = { type: 'comment'; author: string; body: string; at: string; decision_id?: string; decision_title?: string };
+/** With Read and done marks on, the owner's messages and answers also carry their comment id and their mark. */
+type Receipt = Partial<{ id: string } & ChatReceipt>;
+type Answered = Receipt & { type: 'answered'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'answered'; chosen: string; note: string; latest: boolean; at: string };
+type Message = Receipt & { type: 'comment'; author: string; body: string; at: string; decision_id?: string; decision_title?: string };
 export type ChatEntry = Card | Answered | Message;
 
 const seenKey = (pid: string) => `chat_seen:${pid}`;
+const readKey = (pid: string) => `chat_read:${pid}`;
 
 /** Throws the plain 404 when Chat is off, and when the project is not there. */
 function requireChat(store: Store, pid: string) {
@@ -27,10 +36,23 @@ function requireChat(store: Store, pid: string) {
   if (store.get(pid).kind !== 'project') throw new HttpError(404, 'Not found');
 }
 
-export function chatFeed(store: Store, pid: string, before?: string) {
+/**
+ * One page of the conversation. `agent`: an access token is reading. With Read and done marks on, a token reading
+ * the latest page (no `before`) records that time as when Claude Code last read this chat; the owner's own reads
+ * never do. Only then do the owner's messages carry their mark, and the feed `receipts: true` and `read_at`.
+ */
+export function chatFeed(store: Store, pid: string, before?: string, opts: { agent?: boolean } = {}) {
   requireChat(store, pid);
   if (before !== undefined && Number.isNaN(Date.parse(before)))
     throw new HttpError(400, 'That time is not valid. Reload the page to see the latest messages.');
+  const receipts = chatReceiptsOn(store.db);
+  if (receipts && opts.agent && before === undefined) setS(store.db, readKey(pid), new Date().toISOString());
+  const read_at = receipts ? getS(store.db, readKey(pid)) ?? null : null;
+  const marks = new Map<string, ChatMarkRow>();
+  if (receipts)
+    for (const m of store.db.prepare('SELECT comment_id, state, note, at FROM chat_marks WHERE project_id = ?').all(pid) as { comment_id: string; state: string; note: string; at: string }[])
+      marks.set(m.comment_id, { state: m.state, note: m.note, at: m.at });
+  const receipt = (r: { id: string; at: string }) => (receipts ? { id: r.id, ...receiptFor(r, read_at, marks.get(r.id)) } : {});
   const decisions = store.list({ project_id: pid, kind: 'decision' });
   const byId = new Map(decisions.map((d) => [d.id, d]));
   const entries: ChatEntry[] = [];
@@ -42,7 +64,7 @@ export function chatFeed(store: Store, pid: string, before?: string) {
     waiting++;
     entries.push(card);
   }
-  const rows = store.db.prepare('SELECT entity_id, author, body, at FROM comments WHERE project_id = ? ORDER BY at, rowid').all(pid) as { entity_id: string; author: string; body: string; at: string }[];
+  const rows = store.db.prepare('SELECT id, entity_id, author, body, at FROM comments WHERE project_id = ? ORDER BY at, rowid').all(pid) as { id: string; entity_id: string; author: string; body: string; at: string }[];
   const lastAnswer = new Map<string, string>();
   for (const r of rows) if (r.author === 'You' && byId.has(r.entity_id) && CHOSE.test(r.body)) lastAnswer.set(r.entity_id, r.at + r.body);
   const seen = getS(store.db, seenKey(pid)) ?? '';
@@ -52,10 +74,10 @@ export function chatFeed(store: Store, pid: string, before?: string) {
     if (r.entity_id !== pid && !d) continue; // comments on other records are not part of the conversation
     if (d && r.author === 'You' && CHOSE.test(r.body)) {
       const [first, ...rest] = r.body.replace(CHOSE, '').split('\n');
-      entries.push({ type: 'answered', ...view(d), state: 'answered', chosen: first.trim(), note: rest.join('\n').trim(), latest: lastAnswer.get(d.id) === r.at + r.body, at: r.at });
+      entries.push({ type: 'answered', ...view(d), state: 'answered', chosen: first.trim(), note: rest.join('\n').trim(), latest: lastAnswer.get(d.id) === r.at + r.body, at: r.at, ...receipt(r) });
       continue;
     }
-    entries.push({ type: 'comment', author: r.author, body: r.body, at: r.at, ...(d ? { decision_id: d.id, decision_title: d.title } : {}) });
+    entries.push({ type: 'comment', author: r.author, body: r.body, at: r.at, ...(d ? { decision_id: d.id, decision_title: d.title } : {}), ...(r.author === 'You' ? receipt(r) : {}) });
     if (r.author !== 'You' && r.at > seen) unread++;
   }
   const byTime = (x: ChatEntry, y: ChatEntry) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0);
@@ -69,7 +91,34 @@ export function chatFeed(store: Store, pid: string, before?: string) {
   while (start > 0 && older[start - 1].at === older[start].at) start--;
   const shown = older.slice(start);
   const page = before === undefined ? [...pinned, ...shown].sort(byTime) : shown;
-  return { entries: page, has_more: older.length > shown.length, waiting, unread };
+  return { entries: page, has_more: older.length > shown.length, waiting, unread, ...(receipts ? { receipts: true as const, read_at } : {}) };
+}
+
+/**
+ * Claude Code marks one of the owner's Chat messages (a message on the project or one of its decisions, or an
+ * answer) as 'working' or 'done', with an optional short note. A later mark replaces the earlier one. The caller
+ * has already refused the owner's own session. Each refusal changes nothing.
+ */
+export function markChatMessage(store: Store, id: string, body: { state?: unknown; note?: unknown }) {
+  const c = store.db.prepare('SELECT id, entity_id, project_id, author FROM comments WHERE id = ?').get(id) as { id: string; entity_id: string; project_id: string; author: string } | undefined;
+  if (!c) throw new HttpError(404, 'That message is not there. It may have been deleted. Read the chat again and use the id of one of its messages.');
+  if (c.author !== 'You') throw new HttpError(400, "Only the owner's own messages and answers can be marked. Read the chat again and pick one of theirs.");
+  const on = store.db.prepare('SELECT kind, project_id FROM entities WHERE id = ?').get(c.entity_id) as { kind: string; project_id: string | null } | undefined;
+  const inChat = on && (on.kind === 'project' ? c.entity_id === c.project_id : on.kind === 'decision' && on.project_id === c.project_id);
+  if (!inChat) throw new HttpError(400, "This message is not in a project's Chat, so it cannot be marked. Only messages on the project itself or on one of its questions are in Chat.");
+  // Marks work only while Chat is on too. With the marks switched on but Chat off, say which switch to turn on.
+  if (!chatReceiptsOn(store.db))
+    throw new HttpError(409, !chatIsOn(store.db) && getS(store.db, EXPERIMENTAL_KEYS.chat_receipts) === '1' ? RECEIPTS_NEED_CHAT : RECEIPTS_OFF, { code: 'off' });
+  if (body.state !== 'working' && body.state !== 'done')
+    throw new HttpError(400, 'Nothing was marked. Send "state" as "working" (you are on it) or "done" (it is finished).');
+  if (body.note != null && typeof body.note !== 'string') throw new HttpError(400, 'Nothing was marked. Send "note" as text, or leave it out.');
+  const note = String(body.note ?? '').trim();
+  if (note.length > MARK_NOTE_MAX) throw new HttpError(400, `Nothing was marked. Keep "note" to ${MARK_NOTE_MAX} characters or fewer: one short sentence. Write anything longer as a comment.`);
+  const at = new Date().toISOString();
+  store.db.prepare(`INSERT INTO chat_marks (comment_id, project_id, state, note, at) VALUES (?,?,?,?,?)
+    ON CONFLICT(comment_id) DO UPDATE SET project_id = excluded.project_id, state = excluded.state, note = excluded.note, at = excluded.at`)
+    .run(c.id, c.project_id, body.state, note, at);
+  return { id: c.id, mark: body.state, mark_at: at, mark_note: note };
 }
 
 /** Marks everything in the conversation as seen, as of now. */

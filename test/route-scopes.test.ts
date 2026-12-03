@@ -69,6 +69,7 @@ const TABLE: [string, string, Scope][] = [
   ['GET', '/api/projects/:id/chat', D],
   ['POST', '/api/projects/:id/chat/seen', A],
   ['POST', '/api/entities/:id/answer', A],
+  ['POST', '/api/comments/:id/mark', A],
   ['POST', '/api/projects/:id/team-report', A],
   ['GET', '/api/projects/:id/team', D],
   ['POST', '/api/projects/:id/loop-usage', A],

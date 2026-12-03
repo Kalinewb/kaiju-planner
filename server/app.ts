@@ -24,7 +24,7 @@ import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
 import { experimentalSettings, saveExperimentalSettings, chatIsOn } from './experimental.ts';
-import { chatFeed, markChatSeen, answerQuestion, CHAT_OWNER_ONLY } from './chat.ts';
+import { chatFeed, markChatSeen, answerQuestion, markChatMessage, CHAT_OWNER_ONLY, MARK_OWNER_ONLY, MARK_HISTORY } from './chat.ts';
 import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage } from './team.ts';
 import { TEAM_REPORT_MAX_BYTES, TEAM_REPORT_HISTORY } from '../shared/teamReport.ts';
 import { LOOP_USAGE_MAX_BYTES } from '../shared/loopUsage.ts';
@@ -89,6 +89,7 @@ function tokenAction(method: string, path: string): string {
     ['POST', /^\/api\/files$/, 'Uploaded a picture'],
     ['POST', /^\/api\/ai\/chat$/, 'Asked the Claude assistant'],
     ['DELETE', /^\/api\/ai\/chat\/[^/]+$/, 'Cleared the Claude assistant chat'],
+    ['POST', /^\/api\/comments\/[^/]+\/mark$/, MARK_HISTORY],
   ];
   return known.find(([m, re]) => m === method && re.test(path))?.[2] ?? `${method} ${path}`;
 }
@@ -558,7 +559,7 @@ export function createApp(o: AppOptions) {
   app.post('/api/experimental', async (c) => c.json(saveExperimentalSettings(store.db, await jsonObject(c))));
 
   // ---------- chat with the AI team (experimental): a view over decisions and comments ----------
-  app.get('/api/projects/:id/chat', (c) => c.json(chatFeed(store, c.req.param('id'), c.req.query('before'))));
+  app.get('/api/projects/:id/chat', (c) => c.json(chatFeed(store, c.req.param('id'), c.req.query('before'), { agent: c.get('agent') })));
   app.post('/api/projects/:id/chat/seen', (c) => {
     if (c.get('agent')) throw new HttpError(403, CHAT_OWNER_ONLY);
     return c.json(markChatSeen(store, c.req.param('id')));
@@ -567,6 +568,12 @@ export function createApp(o: AppOptions) {
   app.post('/api/entities/:id/answer', async (c) => {
     if (c.get('agent')) throw new HttpError(403, CHAT_OWNER_ONLY);
     return c.json(answerQuestion(store, c.req.param('id'), await jsonObject(c)));
+  });
+  // Read and done marks (experimental): Claude Code marks one of your messages as being worked on or done. Drafts and
+  // manager tokens are refused by tokenMay (it is not on their list), so only admin and full tokens get here.
+  app.post('/api/comments/:id/mark', async (c) => {
+    if (!c.get('agent')) throw new HttpError(403, MARK_OWNER_ONLY);
+    return c.json(markChatMessage(store, c.req.param('id'), await jsonObject(c)));
   });
 
   // ---------- AI team report (experimental) ----------

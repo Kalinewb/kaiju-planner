@@ -49,3 +49,22 @@ export function cardFor(d: CardRecord): ChatCard | null {
   if (!questionWaiting(d)) return null;
   return { type: 'card', decision_id: d.id, title: d.title, question: d.data.question ?? '', ...parseOptions(d.data.options), state: cardState(d), chosen: d.data.chosen ?? '', at: d.created_at };
 }
+
+/** Where one of the owner's Chat messages stands, as Read and done marks show it. */
+export type ChatMark = 'sent' | 'read' | 'working' | 'done';
+/** A row of chat_marks: what Claude Code said about one message. */
+export interface ChatMarkRow { state: string; note: string; at: string }
+export interface ChatReceipt { mark: ChatMark; mark_at: string; mark_note: string }
+
+/**
+ * The mark of one owner message. A working or done mark from Claude Code wins (the latest one replaced any
+ * earlier one); otherwise the message is 'read' when Claude Code read the chat at or after it was sent, else 'sent'.
+ * `read_at` is when a token last read the latest page of the chat (null when it never did). A row with a state
+ * these rules do not know is ignored, so a message never shows a wrong mark.
+ */
+export function receiptFor(entry: { at: string }, read_at: string | null | undefined, markRow?: ChatMarkRow | null): ChatReceipt {
+  if (markRow && (markRow.state === 'working' || markRow.state === 'done'))
+    return { mark: markRow.state, mark_at: markRow.at, mark_note: markRow.note ?? '' };
+  if (read_at && entry.at <= read_at) return { mark: 'read', mark_at: read_at, mark_note: '' };
+  return { mark: 'sent', mark_at: entry.at, mark_note: '' };
+}

@@ -126,6 +126,7 @@ const SETTINGS_AND_SESSIONS = `
 const ADD_SCOPE = "ALTER TABLE api_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'drafts';";
 
 const TEAM_REPORTS = 'CREATE TABLE IF NOT EXISTS team_reports (project_id TEXT PRIMARY KEY, received_at TEXT NOT NULL, body TEXT NOT NULL);';
+const LOOP_USAGE = 'CREATE TABLE IF NOT EXISTS loop_usage (project_id TEXT PRIMARY KEY, received_at TEXT NOT NULL, body TEXT NOT NULL);';
 
 // ---------- the owner's data, as the old code stored it ----------
 const PASSWORD = 'old planner password';
@@ -188,6 +189,9 @@ const TRASH_AND_FILE_ROWS = `
 const TEAM_REPORT_ROWS = `
   INSERT INTO team_reports VALUES ('p1', '2026-01-14T10:00:00.000Z', '{"generated_at":"2026-01-14T10:00:00Z"}');
 `;
+const LOOP_USAGE_ROWS = `
+  INSERT INTO loop_usage VALUES ('p1', '2026-01-15T10:00:00.000Z', '{"generated_at":"2026-01-15T10:00:00Z","entries":[]}');
+`;
 
 interface Fixture {
   commit: string; what: string; sql: string[];
@@ -231,6 +235,11 @@ const FIXTURES: Fixture[] = [
     commit: '11de91c', what: 'with AI team reports, before loop usage', tokens: [laptop, desktop], chat: true, comments: true, trash: true,
     sql: [CORE, AI_MESSAGES, API_TOKENS, COMMENTS, TRASH_AND_FILES, SETTINGS_AND_SESSIONS, TEAM_REPORTS, ADD_SCOPE,
       CORE_ROWS, AI_ROWS, SCOPED_TOKEN_ROWS, COMMENT_ROWS, TRASH_AND_FILE_ROWS, 'ALTER TABLE history ADD COLUMN via TEXT;', TEAM_REPORT_ROWS],
+  },
+  {
+    commit: '8315a0f', what: 'with loop usage, before read and done marks in Chat', tokens: [laptop, desktop], chat: true, comments: true, trash: true,
+    sql: [CORE, AI_MESSAGES, API_TOKENS, COMMENTS, TRASH_AND_FILES, SETTINGS_AND_SESSIONS, TEAM_REPORTS, LOOP_USAGE, ADD_SCOPE,
+      CORE_ROWS, AI_ROWS, SCOPED_TOKEN_ROWS, COMMENT_ROWS, TRASH_AND_FILE_ROWS, 'ALTER TABLE history ADD COLUMN via TEXT;', TEAM_REPORT_ROWS, LOOP_USAGE_ROWS],
   },
 ];
 
@@ -279,6 +288,8 @@ for (const f of FIXTURES) {
     if (before.api_tokens) expected.api_tokens = before.api_tokens.map((r) => ({ ...r, scope: f.tokens.find((k) => k.id === r.id)!.scope }));
     const upgraded = rowsOf(db);
     assert.deepEqual(upgraded, expected);
+    assert.equal(before.chat_marks, undefined, 'this schema is from before read and done marks');
+    assert.deepEqual(upgraded.chat_marks, [], 'every earlier database gains an empty chat_marks table');
     assert.deepEqual(all(db, 'PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
 
     // Opening a second time changes nothing, not one byte

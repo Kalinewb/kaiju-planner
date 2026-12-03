@@ -444,6 +444,7 @@ export class Store {
         tx.prepare('DELETE FROM entities WHERE project_id = ?').run(id);
         tx.prepare('DELETE FROM links WHERE project_id = ?').run(id);
         tx.prepare('DELETE FROM ai_messages WHERE project_id = ?').run(id);
+        tx.prepare('DELETE FROM chat_marks WHERE project_id = ?').run(id); // marks are not in the snapshot: a restored message shows Read or Sent
         tx.prepare('DELETE FROM comments WHERE project_id = ?').run(id);
         tx.prepare('DELETE FROM team_reports WHERE project_id = ?').run(id); // a copy the build loop sends again, so not in the snapshot
         tx.prepare('DELETE FROM loop_usage WHERE project_id = ?').run(id); // the same
@@ -461,6 +462,7 @@ export class Store {
         }
         tx.prepare('DELETE FROM links WHERE from_id = ? OR to_id = ?').run(id, id);
         tx.prepare('DELETE FROM revisions WHERE entity_id = ?').run(id);
+        tx.prepare('DELETE FROM chat_marks WHERE comment_id IN (SELECT id FROM comments WHERE entity_id = ?)').run(id);
         tx.prepare('DELETE FROM comments WHERE entity_id = ?').run(id);
       }
       this.putInTrash(trashId, id, e.kind, e.title, e.kind === 'project' ? id : e.project_id, actor, reason, payload);
@@ -645,6 +647,7 @@ export class Store {
     this.db.exec('BEGIN');
     try {
       this.putInTrash(trashId, id, 'comment', title, r.project_id, this.actorName(actor), '', { entities: [], comments: [r], revisions: [], links: [], affected: [] });
+      this.db.prepare('DELETE FROM chat_marks WHERE comment_id = ?').run(id);
       this.db.prepare('DELETE FROM comments WHERE id = ?').run(id);
       this.db.exec('COMMIT');
     } catch (err) { this.db.exec('ROLLBACK'); throw err; }
