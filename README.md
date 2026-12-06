@@ -424,7 +424,7 @@ It takes one update lock (a manual update waits or is refused, and the other way
 
 If the new version does not come up it goes back to the previous one by itself. Your data is kept as it is: the database only ever gains new fields, so the previous version can use it, and anything written meanwhile is kept. Only if the previous version cannot start on the updated database, the saved copy is put back, and what was written since the update started is saved beside it as `kaiju-written-after-failed-update-<time>.db`.
 
-The last line it prints is one result, for example `{"result":"deployed","commit":"...","previous":"...","message":"..."}`. `result` is `deployed`, `rolled_back`, `refused` or `failed`; the exit code is 0 only for `deployed`. `/api/health` (no login) shows the running version and commit.
+The last line it prints is one result, for example `{"result":"deployed","commit":"...","previous":"...","message":"..."}`. `result` is `deployed`, `rolled_back`, `refused` or `failed`; the exit code is 0 only for `deployed`. `/api/health` (no login) shows the running version and commit (`unknown` for a Kaiju downloaded as a ZIP).
 
 **See the last result later:** `ssh root@<host> pct exec <ctid> -- sh -c 'cat /var/lib/kaiju-deploy/last-result.json; tail -n 20 /var/lib/kaiju-deploy/deploy.log'`. These files belong to root, outside the app's data.
 

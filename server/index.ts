@@ -1,7 +1,7 @@
 import { serve } from '@hono/node-server';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { openDataOrStop, details } from './db.ts';
 import { listenProblem, UNEXPECTED } from './start-errors.ts';
@@ -33,7 +33,10 @@ export const safetyCopy = (): string => copyBeforeImport(db, dataDir, filesDir);
 
 function runningCommit(): string {
   if (process.env.KAIJU_COMMIT) return process.env.KAIJU_COMMIT;
-  try { return execFileSync('git', ['-c', `safe.directory=${root}`, '-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 5000 }).trim(); } catch { return 'unknown'; }
+  // A ZIP download has no .git: running git would print its error, may ask a Mac to install tools,
+  // and inside someone else's repository would report their commit.
+  if (!existsSync(join(root, '.git'))) return 'unknown';
+  try { return execFileSync('git', ['-c', `safe.directory=${root}`, '-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return 'unknown'; }
 }
 const version: string = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version ?? 'unknown';
 
