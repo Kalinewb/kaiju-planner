@@ -7,4 +7,5 @@ test('ct/kaijuplanner.sh update: copies as the app user, refuses symlinks (deplo
   const r = spawnSync('bash', ['deploy/test-ct-update.sh'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /failed: 0/);
+  assert.match(r.stdout, /slow first health answer/);
 });

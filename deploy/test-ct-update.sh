@@ -300,11 +300,71 @@ GIT
   has "kept build unusable: says put back and started" "$OUT" "previous version was put back and started"
   expect "kept build unusable: rebuilt" "$(after_reset | grep '^npm' | paste -sd,)" "npm ci,npm run build,npm prune --omit=dev"
 }
+# Every file in the data folder before the run is still there after it.
+remember_files() { find "$T/data" -type f | sort >"$T/files-before"; }
+nothing_deleted() { # label
+  local f gone=0
+  while read -r f; do [[ -f "$f" ]] || { gone=1; bad "$1: $f was deleted"; }; done <"$T/files-before"
+  ((gone)) || ok
+  expect "$1: no unfinished file left" "$(find "$T/data" -name '.kaiju.db.restore*' | wc -l | tr -d ' ')" 0
+}
+COPY_NAME=kaiju-20260101-000000-1111111.db
+SAVED_NAME=kaiju-written-after-failed-update-20260101-000000.db
+copies_list() { (cd "$T/data/pre-update-copies" && find . -type f | sed 's|^\./||' | sort | paste -sd,); }
+# The version put back does not answer either. "slow": the first health request takes more than a second.
+no_answer_case() { # how [slow]
+  local how="$1" slow="${2:-}" label
+  new_env; echo all >"$FAKE/health_fails"; remember_files
+  # Longer than new_env's 1 s: SECONDS counts whole seconds, so 1 s can be over before the first answer is back.
+  KAIJU_HEALTH_SECONDS=3
+  if [[ "$slow" == slow ]]; then
+    cat >"$FAKE/bin/curl" <<'CURL'
+#!/usr/bin/env bash
+[[ "$*" == */api/health* ]] || exec cat "$FAKE/build.func"
+echo "curl $*" >>"$FAKE/health"
+(( $(wc -l <"$FAKE/health") == 1 )) && sleep 1.1
+exit 22
+CURL
+  fi
+  case "$how" in
+    "build fails") touch "$FAKE/npm_fails" ;;
+    "interrupted while installing") echo INT >"$FAKE/npm_interrupted" ;;
+    *) echo INT >"$FAKE/copy_interrupted" ;;
+  esac
+  run
+  label="$how, then no answer${slow:+ ($slow)}"
+  expect "$label: exit nonzero" "$((RC != 0))" 1
+  expect "$label: old version checked out" "$(cat "$FAKE/head")" "$P"
+  expect "$label: last systemctl call is a start" "$(calls | grep '^systemctl' | tail -n 1)" "systemctl start kaiju-planner"
+  has "$label: says it does not answer" "$OUT" "but it does not answer, so"
+  has "$label: says manual fix" "$OUT" "needs a manual fix"
+  has "$label: points to the README" "$OUT" "Go back by hand"; has "$label: gives the version to use" "$OUT" "use $P as the <commit>"
+  if grep -q "put back and started\|Run the update again when\|Updated successfully\|engine stopped" <<<"$OUT"; then
+    bad "$label: must not say it runs: $OUT"
+  else ok; fi
+  # The new version never started: the data was not changed, and nothing was put in its place.
+  has "$label: says data unchanged" "$OUT" "Your data was not changed"
+  expect "$label: data unchanged" "$(cat "$T/data/kaiju.db")" "live data"
+  if [[ "$how" != "interrupted while copying" ]]; then
+    expect "$label: only the copy from before" "$(copies_list)" "$COPY_NAME"
+    has "$label: names the copy" "$OUT" "$T/data/pre-update-copies/$COPY_NAME"
+  fi
+  nothing_deleted "$label"
+  # It waited for the version put back: health was asked after going back.
+  (( $(wc -l <"$FAKE/health") >= 2 )) && ok || bad "$label: asked whether the version put back answers"
+}
+slow_health_section() {
+  echo "24b. build fails, then no answer, with a slow first health answer"
+  no_answer_case "build fails" slow
+}
 if [[ "${KAIJU_TEST_ONLY:-}" == offline ]]; then
   MODES=(silent "silent exits" verbose)
   std_mode() { export FAKE_STD=silent FAKE_SILENT_EXITS=; case "$1" in verbose) FAKE_STD= ;; "silent exits") FAKE_SILENT_EXITS=1 ;; esac; }
   after_reset() { calls | sed -n "/git reset --hard $P/,\$ p"; }
   offline_section; echo "passed: $PASS  failed: $FAIL"; [[ $FAIL -eq 0 ]]; exit
+fi
+if [[ "${KAIJU_TEST_ONLY:-}" == slow-health ]]; then
+  slow_health_section; echo "passed: $PASS  failed: $FAIL"; [[ $FAIL -eq 0 ]]; exit
 fi
 if [[ "${KAIJU_TEST_ONLY:-}" == pictures ]]; then
   pictures_section; echo "passed: $PASS  failed: $FAIL"; [[ $FAIL -eq 0 ]]; exit
@@ -578,17 +638,6 @@ sql_rows() {
   "$REAL_NODE" --disable-warning=ExperimentalWarning -e 'const db = new (require("node:sqlite").DatabaseSync)(process.argv[1],
     { readOnly: true }); console.log(JSON.stringify(db.prepare(process.argv[2]).all()))' "$1" "$2"
 }
-# Every file in the data folder before the run is still there after it.
-remember_files() { find "$T/data" -type f | sort >"$T/files-before"; }
-nothing_deleted() { # label
-  local f gone=0
-  while read -r f; do [[ -f "$f" ]] || { gone=1; bad "$1: $f was deleted"; }; done <"$T/files-before"
-  ((gone)) || ok
-  expect "$1: no unfinished file left" "$(find "$T/data" -name '.kaiju.db.restore*' | wc -l | tr -d ' ')" 0
-}
-COPY_NAME=kaiju-20260101-000000-1111111.db
-SAVED_NAME=kaiju-written-after-failed-update-20260101-000000.db
-copies_list() { (cd "$T/data/pre-update-copies" && find . -type f | sed 's|^\./||' | sort | paste -sd,); }
 no_false_claim() { # label
   if grep -q "Your data was not changed" <<<"$OUT"; then bad "$1: says the data was not changed after the new version started"; else ok; fi
 }
@@ -596,34 +645,9 @@ no_false_claim() { # label
 echo "24. the put-back version does not answer: says it needs a manual fix"
 # A step fails before the new version starts, it is interrupted while being installed, or while the data is copied.
 for how in "build fails" "interrupted while installing" "interrupted while copying"; do
-  new_env; echo all >"$FAKE/health_fails"; remember_files
-  case "$how" in
-    "build fails") touch "$FAKE/npm_fails" ;;
-    "interrupted while installing") echo INT >"$FAKE/npm_interrupted" ;;
-    *) echo INT >"$FAKE/copy_interrupted" ;;
-  esac
-  run
-  label="$how, then no answer"
-  expect "$label: exit nonzero" "$((RC != 0))" 1
-  expect "$label: old version checked out" "$(cat "$FAKE/head")" "$P"
-  expect "$label: last systemctl call is a start" "$(calls | grep '^systemctl' | tail -n 1)" "systemctl start kaiju-planner"
-  has "$label: says it does not answer" "$OUT" "but it does not answer, so"
-  has "$label: says manual fix" "$OUT" "needs a manual fix"
-  has "$label: points to the README" "$OUT" "Go back by hand"; has "$label: gives the version to use" "$OUT" "use $P as the <commit>"
-  if grep -q "put back and started\|Run the update again when\|Updated successfully\|engine stopped" <<<"$OUT"; then
-    bad "$label: must not say it runs: $OUT"
-  else ok; fi
-  # The new version never started: the data was not changed, and nothing was put in its place.
-  has "$label: says data unchanged" "$OUT" "Your data was not changed"
-  expect "$label: data unchanged" "$(cat "$T/data/kaiju.db")" "live data"
-  if [[ "$how" != "interrupted while copying" ]]; then
-    expect "$label: only the copy from before" "$(copies_list)" "$COPY_NAME"
-    has "$label: names the copy" "$OUT" "$T/data/pre-update-copies/$COPY_NAME"
-  fi
-  nothing_deleted "$label"
-  # It waited for the version put back: health was asked after going back.
-  (( $(wc -l <"$FAKE/health") >= 2 )) && ok || bad "$label: asked whether the version put back answers"
+  no_answer_case "$how"
 done
+slow_health_section
 # The version put back answers only when it is asked again: it is waited for, not asked once.
 new_env; touch "$FAKE/npm_fails"
 cat >"$FAKE/bin/curl" <<'CURL'
@@ -644,7 +668,7 @@ cat >"$FAKE/bin/curl" <<'CURL'
 echo "curl $*" >>"$FAKE/health"
 echo '{"ok":true,"commit":"3333333333333333333333333333333333333333"}'
 CURL
-run
+KAIJU_HEALTH_SECONDS=3; run
 has "another version answers: manual fix" "$OUT" "but it does not answer, so"; has "another version answers: says manual fix" "$OUT" "needs a manual fix"
 
 echo "25. the new version started and changed the database: the live database is kept and the copy is put back"
