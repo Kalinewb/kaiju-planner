@@ -14,6 +14,7 @@ import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, ApiTokens, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
+import { assertBefore } from './text-order.ts';
 
 // The rule lines every token had before the rules were worded per power level. Each one is kept for every level.
 const EARLIER_RULES = `- KEEP THE PLANNER CURRENT. Whenever you finish or change something in a project this planner tracks (code, a plan, a fix, a test), update the planner in the same session: statuses, issues, tasks, roadmap, documents, QA results and screenshots, unless the owner told you not to. Never leave the planner behind the real state.
@@ -142,7 +143,7 @@ test('MCP rules for an "admin" token: it can approve, only on the owner\'s say-s
   assert.match(rules, /except change the password and create, list or revoke tokens/);
   assert.match(rules, /Being able to do something is not permission to do it/);
   assert.match(rules, DELEGATION);
-  assert.ok(rules.indexOf('A STANDING DELEGATION') > rules.indexOf('Do that ONLY when the owner asked you to'), 'the delegation follows the rule it widens');
+  assertBefore(rules, 'Do that ONLY when the owner asked you to', 'A STANDING DELEGATION', 'the delegation follows the rule it widens');
   assert.match(rules, /Without one, the rule above stands: never approve your own drafts on your own initiative\./);
   assert.match(brief, /only the owner decides that\. This token can close issues, but only on the owner's say-so for these issues[^\n]*standing delegation the owner gave explicitly[^\n]*The token's power level alone is never that say-so\./);
 });

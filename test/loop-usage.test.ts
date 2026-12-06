@@ -13,6 +13,7 @@ import { createApp } from '../server/app.ts';
 import { validateLoopUsage, LOOP_USAGE_MAX_BYTES } from '../shared/loopUsage.ts';
 import { paceLine, runway, trendWords, usageStale } from '../shared/usageSummary.ts';
 import { ApiError } from '../web/src/api.ts';
+import { assertBefore } from './text-order.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -255,8 +256,8 @@ test('usage section: it sits under the questions of the report', () => {
     received_at: '2026-01-31T14:55:00Z', now, usage: 'USAGE-HERE',
     report: { generated_at: '2026-01-31T14:55:00Z', roles: [], tasks: [], feed: [], standup: '', scorecard: [], needs_you: [] },
   })));
-  assert.ok(html.indexOf('Questions from your AI team') < html.indexOf('USAGE-HERE'));
-  assert.ok(html.indexOf('USAGE-HERE') < html.indexOf('No helpers'));
+  assertBefore(html, 'Questions from your AI team', 'USAGE-HERE');
+  assertBefore(html, 'USAGE-HERE', 'No helpers');
 });
 
 test('usage section: "off" and "nothing yet" are answers, other failures stay failures', async () => {

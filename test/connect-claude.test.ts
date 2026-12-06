@@ -12,6 +12,7 @@ import { Store } from '../server/store.ts';
 import { Auth, ApiTokens, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { CONNECTOR_PATH, NODE_NEEDED, connectCommand, guessShell, sendsUnencrypted } from '../shared/connect.ts';
+import { assertBefore } from './text-order.ts';
 
 const SOURCE = readFileSync('mcp/server.ts', 'utf8');
 const TOKEN = 'kpt_' + 'Ab1-_'.repeat(9);
@@ -88,7 +89,7 @@ test('the command has no placeholder, and the token is only given to "claude mcp
     assert.ok(cmd.includes(`claude mcp add --scope user kaiju-planner --env 'KAIJU_URL=${origin}' --env 'KAIJU_TOKEN=${TOKEN}'`));
     for (const url of cmd.match(/https?:\/\/[^\s'"]+/g)!) assert.ok(!url.includes(TOKEN));
     assert.ok(cmd.includes(`Node.js ${NODE_NEEDED} or newer`));
-    assert.ok(cmd.indexOf('KAIJU_CHECK') > cmd.indexOf('claude mcp add'), 'checks after registering');
+    assertBefore(cmd, 'claude mcp add', 'KAIJU_CHECK', 'checks after registering');
   }
   const ps = connectCommand('powershell', origin, TOKEN);
   assert.ok(!ps.includes('&&'), 'Windows PowerShell 5.1 has no &&');
@@ -206,7 +207,8 @@ test('the Windows command stops at a failed download, before it touches Claude C
   const guard = ps.match(/try \{[^{}]*Invoke-WebRequest [^{}]*-ErrorAction Stop[^{}]*\} catch \{[^{}]*throw 'Could not download from your planner\.[^']*' \}/);
   assert.ok(guard, 'the download is inside try, and catch throws');
   assert.ok(guard.index! + guard[0].length < ps.indexOf('claude mcp '), 'nothing reaches Claude Code before the download worked');
-  assert.ok(ps.indexOf('$global:LASTEXITCODE = 1') < ps.indexOf('claude mcp add'), 'an add that never started is not read as success');
+  assertBefore(ps, '$global:LASTEXITCODE = 1', 'claude mcp add', 'an add that never started is not read as success');
+  assert.match(ps, /if \(\$LASTEXITCODE -ne 0\) \{ throw 'Claude Code could not save the connection\.[^']*' \}/, 'a failed add stops the line');
 });
 
 const pwsh = ['pwsh', 'powershell'].find((c) => spawnSync(c, ['-NoProfile', '-Command', 'exit 0']).status === 0);

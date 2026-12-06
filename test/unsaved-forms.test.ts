@@ -13,6 +13,7 @@ import type { RouteObject } from 'react-router-dom';
 import ts from 'typescript';
 import { parseItems } from '../shared/qa.ts';
 import { blocksPage, createUnsaved, rebase, unsaved } from '../web/src/unsaved.ts';
+import { assertBefore } from './text-order.ts';
 
 registerHooks({
   load(url, context, nextLoad) {
@@ -663,7 +664,7 @@ test('the leave question comes after the page content, so Tab stays in it over Q
   // Confirm gives Tab to the last question or box on the page; Quick add and pictures are drawn inside <main>.
   const app = read('App.tsx');
   assert.equal(app.match(/<LeaveGuard /g)!.length, 1);
-  assert.ok(app.indexOf('<LeaveGuard ') > app.indexOf('</main>'), 'a window inside the page would take Tab from the question');
+  assertBefore(app, '</main>', '<LeaveGuard ', 'a window inside the page would take Tab from the question');
 });
 
 test('no record form is thrown away and redrawn because its record changed', () => {
