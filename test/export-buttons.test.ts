@@ -10,7 +10,7 @@ import ts from 'typescript';
 import { draw } from './fake-page.ts';
 import type { FakeNode } from './fake-page.ts';
 import { IMPORT_MAX_BYTES } from '../shared/importLimit.ts';
-import { downloadFile } from '../web/src/export-file.ts';
+import { downloadFile as browserDownload } from '../web/src/export-file.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -23,6 +23,7 @@ registerHooks({
 const buttonsFile: string = '../web/src/export-buttons.tsx';
 const { ExportButtons } = await import(buttonsFile);
 
+const BUSY = 'Preparing your file…';
 const projects = [{ id: 'p1', title: 'Shed' }, { id: 'p2', title: 'Boat' }];
 const props = (n: any) => n[Object.keys(n).find((k) => k.startsWith('__reactProps'))!];
 const settle = () => act(async () => { for (let i = 0; i < 5; i++) await new Promise((done) => setImmediate(done)); });
@@ -81,11 +82,11 @@ test('while Export everything runs, the card says so and every Export button is 
   const view = await card(t, () => new Promise<Response>((done) => { finish = done; }));
   assert.equal(view.exportButtons().length, 3);
   await view.press('Export everything');
-  assert.deepEqual(view.said().map((n) => [n.attributes.role, n.textContent]), [['status', 'Preparing your file…']]);
+  assert.deepEqual(view.said().map((n) => [n.attributes.role, n.textContent]), [['status', BUSY]]);
   assert.deepEqual(view.exportButtons().map((n) => props(n).disabled), [true, true, true]);
   await act(async () => { finish(exportFile()); });
   await settle();
-  assert.ok(!view.box.textContent.includes('Preparing your file…'));
+  assert.ok(!view.box.textContent.includes(BUSY));
   assert.deepEqual(view.exportButtons().map((n) => props(n).disabled), [false, false, false]);
 });
 
@@ -151,11 +152,11 @@ test('a project list that did not load says so, and Try again loads it', async (
   assert.deepEqual(box.all().filter((n) => n.nodeName === 'LI').map((n) => n.textContent), ['ShedExport', 'BoatExport']);
 });
 
-test('downloadFile clicks a link with the file name, removes it, and frees the file only after 5 minutes', async (t) => {
+test('the browser download clicks a link with the file name, removes it, and frees the file only after 5 minutes', async (t) => {
   await draw(t, createElement('div'), () => null);
   const files = downloads(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  downloadFile(new Blob(['{}']), 'my-export.json');
+  browserDownload(new Blob(['{}']), 'my-export.json');
   assert.deepEqual(files.seen, [{ name: 'my-export.json', href: 'blob:export', attached: true }]);
   assert.equal(files.links.length, 1);
   assert.equal(files.links[0].parentNode, null, 'the link is removed again');
