@@ -14,6 +14,9 @@ after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true })
 
 const PW = 'correct horse battery';
 const RAW = /^(GET|POST|PUT|PATCH|DELETE) \//;
+/** The stand-in for a change with no sentence of its own. Seeing it for a route below means that route needs one. */
+const GENERIC = 'Made a change with an access token';
+const plain = (summary: string) => { assert.doesNotMatch(summary, RAW); assert.notEqual(summary, GENERIC); };
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]);
 
 async function setup() {
@@ -34,7 +37,7 @@ async function setup() {
   const owner = (m: string, p: string, b?: unknown) => call(m, p, b, { cookie });
   const mkToken = async (scope: string, name = `${scope} bot`) => {
     const t = (await owner('POST', '/api/tokens', { name, scope })).json;
-    return { id: t.id as string, name, scope, as: (m: string, p: string, b?: unknown) => call(m, p, b, { authorization: `Bearer ${t.token}` }) };
+    return { id: t.id as string, token: t.token as string, name, scope, as: (m: string, p: string, b?: unknown) => call(m, p, b, { authorization: `Bearer ${t.token}` }) };
   };
   assert.equal((await owner('POST', '/api/ai/settings', { apiKey: 'sk-ant-test-0000000000', enabled: true })).status, 200);
   assert.equal((await owner('POST', '/api/experimental', { team_page: true, chat: true, chat_receipts: true })).status, 200);
@@ -90,7 +93,7 @@ test('token history: no write route a token may call leaves a raw web address', 
     const m = route.split(' ')[0];
     const r = await s.added(tok, m, path, b);
     assert.ok(r.status < 400, `${m} ${path} -> ${r.status} ${r.text}`);
-    for (const h of r.entries) assert.doesNotMatch(h.summary, RAW);
+    for (const h of r.entries) plain(h.summary);
     tried.add(route);
     return r;
   };
@@ -135,7 +138,7 @@ test('token history: no write route a token may call leaves a raw web address', 
   await one(full, 'DELETE /api/tokens/:id', `/api/tokens/${child}`);
   await one(full, 'POST /api/auth/change-password', '/api/auth/change-password', { current: PW, next: 'another long password' });
 
-  for (const h of s.store.history(null, 500) as any[]) assert.doesNotMatch(h.summary, RAW);
+  for (const h of s.store.history(null, 500) as any[]) plain(h.summary);
 
   // A route added later must be tried above too. Login and logout take no token; chat/seen and answer refuse every token.
   const noToken = ['POST /api/auth/login', 'POST /api/auth/logout', 'POST /api/projects/:id/chat/seen', 'POST /api/entities/:id/answer'];
@@ -174,4 +177,23 @@ test('token history: suggesting relationships adds no line, even when another re
   assert.equal(r.status, 200, r.text);
   assert.equal(others, 1);
   assert.deepEqual(r.entries, []);
+});
+
+test('token history: a line the planner has no sentence for is still not a web address', async () => {
+  const s = await setup();
+  const drafts = await s.mkToken('drafts');
+  // A preview saves nothing and has no sentence. Another write while its body is still arriving counts as its own.
+  let others = 0;
+  const body = new ReadableStream({
+    pull(c) {
+      others++;
+      s.store.create({ kind: 'part', project_id: s.pid, data: { name: 'Meanwhile' } });
+      c.enqueue(new TextEncoder().encode(JSON.stringify({ project_id: s.pid, parts: [], dry_run: true })));
+      c.close();
+    },
+  }, { highWaterMark: 0 });
+  const r = await s.app.request('/api/bulk', { method: 'POST', body, duplex: 'half', headers: { 'content-type': 'application/json', 'x-forwarded-for': '192.168.1.5', authorization: `Bearer ${drafts.token}` } } as RequestInit);
+  assert.equal(r.status, 200, await r.text());
+  assert.equal(others, 1);
+  for (const h of s.store.history(null, 500) as any[]) assert.doesNotMatch(h.summary, RAW);
 });
