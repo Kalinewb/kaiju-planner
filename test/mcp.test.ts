@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
@@ -7,14 +7,18 @@ import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, ApiTokens } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+const temps: string[] = [];
+const tempDir = (prefix: string) => { const d = mkdtempSync(join(tmpdir(), prefix)); temps.push(d); return d; };
+after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
 
 test('MCP server: handshake, tool list, dry run then import, and the owner-only actions are refused', async () => {
   const db = openDb(':memory:'); const store = new Store(db); const auth = new Auth(db); auth.setPassword('correct horse battery');
   const { token } = new ApiTokens(db).create('mcp test');
-  const filesDir = join(mkdtempSync(join(tmpdir(), 'kaiju-mcp-')), 'files');
+  const filesDir = join(tempDir('kaiju-mcp-'), 'files');
   const server = serve({ fetch: createApp({ store, auth, filesDir }).fetch, port: 0, hostname: '127.0.0.1' });
   await new Promise((r) => server.once('listening', r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -70,7 +74,7 @@ test('MCP server: handshake, tool list, dry run then import, and the owner-only 
     assert.ok(refused.err); assert.match(refused.text, /cannot do that/); // this token only has the drafts power
     assert.ok(names.includes('kaiju_set_status') && names.includes('kaiju_add_comment'));
     // local files go straight from disk to the planner: documents and screenshots
-    const dir = mkdtempSync(join(tmpdir(), 'kaiju-src-'));
+    const dir = tempDir('kaiju-src-');
     writeFileSync(join(dir, 'plan-wizard.md'), '# Wizard plan\n\nPhase 1: diet.\n');
     writeFileSync(join(dir, 'secret.key'), 'nope');
     writeFileSync(join(dir, 'shot.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 1, 2, 3, 4]));

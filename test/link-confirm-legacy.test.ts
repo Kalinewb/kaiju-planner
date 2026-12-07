@@ -1,7 +1,7 @@
 // A connector downloaded before suggestions carried a 'source' posts a relationship with neither 'source' nor 'confirmed'.
 // With any token that must be saved as a possible relationship. Only an explicit confirmed: true from an admin or full token,
 // kaiju_confirm_link, or you in the app make one count as agreed.
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
@@ -14,12 +14,16 @@ import { Store } from '../server/store.ts';
 import { Auth, ApiTokens, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 
+const temps: string[] = [];
+const tempDir = (prefix: string) => { const d = mkdtempSync(join(tmpdir(), prefix)); temps.push(d); return d; };
+after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
+
 const PW = 'correct horse battery';
 const SCOPES = ['drafts', 'manager', 'admin', 'full'] as const;
 
 async function setup() {
   const db = openDb(':memory:'); const store = new Store(db); const auth = new Auth(db); auth.setPassword(PW);
-  const app = createApp({ store, auth, trustProxy: true, limiter: new LoginLimiter(), filesDir: join(mkdtempSync(join(tmpdir(), 'kaiju-legacy-link-')), 'files') });
+  const app = createApp({ store, auth, trustProxy: true, limiter: new LoginLimiter(), filesDir: join(tempDir('kaiju-legacy-link-'), 'files') });
   const call = async (m: string, p: string, b?: unknown, h: Record<string, string> = {}) => {
     const r = await app.request(p, { method: m, headers: { 'content-type': 'application/json', 'x-forwarded-for': '192.168.1.5', ...h }, body: b === undefined ? undefined : JSON.stringify(b) });
     const t = await r.text(); return { status: r.status, cookie: r.headers.get('set-cookie'), json: t ? JSON.parse(t) : null };

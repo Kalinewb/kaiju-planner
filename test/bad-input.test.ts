@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,10 @@ import { Store } from '../server/store.ts';
 import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 
+const temps: string[] = [];
+const tempDir = (prefix: string) => { const d = mkdtempSync(join(tmpdir(), prefix)); temps.push(d); return d; };
+after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
+
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 1, 2, 3, 4]);
 const BAD: [string, string | undefined][] = [
   ['cut-off JSON', '{'], ['empty body', ''], ['no body', undefined], ['null', 'null'],
@@ -16,7 +20,7 @@ const BAD: [string, string | undefined][] = [
 
 async function setup() {
   const db = openDb(':memory:'); const store = new Store(db); const auth = new Auth(db); auth.setPassword('correct horse battery');
-  const filesDir = join(mkdtempSync(join(tmpdir(), 'kaiju-bad-')), 'files');
+  const filesDir = join(tempDir('kaiju-bad-'), 'files');
   const app = createApp({ store, auth, trustProxy: true, limiter: new LoginLimiter(), filesDir });
   const raw = async (m: string, p: string, body?: BodyInit, h: Record<string, string> = {}) => app.request(p, { method: m, headers: { 'x-forwarded-for': '192.168.1.5', 'content-type': 'application/json', ...h }, body });
   const login = await raw('POST', '/api/auth/login', JSON.stringify({ password: 'correct horse battery' }));

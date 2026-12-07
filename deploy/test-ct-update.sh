@@ -11,8 +11,12 @@ bad() { FAIL=$((FAIL + 1)); echo "FAIL: $1"; }
 expect() { if [[ "$2" == "$3" ]]; then ok; else bad "$1 (got '$2', wanted '$3')"; fi; }
 has() { if grep -q -- "$3" <<<"$2"; then ok; else bad "$1 (missing '$3' in: $2)"; fi; }
 
+# Every case's folder is made inside this one (so cases run in a subshell are covered too), removed on exit.
+ENVS="$(mktemp -d)" || exit 1
+trap 'rm -rf "$ENVS"' EXIT
+
 new_env() {
-  T="$(mktemp -d)"; export FAKE="$T/fake"
+  T="$(mktemp -d -p "$ENVS")"; export FAKE="$T/fake"
   mkdir -p "$FAKE/bin" "$T/app/.git" "$T/data"
   local me; me="$(id -un)"
   export PATH="$FAKE/bin:$PATH" KAIJU_APP_DIR="$T/app" KAIJU_DATA="$T/data" KAIJU_UPDATE_LOCK="$T/lock" \

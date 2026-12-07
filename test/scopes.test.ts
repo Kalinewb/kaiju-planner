@@ -1,6 +1,6 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -10,6 +10,10 @@ import { Auth, LoginLimiter, tokenMay, scopeNeeded } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { KINDS } from '../shared/schema.ts';
 
+const temps: string[] = [];
+const tempDir = (prefix: string) => { const d = mkdtempSync(join(tmpdir(), prefix)); temps.push(d); return d; };
+after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
+
 const PW = 'correct horse battery';
 const RANK = { drafts: 0, manager: 1, admin: 2, full: 3 } as const;
 type Scope = keyof typeof RANK;
@@ -18,7 +22,7 @@ const SCOPES = Object.keys(RANK) as Scope[];
 async function setup() {
   const db = openDb(':memory:'); const store = new Store(db); const auth = new Auth(db); auth.setPassword(PW);
   const limiter = new LoginLimiter();
-  const app = createApp({ store, auth, trustProxy: true, limiter, filesDir: join(mkdtempSync(join(tmpdir(), 'kaiju-scopes-')), 'files') });
+  const app = createApp({ store, auth, trustProxy: true, limiter, filesDir: join(tempDir('kaiju-scopes-'), 'files') });
   const call = async (m: string, p: string, b?: unknown, h: Record<string, string> = {}) => {
     const r = await app.request(p, { method: m, headers: { 'content-type': 'application/json', 'x-forwarded-for': '192.168.1.5', ...h }, body: b === undefined ? undefined : JSON.stringify(b) });
     const t = await r.text(); return { status: r.status, cookie: r.headers.get('set-cookie'), json: t ? JSON.parse(t) : null, text: t };
@@ -231,7 +235,7 @@ test('admin and full tokens still need HTTPS over the internet, and bad tokens a
 });
 
 test('older databases gain the history "via" column and keep their tokens\' power levels', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'kaiju-old-')), 'old.db');
+  const file = join(tempDir('kaiju-old-'), 'old.db');
   const old = new DatabaseSync(file);
   old.exec("CREATE TABLE history (id TEXT PRIMARY KEY, project_id TEXT, entity_id TEXT, kind TEXT, action TEXT NOT NULL, summary TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL, before TEXT, after TEXT); INSERT INTO history VALUES ('h1',NULL,NULL,NULL,'created','old row','You','2025-01-01',NULL,NULL);");
   old.exec("CREATE TABLE api_tokens (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, last_used TEXT); INSERT INTO api_tokens VALUES ('t1','old','abc','2025-01-01',NULL);");
@@ -240,6 +244,7 @@ test('older databases gain the history "via" column and keep their tokens\' powe
   const h = new Store(db).history(null) as any[];
   assert.equal(h[0].summary, 'old row'); assert.equal(h[0].via, null);
   assert.equal((db.prepare('SELECT scope FROM api_tokens').get() as any).scope, 'drafts');
+  db.close();
 });
 
 test('import with a token: cannot reach into existing projects or speak as you; your own import is unchanged', async () => {

@@ -1,7 +1,7 @@
 // A long note on a check is kept whole: reading it never cuts it, so the next save cannot lose the end.
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from '../server/db.ts';
@@ -9,6 +9,10 @@ import { Store } from '../server/store.ts';
 import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { parseItems } from '../shared/qa.ts';
+
+const temps: string[] = [];
+const tempDir = (prefix: string) => { const d = mkdtempSync(join(tmpdir(), prefix)); temps.push(d); return d; };
+after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
 
 const LONG = `${'x'.repeat(1480)} the end · Issue created`.padStart(1500, 'y');
 
@@ -19,7 +23,7 @@ test('a 1500-character note is read whole', () => {
 
 test('a long note survives being saved, changed on another check and saved again', async () => {
   const db = openDb(':memory:'); const store = new Store(db); const auth = new Auth(db); auth.setPassword('correct horse battery');
-  const app = createApp({ store, auth, trustProxy: true, limiter: new LoginLimiter(), filesDir: join(mkdtempSync(join(tmpdir(), 'kaiju-note-')), 'files') });
+  const app = createApp({ store, auth, trustProxy: true, limiter: new LoginLimiter(), filesDir: join(tempDir('kaiju-note-'), 'files') });
   const headers: Record<string, string> = { 'content-type': 'application/json', 'x-forwarded-for': '192.168.1.5' };
   const login = await app.request('/api/auth/login', { method: 'POST', headers, body: JSON.stringify({ password: 'correct horse battery' }) });
   headers.cookie = login.headers.get('set-cookie')!.split(';')[0];

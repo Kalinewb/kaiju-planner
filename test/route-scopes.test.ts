@@ -1,12 +1,16 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, LoginLimiter, tokenMay, scopeNeeded, TOKEN_SCOPES } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
+
+const temps: string[] = [];
+const tempDir = (prefix: string) => { const d = mkdtempSync(join(tmpdir(), prefix)); temps.push(d); return d; };
+after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
 
 type Scope = (typeof TOKEN_SCOPES)[number];
 type Route = { method: string; path: string };
@@ -115,7 +119,7 @@ function check(routes: Route[], table: [string, string, Scope][] = TABLE): strin
 
 function appRoutes(): Route[] {
   const db = openDb(':memory:');
-  const app = createApp({ store: new Store(db), auth: new Auth(db), trustProxy: true, limiter: new LoginLimiter(), filesDir: join(mkdtempSync(join(tmpdir(), 'kaiju-route-scopes-')), 'files') });
+  const app = createApp({ store: new Store(db), auth: new Auth(db), trustProxy: true, limiter: new LoginLimiter(), filesDir: join(tempDir('kaiju-route-scopes-'), 'files') });
   return app.routes.map((r) => ({ method: r.method, path: r.path }));
 }
 

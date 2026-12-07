@@ -16,8 +16,12 @@ sql() { "$NODE" --disable-warning=ExperimentalWarning -e '
   const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
   const rows = db.prepare(process.argv[2]).all(); if (rows.length) console.log(rows.map((r) => Object.values(r).join("|")).join("\n"));' "$1" "$2"; }
 
+# Every case's folder is made inside this one (so cases run in a subshell are covered too), removed on exit.
+ENVS="$(mktemp -d)" || exit 1
+trap 'rm -rf "$ENVS"' EXIT
+
 new_env() {
-  T="$(mktemp -d)"; export FAKE="$T/fake"
+  T="$(mktemp -d -p "$ENVS")"; export FAKE="$T/fake"
   mkdir -p "$FAKE/bin" "$T/app/.git" "$T/data" "$T/bin" "$T/units"
   MYUID="$(id -u)"; MYNAME="$(id -un)"
   export PATH="$FAKE/bin:$PATH" KAIJU_APP_DIR="$T/app" KAIJU_DATA="$T/data" KAIJU_DEPLOY_STATE="$T/state" \
