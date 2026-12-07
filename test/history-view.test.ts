@@ -42,11 +42,38 @@ test('history: entries come under day headings, newest first', () => {
   assert.equal(dayHeading(new Date(2026, 1, 28, 9).toISOString(), new Date(2026, 2, 1, 9)), 'Yesterday'); // across a month
 });
 
+/**
+ * The actions the server passes to `.log(` (the 4th argument), read from the source so a new one cannot be missed.
+ * No action is logged with a variable today. The one that is not a single literal is the status change in
+ * server/store.ts ('completed' or 'status'): both sides of the ternary are collected. A call this cannot read
+ * is returned in `unread`, which the test below requires to be empty.
+ */
+function loggedActions() {
+  const actions = new Set<string>();
+  const unread: string[] = [];
+  for (const file of ['store.ts', 'app.ts', 'bulk.ts', 'chat.ts']) {
+    const source = ts.createSourceFile(file, readFileSync(new URL(`../server/${file}`, import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true);
+    const collect = (arg: ts.Expression | undefined, call: ts.Node) => {
+      if (arg && ts.isStringLiteralLike(arg)) actions.add(arg.text);
+      else if (arg && ts.isConditionalExpression(arg)) { collect(arg.whenTrue, call); collect(arg.whenFalse, call); }
+      else unread.push(`server/${file}:${source.getLineAndCharacterOfPosition(call.getStart()).line + 1}`);
+    };
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'log' && node.expression.expression.getText() !== 'console') collect(node.arguments[3], node);
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return { actions, unread };
+}
+
 test('history: every action the server records has plain sentence-case words', () => {
-  const store = readFileSync(new URL('../server/store.ts', import.meta.url), 'utf8');
-  const recorded = ['created', 'edited', 'approved', 'status', 'completed', 'deleted', 'restored', 'commented', 'comment removed', 'link', 'imported', 'token'];
-  for (const a of recorded) {
-    assert.ok(store.includes(`'${a}'`) || a === 'token', `${a} is no longer recorded`);
+  const { actions, unread } = loggedActions();
+  assert.deepEqual(unread, [], 'the action of these log calls cannot be read');
+  for (const a of ['created', 'edited', 'approved', 'status', 'completed', 'deleted', 'restored', 'commented', 'comment removed', 'link', 'imported', 'token']) {
+    assert.ok(actions.has(a), `${a} is no longer recorded`);
+  }
+  for (const a of actions) {
     assert.match(actionWords(a), /^[A-Z][a-z]+( [A-Za-z]+)*$/, a);
     assert.notEqual(actionWords(a), a);
     assert.notEqual(actionWords(a), 'Something else changed', a);
