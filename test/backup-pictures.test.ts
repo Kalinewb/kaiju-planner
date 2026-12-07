@@ -1,7 +1,8 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -154,14 +155,22 @@ test('backup pictures: a pictures folder that is a link is not followed, and sto
   await refused(t, p);
 });
 
-// The administrator can read any file, so this failure cannot be staged for that user.
-test('backup pictures: a copy that fails halfway stops the import and leaves no half folder', { skip: process.getuid?.() === 0 || process.platform === 'win32' }, async (t) => {
+test('backup pictures: a copy that fails halfway stops the import and leaves no half folder', async (t) => {
   const p = planner();
   mkdirSync(p.filesDir);
   writeFileSync(join(p.filesDir, 'a-readable'), 'fine');
   writeFileSync(join(p.filesDir, 'b-locked'), 'locked');
-  chmodSync(join(p.filesDir, 'b-locked'), 0o000);
-  await refused(t, p);
+  // The second file cannot be copied. Staged in node:fs, because file permissions do not stop root.
+  const copyFile = fs.copyFileSync;
+  let copiedBefore = false;
+  const mock = t.mock.method(fs, 'copyFileSync', (from: string, to: string, mode?: number) => {
+    if (basename(from) !== 'b-locked') return copyFile(from, to, mode);
+    copiedBefore = existsSync(join(to, '..', 'a-readable'));
+    throw Object.assign(new Error('EACCES: stopped by the test'), { code: 'EACCES' });
+  });
+  syncBuiltinESMExports(); // server/backup.ts imports copyFileSync by name
+  try { await refused(t, p); } finally { mock.mock.restore(); syncBuiltinESMExports(); }
+  assert.ok(copiedBefore, 'the copy failed before it was halfway');
   assert.equal(readFileSync(join(p.filesDir, 'a-readable'), 'utf8'), 'fine');
 });
 

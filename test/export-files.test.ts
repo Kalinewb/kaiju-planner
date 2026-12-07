@@ -3,7 +3,7 @@
 import { afterEach, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from '../server/db.ts';
@@ -19,7 +19,7 @@ const realFetch = globalThis.fetch;
 const made: string[] = [];
 afterEach(() => {
   globalThis.fetch = realFetch;
-  for (const dir of made.splice(0)) { try { chmodSync(join(dir, 'files'), 0o755); } catch { /* not there */ } rmSync(dir, { recursive: true, force: true }); }
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 // Real image headers, padded to the 16 bytes a picture needs at least.
@@ -35,7 +35,8 @@ async function planner() {
   const store = new Store(db);
   const auth = new Auth(db);
   auth.setPassword('correct horse battery');
-  const app = createApp({ store, auth, trustProxy: true, limiter: new LoginLimiter(), filesDir, safetyCopy: () => safetyCopy(db, dataDir, filesDir) });
+  const hooks = { afterCopy: () => {} }; // lets a test break something between the safety copy and the import
+  const app = createApp({ store, auth, trustProxy: true, limiter: new LoginLimiter(), filesDir, safetyCopy: () => { const at = safetyCopy(db, dataDir, filesDir); hooks.afterCopy(); return at; } });
   const from = { 'x-forwarded-for': '192.168.1.5', 'x-forwarded-proto': 'http' };
   const login = await app.request('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', ...from }, body: JSON.stringify({ password: 'correct horse battery' }) });
   const cookie = login.headers.get('set-cookie')!.split(';')[0];
@@ -62,7 +63,7 @@ async function planner() {
   const copies = () => (existsSync(join(dataDir, 'pre-import-copies')) ? readdirSync(join(dataDir, 'pre-import-copies')).filter((f) => f.endsWith('.db')) : []);
   /** Everything an import could change. */
   const state = () => JSON.stringify({ entities: store.export().entities, rows: fileRows(), disk: onDisk(), bytes: onDisk().map((f) => readFileSync(join(filesDir, f)).toString('base64')) });
-  return { dataDir, filesDir, db, store, call, settingsImport, upload, project, shot, onDisk, fileRows, copies, state };
+  return { dataDir, filesDir, db, store, hooks, call, settingsImport, upload, project, shot, onDisk, fileRows, copies, state };
 }
 
 type Planner = Awaited<ReturnType<typeof planner>>;
@@ -326,14 +327,17 @@ test('export files: a failure after the pictures are written removes them and ke
   assert.equal(comments(), before);
 });
 
-test('export files: pictures that cannot be saved stop the import and change nothing', { skip: process.getuid?.() === 0 || process.platform === 'win32' }, async (t: TestContext) => {
+test('export files: pictures that cannot be saved stop the import and change nothing', async (t: TestContext) => {
   const p = await planner();
   const { file } = await exported(p);
   t.mock.method(console, 'error', () => {});
   const before = p.state();
-  chmodSync(p.filesDir, 0o555); // the planner can read its pictures but not add one
+  const aside = join(p.dataDir, 'files-aside');
+  // After the safety copy, an ordinary file takes the pictures folder's place, so no picture can be added (not even by root).
+  p.hooks.afterCopy = () => { renameSync(p.filesDir, aside); writeFileSync(p.filesDir, 'not a folder'); };
   const r = await p.call('POST', '/api/import', file);
-  chmodSync(p.filesDir, 0o755);
+  rmSync(p.filesDir);
+  renameSync(aside, p.filesDir);
   assert.equal(r.status, 500); assert.equal(r.json.error, PICTURES_NOT_SAVED);
   assert.equal(p.state(), before);
 });
