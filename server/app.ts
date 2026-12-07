@@ -79,8 +79,12 @@ function historyOffset(raw: string | undefined): number | undefined {
   return Number(raw);
 }
 
-/** A build loop sends this every few minutes, so a history line for each one would bury everything else. */
-const NO_HISTORY = /^\/api\/projects\/[^/]+\/loop-usage$/;
+/**
+ * Writes that get no history line. A build loop sends loop-usage every few minutes, so lines for it would bury everything
+ * else. Suggesting relationships saves nothing, but it waits for Claude, and another request's write in that time would
+ * count as its own (total_changes() covers the whole database connection).
+ */
+const NO_HISTORY = /^\/api\/(projects\/[^/]+\/loop-usage|ai\/suggest-links)$/;
 
 /** Plain words for a token's change that the store does not describe itself. */
 function tokenAction(method: string, path: string): string {
@@ -99,7 +103,7 @@ function tokenAction(method: string, path: string): string {
     ['DELETE', /^\/api\/ai\/chat\/[^/]+$/, 'Cleared the Claude assistant chat'],
     ['POST', /^\/api\/comments\/[^/]+\/mark$/, MARK_HISTORY],
   ];
-  return known.find(([m, re]) => m === method && re.test(path))?.[2] ?? `${method} ${path}`;
+  return known.find(([m, re]) => m === method && re.test(path))?.[2] ?? 'Made a change with an access token';
 }
 
 // The request body, which must be a JSON object. Anything else is the caller's mistake (400), not a server fault.
