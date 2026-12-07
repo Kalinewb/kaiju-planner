@@ -2,8 +2,10 @@
 // Each fixture is the SQL of server/db.ts at the named commit, copied here as text: do not edit it to match new
 // code. Each version only added to the one before, so a fixture is put together from the pieces it had.
 // When server/db.ts changes again, add the schema it replaces as a new fixture.
+// The "current schema fingerprint" test enforces that rule: it fails on any schema change until the fingerprint is updated.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -264,6 +266,16 @@ function schemaOf(db: DatabaseSync) {
   }));
   return { objects, tables };
 }
+
+// sha256 of the schema a new install gets today.
+const SCHEMA_FINGERPRINT = '32cc934530191809afc39cc55f71483bc48c3cb4a544a577150c1d0abb03df1d';
+
+test('the current schema fingerprint is the one pinned here', (t) => {
+  const db = openDb(':memory:');
+  t.after(() => db.close());
+  assert.equal(createHash('sha256').update(JSON.stringify(schemaOf(db))).digest('hex'), SCHEMA_FINGERPRINT,
+    'server/db.ts changed, add the schema it replaced as a new fixture above, then update this fingerprint');
+});
 
 for (const f of FIXTURES) {
   test(`${f.commit}: a database ${f.what} upgrades without losing data`, (t) => {
