@@ -231,3 +231,69 @@ test('real terminal: nothing typed appears when the output is not the terminal',
   secretFree(set.stdout + set.stderr, NEW, 'correct');
   assert.ok(auth.check(NEW), 'the new password is accepted');
 });
+
+// --- The commands list and the start-up warning ---
+
+const NO_PASSWORD_WARNING = 'No password is set yet';
+
+/** This computer's environment without any KAIJU_* setting, so none leaks into the program under test. */
+function cleanEnvironment(set: Record<string, string>): NodeJS.ProcessEnv {
+  const own = Object.entries(process.env).filter(([name]) => !name.startsWith('KAIJU_'));
+  return { ...Object.fromEntries(own), ...set };
+}
+
+/** A temporary data folder that nothing has used yet. */
+function freshFolder(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), 'kaiju-password-fresh-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function command(dir: string, args: string[], set: Record<string, string> = {}) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    env: cleanEnvironment({ KAIJU_DATA: dir, ...set }), input: '', encoding: 'utf8', timeout: 20_000,
+  });
+}
+
+for (const [name, args] of [['no argument', []], ['an unknown argument', ['reset-everything']]] as const) {
+  test(`${name} lists the commands and saves no password`, (t) => {
+    const dir = freshFolder(t);
+    // A password is offered, so a command that wrongly saved it would be caught.
+    const listed = command(dir, [...args], { KAIJU_NEW_PASSWORD: NEW });
+    assert.equal(listed.status, 0);
+    assert.equal(listed.stdout, 'Commands: set-password\n');
+    const db = openDb(join(dir, 'kaiju.db'));
+    t.after(() => db.close());
+    assert.equal(new Auth(db).hasPassword(), false);
+  });
+}
+
+// Ends the server once it has said it is listening. Anything it prints in the same step, as the warning is,
+// comes out first, so the output is complete and a missing warning really is missing.
+const QUIT_WHEN_LISTENING = `data:text/javascript,${encodeURIComponent(`
+  const log = console.log;
+  console.log = (...args) => {
+    log(...args);
+    if (String(args[0]).includes('listening on')) setImmediate(() => process.exit(0));
+  };
+`)}`;
+
+/** Starts server/index.ts on this computer only and returns everything it printed while starting. */
+function startUp(dir: string): string {
+  const server = fileURLToPath(new URL('../server/index.ts', import.meta.url));
+  const started = spawnSync(process.execPath, ['--import', QUIT_WHEN_LISTENING, server], {
+    env: cleanEnvironment({ KAIJU_DATA: dir, HOST: '127.0.0.1', PORT: '0', KAIJU_COMMIT: 'test' }),
+    encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL',
+  });
+  const output = started.stdout + started.stderr;
+  assert.equal(started.status, 0, `the server did not start:\n${output}`);
+  assert.match(output, /listening on/);
+  return output;
+}
+
+test('the started server warns that a password is missing only until one is set', (t) => {
+  const dir = freshFolder(t);
+  assert.ok(startUp(dir).includes(NO_PASSWORD_WARNING), 'a fresh data folder gets the warning');
+  assert.equal(command(dir, ['set-password'], { KAIJU_NEW_PASSWORD: NEW }).status, 0);
+  assert.ok(!startUp(dir).includes(NO_PASSWORD_WARNING), 'no warning once a password exists');
+});
