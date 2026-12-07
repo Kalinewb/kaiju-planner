@@ -1,0 +1,194 @@
+// Moving, completing and filtering tasks on the Tasks board. The real screen is drawn by React into just enough of a
+// page and talks to a real server holding its records in memory.
+import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { act, createElement } from 'react';
+import { Outlet, RouterProvider, createMemoryRouter } from 'react-router-dom';
+import ts from 'typescript';
+import { openDb } from '../server/db.ts';
+import { Store } from '../server/store.ts';
+import { Auth, LoginLimiter } from '../server/auth.ts';
+import { createApp } from '../server/app.ts';
+import { TASK_STATUSES } from '../shared/schema.ts';
+import { FakeNode } from './fake-page.ts';
+
+// Node cannot read .tsx itself, so compile it as it is imported.
+registerHooks({
+  load(url, context, nextLoad) {
+    if (!url.endsWith('.tsx')) return nextLoad(url, context);
+    const source = ts.transpileModule(readFileSync(new URL(url), 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023 } }).outputText;
+    return { format: 'module', source, shortCircuit: true };
+  },
+});
+
+// The shared page, plus what this screen also asks of it.
+Object.assign(FakeNode.prototype, { scrollIntoView() {}, contains(this: FakeNode, n: FakeNode) { return n === this || this.all().includes(n); }, querySelector: () => null, querySelectorAll: () => [] });
+const doc: any = new FakeNode(9, '#document', null);
+doc.createElement = doc.createElementNS = (a: string, b?: string) => new FakeNode(1, (typeof b === 'string' ? b : a).toUpperCase(), doc);
+doc.createTextNode = (text: string) => { const n = new FakeNode(3, '#text', doc); n.nodeValue = text; return n; };
+doc.addEventListener = doc.removeEventListener = () => {};
+doc.body = doc.createElement('body');
+Object.assign(globalThis, { document: doc, window: { document: doc, HTMLIFrameElement: class {}, addEventListener() {}, removeEventListener() {} }, IS_REACT_ACT_ENVIRONMENT: true });
+
+const load = async (file: string) => import(file);
+const { Kanban } = await load('../web/src/planning.tsx');
+const { ScopeContext } = await load('../web/src/scope.tsx');
+
+const props = (n: any) => n[Object.keys(n).find((k) => k.startsWith('__reactProps'))!];
+
+/** The Tasks board of a project with two features and three tasks to do, on a real, logged-in server. */
+async function board(t: TestContext) {
+  const store = new Store(openDb(':memory:'));
+  const auth = new Auth(store.db); auth.setPassword('correct horse battery');
+  const app = createApp({ store, auth, trustProxy: true, limiter: new LoginLimiter() });
+  const from = { 'x-forwarded-for': '192.168.1.5' };
+  const login = await app.request('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', ...from }, body: JSON.stringify({ password: 'correct horse battery' }) });
+  const cookie = login.headers.get('set-cookie')!.split(';')[0];
+  // `sent` lists every change the screen asked for; `offline` stops changes reaching the planner.
+  const net = { offline: false, sent: [] as string[] };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if ((init?.method ?? 'GET') !== 'GET') {
+      net.sent.push(`${init!.method} ${url}`);
+      if (net.offline) throw new TypeError('fetch failed');
+    }
+    return app.request(String(url), { ...init, headers: { ...(init?.headers as Record<string, string>), ...from, cookie } });
+  };
+
+  const project = store.create({ kind: 'project', data: { name: 'Garden' } });
+  const make = (kind: string, data: Record<string, string>) => store.create({ kind, project_id: project.id, data });
+  const watering = make('feature', { name: 'Watering' }), planting = make('feature', { name: 'Planting' });
+  const hose = make('task', { name: 'Fix the hose', feature_id: watering.id });
+  const butt = make('task', { name: 'Fill the water butt', feature_id: watering.id });
+  const beans = make('task', { name: 'Sow the beans', feature_id: planting.id });
+
+  const { createRoot } = await import('react-dom/client');
+  const scope = { nodeId: null, includeInside: false, ids: null, base: '', projectBase: '' };
+  const frame = createElement(ScopeContext.Provider, { value: scope }, createElement(Outlet, { context: { project } }));
+  const router = createMemoryRouter([{ element: frame, children: [{ path: '/', element: createElement(Kanban) }] }]);
+  const box = doc.createElement('div');
+  const root = createRoot(box);
+  t.after(async () => { await act(async () => root.unmount()); globalThis.fetch = realFetch; });
+  await act(async () => root.render(createElement(RouterProvider, { router })));
+
+  const all = (): any[] => box.all();
+  const text = () => box.textContent as string;
+  /** Lets the screen work until it shows what is expected. */
+  async function until(what: string, shown: () => boolean) {
+    const end = Date.now() + 5000;
+    while (!shown()) {
+      assert.ok(Date.now() < end, `never saw ${what} on screen: ${text()}`);
+      await act(async () => { await new Promise((done) => setTimeout(done, 5)); });
+    }
+  }
+  const columns = () => all().filter((n) => props(n)?.onDrop);
+  const column = (status: string) => columns().find((n) => n.childNodes[0].childNodes[0].textContent === status)!;
+  const cards = (within: any): any[] => within.all().filter((n: any) => props(n)?.draggable);
+  const title = (card: any) => card.childNodes[0].textContent as string;
+  /** Each column's count and the cards in it, by their titles. */
+  const shown = () => Object.fromEntries(columns().map((c) => [c.childNodes[0].childNodes[0].textContent, { count: Number(c.childNodes[0].childNodes[1].textContent), cards: cards(c).map(title).sort() }]));
+  /** What `shown` should give when these are the only cards. */
+  const expected = (where: Record<string, string[]>) => Object.fromEntries(TASK_STATUSES.map((s) => [s, { count: where[s]?.length ?? 0, cards: [...(where[s] ?? [])].sort() }]));
+  const select = (label: string) => all().find((n) => n.nodeName === 'SELECT' && n.attributes['aria-label'] === label);
+  const choose = async (label: string, value: string) => {
+    assert.ok(select(label), `no list "${label}" on screen: ${text()}`);
+    await act(async () => { props(select(label)).onChange({ target: { value } }); });
+  };
+  const dialog = () => all().find((n) => n.attributes.role === 'dialog');
+  await until('the cards', () => cards(box).length === 3);
+
+  return {
+    net, hose, butt, beans, watering, planting, text, until, shown, expected, choose, dialog,
+    status: (task: { id: string }) => store.get(task.id)!.status,
+    alerts: () => all().filter((n) => n.attributes.role === 'alert').map((n) => n.textContent as string),
+    in: (status: string, name: string) => cards(column(status)).some((c) => title(c) === name),
+    /** Picks up a card and lets go of it over a column. */
+    async drop(name: string, status: string) {
+      const card = cards(box).find((c) => title(c) === name);
+      const carried: Record<string, string> = {};
+      const dataTransfer = { setData: (type: string, v: string) => { carried[type] = v; }, getData: (type: string) => carried[type] ?? '' };
+      await act(async () => { props(card).onDragStart({ dataTransfer }); });
+      await act(async () => { props(column(status)).onDrop({ dataTransfer, preventDefault() {} }); });
+    },
+    async press(name: string) {
+      const button = dialog()?.all().find((n: any) => n.nodeName === 'BUTTON' && n.textContent === name);
+      assert.ok(button, `no button "${name}" in a question: ${text()}`);
+      await act(async () => { props(button).onClick({ preventDefault() {}, stopPropagation() {} }); });
+    },
+  };
+}
+
+const ALL = ['Fix the hose', 'Fill the water butt', 'Sow the beans'];
+
+test("choosing another status in a card's Move list saves it and moves the card", async (t) => {
+  const b = await board(t);
+  const start = b.status(b.hose);
+  assert.deepEqual(b.shown(), b.expected({ [start]: ALL }));
+  await b.choose('Move Fix the hose', 'In progress');
+  await b.until('the card in In progress', () => b.in('In progress', 'Fix the hose'));
+  assert.equal(b.status(b.hose), 'In progress');
+  assert.deepEqual(b.shown(), b.expected({ [start]: ['Fill the water butt', 'Sow the beans'], 'In progress': ['Fix the hose'] }));
+});
+
+test('dropping a card on another column moves it, and on its own column sends nothing', async (t) => {
+  const b = await board(t);
+  const start = b.status(b.hose);
+  await b.drop('Fix the hose', start);
+  assert.deepEqual(b.net.sent, []);
+  await b.drop('Fix the hose', 'In progress');
+  await b.until('the card in In progress', () => b.in('In progress', 'Fix the hose'));
+  assert.equal(b.status(b.hose), 'In progress');
+  // The one request is the real move: letting go over its own column added none.
+  assert.deepEqual(b.net.sent, [`POST /api/entities/${b.hose.id}/status`]);
+  assert.deepEqual(b.shown(), b.expected({ [start]: ['Fill the water butt', 'Sow the beans'], 'In progress': ['Fix the hose'] }));
+});
+
+test('choosing Completed asks first: Cancel changes nothing and Yes completes it', async (t) => {
+  const b = await board(t);
+  const start = b.status(b.hose);
+  const ask = async () => {
+    await b.choose('Move Fix the hose', 'Completed');
+    await b.until('the question', () => !!b.dialog());
+    assert.match(b.dialog().textContent, /Mark task as completed\?/);
+    assert.equal(b.status(b.hose), start);
+  };
+  await ask();
+  await b.press('Cancel');
+  await b.until('the question gone', () => !b.dialog());
+  assert.equal(b.status(b.hose), start);
+  assert.deepEqual(b.shown(), b.expected({ [start]: ALL }));
+
+  await ask();
+  await b.press('Yes, completed');
+  await b.until('the card in Completed', () => b.in('Completed', 'Fix the hose') && !b.dialog());
+  assert.equal(b.status(b.hose), 'Completed');
+  assert.deepEqual(b.shown(), b.expected({ [start]: ['Fill the water butt', 'Sow the beans'], Completed: ['Fix the hose'] }));
+});
+
+test('a move that cannot reach the planner says so and changes nothing', async (t) => {
+  const b = await board(t);
+  const start = b.status(b.hose);
+  b.net.offline = true;
+  await b.choose('Move Fix the hose', 'In progress');
+  await b.until('a message', () => b.alerts().length > 0);
+  assert.deepEqual(b.alerts(), ["Can't reach your planner right now. Check your connection, then try again."]);
+  assert.equal(b.status(b.hose), start);
+  assert.deepEqual(b.shown(), b.expected({ [start]: ALL }));
+});
+
+test('Filter by feature shows only that feature, and All features brings the rest back', async (t) => {
+  const b = await board(t);
+  const start = b.status(b.hose);
+  await b.choose('Filter by feature', b.watering.id);
+  await b.until('Planting hidden', () => !b.in(start, 'Sow the beans'));
+  assert.deepEqual(b.shown(), b.expected({ [start]: ['Fix the hose', 'Fill the water butt'] }));
+  await b.choose('Filter by feature', b.planting.id);
+  await b.until('Planting shown', () => b.in(start, 'Sow the beans'));
+  assert.deepEqual(b.shown(), b.expected({ [start]: ['Sow the beans'] }));
+  await b.choose('Filter by feature', '');
+  await b.until('every card', () => b.in(start, 'Fix the hose'));
+  assert.deepEqual(b.shown(), b.expected({ [start]: ALL }));
+});
