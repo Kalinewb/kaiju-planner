@@ -65,6 +65,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             else if (e.key === 'ArrowUp') { e.preventDefault(); choose(sel - 1); }
             // While newer text is being searched, the rows listed are for earlier text, so Enter waits for the answer.
             else if (done?.text === q.trim() && (e.key === 'Enter' || e.code === 'Enter' || e.key === 'Return') && rows[sel]) go(rows[sel]);
+            // Choosing closes Search, which gives the keyboard back to the Search button before the browser acts on Enter.
+            // Uncancelled, Enter would then press that button and open Search again.
+            if (e.key === 'Enter') e.preventDefault();
           }} />
         <ul ref={list} id={listId} className="max-h-[50vh] overflow-y-auto" role="listbox" aria-label="Search results">
           {rows.map((e, i) => (
