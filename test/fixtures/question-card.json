@@ -1,0 +1,71 @@
+{
+  "waiting": {
+    "entry": {
+      "type": "card",
+      "decision_id": "d1",
+      "title": "Which layout?",
+      "question": "Pick one.\nSecond line",
+      "options": [
+        "Simple chat",
+        "Full form"
+      ],
+      "buttons": true,
+      "state": "waiting",
+      "chosen": "",
+      "at": "2026-12-01T10:00:00.000Z"
+    },
+    "html": "<div class=\"rounded-xl border border-line bg-panel p-4 min-w-0\"><div class=\"mb-1 text-xs font-medium uppercase tracking-wide text-muted\">Question from Claude Code</div><h2 class=\"break-words font-semibold\">Which layout?</h2><div class=\"whitespace-pre-wrap [overflow-wrap:anywhere] mt-1\">Pick one.\nSecond line</div><div class=\"mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap\"><button class=\"inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer border border-line bg-panel hover:bg-sunken min-h-11 w-full sm:w-auto text-left [overflow-wrap:anywhere]\">Simple chat</button><button class=\"inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer border border-line bg-panel hover:bg-sunken min-h-11 w-full sm:w-auto text-left [overflow-wrap:anywhere]\">Full form</button><button class=\"inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer hover:bg-sunken text-muted min-h-11 w-full sm:w-auto\">Or write your answer…</button></div><div class=\"mt-3 flex flex-wrap items-center gap-2\"><a class=\"inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer hover:bg-sunken text-muted pointer-coarse:min-h-11 min-h-11\" href=\"/p/p1/decisions?item=d1\" data-discover=\"true\">Open the full question</a></div><div class=\"mt-1\"><time dateTime=\"2026-12-01T10:00:00.000Z\" class=\"text-xs text-muted\">{DATE}</time></div></div>"
+  },
+  "suggested": {
+    "entry": {
+      "type": "card",
+      "decision_id": "d1",
+      "title": "Which layout?",
+      "question": "Pick one.\nSecond line",
+      "options": [
+        "Simple chat",
+        "Full form"
+      ],
+      "buttons": true,
+      "state": "suggested",
+      "chosen": "Full form",
+      "at": "2026-12-01T10:00:00.000Z"
+    },
+    "html": "<div class=\"rounded-xl border border-line bg-panel p-4 min-w-0\"><div class=\"mb-1 text-xs font-medium uppercase tracking-wide text-muted\">Question from Claude Code</div><h2 class=\"break-words font-semibold\">Which layout?</h2><div class=\"whitespace-pre-wrap [overflow-wrap:anywhere] mt-1\">Pick one.\nSecond line</div><div class=\"mt-2 [overflow-wrap:anywhere]\">Claude suggests: <strong>Full form</strong></div><div class=\"mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap\"><button class=\"inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-accent text-accent-fg hover:opacity-90 min-h-11 w-full sm:w-auto\">Agree</button><button class=\"inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer border border-line bg-panel hover:bg-sunken min-h-11 w-full sm:w-auto text-left [overflow-wrap:anywhere]\">Simple chat</button><button class=\"inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer hover:bg-sunken text-muted min-h-11 w-full sm:w-auto\">Or write your answer…</button></div><div class=\"mt-3 flex flex-wrap items-center gap-2\"><a class=\"inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer hover:bg-sunken text-muted pointer-coarse:min-h-11 min-h-11\" href=\"/p/p1/decisions?item=d1\" data-discover=\"true\">Open the full question</a></div><div class=\"mt-1\"><time dateTime=\"2026-12-01T10:00:00.000Z\" class=\"text-xs text-muted\">{DATE}</time></div></div>"
+  },
+  "answered": {
+    "entry": {
+      "type": "answered",
+      "decision_id": "d1",
+      "title": "Which layout?",
+      "question": "Pick one.\nSecond line",
+      "options": [
+        "Simple chat",
+        "Full form"
+      ],
+      "buttons": true,
+      "state": "answered",
+      "chosen": "Simple chat",
+      "at": "2026-12-01T10:00:00.000Z",
+      "note": "Because phones",
+      "latest": true
+    },
+    "html": "<div class=\"rounded-xl border border-line bg-panel p-4 min-w-0\"><div class=\"mb-1 text-xs font-medium uppercase tracking-wide text-muted\">Question from Claude Code</div><h2 class=\"break-words font-semibold\">Which layout?</h2><div class=\"whitespace-pre-wrap [overflow-wrap:anywhere] mt-1\">Pick one.\nSecond line</div><div class=\"mt-2\"><div class=\"[overflow-wrap:anywhere]\">You chose: <strong>Simple chat</strong></div><time dateTime=\"2026-12-01T10:00:00.000Z\" class=\"text-xs text-muted\">{DATE}</time><div class=\"whitespace-pre-wrap [overflow-wrap:anywhere] mt-1 text-sm\">Because phones</div></div><div class=\"mt-3 flex flex-wrap items-center gap-2\"><button class=\"inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer border border-line bg-panel hover:bg-sunken min-h-11\">Change my answer</button><a class=\"inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer hover:bg-sunken text-muted pointer-coarse:min-h-11 min-h-11\" href=\"/p/p1/decisions?item=d1\" data-discover=\"true\">Open the full question</a></div></div>"
+  },
+  "no buttons": {
+    "entry": {
+      "type": "card",
+      "decision_id": "d1",
+      "title": "Which layout?",
+      "question": "Pick one.\nSecond line",
+      "options": [
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "buttons": false,
+      "state": "waiting",
+      "chosen": "",
+      "at": "2026-12-01T10:00:00.000Z"
+    },
+    "html": "<div class=\"rounded-xl border border-line bg-panel p-4 min-w-0\"><div class=\"mb-1 text-xs font-medium uppercase tracking-wide text-muted\">Question from Claude Code</div><h2 class=\"break-words font-semibold\">Which layout?</h2><div class=\"whitespace-pre-wrap [overflow-wrap:anywhere] mt-1\">Pick one.\nSecond line</div><div class=\"mt-3\"><label class=\"mb-1 block text-sm font-medium\" for=\"write-d1\">Write your answer</label><textarea id=\"write-d1\" class=\"min-h-24 w-full\"></textarea><div class=\"mt-2 flex flex-col gap-2 sm:flex-row\"><button disabled=\"\" class=\"inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-accent text-accent-fg hover:opacity-90 min-h-11 w-full sm:w-auto\">Send my answer</button></div></div><div class=\"mt-3 flex flex-wrap items-center gap-2\"><a class=\"inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer hover:bg-sunken text-muted pointer-coarse:min-h-11 min-h-11\" href=\"/p/p1/decisions?item=d1\" data-discover=\"true\">Open the full question</a></div><div class=\"mt-1\"><time dateTime=\"2026-12-01T10:00:00.000Z\" class=\"text-xs text-muted\">{DATE}</time></div></div>"
+  }
+}

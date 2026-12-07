@@ -25,14 +25,20 @@ function CrashScreen() {
   );
 }
 
-/** React only offers error boundaries as classes. `visit` is different for every move between pages. */
-export class CrashCatcher extends Component<{ visit: string; children: ReactNode }, CrashState> {
+/**
+ * React only offers error boundaries as classes. `visit` is different for every move between pages.
+ * `fallback` replaces the crash screen, for a small extra part that may simply be left out (`null` shows nothing).
+ */
+export class CrashCatcher extends Component<{ visit: string; children: ReactNode; fallback?: ReactNode }, CrashState> {
   state: CrashState = WORKING;
   static getDerivedStateFromError(): CrashState { return CRASHED; }
   componentDidUpdate(previous: { visit: string }, before: CrashState) {
     if (clearsCrash(before, previous.visit, this.props.visit)) this.setState(WORKING);
   }
-  render() { return this.state.crashed ? <CrashScreen /> : this.props.children; }
+  render() {
+    if (!this.state.crashed) return this.props.children;
+    return this.props.fallback === undefined ? <CrashScreen /> : this.props.fallback;
+  }
 }
 
 /** Goes around the whole app, inside the router: a crash shows a plain screen instead of a blank one. */

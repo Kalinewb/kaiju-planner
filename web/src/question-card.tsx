@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { api } from './api.ts';
 import type { ChatEntry } from './api.ts';
 import { announceAttentionChanged } from './attention-events.ts';
+import { CrashCatcher } from './error-screen.tsx';
 import { openUrl } from './item-url.ts';
+import { lazyPage } from './lazy-page.tsx';
 import { toast } from './toast.tsx';
 import { Button, Card, LinkButton, cx, fmtDate, useUnsaved } from './ui.tsx';
 
@@ -42,15 +44,19 @@ function Said({ text, className }: { text: string; className?: string }) {
   return <div className={cx('whitespace-pre-wrap [overflow-wrap:anywhere]', className)}>{text}</div>;
 }
 
-const OPTION_BUTTON = 'min-h-11 w-full sm:w-auto';
+export const OPTION_BUTTON = 'min-h-11 w-full sm:w-auto';
+
+const QuickAsks = lazyPage(() => import('./quick-asks.tsx'), 'QuickAsks', null);
 
 /**
  * One question. `onAnswer` saves the answer and says whether it worked (it defaults to the planner's answer call);
  * `onAnswered` runs after a saved answer, with what was answered, for the page to read its data again. `showOpenLink` is false on the page
- * that is already the full question.
+ * that is already the full question. `quick` adds the ready-made requests to Claude Code under a question that waits;
+ * `onAsked` runs after one was sent.
  */
-export function QuestionCard({ card, pid, busy = false, showOpenLink, onAnswer = saveAnswer, onAnswered }: {
+export function QuestionCard({ card, pid, busy = false, showOpenLink, onAnswer = saveAnswer, onAnswered, quick = false, onAsked }: {
   card: Question; pid: string; busy?: boolean; showOpenLink: boolean; onAnswer?: AnswerFn; onAnswered?: (answer: Answer) => void;
+  quick?: boolean; onAsked?: () => void;
 }) {
   const entry = card;
   const [writing, setWriting] = useState(false);
@@ -113,6 +119,8 @@ export function QuestionCard({ card, pid, busy = false, showOpenLink, onAnswer =
         {showOpenLink && <LinkButton variant="ghost" className="min-h-11" to={openUrl({ id: entry.decision_id, kind: 'decision', project_id: pid, data: {} })}>Open the full question</LinkButton>}
       </div>
       {!answered && <div className="mt-1"><When at={entry.at} /></div>}
+      {/* An extra: if its code cannot be fetched, show nothing rather than the crash screen. */}
+      {quick && !answered && <CrashCatcher visit="" fallback={null}><QuickAsks card={entry} disabled={waiting} onSent={onAsked} /></CrashCatcher>}
     </Card>
   );
 }
