@@ -42,6 +42,8 @@ textarea { resize: vertical; min-height: 84px; }
 @media (pointer: coarse) {
   button, select, summary, nav a, [role="tablist"] > a, input:where(:not([type="checkbox"], [type="radio"])) { min-height: 44px; }
   textarea { min-height: 84px; }
+  /* iOS Safari zooms the page in on a field with text under 16px. Unlayered, so it beats text-xs and text-sm. */
+  input:where(:not([type="checkbox"], [type="radio"])), select, textarea { font-size: 16px; }
   /* Links that are not centred by their own layout. */
   summary, nav a, [role="tablist"] > a { align-content: center; }
   /* A tick box stays small; its label is what you tap. */
@@ -51,6 +53,7 @@ textarea { resize: vertical; min-height: 84px; }
   .tap-link { display: inline-block; align-content: center; min-width: 44px; max-width: 100%; min-height: 44px; overflow-wrap: break-word; }
   /* The design preview is a picture of another app, so it keeps its own sizes. */
   .design-preview :is(button, input, select) { min-height: 0; }
+  .design-preview :is(input, select, textarea) { font-size: revert-layer; }
 }
 /* Suggestions are visibly different from things you wrote or approved */
 .ai-suggestion { border: 1px dashed var(--ai) !important; background: var(--ai-soft) !important; }
