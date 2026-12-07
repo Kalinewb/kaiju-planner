@@ -89,3 +89,12 @@ test('phone menu: has a 44px close button and closes with Escape', () => {
   assert.match(close, /onClick=\{closeMenu\}/);
   assert.match(app, /e\.key === 'Escape'\) closeMenu\(\)/);
 });
+
+test('phone header: Quick add is a 44px button in the top bar', () => {
+  // Whole class names: "max-sm:hidden" on the desktop button must not count as "sm:hidden".
+  const found = header.split('\n').filter((l) => l.includes('aria-label="Quick add an idea, issue or task"') && /[" ]sm:hidden[" ]/.test(l));
+  assert.equal(found.length, 1, 'expected one phone Quick add button in the header');
+  has(found[0], 'h-11', 'w-11', 'shrink-0');
+  assert.match(found[0], /onClick=\{quickAdd\}/);
+  assert.match(found[0], /\{pid && </);
+});

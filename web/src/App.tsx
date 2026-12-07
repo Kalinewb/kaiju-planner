@@ -284,6 +284,7 @@ function Shell() {
           {pid
             ? <Link to={`/p/${pid}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold sm:hidden"><span className="truncate" title={title}>{title}</span></Link>
             : <span className="min-w-0 flex-1 truncate font-semibold sm:hidden" title={title}>{title}</span>}
+          {pid && <Button variant="primary" className="h-11 w-11 shrink-0 sm:hidden" onClick={quickAdd} aria-label="Quick add an idea, issue or task"><span aria-hidden>＋</span></Button>}
           {pid && <Button variant="primary" className="max-sm:hidden" onClick={quickAdd} aria-label="Quick add an idea, issue or task">＋ Quick add</Button>}
           <Button variant="ghost" className="shrink-0 max-sm:h-11 max-sm:w-11" onClick={() => setSearchOpen(true)} aria-label="Search everything">
             <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
