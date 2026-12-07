@@ -363,6 +363,9 @@ export function createApp(o: AppOptions) {
   app.delete('/api/comments/:id', (c) => c.json({ ok: true, trash_id: store.removeComment(c.req.param('id'), c.get('actor')) }));
   app.get('/api/projects/:id/comment-counts', (c) => c.json(store.commentCounts(c.req.param('id'))));
   app.post('/api/entities/:id/approve', (c) => c.json(store.approve(c.req.param('id'))));
+  // Like approving, owner only (or an admin or full token): drafts and manager tokens are refused in server/auth.ts.
+  app.post('/api/entities/:id/turn-down-edit', (c) => c.json(store.turnDownEdit(c.req.param('id'), c.get('actor'))));
+  app.get('/api/entities/:id/turned-down', (c) => c.json(store.turnedDown(c.req.param('id'))));
   app.delete('/api/entities/:id', (c) => {
     const id = c.req.param('id');
     if (c.get('principal') === 'claude') {

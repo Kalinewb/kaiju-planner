@@ -94,7 +94,10 @@ export interface TrashRow { id: string; entity_id: string; kind: string; title: 
 export interface TokenInfo { id: string; name: string; scope: string; created_at: string; last_used: string | null }
 export interface CommentRow { id: string; entity_id: string; author: string; body: string; at: string }
 
-export interface AttentionItem { id: string; kind: string; title: string; status: string; why: string; part_id: string }
+/** `edited`: a draft row that was approved before and edited since. Saying No to it turns down only the edit. */
+export interface AttentionItem { id: string; kind: string; title: string; status: string; why: string; part_id: string; edited?: boolean }
+/** An edit that was turned down: the whole text it had, kept so it can be used again. */
+export interface TurnedDown { id: string; at: string; actor: string; data: Record<string, string> }
 export interface Attention {
   decide: AttentionItem[]; drafts: AttentionItem[]; retest: AttentionItem[]; count: number; issues_open: number;
   /** Only while Chat is on: the questions Chat shows. They are left out of `decide` and `count`. */
@@ -147,6 +150,9 @@ export const api = {
   update: (id: string, b: { data?: Record<string, string>; flags?: Record<string, string | null>; if_updated_at?: string }, silent = false) => req<Entity>('PATCH', `/entities/${id}`, b, silent),
   setStatus: (id: string, status: string, confirmed = false) => req<Entity>('POST', `/entities/${id}/status`, { status, confirmed }),
   approve: (id: string) => req<Entity>('POST', `/entities/${id}/approve`, {}),
+  /** Puts an approved record's text back to its approved version. `turned_down` is the text it had. */
+  turnDownEdit: (id: string) => req<{ entity: Entity; turned_down: Record<string, string> }>('POST', `/entities/${id}/turn-down-edit`, {}),
+  turnedDown: (id: string) => req<TurnedDown[]>('GET', `/entities/${id}/turned-down`),
   remove: (id: string, force = false, reason = '') => req<{ ok: true; trash_id: string }>('DELETE', `/entities/${id}?${new URLSearchParams({ ...(force ? { force: '1' } : {}), ...(reason ? { reason } : {}) })}`),
   trash: (project?: string) => req<TrashRow[]>('GET', `/trash${project ? `?project=${project}` : ''}`),
   restore: (trashId: string) => req<Entity>('POST', `/trash/${trashId}/restore`, {}),

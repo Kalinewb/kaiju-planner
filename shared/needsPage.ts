@@ -77,6 +77,35 @@ export function featureUndo(setStatus: (id: string, status: string, confirmed: b
   return { title: item.title || 'Untitled', run: async () => setStatus(id, status, status === 'Completed') };
 }
 
+/** Where the page of a record shows the edits turned down on it (TurnedDownEdits in web/src/read-view.tsx). */
+export const TURNED_DOWN_HEADING = 'Edits you turned down';
+
+/**
+ * Undo for an edit that was turned down: puts the turned-down text back, as an edit that waits for approval again.
+ * `if_updated_at` makes sure it never writes over a change made after the No.
+ */
+export function editUndo(update: (id: string, b: { data: Record<string, string>; if_updated_at: string }) => unknown, item: { id: string; title: string }, r: { entity: { updated_at: string }; turned_down: Record<string, string> }): Undo {
+  return { title: item.title || 'Untitled', run: async () => update(item.id, { data: r.turned_down, if_updated_at: r.entity.updated_at }) };
+}
+
+/**
+ * What the "Say no to selected" question says will happen, for exactly the items ticked: an edit to something approved
+ * is only turned down; anything never approved is marked Rejected (a feature) or goes to the Trash.
+ */
+export function sayNoWords(items: { kind: string; edited?: boolean }[]): string {
+  const edits = items.filter((d) => d.edited).length;
+  const fresh = items.length - edits;
+  const words: string[] = [];
+  if (edits) {
+    const what = fresh ? `For the ${edits} edited since ${edits === 1 ? 'it was' : 'they were'} approved, only the edit${edits === 1 ? ' is' : 's are'} turned down:`
+      : `Only the edit${edits === 1 ? ' is' : 's are'} turned down:`;
+    words.push(`${what} the approved version comes back, the status stays the same, and the turned-down text is kept on ${edits === 1 ? 'its page' : 'their pages'}.`);
+  }
+  if (fresh) words.push(`${edits ? 'Of the others, features' : 'Features'} are marked Rejected and kept, so you can see later that you said no. Everything else goes to the Trash.`);
+  words.push(fresh ? 'You get an Undo right after, and the Trash can restore it later.' : 'You get an Undo right after.');
+  return words.join(' ');
+}
+
 /** Said after saying no. `titles` are the items that were said no to, not all that were asked. */
 export const saidNoMessage = (titles: string[]) => (titles.length === 1 ? `Said no to "${titles[0]}"` : `Said no to ${titles.length} items`);
 
@@ -87,15 +116,17 @@ const named = (titles: string[]) => {
 
 /**
  * Said when Undo did not bring everything back: which items, and what to do next. `trashed` went to the Trash;
- * `rejected` are features, which are only marked Rejected and so are not in the Trash. Empty when nothing failed.
+ * `rejected` are features, which are only marked Rejected and so are not in the Trash; `edits` had only their edit
+ * turned down, whose text their page keeps. Empty when nothing failed.
  */
-export function undoProblem(trashed: string[], rejected: string[]): string {
-  const all = [...trashed, ...rejected];
+export function undoProblem(trashed: string[], rejected: string[], edits: string[] = []): string {
+  const all = [...trashed, ...rejected, ...edits];
   if (!all.length) return '';
   // Items are named again in a step only when the two kinds need different steps.
   const these = (t: string[]) => (t.length < all.length ? named(t) : t.length === 1 ? 'it' : 'them');
   const steps: string[] = [];
   if (trashed.length) steps.push(`restore ${these(trashed)} from the Trash`);
   if (rejected.length) steps.push(`open ${these(rejected)} in Features and change the status back from Rejected`);
+  if (edits.length) steps.push(`open ${these(edits)} and copy the text back from "${TURNED_DOWN_HEADING}"`);
   return `Could not bring back ${named(all)}. Check your connection, then ${steps.join(', and ')}.`;
 }

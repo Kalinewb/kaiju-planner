@@ -10,6 +10,7 @@ import { StatusControl } from './status.tsx';
 import { saveMessage } from './save-feedback.ts';
 import { toast } from './toast.tsx';
 import { Button, Card, fmtDate, useAsync } from './ui.tsx';
+import { TurnedDownEdits } from './turned-down.tsx';
 
 /** The first field the owner marked as unclear or not decided, in the order the form shows them. */
 export function firstFlagged(entity: Pick<Entity, 'flags'>): { key: string; label: string; count: number } | null {
@@ -78,12 +79,13 @@ export function ReadView({ entity, openIssues, onChanged }: { entity: Entity; op
   );
 }
 
-/** What was approved before, newest first. Shown in the edit page's side card and under History on the read page. */
+/** What was approved before, newest first, then any edits turned down. Shown in the edit page's side card and under History on the read page. */
 export function ApprovedVersions({ entity, revisions }: { entity: Entity; revisions: { id: string; approved_at: string; data: Record<string, string> }[] }) {
   return (
     <>
       {entity.approved ? <p className="text-sm">Current: approved {fmtDate(entity.approved_at)}</p> : <p className="text-sm text-muted">Not approved yet.</p>}
       {revisions.map((r) => <details key={r.id} className="mt-1 text-sm"><summary className="cursor-pointer">Earlier: {fmtDate(r.approved_at)}</summary><pre className="mt-1 whitespace-pre-wrap rounded bg-sunken p-2 text-xs">{Object.entries(r.data).filter(([, v]) => v).map(([k, v]) => `${KINDS.feature.fields.find((x) => x.key === k)?.label ?? k}: ${v}`).join('\n\n')}</pre></details>)}
+      <TurnedDownEdits entity={entity} />
     </>
   );
 }

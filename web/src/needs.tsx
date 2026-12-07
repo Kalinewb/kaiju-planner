@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
-import { DRAFTS_PER_PAGE, allPicked, detailValue, featureUndo, hiddenWarning, pageGroup, runUndos, saidNoMessage, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
+import { DRAFTS_PER_PAGE, allPicked, detailValue, editUndo, featureUndo, hiddenWarning, pageGroup, runUndos, saidNoMessage, sayNoWords, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
 import { ApiError, api } from './api.ts';
 import type { AttentionItem } from './api.ts';
 import type { Undo } from '../../shared/needsPage.ts';
@@ -18,6 +18,12 @@ const KIND_LABEL: Record<string, string> = { project: 'Project definition', part
 // What "✕ No" does, said on the page itself: a hover tooltip never shows on a touch screen.
 const NO_FEATURE = 'Mark it Rejected (kept so you remember). Undo is offered.';
 const NO_OTHER = 'Move it to the Trash. Undo is offered.';
+// For one approved before and edited since: it keeps its approved version and status (server/store.ts turnDownEdit).
+const NO_EDIT = 'Turn down only the edit. The approved version comes back, the status stays the same, and the turned-down text is kept on its page. Undo is offered.';
+const NO_EDIT_SOME = 'If it was edited after you approved it:';
+
+/** How a No is undone: from the Trash, by giving a feature its status back, or by putting a turned-down edit back. */
+type NoUndo = Undo & { how: 'trashed' | 'rejected' | 'edit' };
 
 /** Where a row on Needs you leads: to the record itself. */
 export function needsPath(pid: string, it: Pick<AttentionItem, 'id' | 'kind' | 'part_id'>): string {
@@ -179,15 +185,21 @@ export function NeedsYou() {
     finish(ids, done); setWorking((w) => ({ ...w, approve: false }));
   }
 
-  /** Saying no: a feature is marked Rejected (kept, so you remember you said no); anything else goes to the Trash. Both can be undone. */
-  async function rejectOne(d: AttentionItem): Promise<Undo & { feature: boolean }> {
+  /**
+   * Saying no. To an edit of something approved: only the edit is turned down, so it is never rejected or put in the
+   * Trash. Otherwise a feature is marked Rejected (kept, so you remember you said no) and anything else goes to the Trash.
+   * All can be undone.
+   */
+  async function rejectOne(d: AttentionItem): Promise<NoUndo> {
     const title = d.title || 'Untitled';
-    if (d.kind === 'feature') { await api.setStatus(d.id, 'Rejected'); return { ...featureUndo(api.setStatus, d), feature: true }; }
-    const r = await api.remove(d.id, false, 'Not wanted (from Needs you)'); return { title, feature: false, run: () => api.restore(r.trash_id) };
+    if (d.edited) { const r = await api.turnDownEdit(d.id); return { ...editUndo(api.update, d, r), how: 'edit' }; }
+    if (d.kind === 'feature') { await api.setStatus(d.id, 'Rejected'); return { ...featureUndo(api.setStatus, d), how: 'rejected' }; }
+    const r = await api.remove(d.id, false, 'Not wanted (from Needs you)'); return { title, how: 'trashed', run: () => api.restore(r.trash_id) };
   }
   // The message is a toast because Undo can be pressed after leaving this page.
-  async function undoNo(undos: (Undo & { feature: boolean })[]) {
-    const problem = undoProblem(await runUndos(undos.filter((u) => !u.feature)), await runUndos(undos.filter((u) => u.feature)));
+  async function undoNo(undos: NoUndo[]) {
+    const of = (how: NoUndo['how']) => undos.filter((u) => u.how === how);
+    const problem = undoProblem(await runUndos(of('trashed')), await runUndos(of('rejected')), await runUndos(of('edit')));
     att.reload();
     if (problem) toast(problem, { tone: 'bad', ms: 60_000 });
     else toast(undos.length === 1 ? `Brought back "${undos[0].title}"` : `Brought back ${undos.length} items`);
@@ -199,12 +211,13 @@ export function NeedsYou() {
     if (!start(ids, press)) return;
     setErr(''); setMsg('');
     if (press === 'selected') setWorking((w) => ({ ...w, reject: true }));
-    const undo: (Undo & { feature: boolean })[] = []; const failed: string[] = []; const done: string[] = [];
+    const undo: NoUndo[] = []; const failed: string[] = []; const done: string[] = [];
     for (const d of items) { try { undo.push(await rejectOne(d)); done.push(d.id); } catch (x) { failed.push(`${d.title || 'Untitled'} (${(x as Error).message})`); } }
     finish(ids, done);
     if (press === 'selected') setWorking((w) => ({ ...w, reject: false }));
     setPicked((s) => { const n = new Set(s); for (const d of items) n.delete(d.id); return n; }); att.reload();
-    if (undo.length) toast(saidNoMessage(undo.map((u) => u.title)), { action: { label: 'Undo', run: () => undoNo(undo) } });
+    const said = undo.length === 1 && undo[0].how === 'edit' ? `Turned down the edit to "${undo[0].title}". The approved version is back.` : saidNoMessage(undo.map((u) => u.title));
+    if (undo.length) toast(said, { action: { label: 'Undo', run: () => undoNo(undo) } });
     if (failed.length) setErr('Could not reject: ' + failed.join('; '));
   }
   async function approveOne(d: AttentionItem) {
@@ -220,7 +233,7 @@ export function NeedsYou() {
   return (
     <>
       <PageHeader title="Needs you" help={a.drafts.length > 0
-        ? 'Everything waiting for your call. Approve what is right, say No to what you do not want (features are kept as Rejected, the rest goes to the Trash, both can be undone). Tick several to do them at once. Fixes waiting to be checked are listed last.'
+        ? 'Everything waiting for your call. Approve what is right, say No to what you do not want (features are kept as Rejected, the rest goes to the Trash; for something edited after you approved it, only the edit is turned down). All of it can be undone. Tick several to do them at once. Fixes waiting to be checked are listed last.'
         : 'Everything waiting for your call. Open decisions and questions come first. Fixes waiting to be checked are listed last.'} />
       {msg && <div role="status" className="mb-3 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{msg}</div>}
       {err && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
@@ -253,7 +266,7 @@ export function NeedsYou() {
                   <span className="font-medium">{KIND_LABEL[g.kind]}</span><span className="text-xs text-muted">{g.items.length}</span></label>
                 {g.hidden > 0 && <span className="text-xs text-muted">Showing {g.shown.length}. This box selects only those.</span>}
               </div>
-              {g.kind !== 'project' && <p id={`no-help-${g.kind}`} className="border-b border-line px-4 py-1.5 text-xs text-muted"><span className="font-medium">✕ No:</span> {g.kind === 'feature' ? NO_FEATURE : NO_OTHER}</p>}
+              {g.kind !== 'project' && <p id={`no-help-${g.kind}`} className="border-b border-line px-4 py-1.5 text-xs text-muted"><span className="font-medium">✕ No:</span> {g.items.some((d) => !d.edited) && (g.kind === 'feature' ? NO_FEATURE : NO_OTHER)}{g.items.some((d) => d.edited) && <>{g.items.some((d) => !d.edited) && ` ${NO_EDIT_SOME} `}{NO_EDIT}</>}</p>}
               <ul className="divide-y divide-line">{g.shown.map((d) => (
                 <li key={d.id} className={cx('px-4 py-1.5', picked.has(d.id) && 'bg-accent-soft/50')}>
                   <div className="flex flex-wrap items-center gap-2">
@@ -293,7 +306,7 @@ export function NeedsYou() {
         body={<>{selected.hidden > 0 && <p className="mb-2 font-medium text-fg">{hiddenWarning(selected.hidden)}</p>}Approving means you confirm their text is correct. Only approved text is given to Claude Code as instructions. Decisions without a chosen solution are skipped. You can still edit later; approved versions are kept in the history.</>}
         onConfirm={approve} onCancel={() => setAsk(false)} />}
       {askReject && <Confirm title={`Say no to ${rejectable.items.length} item${rejectable.items.length === 1 ? '' : 's'}?`} confirmLabel={`Yes, say no to ${rejectable.items.length}`}
-        body={<>{rejectable.hidden > 0 && <p className="mb-2 font-medium text-fg">{hiddenWarning(rejectable.hidden)}</p>}Features are marked Rejected and kept, so you can see later that you said no. Everything else goes to the Trash. You get an Undo right after, and the Trash can restore it later.{rejectable.items.length < selected.items.length && ' The project definition is left as it is.'}</>}
+        body={<>{rejectable.hidden > 0 && <p className="mb-2 font-medium text-fg">{hiddenWarning(rejectable.hidden)}</p>}{sayNoWords(rejectable.items)}{rejectable.items.length < selected.items.length && ' The project definition is left as it is.'}</>}
         onConfirm={() => reject(rejectable.items)} onCancel={() => setAskReject(false)} />}
     </>
   );

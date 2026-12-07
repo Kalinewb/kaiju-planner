@@ -10,6 +10,7 @@ import { Comments } from './comments.tsx';
 import { removeWithUndo } from './undo.ts';
 import { toast } from './toast.tsx';
 import { saveMessage } from './save-feedback.ts';
+import { TurnedDownEdits } from './turned-down.tsx';
 
 interface Props {
   entity?: Entity;           // existing record; omit to create
@@ -197,6 +198,8 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
         {extraActions}
         {entity && <Button type="button" variant="danger" className="ml-auto" onClick={() => setAskDelete({ references: [] })}>Delete</Button>}
       </div>
+      {/* A feature lists these with its approved versions (read-view.tsx). */}
+      {entity && kind !== 'feature' && <TurnedDownEdits entity={entity} />}
       {entity && <Comments key={dropped} entityId={entity.id} onTyped={setCommentTyped} />}
 
       {askApprove && entity && <ApproveConfirm label={def.label} onConfirm={approve} onCancel={() => setAskApprove(false)} />}

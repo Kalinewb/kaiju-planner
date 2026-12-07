@@ -79,6 +79,9 @@ export const attribution = new AsyncLocalStorage<Attribution>();
 
 const J = (v: unknown) => JSON.stringify(v);
 
+/** How the history entry of a turned-down edit begins. turnedDown() finds those entries by it. */
+export const TURNED_DOWN = 'Turned down the edit to';
+
 /**
  * What a trash entry holds. `chat` is only there for projects, and not for ones deleted before it was kept.
  * A removed comment (kind "comment") holds just that comment, and a removed relationship (kind "link") just that link.
@@ -414,6 +417,47 @@ export class Store {
       this.log(e.project_id ?? id, id, e.kind, 'approved', `${by} approved ${def.label.toLowerCase()} "${e.title}"`, by, e.approved, e.data);
     });
     return this.get(id);
+  }
+
+  /**
+   * Saying No to an edit of an approved record: its text goes back to the approved version. The status, the approval and
+   * the earlier approved versions stay as they are. The turned-down text is kept in the history entry ("before"), where
+   * turnedDown() finds it again. The text and its history entry are saved together or not at all.
+   */
+  turnDownEdit(id: string, actor = 'You'): { entity: Entity; turned_down: Record<string, string> } {
+    const e = this.get(id);
+    const def = KINDS[e.kind];
+    if (!e.approved) throw new HttpError(409, 'This has never been approved, so there is no approved version to go back to. Nothing was changed.');
+    const approved = e.approved;
+    const changed = Object.keys({ ...e.data, ...approved }).filter((k) => (e.data[k] ?? '') !== (approved[k] ?? ''));
+    if (!changed.length) throw new HttpError(409, 'Nothing was changed since it was approved, so there is no edit to turn down.');
+    const data = { ...approved };
+    const keptEdit = 'The approved version points to something that is no longer in this project, so the edit was kept. Open it, choose again, then approve or edit it.';
+    try {
+      this.checkRefs(e.project_id, e.kind, data);
+      if (e.kind === 'shot') this.checkFile(data);
+    } catch (err) { if (err instanceof HttpError) throw new HttpError(409, keptEdit); throw err; }
+    if (e.kind === 'part' && data.parent_id && data.parent_id !== e.data.parent_id && this.wouldLoop(e.id, data.parent_id))
+      throw new HttpError(409, 'The approved version puts this component inside something it now contains, so the edit was kept. Move it first, then try again.');
+    const title = data[def.titleField] ?? '';
+    const last = Date.parse(e.updated_at);
+    const at = new Date(Math.max(Date.now(), Number.isFinite(last) ? last + 1 : 0)).toISOString();
+    const labels = changed.map((k) => def.fields.find((f) => f.key === k)?.label ?? k).join(', ');
+    this.atomic(() => {
+      this.db.prepare('UPDATE entities SET data=?, title=?, updated_at=? WHERE id=?').run(J(data), title, at, id);
+      const rechosen = def.fields.filter((f) => f.type === 'ref' && (e.data[f.key] ?? '') !== (data[f.key] ?? '')).map((f) => f.key);
+      if (rechosen.length) this.stopWaiting(e.project_id!, id, rechosen);
+      this.log(e.project_id ?? id, id, e.kind, 'edited', `${TURNED_DOWN} ${def.label.toLowerCase()} "${title || 'Untitled'}": ${labels}. The approved version is back, and the turned-down text is kept on its page.`, actor, e.data, data);
+    });
+    return { entity: this.get(id), turned_down: e.data };
+  }
+
+  /** The edits turned down with turnDownEdit, newest first: when, by whom, and the whole text that was turned down. */
+  turnedDown(id: string): { id: string; at: string; actor: string; data: Record<string, string> }[] {
+    this.get(id);
+    const rows = this.db.prepare("SELECT id, at, actor, before FROM history WHERE entity_id = ? AND action = 'edited' AND substr(summary, 1, ?) = ? AND before IS NOT NULL ORDER BY at DESC, rowid DESC")
+      .all(id, TURNED_DOWN.length, TURNED_DOWN) as { id: string; at: string; actor: string; before: string }[];
+    return rows.map((r) => ({ id: r.id, at: r.at, actor: r.actor, data: JSON.parse(r.before) }));
   }
 
   revisions(id: string) {
@@ -788,7 +832,8 @@ export class Store {
       if (!def.approvable) continue;
       if (e.kind === 'feature' && e.status === 'Rejected') continue;
       const dirty = !!e.approved && Object.keys({ ...e.data, ...e.approved }).some((k) => (e.data[k] ?? '') !== (e.approved![k] ?? ''));
-      if (!e.approved || dirty) drafts.push(attentionRow(e, e.approved ? 'Edited since it was approved' : 'Not approved yet', { has_text: !!e.title.trim() }));
+      // `edited`: saying No to it turns down only the edit (turnDownEdit); it is not rejected or deleted.
+      if (!e.approved || dirty) drafts.push(attentionRow(e, e.approved ? 'Edited since it was approved' : 'Not approved yet', { has_text: !!e.title.trim(), edited: !!e.approved }));
     }
     const dec = new Set(asked.map((d) => d.id));
     const shown = drafts.filter((d) => !(d.kind === 'decision' && dec.has(d.id)));
