@@ -10,7 +10,7 @@ import { EntityEditor } from './EntityEditor.tsx';
 import { DecisionPanel, decisionMode } from './read-decision.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
-import { ConnectClaude } from './connect-claude.tsx';
+import { ConnectClaude, TOKEN_LEVELS } from './connect-claude.tsx';
 import { InstallCard } from './install-card.tsx';
 import { HistoryList } from './history-list.tsx';
 import { useLinkedItem } from './linked-item.ts';
@@ -94,7 +94,7 @@ export function HistoryPage() {
 
 function TokenSettings() {
   const t = useAsync(() => api.tokens(), []);
-  const [name, setName] = useState('Claude Code'); const [scope, setScope] = useState('drafts'); const [fresh, setFresh] = useState<{ id: string; token: string } | null>(null); const [err, setErr] = useState('');
+  const [name, setName] = useState('Claude Code'); const [scope, setScope] = useState('drafts'); const [fresh, setFresh] = useState<{ id: string; token: string; name: string; scope: string } | null>(null); const [err, setErr] = useState('');
   const [understood, setUnderstood] = useState(false);
   const strong = scope === 'admin' || scope === 'full';
   const [revoking, setRevoking] = useState<TokenInfo | null>(null);
@@ -109,13 +109,10 @@ function TokenSettings() {
   return (
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Claude Code access (import and manage from your computer)</h2>
       <p className="mb-3 text-sm text-muted">Lets Claude Code on your computer read your projects and <strong>add drafts</strong>, for example to import projects you already have. A drafts-only token cannot change statuses, comment or delete; a manager token can. Only an admin or full token can approve or change settings, and you should rarely need one. Everything it adds is unapproved and labelled as written by Claude. It never overwrites text you wrote. To connect, create a token: you get one command to paste on the computer with Claude Code.</p>
-      <form className="mb-3 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); setErr(''); try { const r = await api.createToken(name, scope); setFresh(r); setUnderstood(false); t.reload(); } catch (x) { setErr((x as Error).message); } }}>
+      <form className="mb-3 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); setErr(''); try { const r = await api.createToken(name, scope); setFresh({ ...r, name: name.trim().slice(0, 60) }); setUnderstood(false); t.reload(); } catch (x) { setErr((x as Error).message); } }}>
         <input aria-label="Token name" className="max-w-xs" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Laptop" />
         <select aria-label="What this token may do" className="max-w-sm" value={scope} onChange={(e) => { setScope(e.target.value); setUnderstood(false); }}>
-          <option value="drafts">Read and add drafts only</option>
-          <option value="manager">Also change statuses, comment and delete</option>
-          <option value="admin">Admin: almost everything you can do</option>
-          <option value="full">Full: everything, including password and tokens</option>
+          {TOKEN_LEVELS.map((l) => <option key={l.scope} value={l.scope}>{l.label}</option>)}
         </select>
         <Button variant="primary" disabled={!name.trim() || (strong && !understood)}>Create token</Button>
       </form>
@@ -129,7 +126,7 @@ function TokenSettings() {
           <label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} /> I understand and I trust the tool I am giving this to</label>
         </div>)}
       {err && <div ref={alert} role="alert" className="mb-2 break-words text-bad">{err}</div>}
-      {fresh && <ConnectClaude key={fresh.id} tokenId={fresh.id} token={fresh.token} onConnected={t.reload} onDone={() => setFresh(null)} />}
+      {fresh && <ConnectClaude key={fresh.id} tokenId={fresh.id} token={fresh.token} name={fresh.name} scope={fresh.scope} onConnected={t.reload} onDone={() => setFresh(null)} />}
       {t.data && t.data.length > 0 && (
         <ul className="divide-y divide-line text-sm">{t.data.map((x) => (
           <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><strong>{x.name}</strong> <span className={x.scope === 'admin' || x.scope === 'full' ? 'rounded bg-bad-soft px-1.5 text-xs text-bad' : x.scope === 'manager' ? 'rounded bg-warn-soft px-1.5 text-xs text-warn' : 'rounded bg-sunken px-1.5 text-xs text-muted'}>{x.scope === 'full' ? 'full: everything, including password and tokens' : x.scope === 'admin' ? 'admin: can approve, change settings and delete projects' : x.scope === 'manager' ? 'can change status, comment and delete' : 'drafts only'}</span> <span className="text-muted">created {fmtDate(x.created_at)} · {x.last_used ? `last used ${fmtDate(x.last_used)}` : 'never used'}</span></span>

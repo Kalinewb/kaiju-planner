@@ -11,8 +11,15 @@ const SHELLS: { id: Shell; label: string; app: string }[] = [
   { id: 'powershell', label: 'Windows', app: 'PowerShell (not Command Prompt)' },
 ];
 const CHECK_EVERY_MS = 3000;
+/** What each power level is called: in the list where you choose it, and on the box of the token made with it. */
+export const TOKEN_LEVELS = [
+  { scope: 'drafts', label: 'Read and add drafts only' },
+  { scope: 'manager', label: 'Also change statuses, comment and delete' },
+  { scope: 'admin', label: 'Admin: almost everything you can do' },
+  { scope: 'full', label: 'Full: everything, including password and tokens' },
+];
 
-export function ConnectClaude({ tokenId, token, onConnected, onDone }: { tokenId: string; token: string; onConnected: () => void; onDone: () => void }) {
+export function ConnectClaude({ tokenId, token, name, scope, onConnected, onDone }: { tokenId: string; token: string; name: string; scope: string; onConnected: () => void; onDone: () => void }) {
   const [shell, setShell] = useState<Shell>(() => guessShell(navigator.userAgent));
   const [connected, setConnected] = useState(false);
   const [checkError, setCheckError] = useState('');
@@ -42,8 +49,9 @@ export function ConnectClaude({ tokenId, token, onConnected, onDone }: { tokenId
   }, [tokenId]); // one watch per token
 
   return (
-    <div ref={box} tabIndex={-1} role="group" aria-labelledby="connect-new-token" className="mb-3 scroll-mt-16 rounded-lg bg-warn-soft p-3 text-sm">
+    <div ref={box} tabIndex={-1} role="group" aria-labelledby="connect-new-token" aria-describedby="connect-token-for" className="mb-3 scroll-mt-16 rounded-lg bg-warn-soft p-3 text-sm">
       <p id="connect-new-token" className="mb-2 text-warn"><strong>Copy this now. It is shown only once</strong> and cannot be read back later.</p>
+      <p id="connect-token-for" className="mb-2 break-words">This command is for your new token <strong>“{name}”</strong>, with the level <strong>“{TOKEN_LEVELS.find((l) => l.scope === scope)?.label}”</strong>.</p>
       <fieldset className="mb-1 flex flex-wrap items-center gap-x-4">
         <legend className="font-medium">Which computer has Claude Code?</legend>
         {SHELLS.map((s) => (
