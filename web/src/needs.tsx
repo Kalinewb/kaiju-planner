@@ -272,9 +272,10 @@ export function NeedsYou() {
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="-my-1 -ml-2 flex cursor-pointer items-center self-stretch rounded-lg px-2 hover:bg-sunken" title="Select">
                       <input id={`pick-${d.id}`} type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={`Select ${d.title}`} checked={picked.has(d.id)} onChange={() => toggle(d.id)} /></label>
-                    <button className="min-w-0 flex-1 text-left" onClick={() => expand(d.id)} aria-expanded={open.has(d.id)}>
+                    {/* On a phone the name takes the whole row beside the tick box (44px on touch), so the badge and buttons wrap below it. */}
+                    <button className="min-w-[calc(100%-max(2.75rem,44px))] flex-1 break-words text-left sm:min-w-0" onClick={() => expand(d.id)} aria-expanded={open.has(d.id)}>
                       <span className="font-medium">{d.title || 'Untitled'}</span>
-                      <span className="ml-2 text-xs text-muted">{where(d.part_id) || ''}{where(d.part_id) ? ' · ' : ''}{d.why}</span>
+                      <span className="block text-xs text-muted sm:ml-2 sm:inline">{where(d.part_id) || ''}{where(d.part_id) ? ' · ' : ''}{d.why}</span>
                     </button>
                     <StatusBadge status={d.status} />
                     <Button className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => approveOne(d)} aria-label={busy.get(d.id) === 'approve' ? `Approving… ${d.title}` : `Approve ${d.title}`}>{busy.get(d.id) === 'approve' ? 'Approving…' : '✓ Approve'}</Button>

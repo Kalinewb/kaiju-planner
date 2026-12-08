@@ -1,4 +1,5 @@
 // On a phone the search and filters on "Needs you" must never make the page wider than the screen.
+// A draft's name also gets a row of its own there.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -45,4 +46,20 @@ test('needs phone: the box around the filters can shrink to the screen', () => {
 
 test('needs phone: the open list still shows each whole path', () => {
   assert.ok(lines[component].includes('<option key={o.id} value={o.id}>{o.label}</option>'));
+});
+
+const name = at('onClick={() => expand(d.id)}');
+
+test('needs phone: a draft name takes the whole row, so the badge and buttons go below it', () => {
+  const used = classes(name);
+  // The row wraps, and the name is as wide as the row less the tick box, so nothing else fits beside it.
+  assert.ok(lines.slice(0, name).findLast((l) => l.includes('<div'))!.includes('flex flex-wrap'));
+  for (const c of ['min-w-[calc(100%-max(2.75rem,44px))]', 'flex-1', 'break-words']) assert.ok(used.includes(c), `missing ${c}`);
+  // The component and reason go under the name instead of squeezing beside it.
+  for (const c of ['block', 'sm:inline', 'sm:ml-2']) assert.ok(classes(name + 2).includes(c), `missing ${c}`);
+  assert.ok(!classes(name + 2).includes('ml-2'));
+});
+
+test('needs phone: from 640px a draft stays on one line', () => {
+  assert.ok(classes(name).includes('sm:min-w-0'));
 });
