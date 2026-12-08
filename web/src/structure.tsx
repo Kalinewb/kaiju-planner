@@ -225,7 +225,7 @@ function MapView({ parts, features, links, base }: { parts: Entity[]; features: 
     <>
       <div className="mb-2 flex items-center gap-3 text-sm">
         <label className="flex items-center gap-1.5"><input type="checkbox" className="!w-auto" checked={showDeps} onChange={(e) => setShowDeps(e.target.checked)} /> Show relationships between components</label>
-        <span className="text-xs text-muted">Solid = confirmed by you, dashed = possible.</span>
+        <span className="text-xs text-muted">Solid = confirmed, dashed = possible.</span>
       </div>
       <div className="overflow-auto rounded-xl border border-line bg-panel p-3">
         <svg width={W} height={H} role="img" aria-label="Map of components" style={{ minWidth: W }}>

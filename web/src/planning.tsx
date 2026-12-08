@@ -202,6 +202,7 @@ export function Dependencies() {
   const part = tf ? (parts.data ?? []).find((p) => p.id === tf.data.part_id) : undefined;
   const samePart = tf && part ? F.filter((f) => f.id !== tf.id && f.data.part_id === part.id) : [];
   const unrelated = samePart.filter((f) => !mine.some((l) => l.from_id === f.id || l.to_id === f.id));
+  const claudeNote = <span className="inline-block rounded bg-ai-soft px-1.5 py-0.5 text-xs text-ai">Made by Claude. Check it.</span>;
   async function confirmRelation(id: string) {
     setErr('');
     try { await api.confirmLink(id); } catch { setErr('Could not confirm it. Check your connection and try again.'); }
@@ -216,7 +217,7 @@ export function Dependencies() {
   if (!links.data || !feats.data || !parts.data || !tasks.data || !decisions.data) return <LoadState error={links.error ?? feats.error ?? parts.error ?? tasks.error ?? decisions.error} onRetry={() => { for (const x of [links, feats, parts, tasks, decisions]) x.reload(); }} />;
   return (
     <>
-      <PageHeader title="Dependencies & Impact" help="How features relate to each other. Only relationships you confirm count as facts." />
+      <PageHeader title="Dependencies and impact" help="How features relate to each other. Only relationships you confirm count as facts." />
       <Explain term="a dependency">If feature A <em>needs</em> feature B, then B should exist (or at least be designed) before A is built. For example: sending a notification needs to know who the user is.</Explain>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -236,7 +237,7 @@ export function Dependencies() {
           <select aria-label="Feature to check" value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Choose a feature…</option>{F.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select>
           {tf && (
             <div className="mt-3 space-y-3 text-sm">
-              <div><div className="font-medium">Known (confirmed by you)</div>{mine.filter((l) => l.confirmed).map((l) => <div key={l.id}>{sentence(l)}. A change here <em>may</em> affect "{others(l)?.title}".</div>)}{!mine.some((l) => l.confirmed) && <div className="text-muted">None recorded.</div>}</div>
+              <div><div className="font-medium">Known (confirmed)</div>{mine.filter((l) => l.confirmed).map((l) => <div key={l.id}>{sentence(l)}. A change here <em>may</em> affect "{others(l)?.title}". {l.made_by_claude && claudeNote}</div>)}{!mine.some((l) => l.confirmed) && <div className="text-muted">None recorded.</div>}</div>
               <div><div className="font-medium">Possible (not confirmed)</div>{mine.filter((l) => !l.confirmed).map((l) => <div key={l.id}>{sentence(l)}</div>)}{!mine.some((l) => !l.confirmed) && <div className="text-muted">None.</div>}</div>
               <div><div className="font-medium">Component</div>{part ? <div>{part.title}{unrelated.length ? `. Other features in this component with no recorded link: ${unrelated.map((f) => f.title).join(', ')}. They may or may not be affected. That is worth a look.` : '.'}</div> : <div className="text-muted">No component set for this feature.</div>}</div>
               <div><div className="font-medium">Tasks</div>{(tasks.data ?? []).filter((t) => t.data.feature_id === tf.id).map((t) => <div key={t.id}>{t.title} ({t.status})</div>)}{!(tasks.data ?? []).some((t) => t.data.feature_id === tf.id) && <div className="text-muted">None.</div>}</div>
@@ -273,7 +274,7 @@ export function Dependencies() {
             <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className={cx(!l.confirmed && 'italic text-muted')}>{sentence(l)}</span>
               <span className="flex flex-wrap items-center gap-2"><span className={cx('rounded px-1.5 py-0.5 text-xs', l.confirmed ? 'bg-ok-soft text-ok' : l.source === 'ai' ? 'bg-ai-soft text-ai' : 'bg-warn-soft text-warn')}>{l.confirmed ? 'Confirmed' : l.source === 'ai' ? 'AI suggestion' : 'Possible'}</span>
-                {l.confirmed && l.made_by_claude && <span className="rounded bg-ai-soft px-1.5 py-0.5 text-xs text-ai">Made by Claude. Check it.</span>}
+                {l.confirmed && l.made_by_claude && claudeNote}
                 {!l.confirmed && <Button onClick={() => confirmRelation(l.id)}>Confirm</Button>}
                 <Button variant="ghost" onClick={() => removeRelation(l.id)}>Remove</Button></span>
             </li>))}</ul>)}
