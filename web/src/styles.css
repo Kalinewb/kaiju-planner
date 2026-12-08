@@ -35,7 +35,7 @@
 html, body, #root { height: 100%; }
 body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: 14.5px; line-height: 1.5; }
 input, textarea, select { background: var(--panel); border: 1px solid var(--field); border-radius: 8px; padding: 7px 10px; width: 100%; color: var(--fg); }
-input:focus, textarea:focus, select:focus, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus, textarea:focus, select:focus, button:focus-visible, a:focus-visible, pre:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 textarea { resize: vertical; min-height: 84px; }
 /* Touch screens: every control is at least finger sized. Mouse and trackpad keep the compact layout.
    Keep selector specificity low, so the .design-preview reset at the end wins. */

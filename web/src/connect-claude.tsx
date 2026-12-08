@@ -61,9 +61,11 @@ export function ConnectClaude({ tokenId, token, name, scope, onConnected, onDone
       </fieldset>
       <p className="mb-2">On that computer, open <strong>{SHELLS.find((s) => s.id === shell)!.app}</strong>, paste this command and press Enter. It needs Claude Code and <strong>Node.js {NODE_NEEDED} or newer</strong> (from nodejs.org). It saves one small file from this planner in a <code>.kaiju-planner</code> folder in your home folder and connects Claude Code to it, replacing an earlier connection made this way.</p>
       {sendsUnencrypted(location.protocol, location.hostname) && <p className="mb-2 text-warn">This page uses plain http, so your token travels unencrypted: use https if you reach your planner over the internet.</p>}
-      <pre className="select-all overflow-x-auto whitespace-pre-wrap break-all rounded bg-panel p-2 text-xs">{cmd}</pre>
+      {/* Above the command, and the command box is short, so a phone shows the button without scrolling past it. */}
+      <CopyButton key={shell} className="mb-2 min-h-11" load={() => cmd}>Copy command</CopyButton>
+      {/* It scrolls, so it takes the keyboard: arrow keys then reach the rest of the command. */}
+      <pre tabIndex={0} role="group" aria-label="The command to paste" className="max-h-32 select-all overflow-y-auto whitespace-pre-wrap break-all rounded bg-panel p-2 text-xs">{cmd}</pre>
       <div className="mt-2 flex flex-wrap gap-2">
-        <CopyButton key={shell} className="min-h-11" load={() => cmd}>Copy command</CopyButton>
         <Button className="min-h-11" variant="ghost" onClick={onDone}>{connected ? 'Done' : 'I have saved it'}</Button>
       </div>
       <div role="status" className="mt-3 rounded bg-panel p-2">

@@ -313,7 +313,7 @@ Claude Code can read your planner and add **drafts** to it, so you can bring in 
 On the computer that has Claude Code you need **Node.js 24 or newer** ([nodejs.org](https://nodejs.org)).
 
 1. In the planner: **Settings → Claude Code access → Create token**. The page then moves to the new command, under **Copy this now**, which says the name and power level of the token it is for (changing the list afterwards does not change that command); from there, Tab goes on to the choices and buttons.
-2. Choose **macOS or Linux** or **Windows**, press **Copy command**, paste it into Terminal (or PowerShell on Windows) and press Enter. The command is shown only once.
+2. Choose **macOS or Linux** or **Windows**, press **Copy command** (just above the command; the command sits in a short box that you can scroll to read it all), paste it into Terminal (or PowerShell on Windows) and press Enter. The command is shown only once.
 3. Wait for the planner to say **Connected**. Then ask Claude Code, for example: *"Read the notes and code in this folder and import this project into my planner. Do a dry run first."*
 
 **What the command does:** it downloads one file from your planner (`/mcp/server.ts`, program code only, no data and no secrets) to `.kaiju-planner/server.mts` in your home folder (it replaces an earlier copy only after checking that the whole file arrived and really is the connector), registers it with Claude Code for all your folders under the name `kaiju-planner` (replacing an earlier one made this way), and starts it once so the planner can see it works. The token is not part of the download address; it is stored by Claude Code.
