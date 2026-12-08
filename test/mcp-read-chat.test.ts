@@ -1,7 +1,6 @@
 // kaiju_read_chat: one read-only call that gives Claude Code the owner's answers and messages as plain lines.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { openDb } from '../server/db.ts';
@@ -9,6 +8,7 @@ import { Store } from '../server/store.ts';
 import { Auth, ApiTokens } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { setS } from '../server/settings.ts';
+import { mcpClient } from './mcp-client.ts';
 
 async function connector(t: test.TestContext, scope = 'drafts') {
   const db = openDb(':memory:'); const store = new Store(db); const auth = new Auth(db); auth.setPassword('correct horse battery');
@@ -16,17 +16,8 @@ async function connector(t: test.TestContext, scope = 'drafts') {
   const server = serve({ fetch: createApp({ store, auth }).fetch, port: 0, hostname: '127.0.0.1' });
   await new Promise((r) => server.once('listening', r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const child = spawn('node', ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, KAIJU_URL: url, KAIJU_TOKEN: token, KAIJU_CHECK: '' } });
-  t.after(() => { child.kill(); server.close(); });
-  const lines: any[] = []; let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  let next = 1;
-  const rpc = async (method: string, params?: unknown) => {
-    const id = next++;
-    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-    for (let n = 0; n < 200; n++) { const m = lines.find((x) => x.id === id); if (m) return m; await new Promise((r) => setTimeout(r, 25)); }
-    throw new Error('no reply to ' + method);
-  };
+  const { call: rpc, kill } = mcpClient({ KAIJU_URL: url, KAIJU_TOKEN: token, KAIJU_CHECK: '' });
+  t.after(() => { kill(); server.close(); });
   const tool = async (name: string, args: unknown) => { const r = await rpc('tools/call', { name, arguments: args }); return { err: !!r.result.isError, text: r.result.content[0].text as string }; };
   const pid = store.create({ kind: 'project', data: { name: 'P' } }).id;
   return { db, store, pid, rpc, tool };

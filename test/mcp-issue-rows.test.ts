@@ -2,7 +2,6 @@
 // project, and the record kaiju_add_item makes when no status is given. Rows are checked key by key, so new keys are fine.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -12,6 +11,7 @@ import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, ApiTokens, type TokenScope } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
+import { mcpClient } from './mcp-client.ts';
 
 /** An in-process planner with one empty project, and a connector for it that has its own empty home folder. */
 async function planner(t: test.TestContext, scope: TokenScope) {
@@ -22,20 +22,12 @@ async function planner(t: test.TestContext, scope: TokenScope) {
   t.after(() => { server.close(); });
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const home = mkdtempSync(join(tmpdir(), 'kaiju-mcp-rows-'));
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, HOME: home, USERPROFILE: home, KAIJU_CHECK: '', KAIJU_URL: url, KAIJU_TOKEN: token } });
-  t.after(() => { child.kill(); rmSync(home, { recursive: true, force: true }); });
-  const lines: any[] = []; let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  let n = 0;
+  const { call, kill } = mcpClient({ HOME: home, USERPROFILE: home, KAIJU_CHECK: '', KAIJU_URL: url, KAIJU_TOKEN: token });
+  t.after(() => { kill(); rmSync(home, { recursive: true, force: true }); });
   /** Calls a tool, fails the test if it is refused, and returns its reply. */
   const tool = async (name: string, args: unknown) => {
-    const id = ++n; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) + '\n');
-    for (let k = 0; k < 200; k++) {
-      const m = lines.find((x) => x.id === id);
-      if (m) { assert.ok(!m.result.isError, m.result.content[0].text); return JSON.parse(m.result.content[0].text); }
-      await new Promise((r) => setTimeout(r, 25));
-    }
-    throw new Error('no reply to ' + name);
+    const m = await call('tools/call', { name, arguments: args });
+    assert.ok(!m.result.isError, m.result.content[0].text); return JSON.parse(m.result.content[0].text);
   };
   const pid = store.create({ kind: 'project', data: { name: 'P' } }).id;
   return { store, pid, tool };

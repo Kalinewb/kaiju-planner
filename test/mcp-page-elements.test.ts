@@ -2,7 +2,6 @@
 // without reading source files; the old parts of the answer stay, and an older planner without the list still answers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,20 +13,13 @@ import { Store } from '../server/store.ts';
 import { Auth, ApiTokens } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { ELEMENTS, parseElements } from '../shared/uikit.ts';
+import { mcpClient } from './mcp-client.ts';
 
 function connector(t: test.TestContext, env: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), 'kaiju-elements-home-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, KAIJU_CHECK: '', HOME: dir, USERPROFILE: dir, ...env } });
-  t.after(() => { child.kill(); });
-  const lines: any[] = []; let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  let n = 0;
-  const rpc = async (method: string, params?: unknown) => {
-    const id = ++n; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-    for (let k = 0; k < 200; k++) { const m = lines.find((x) => x.id === id); if (m) return m; await new Promise((r) => setTimeout(r, 25)); }
-    throw new Error('no reply to ' + method);
-  };
+  const { call: rpc, kill } = mcpClient({ KAIJU_CHECK: '', HOME: dir, USERPROFILE: dir, ...env });
+  t.after(() => { kill(); });
   const tool = async (name: string, args: unknown = {}) => { const r = await rpc('tools/call', { name, arguments: args }); assert.ok(!r.result.isError, r.result.content[0].text); return JSON.parse(r.result.content[0].text); };
   return { rpc, tool };
 }

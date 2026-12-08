@@ -1,13 +1,13 @@
 // kaiju_get_project: has_unapproved_edits agrees with the planner's own rule (hasUnapprovedChanges).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, ApiTokens, TOKEN_SCOPES } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
+import { mcpClient } from './mcp-client.ts';
 
 /** A planner that notes every request it gets, and a way to start a connector against it with any token. */
 async function planner(t: test.TestContext) {
@@ -20,16 +20,8 @@ async function planner(t: test.TestContext) {
   t.after(() => { server.close(); });
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const connect = (token: string) => {
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, KAIJU_CHECK: '', KAIJU_URL: url, KAIJU_TOKEN: token } });
-    t.after(() => { child.kill(); });
-    const lines: any[] = []; let buf = '';
-    child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-    let n = 0;
-    const rpc = async (method: string, params?: unknown) => {
-      const id = ++n; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-      for (let k = 0; k < 200; k++) { const m = lines.find((x) => x.id === id); if (m) return m; await new Promise((r) => setTimeout(r, 25)); }
-      throw new Error('no reply to ' + method);
-    };
+    const { call: rpc, kill } = mcpClient({ KAIJU_CHECK: '', KAIJU_URL: url, KAIJU_TOKEN: token });
+    t.after(() => { kill(); });
     const tool = async (name: string, args: unknown) => {
       const r = await rpc('tools/call', { name, arguments: args });
       return { err: !!r.result.isError, text: r.result.content[0].text as string };

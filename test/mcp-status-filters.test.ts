@@ -2,7 +2,6 @@
 // Each check reads what the planner stored, or exactly which issues came back, not only that the call did not err.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -13,6 +12,7 @@ import { Store } from '../server/store.ts';
 import { Auth, ApiTokens } from '../server/auth.ts';
 import type { TokenScope } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
+import { mcpClient } from './mcp-client.ts';
 
 /** A planner in this process, and a way to start a connector against it with a token of any power level. */
 async function planner(t: test.TestContext) {
@@ -25,19 +25,11 @@ async function planner(t: test.TestContext) {
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const connect = (scope: TokenScope) => {
     const { token } = tokens.create(`${scope} agent`, scope);
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, HOME: home, USERPROFILE: home, KAIJU_CHECK: '', KAIJU_URL: url, KAIJU_TOKEN: token } });
-    t.after(() => { child.kill(); });
-    const lines: any[] = []; let buf = '';
-    child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-    let n = 0;
+    const { call, kill } = mcpClient({ HOME: home, USERPROFILE: home, KAIJU_CHECK: '', KAIJU_URL: url, KAIJU_TOKEN: token });
+    t.after(() => { kill(); });
     const tool = async (name: string, args: unknown) => {
-      const id = ++n; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) + '\n');
-      for (let k = 0; k < 200; k++) {
-        const m = lines.find((x) => x.id === id);
-        if (m) return { err: !!m.result.isError, text: m.result.content[0].text as string };
-        await new Promise((r) => setTimeout(r, 25));
-      }
-      throw new Error('no reply to ' + name);
+      const m = await call('tools/call', { name, arguments: args });
+      return { err: !!m.result.isError, text: m.result.content[0].text as string };
     };
     /** The answer of a call that must succeed. */
     const ok = async (name: string, args: unknown) => { const r = await tool(name, args); assert.ok(!r.err, `${name}: ${r.text}`); return JSON.parse(r.text); };

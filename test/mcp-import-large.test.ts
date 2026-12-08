@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,6 +9,7 @@ import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, ApiTokens } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
+import { mcpClient } from './mcp-client.ts';
 
 // Runs the real connector against an in-process planner on an in-memory database. `failBulkCall` makes that
 // numbered POST /api/bulk answer 503, to test a failure part-way through.
@@ -27,17 +27,10 @@ async function connect(t: test.TestContext, failBulkCall = 0) {
   });
   await new Promise((r) => server.once('listening', r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const child = spawn('node', ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, KAIJU_URL: url, KAIJU_TOKEN: token } });
+  const { call: rpc, kill } = mcpClient({ KAIJU_URL: url, KAIJU_TOKEN: token });
   const dir = mkdtempSync(join(tmpdir(), 'kaiju-large-'));
-  t.after(() => { child.kill(); server.close(); rmSync(dir, { recursive: true, force: true }); rmSync(filesDir, { recursive: true, force: true }); });
-  const lines: any[] = []; let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  let n = 0;
-  const call = async (name: string, args: unknown) => {
-    const id = ++n; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) + '\n');
-    for (let k = 0; k < 2400; k++) { const m = lines.find((x) => x.id === id); if (m) return m; await new Promise((r) => setTimeout(r, 25)); }
-    throw new Error('no reply to ' + name);
-  };
+  t.after(() => { kill(); server.close(); rmSync(dir, { recursive: true, force: true }); rmSync(filesDir, { recursive: true, force: true }); });
+  const call = (name: string, args: unknown) => rpc('tools/call', { name, arguments: args }, 60000);
   const tool = async (name: string, args: unknown) => {
     const r = await call(name, args);
     assert.ok(!r.result.isError, r.result.content[0].text);

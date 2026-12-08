@@ -2,7 +2,6 @@
 // "rules" and the issue briefs. When the level cannot be read, the most cautious (drafts) wording is used.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,6 +14,7 @@ import { Store } from '../server/store.ts';
 import { Auth, ApiTokens, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { assertBefore } from './text-order.ts';
+import { mcpClient } from './mcp-client.ts';
 
 // The rule lines every token had before the rules were worded per power level. Each one is kept for every level.
 const EARLIER_RULES = `- KEEP THE PLANNER CURRENT. Whenever you finish or change something in a project this planner tracks (code, a plan, a fix, a test), update the planner in the same session: statuses, issues, tasks, roadmap, documents, QA results and screenshots, unless the owner told you not to. Never leave the planner behind the real state.
@@ -54,18 +54,11 @@ function home(t: test.TestContext) {
   return { HOME: dir, USERPROFILE: dir, levels: join(dir, '.kaiju-planner', 'levels.json') };
 }
 
-/** Starts the connector with these settings. rpc() waits up to `wait` ms for each answer. */
-function connector(t: test.TestContext, env: Record<string, string>, wait = 5000) {
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, KAIJU_CHECK: '', ...env } });
-  t.after(() => { child.kill(); });
-  const lines: any[] = []; let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  let n = 0;
-  const rpc = async (method: string, params?: unknown) => {
-    const id = ++n; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-    for (let k = 0; k < wait / 25; k++) { const m = lines.find((x) => x.id === id); if (m) return m; await new Promise((r) => setTimeout(r, 25)); }
-    throw new Error('no reply to ' + method);
-  };
+/** Starts the connector with these settings. rpc() waits up to `wait` ms for each answer (30 s unless given). */
+function connector(t: test.TestContext, env: Record<string, string>, wait?: number) {
+  const { call, kill } = mcpClient({ KAIJU_CHECK: '', ...env });
+  t.after(() => { kill(); });
+  const rpc = (method: string, params?: unknown) => call(method, params, wait);
   const tool = async (name: string, args: unknown = {}) => { const r = await rpc('tools/call', { name, arguments: args }); assert.ok(!r.result.isError, r.result.content[0].text); return r.result.content[0].text as string; };
   const instructions = async () => (await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })).result.instructions as string;
   return { rpc, tool, instructions };

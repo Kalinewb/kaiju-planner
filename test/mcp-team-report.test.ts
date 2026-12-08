@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -12,6 +11,7 @@ import { Auth, ApiTokens } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { latestTeamReport } from '../server/team.ts';
 import { saveExperimentalSettings } from '../server/experimental.ts';
+import { mcpClient } from './mcp-client.ts';
 
 // Every tool the connector had before this one. Claude Code sessions and build loops call them by name.
 const EARLIER_TOOLS = [
@@ -28,17 +28,9 @@ async function connect(t: test.TestContext, scope: string) {
   const server = serve({ fetch: createApp({ store, auth }).fetch, port: 0, hostname: '127.0.0.1' });
   await new Promise((r) => server.once('listening', r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const child = spawn('node', ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, KAIJU_URL: url, KAIJU_TOKEN: token } });
+  const { call: rpc, kill } = mcpClient({ KAIJU_URL: url, KAIJU_TOKEN: token });
   const dir = mkdtempSync(join(tmpdir(), 'kaiju-team-'));
-  t.after(() => { child.kill(); server.close(); rmSync(dir, { recursive: true, force: true }); });
-  const lines: any[] = []; let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  let n = 0;
-  const rpc = async (method: string, params?: unknown) => {
-    const id = ++n; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-    for (let k = 0; k < 200; k++) { const m = lines.find((x) => x.id === id); if (m) return m; await new Promise((r) => setTimeout(r, 25)); }
-    throw new Error('no reply to ' + method);
-  };
+  t.after(() => { kill(); server.close(); rmSync(dir, { recursive: true, force: true }); });
   const pid = store.create({ kind: 'project', data: { name: 'P' } }).id;
   const file = (name: string, content: string) => { const path = join(dir, name); writeFileSync(path, content); return path; };
   const send = async (path: unknown, project_id = pid) => {

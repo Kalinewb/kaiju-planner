@@ -10,6 +10,7 @@ import { createApp } from '../server/app.ts';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mcpClient } from './mcp-client.ts';
 
 const temps: string[] = [];
 const tempDir = (prefix: string) => { const d = mkdtempSync(join(tmpdir(), prefix)); temps.push(d); return d; };
@@ -22,20 +23,14 @@ test('MCP server: handshake, tool list, dry run then import, and the owner-only 
   const server = serve({ fetch: createApp({ store, auth, filesDir }).fetch, port: 0, hostname: '127.0.0.1' });
   await new Promise((r) => server.once('listening', r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const child = spawn('node', ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, KAIJU_URL: url, KAIJU_TOKEN: token } });
-  const lines: any[] = []; let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  const rpc = async (id: number, method: string, params?: unknown) => {
-    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-    for (let n = 0; n < 200; n++) { const m = lines.find((x) => x.id === id); if (m) return m; await new Promise((r) => setTimeout(r, 25)); }
-    throw new Error('no reply to ' + method);
-  };
+  const { call, notify, kill } = mcpClient({ KAIJU_URL: url, KAIJU_TOKEN: token });
+  const rpc = (_id: number, method: string, params?: unknown) => call(method, params); // the client numbers the requests itself
   const tool = async (id: number, name: string, args: unknown) => { const r = await rpc(id, 'tools/call', { name, arguments: args }); return { err: !!r.result.isError, text: r.result.content[0].text as string }; };
   try {
     const init = await rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
     assert.equal(init.result.serverInfo.name, 'kaiju-planner');
     assert.match(init.result.instructions, /UNAPPROVED DRAFT/);
-    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+    notify('notifications/initialized');
     const list = await rpc(2, 'tools/list');
     const names = list.result.tools.map((t: any) => t.name);
     assert.ok(names.includes('kaiju_bulk_import') && names.includes('kaiju_get_brief'));
@@ -95,7 +90,7 @@ test('MCP server: handshake, tool list, dry run then import, and the owner-only 
     // a drafts token cannot delete
     assert.match((await tool(19, 'kaiju_delete_item', { id: added.id, reason: 'duplicate' })).text, /cannot do that/);
     assert.equal((await rpc(9, 'nope')).error.code, -32601);
-  } finally { child.kill(); server.close(); }
+  } finally { kill(); server.close(); }
 });
 
 test('MCP server explains itself when it is not configured', async () => {
@@ -114,14 +109,10 @@ test('MCP server with an admin token: approve one and a list, close an issue, co
   const server = serve({ fetch: createApp({ store, auth }).fetch, port: 0, hostname: '127.0.0.1' });
   await new Promise((r) => server.once('listening', r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const child = spawn('node', ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, KAIJU_URL: url, KAIJU_TOKEN: token } });
-  const lines: any[] = []; let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  let n = 0;
+  const { call, kill } = mcpClient({ KAIJU_URL: url, KAIJU_TOKEN: token });
   const tool = async (name: string, args: unknown) => {
-    const id = ++n; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) + '\n');
-    for (let k = 0; k < 200; k++) { const m = lines.find((x) => x.id === id); if (m) return { err: !!m.result.isError, text: m.result.content[0].text as string }; await new Promise((r) => setTimeout(r, 25)); }
-    throw new Error('no reply to ' + name);
+    const m = await call('tools/call', { name, arguments: args });
+    return { err: !!m.result.isError, text: m.result.content[0].text as string };
   };
   try {
     const pid = store.create({ kind: 'project', data: { name: 'P' } }).id;
@@ -145,5 +136,5 @@ test('MCP server with an admin token: approve one and a list, close an issue, co
     const approvedRows = store.history(pid).filter((h: any) => h.action === 'approved');
     assert.equal(approvedRows.length, 3);
     assert.ok(store.history(pid).filter((h: any) => h.action === 'approved').every((h: any) => h.via === 'agent (admin token)' && h.actor === 'Claude Code'));
-  } finally { child.kill(); server.close(); }
+  } finally { kill(); server.close(); }
 });
