@@ -109,7 +109,7 @@ export function ChatPage() {
   const [view, setView] = useState<ChatView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
-  const [text, setText] = useState(''); const [sending, setSending] = useState(false); const [notSent, setNotSent] = useState(false);
+  const [text, setText] = useState(''); const [sending, setSending] = useState(false); const [notSent, setNotSent] = useState<string | null>(null);
   const [older, setOlder] = useState(false);
   const oldest = useRef<string | undefined>(undefined);
   const latest = useRef(0);
@@ -161,12 +161,16 @@ export function ChatPage() {
 
   async function send() {
     const t = text.trim(); if (!t || sending) return;
-    setSending(true); setNotSent(false);
+    setSending(true); setNotSent(null);
     try {
       await api.addComment(pid, t);
       setText(''); toast('Sent');
       scroll.current = true; await load();
-    } catch { setNotSent(true); toast(NOT_SENT, { tone: 'bad' }); }
+    } catch (e) {
+      // A refusal (4xx) has its own reason. Anything else means the planner was not reached or did not answer properly.
+      const why = e instanceof ApiError && e.status >= 400 && e.status < 500 ? `Not sent. ${e.message}` : NOT_SENT;
+      setNotSent(why); toast(why, { tone: 'bad' });
+    }
     finally { setSending(false); }
   }
 
@@ -200,10 +204,10 @@ export function ChatPage() {
       </div>
       <form className="sticky bottom-0 !bottom-[var(--places-bar,0px)] mt-4 border-t border-line bg-bg pb-2 pt-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <label className="mb-1 block text-sm font-medium" htmlFor="chat-message">Message to Claude Code</label>
-        <textarea id="chat-message" className="min-h-20 w-full" value={text} onChange={(e) => { setText(e.target.value); setNotSent(false); }} />
+        <textarea id="chat-message" className="min-h-20 w-full" value={text} onChange={(e) => { setText(e.target.value); setNotSent(null); }} />
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <Button type="submit" variant="primary" className="min-h-11" disabled={sending || !text.trim()}>{sending ? 'Sending…' : 'Send'}</Button>
-          {notSent && <span role="alert" className="text-sm text-bad">{NOT_SENT}</span>}
+          {notSent && <span role="alert" className="min-w-0 text-sm text-bad [overflow-wrap:anywhere]">{notSent}</span>}
         </div>
       </form>
     </>
