@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { KINDS, fieldCategory, hasUnapprovedChanges } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
 import type { Entity } from '../../shared/schema.ts';
@@ -117,6 +117,12 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
   const live = entity ? { ...entity, data, flags: flags as Entity['flags'] } : null;
   const unapproved = entity ? hasUnapprovedChanges({ data, approved: entity.approved }) : false;
 
+  // Why Save or Create is greyed out. The name is the only field that has to be filled in.
+  const nameMissing = !(data[def.titleField] ?? '').trim();
+  const nameHint = useId();
+  const nameLabel = def.fields.find((f) => f.key === def.titleField)!.label;
+  const askFor = nameLabel === 'Name' || nameLabel === 'Title' ? `Give it a ${nameLabel.toLowerCase()} first` : `Fill in ${nameLabel} first`;
+
   const essential = fields.filter((f) => !f.advanced || f.futureOnly);
   const advanced = fields.filter((f) => f.advanced && !f.futureOnly);
   const advancedHasContent = advanced.some((f) => (data[f.key] ?? '').trim() || flags[f.key]);
@@ -193,10 +199,11 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
       {err && <div role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-        <Button variant="primary" type="submit" disabled={busy || !(data[def.titleField] ?? '').trim()}>{entity ? 'Save' : 'Create'}</Button>
+        <Button variant="primary" type="submit" disabled={busy || nameMissing} aria-describedby={nameMissing ? nameHint : undefined}>{entity ? 'Save' : 'Create'}</Button>
         {def.approvable && entity && <Button type="button" disabled={busy || (!!entity.approved && !unapproved && !dirty)} onClick={() => unsaved.keepComment(commentTyped, 'approve', () => setAskApprove(true))}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>}
         {extraActions}
         {entity && <Button type="button" variant="danger" className="ml-auto" onClick={() => setAskDelete({ references: [] })}>Delete</Button>}
+        {nameMissing && <p id={nameHint} className="w-full text-sm text-muted">{askFor}. Everything else can be left empty.</p>}
       </div>
       {/* A feature lists these with its approved versions (read-view.tsx). */}
       {entity && kind !== 'feature' && <TurnedDownEdits entity={entity} />}
