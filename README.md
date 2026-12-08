@@ -392,7 +392,7 @@ When it finishes, open `http://<container-ip>:3210`. The generated login passwor
 pct exec <CTID> -- cat /root/kaiju-planner.creds
 ```
 
-Change it in **Settings → Change password** after logging in. Forgotten it? In the container console run `kaiju-set-password`, type a new password (nothing shows while you type) and press Enter. The login screen has the same help: press **Forgot your password?** under **Log in**.
+Change it in **Settings → Change password** after logging in. If the current password you type there is wrong five times, that login cannot change the password for a while (as on the login screen); the message says how many minutes to wait, and the right password starts the count afresh. Forgotten it? In the container console run `kaiju-set-password`, type a new password (nothing shows while you type) and press Enter. The login screen has the same help: press **Forgot your password?** under **Log in**.
 
 ### Update
 
@@ -479,7 +479,7 @@ What this gives you:
 - Forwarded headers (real client address, HTTPS or not) are believed **only** from the proxy you list. Anyone else sending them is ignored.
 - From outside your home network, **login over plain HTTP is refused**.
 - Cookies are `HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS. Cross-site writes are blocked.
-- Wrong passwords are slowed down: five tries, then a lockout that grows up to an hour. Passwords are stored as salted scrypt hashes, at least 12 characters.
+- Wrong passwords are slowed down: five tries, then a lockout that grows up to an hour. This also holds for the current password under **Change password**, counted for each login on its own, so someone who has taken over a logged-in browser cannot keep guessing it. Passwords are stored as salted scrypt hashes, at least 12 characters.
 - Changing the password logs out all other devices.
 
 Do not forward a router port straight to the container. Keep the system up to date.

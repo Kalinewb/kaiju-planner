@@ -6,7 +6,7 @@ import { compress } from 'hono/compress';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { join, relative } from 'node:path';
 import { Auth, ApiTokens, LoginLimiter, isPrivateIp, MIN_PASSWORD, tokenMay, scopeNeeded } from './auth.ts';
 import { BUSY_WORDS, isBusy } from './db.ts';
@@ -50,6 +50,9 @@ const COOKIE = 'kaiju_session';
 const CONNECTOR_FILE = new URL('../mcp/server.ts', import.meta.url);
 const tokenPwKey = (id: string) => `pw-token:${id}`; // wrong current passwords sent with one token
 const ipPwKey = (ip: string) => `pw-ip:${ip}`;       // ... and from one address, whatever the token
+// Wrong current passwords sent from one signed-in browser, keyed by a hash of its login cookie (never the cookie itself,
+// so the limiter's memory holds nothing that could log anyone in). A stolen login cannot guess the password freely.
+const sessionPwKey = (cookie: string) => `pw-session:${createHash('sha256').update(cookie).digest('hex')}`;
 const badTokenKey = (ip: string) => `bad-token:${ip}`; // unknown or revoked tokens from one address (the login counts on the bare address)
 // Wrong current passwords sent with a token: each token has 5 free tries, like login. The address has 15, looser
 // than login's 5 on purpose: several agents (Claude Code sessions, the build loops) usually share one address, and
@@ -58,6 +61,7 @@ const badTokenKey = (ip: string) => `bad-token:${ip}`; // unknown or revoked tok
 // and past 15 the lockout doubles up to one hour, as login's does.
 const TOKEN_PW_FREE = 5;
 const ADDRESS_PW_FREE = 15;
+const SESSION_PW_FREE = 5; // wrong current passwords from one signed-in browser, like the login page
 
 /** Fields an agent wrote are labelled as Claude's text. */
 const aiProv = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(data).filter(([k, v]) => typeof v === 'string' && v !== '' && k !== 'origin').map(([k]) => [k, 'ai' as const]));
@@ -264,17 +268,25 @@ export function createApp(o: AppOptions) {
     // New tokens therefore do not buy new guesses. A try refused here while locked does not count.
     const tokenKey = agent ? tokenPwKey(c.get('tokenId')) : '';
     const addressKey = agent ? ipPwKey(clientIp(c)) : '';
+    // A signed-in browser counts on its own login: 5 free tries, then the same doubling lockout as the login page.
+    // The middleware above has already checked that this cookie is a valid login.
+    const sessionKey = agent ? '' : sessionPwKey(getCookie(c, COOKIE) ?? '');
     if (agent) {
       const wait = Math.max(limiter.retryAfter(tokenKey), limiter.retryAfter(addressKey));
+      if (wait) return c.json({ error: `Too many wrong passwords. Try again in ${minutesLeft(wait)}.` }, 429);
+    } else {
+      const wait = limiter.retryAfter(sessionKey);
       if (wait) return c.json({ error: `Too many wrong passwords. Try again in ${minutesLeft(wait)}.` }, 429);
     }
     if (typeof b.current !== 'string' || !auth.check(b.current)) {
       if (agent) { limiter.fail(tokenKey, TOKEN_PW_FREE); limiter.fail(addressKey, ADDRESS_PW_FREE, c.get('tokenId')); }
+      else limiter.fail(sessionKey, SESSION_PW_FREE);
       return c.json({ error: 'Your current password is wrong.' }, 401);
     }
     // The right current password proves whoever sent it knows it: start this token and this address afresh, as a
-    // right login does. Other tokens keep their own counts.
+    // right login does. Other tokens keep their own counts. In a browser, only this login's count is cleared.
     if (agent) { limiter.ok(tokenKey); limiter.ok(addressKey); }
+    else limiter.ok(sessionKey);
     if (typeof b.next !== 'string' || b.next.length < MIN_PASSWORD) return c.json({ error: `The new password must be at least ${MIN_PASSWORD} characters.` }, 400);
     auth.setPassword(b.next);
     if (agent) return c.json({ ok: true }); // a token gets no login cookie; you log in again with the new password
