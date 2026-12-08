@@ -242,7 +242,7 @@ Switch on **Four places** in **Settings → Experimental** and each project is s
 
 - A component's page shows Overview, Features and Issues, plus Design and Test checklists when they have something; everything else is under More.
 - **Chat** is where your AI team's questions and messages are, with a **Needs you** link always at the top. With Chat off, the first place is **Needs you** itself. A question still waiting for your answer always sits on the first page of Chat, however many newer messages there are; **Show earlier messages** loads the rest in time order.
-- **Progress** shows what is being built, what comes next and what is done, in a line per feature. **Features**, the **Roadmap**, the **Tasks** board, the **AI team** page (if it is on) and the old **Dashboard** are linked at the bottom.
+- **Progress** shows what is being built, what comes next and what is done, in a line per feature. **Done** and **Not going ahead** start closed: press the heading with the arrow to open one. **Features**, the **Roadmap**, the **Tasks** board, the **AI team** page (if it is on) and the old **Dashboard** are linked at the bottom.
 - **Issues** is the page you know.
 - **Project** says what the project is, shows its parts, and links everything else: Definition, Decisions, Documentation, Screenshots, Test checklists, Dependencies, Technical debt, Change history and the Planning assistant.
 - On a computer the menu on the left reads **Overview, My projects, Trash, Settings**, then the project's name and its four places. On a phone the same menu opens with ☰, and a **bar along the bottom** has the four places, with the numbers of things waiting. The bar hides while you type, so it never covers the keyboard.

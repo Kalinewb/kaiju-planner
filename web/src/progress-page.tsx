@@ -33,7 +33,7 @@ function GroupSection({ pid, group, parts, openIssues }: { pid: string; group: P
   );
   const heading = <>{group.title} <span className="font-normal text-muted">({group.rows.length})</span></>;
   return group.folded
-    ? <details className="mb-4"><summary className="flex min-h-11 cursor-pointer items-center font-semibold"><h2>{heading}</h2></summary><div className="mt-1">{body}</div></details>
+    ? <details className="mb-4"><summary className="min-h-11 cursor-pointer py-2.5 font-semibold"><h2 className="inline">{heading}</h2></summary><div className="mt-1">{body}</div></details>
     : <section className="mb-4"><h2 className="mb-1 flex min-h-11 items-center font-semibold">{heading}</h2>{body}</section>;
 }
 
@@ -58,7 +58,7 @@ export function ProgressPage() {
         {s.features > 0 && <FeatureBar stats={s} />}
       </Card>
       {groups.length === 0
-        ? <><Empty>Nothing planned yet. Add your first idea</Empty><QuickAdd className="mt-4" /></>
+        ? <><Empty>Nothing planned yet. Add your first idea below.</Empty><QuickAdd className="mt-4" /></>
         : groups.map((g) => <GroupSection key={g.id} pid={project.id} group={g} parts={partNames} openIssues={openIssues} />)}
       <h2 className="mb-1 mt-6 font-semibold">More about progress</h2>
       <MoreLinks pid={project.id} links={PLACE_LINKS.progress} />

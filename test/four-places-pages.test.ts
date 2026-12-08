@@ -160,6 +160,19 @@ test('Progress page: the header, the groups with their rows, and Working on', as
   assert.ok(p.box.all().some((n: any) => n.nodeName === 'DETAILS' && n.textContent.startsWith('Done')));
 });
 
+test('Progress page: a folded group shows it can be opened', async (t) => {
+  const p = await drawPage(t, 'progress', createElement(ProgressPage), (store, pid) => {
+    const f = store.create({ kind: 'feature', project_id: pid, data: { name: 'Sign in' } });
+    store.approve(f.id); store.setStatus(f.id, 'Completed', true);
+  });
+  const summary = p.box.all().find((n: any) => n.nodeName === 'SUMMARY' && n.textContent.startsWith('Done')) as any;
+  assert.ok(summary, 'the Done summary');
+  // A summary drawn as flex (or hidden) loses its open arrow.
+  const classes = (summary.attributes.class ?? summary.attributes.className ?? '').split(/\s+/);
+  assert.ok(classes.includes('min-h-11'));
+  assert.ok(!classes.includes('flex') && !classes.includes('hidden'), classes.join(' '));
+});
+
 test('Progress page: a long group shows 20 rows and a "Show all" button of at least 44 px', async (t) => {
   const p = await drawPage(t, 'progress', createElement(ProgressPage), (store, pid) => {
     for (let i = 0; i < 25; i++) store.create({ kind: 'feature', project_id: pid, data: { name: `Idea ${i}` } });
@@ -173,7 +186,7 @@ test('Progress page: a long group shows 20 rows and a "Show all" button of at le
 
 test('Progress page: an empty project says what to do and offers Quick add', async (t) => {
   const p = await drawPage(t, 'progress', createElement(ProgressPage), noop);
-  assert.ok(p.text().includes('Nothing planned yet. Add your first idea'));
+  assert.ok(p.text().includes('Nothing planned yet. Add your first idea below.'));
   assert.ok(p.box.all().some((n: any) => n.nodeName === 'INPUT'), 'the Quick add box');
   assert.deepEqual(p.heads(), ['More about progress']);
 });
