@@ -1,5 +1,5 @@
 // Shown once, right after a token is made: the command to paste, and whether Claude Code has connected.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NODE_NEEDED, connectCommand, guessShell, sendsUnencrypted } from '../../shared/connect.ts';
 import type { Shell } from '../../shared/connect.ts';
 import { api } from './api.ts';
@@ -17,6 +17,13 @@ export function ConnectClaude({ tokenId, token, onConnected, onDone }: { tokenId
   const [connected, setConnected] = useState(false);
   const [checkError, setCheckError] = useState('');
   const cmd = connectCommand(shell, location.origin, token);
+  // A new box can start below the screen, under the long admin or full warning: bring its top into view
+  // and give it the keyboard. Once per token (the caller keys the box by token id).
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView?.({ block: 'start' });
+    box.current?.focus({ preventScroll: true });
+  }, []);
 
   // The token gets a "last used" time the first time Claude Code reaches the planner with it.
   useEffect(() => {
@@ -35,8 +42,8 @@ export function ConnectClaude({ tokenId, token, onConnected, onDone }: { tokenId
   }, [tokenId]); // one watch per token
 
   return (
-    <div className="mb-3 rounded-lg bg-warn-soft p-3 text-sm">
-      <p className="mb-2 text-warn"><strong>Copy this now. It is shown only once</strong> and cannot be read back later.</p>
+    <div ref={box} tabIndex={-1} role="group" aria-labelledby="connect-new-token" className="mb-3 scroll-mt-16 rounded-lg bg-warn-soft p-3 text-sm">
+      <p id="connect-new-token" className="mb-2 text-warn"><strong>Copy this now. It is shown only once</strong> and cannot be read back later.</p>
       <fieldset className="mb-1 flex flex-wrap items-center gap-x-4">
         <legend className="font-medium">Which computer has Claude Code?</legend>
         {SHELLS.map((s) => (

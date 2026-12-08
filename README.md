@@ -312,7 +312,7 @@ Claude Code can read your planner and add **drafts** to it, so you can bring in 
 
 On the computer that has Claude Code you need **Node.js 24 or newer** ([nodejs.org](https://nodejs.org)).
 
-1. In the planner: **Settings → Claude Code access → Create token**.
+1. In the planner: **Settings → Claude Code access → Create token**. The page then moves to the new command, under **Copy this now**; from there, Tab goes on to the choices and buttons.
 2. Choose **macOS or Linux** or **Windows**, press **Copy command**, paste it into Terminal (or PowerShell on Windows) and press Enter. The command is shown only once.
 3. Wait for the planner to say **Connected**. Then ask Claude Code, for example: *"Read the notes and code in this folder and import this project into my planner. Do a dry run first."*
 
