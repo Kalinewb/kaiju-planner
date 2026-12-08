@@ -256,7 +256,7 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
     if (reporting.has(key)) return; // a second press can arrive before the button is drawn as disabled
     setReporting(key, true);
     try {
-      const e = await api.create({ kind: 'issue', project_id: project.id, data: { name: i.text.slice(0, 120), part_id: qa.data.part_id ?? '', feature_id: qa.data.feature_id ?? '', type: 'Bug', severity: 'Medium', problem: `Failed in the QA checklist "${qa.title}": ${i.text}${i.note ? `\n\nNotes from the test: ${i.note}` : ''}`, found_in: `QA run ${new Date().toISOString().slice(0, 10)}` } });
+      const e = await api.create({ kind: 'issue', project_id: project.id, data: { name: i.text.slice(0, 120), part_id: qa.data.part_id ?? '', feature_id: qa.data.feature_id ?? '', type: 'Bug', severity: 'Medium', problem: `Failed in the test checklist "${qa.title}": ${i.text}${i.note ? `\n\nNotes from the test: ${i.note}` : ''}`, found_in: `Test run ${new Date().toISOString().slice(0, 10)}` } });
       toast(`Created issue "${e.title}"`);
       try { await markReported(qa.id, i.id); }
       catch { toast(`The issue was created, but its check in “${qa.title}” could not be marked “Issue created”. Do not report it again: open the checklist and add that note to the check yourself.`, { tone: 'bad', ms: 15000 }); }
@@ -431,7 +431,7 @@ function NewChecklist({ parts, feats, typing, onCreated, onCancel }: { parts: En
         if (!iss.length) throw new Error('No issues are waiting for a retest here.');
         texts = iss.map((i) => `Retest: ${i.title}`);
       }
-      const q = await api.create({ kind: 'qa', project_id: project.id, data: { name: name.trim() || (f ? `QA: ${f.title}` : options.find((o) => o.id === part)?.label.split(' › ').pop() ? `QA: ${options.find((o) => o.id === part)!.label.split(' › ').pop()}` : 'QA checklist'), part_id: part || (f?.data.part_id ?? ''), feature_id: feature, items: JSON.stringify(texts.map(newItem)) } });
+      const q = await api.create({ kind: 'qa', project_id: project.id, data: { name: name.trim() || (f ? `Test checklist: ${f.title}` : options.find((o) => o.id === part)?.label.split(' › ').pop() ? `Test checklist: ${options.find((o) => o.id === part)!.label.split(' › ').pop()}` : 'Test checklist'), part_id: part || (f?.data.part_id ?? ''), feature_id: feature, items: JSON.stringify(texts.map(newItem)) } });
       form.dirty = false; onCreated(q.id);
     } catch (x) { toast((x as Error).message, { tone: 'bad' }); } finally { setBusy(false); }
   }
