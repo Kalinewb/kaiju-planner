@@ -39,3 +39,14 @@ test('the buttons and pages it names exist in the app', () => {
   const app = ['App.tsx', 'pages-projects.tsx', 'needs.tsx', 'quickadd.tsx'].map((f) => readFileSync(new URL(`../web/src/${f}`, import.meta.url), 'utf8')).join('\n');
   for (const name of ['My projects', 'New project', 'Quick add', 'Needs you', 'Log in']) assert.ok(app.includes(name), name);
 });
+
+test('Start Kaiju lists all three ways, one line each', () => {
+  const from = lines.indexOf('## Start Kaiju');
+  const to = lines.findIndex((l, i) => i > from && l.startsWith('## '));
+  const ways = lines.slice(from + 1, to).filter((l) => l.startsWith('- '));
+  assert.equal(ways.length, 3);
+  ['#run-it-on-your-own-computer', '#run-it-with-docker', '#install-on-proxmox'].forEach((a, i) => {
+    assert.ok(ways[i].includes(`](${a})`), a);
+    assert.ok(anchors.has(a.slice(1)), `${a} has no heading in README.md`);
+  });
+});

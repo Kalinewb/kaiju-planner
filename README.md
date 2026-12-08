@@ -15,10 +15,11 @@ It is not a to-do list. It covers the path from an idea to features, tasks, a ro
 
 ## Start Kaiju
 
-Choose one of two ways:
+Choose one of three ways:
 
 - **[Run it on your own computer](#run-it-on-your-own-computer):** needs only Node.js. Pick this if you are not sure.
 - **[Run it with Docker](#run-it-with-docker):** if you use Docker; Kaiju then starts again whenever Docker does.
+- **[Install it on a Proxmox server](#install-on-proxmox):** for a home server that other devices can open.
 
 ## Run it on your own computer
 
