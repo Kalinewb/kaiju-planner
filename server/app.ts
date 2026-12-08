@@ -539,6 +539,10 @@ export function createApp(o: AppOptions) {
       const lockedGuessers = limiter.sources(addressKey).filter((id) => limiter.retryAfter(tokenPwKey(id)) > 0).length;
       const shared = lockedGuessers > 1 ? limiter.retryAfter(addressKey) : 0;
       if (shared) return c.json({ error: `Too many wrong passwords came from this address with several tokens, so no token here can create tokens for now. Try again in ${minutesLeft(shared)}, or create it in the app under Settings → Claude Code access.` }, 429);
+    } else {
+      // A browser login locked out for guessing the current password may not make a token to keep guessing with.
+      const own = limiter.retryAfter(sessionPwKey(getCookie(c, COOKIE) ?? ''));
+      if (own) return c.json({ error: `This login is locked out after wrong passwords, so it cannot create tokens. Try again in ${minutesLeft(own)}.` }, 429);
     }
     const b = await c.req.json().catch(() => ({}));
     try { return c.json(tokens.create(String(b.name ?? ''), String(b.scope ?? 'drafts')), 201); } catch (e) { throw isBusy(e) ? e : new HttpError(400, (e as Error).message); }

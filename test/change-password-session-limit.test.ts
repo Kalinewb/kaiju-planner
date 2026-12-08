@@ -102,6 +102,26 @@ test('each signed-in browser has its own count, and the limiter never keeps the 
   assert.equal(r.status, 200);
 });
 
+test('a locked browser login cannot create a token to keep guessing with, and can again once the wait is over', async () => {
+  const { clock, call, login, wrong, refused } = await setup();
+  const browser = await login(); const other = await login();
+  const make = (cookie: string, name: string) => call('POST', '/api/tokens', { name, scope: 'full' }, { cookie });
+  await wrong(browser, 5);
+  await refused(browser, PW, '1 minute');
+  const mk = await make(browser, 'guesser');
+  assert.equal(mk.status, 429);
+  assert.equal(mk.json.error, 'This login is locked out after wrong passwords, so it cannot create tokens. Try again in 1 minute.');
+  assert.ok(!mk.json.token, 'no token is given');
+  // Another login that guessed nothing is not held back.
+  assert.equal((await make(other, 'fine')).status, 201);
+  const list = (await call('GET', '/api/tokens', undefined, { cookie: other })).json as { name: string }[];
+  assert.deepEqual(list.map((t) => t.name), ['fine']);
+  clock.t += MIN;
+  const after = await make(browser, 'later');
+  assert.equal(after.status, 201);
+  assert.match(after.json.token, /.{20,}/);
+});
+
 test('a token\'s wrong current passwords are counted exactly as before, apart from the browser\'s', async () => {
   const { call, login, wrong, refused } = await setup();
   const browser = await login();
