@@ -23,6 +23,10 @@ async function createQuick(projectId: string, kind: QuickKind, title: string, pa
   return api.create({ kind, project_id: projectId, data: { name, part_id: partId } });
 }
 
+/** Where "Open" on the "Added …" message goes: the new idea or issue itself, or the Tasks page. */
+const addedUrl = (base: string, kind: QuickKind, id: string) =>
+  kind === 'feature' ? `${base}/features/${id}` : kind === 'issue' ? `${base}/issues?issue=${id}` : `${base}/tasks`;
+
 /** The choice of what to add, as a radio group: one Tab stop (on the chosen one), then the arrow keys, Home and End move it. */
 function KindChoice({ kinds, value, onChange, buttonClass }: { kinds: QuickKind[]; value: QuickKind; onChange: (kind: QuickKind) => void; buttonClass: string }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
@@ -59,7 +63,7 @@ export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, classNa
     try {
       const e = await createQuick(project.id, kind, title, part);
       setTitle('');
-      const to = kind === 'feature' ? `${scope.base || `/p/${project.id}`}/features/${e.id}` : kind === 'issue' ? `${scope.base || `/p/${project.id}`}/issues` : `${scope.base || `/p/${project.id}`}/tasks`;
+      const to = addedUrl(scope.base || `/p/${project.id}`, kind, e.id);
       toast(`Added ${LABEL[kind].toLowerCase()} "${e.title}"`, { action: { label: 'Open', run: () => nav(to) } });
     } catch (x) { toast((x as Error).message, { tone: 'bad' }); } finally { setBusy(false); }
   }
@@ -106,7 +110,7 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
     dismiss(failure.current); // the message about an earlier try
     try {
       const e = await createQuick(project.id, kind, title, part);
-      toast(`Added ${LABEL[kind].toLowerCase()} "${e.title}"`, { action: { label: 'Open', run: () => nav(kind === 'feature' ? `/p/${project.id}/features/${e.id}` : kind === 'issue' ? `/p/${project.id}/issues` : `/p/${project.id}/tasks`) } });
+      toast(`Added ${LABEL[kind].toLowerCase()} "${e.title}"`, { action: { label: 'Open', run: () => nav(addedUrl(`/p/${project.id}`, kind, e.id)) } });
       setTitle(''); onClose();
     } catch (x) { failure.current = toast((x as Error).message, { tone: 'bad' }); } finally { sending.current = false; setBusy(false); }
   }
