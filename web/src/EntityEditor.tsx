@@ -130,36 +130,44 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
   const advanced = fields.filter((f) => f.advanced && !f.futureOnly);
   const advancedHasContent = advanced.some((f) => (data[f.key] ?? '').trim() || flags[f.key]);
 
+  const category = (key: string) => live ? fieldCategory(live, key) : flags[key] === 'clarify' ? 'clarify' : flags[key] === 'undecided' ? 'undecided' : 'user';
+  // Text Claude wrote gets a dashed outline, which one line above the fields explains, so no field repeats a label.
+  const byClaude = (key: string) => category(key) === 'ai' && !!(data[key] ?? '').trim();
+  const claudeNote = useId();
+
   function renderField(f: (typeof fields)[number]) {
-    const cat = live ? fieldCategory(live, f.key) : flags[f.key] === 'clarify' ? 'clarify' : flags[f.key] === 'undecided' ? 'undecided' : 'user';
+    const cat = category(f.key);
+    const ai = byClaude(f.key);
     const empty = !(data[f.key] ?? '').trim();
     const id = `f-${f.key}`;
     const canFlag = f.type !== 'select' && f.type !== 'ref' && f.type !== 'date';
+    const mark = { className: cx(ai && 'ai-suggestion'), 'aria-describedby': ai ? `${id}-ai ${claudeNote}` : undefined };
     return (
       <>
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <label htmlFor={id} className="font-medium">{f.label}</label>
           <span className="flex items-center gap-2">
-            {cat !== 'user' && !(empty && !flags[f.key]) && <CategoryBadge cat={cat} />}
+            {ai && <span id={`${id}-ai`} className="sr-only">AI suggestion</span>}
+            {cat !== 'user' && cat !== 'ai' && !(empty && !flags[f.key]) && <CategoryBadge cat={cat} />}
           </span>
         </div>
         {f.help && <p className="mb-1 text-xs text-muted">{f.help}</p>}
         {f.type === 'long' ? (
-          <textarea id={id} value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} className={cx(cat === 'ai' && 'ai-suggestion')} />
+          <textarea id={id} value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} {...mark} />
         ) : f.type === 'select' ? (
-          <select id={id} value={data[f.key] ?? f.options![0]} onChange={(e) => set(f.key, e.target.value)}>
+          <select id={id} value={data[f.key] ?? f.options![0]} onChange={(e) => set(f.key, e.target.value)} {...mark}>
             {f.options!.map((o) => <option key={o}>{o}</option>)}
           </select>
         ) : f.type === 'ref' ? (
-          <select id={id} value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)}>
+          <select id={id} value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} {...mark}>
             <option value="">— none —</option>
             {refOptions(f).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
           </select>
         ) : f.type === 'date' ? (
-          <input id={id} type="date" value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} />
+          <input id={id} type="date" value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} {...mark} />
         ) : (
           <>
-            <input id={id} list={f.suggestions ? `${id}-list` : undefined} value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} className={cx(cat === 'ai' && 'ai-suggestion')} />
+            <input id={id} list={f.suggestions ? `${id}-list` : undefined} value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} {...mark} />
             {f.suggestions && <datalist id={`${id}-list`}>{f.suggestions.map((o) => <option key={o} value={o} />)}</datalist>}
           </>
         )}
@@ -186,6 +194,13 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
       )}
       {/* A new status shows the record afresh, which replaces what is typed here, so it asks first. */}
       {entity && def.statuses && <StatusControl entity={entity} onChanged={(e) => { show(e); dropComment(); onSaved(e); }} guard={(go) => unsaved.leave({ by: 'replacing a form', form }, go)} />}
+      {fields.some((f) => byClaude(f.key)) && (
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <span aria-hidden="true" className="ai-suggestion h-4 w-6 shrink-0 rounded" />
+          A dashed outline around a field means Claude wrote it.
+          <span id={claudeNote} hidden>Claude wrote this.</span>
+        </p>
+      )}
       {essential.map((f) => <div key={f.key}>{renderField(f)}</div>)}
       {advanced.length > 0 && (
         <details open={advancedHasContent} className="rounded-lg border border-line p-3">

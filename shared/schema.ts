@@ -207,7 +207,7 @@ export const KINDS: Record<string, KindDef> = {
       s('type', 'What kind of problem?', ISSUE_TYPES),
       s('severity', 'How bad is it?', SEVERITIES),
       l('problem', 'What is wrong?', 'Describe what you saw.'),
-      l('fix', 'Suggested fix', 'Your idea, or leave empty and ask Claude for one. Claude\'s suggestions are labelled.'),
+      l('fix', 'Suggested fix', 'Your idea, or leave empty and ask Claude for one. Claude\'s suggestions are marked.'),
       l('steps', 'How to see it', 'Steps to reproduce, one per line.'),
       l('expected', 'What you expected instead'),
       t('found_in', 'Which version were you using? (optional)'),
