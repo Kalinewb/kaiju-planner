@@ -87,6 +87,9 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
 
   async function approve() {
     setAskApprove(false);
+    // The server refuses to approve a record with no name, but by then the save below would have stored the empty one.
+    setErr(nameMissing ? 'Give it a name before approving.' : '');
+    if (nameMissing) return;
     const saved = dirty || !entity ? await save(true) : entity;
     if (!saved) return;
     try {
