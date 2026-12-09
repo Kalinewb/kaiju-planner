@@ -176,6 +176,22 @@ test('no edit: an approved version that points to something removed since keeps 
   assert.deepEqual(p.store.get(lamp.id), before);
 });
 
+test('no edit: an approved place that is now inside the component keeps the edit and says why', async () => {
+  const p = await planner();
+  const b = p.store.create({ kind: 'part', project_id: p.project.id, data: { name: 'B' } });
+  const a = p.store.create({ kind: 'part', project_id: p.project.id, data: { name: 'A', parent_id: b.id } });
+  p.store.approve(a.id);
+  p.store.update(a.id, { data: { parent_id: '' } });
+  p.store.update(b.id, { data: { parent_id: a.id } });
+  const before = { a: p.store.get(a.id), b: p.store.get(b.id) };
+  const r = await p.owner('POST', `/api/entities/${a.id}/turn-down-edit`);
+  assert.equal(r.status, 409, JSON.stringify(r.json));
+  assert.equal(r.json.error, 'The approved version puts this component inside something it now contains, so the edit was kept. Move it first, then try again.');
+  assert.deepEqual(p.store.get(a.id), before.a);
+  assert.deepEqual(p.store.get(b.id), before.b);
+  assert.equal(p.store.turnedDown(a.id).length, 0);
+});
+
 test('no edit: only the owner, or an admin or full token, may turn down an edit; drafts and manager tokens change nothing', async () => {
   for (const scope of ['drafts', 'manager', 'admin', 'full']) {
     const p = await planner();
