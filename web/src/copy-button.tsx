@@ -62,9 +62,9 @@ function CopyByHand({ text, opener, onCopied, onClose }: { text: string; opener:
   useEffect(() => { if (field.current) selectAll(field.current); }, []);
   return (
     // Escape stops here, so it does not also close the panel underneath.
-    <div ref={dialog} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 text-left outline-none" role="dialog" aria-modal="true" aria-label="Copy by hand" tabIndex={-1}
+    <div ref={dialog} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 text-left outline-none enter-layer" role="dialog" aria-modal="true" aria-label="Copy by hand" tabIndex={-1}
       onKeyDown={(e) => { if (e.nativeEvent.isComposing || !isOnTop(dialog.current)) return; if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-      <div className="max-h-full w-full max-w-md overflow-y-auto rounded-xl border border-line bg-panel p-5 text-sm text-fg shadow-xl">
+      <div className="enter-question max-h-full w-full max-w-md overflow-y-auto rounded-xl border border-line bg-panel p-5 text-sm text-fg shadow-xl">
         <h2 className="text-lg font-semibold">Copy by hand</h2>
         <p role="alert" className="mt-2">Your browser did not copy the text. It is selected below: <strong>press and hold to copy</strong>, or press Ctrl+C (⌘C on a Mac).</p>
         <textarea ref={field} readOnly rows={8} aria-label="Text to copy" value={text} className="mt-3 break-all font-mono text-xs" />

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const src = join(import.meta.dirname, '..', 'web', 'src');
@@ -55,4 +56,20 @@ test('motion: only opacity and transform move, never display or visibility, and 
     for (const prop of f[1].split(';').map((p) => p.split(':')[0].trim()).filter(Boolean)) assert.ok(['opacity', 'transform'].includes(prop), `${prop} is animated`);
   }
   assert.match(inside, /\.design-preview[^{]*\{\s*animation:\s*none/);
+});
+
+test('motion: every dialog fades in', () => {
+  const files = readdirSync(src).filter((f) => f.endsWith('.tsx'));
+  let seen = 0;
+  for (const f of files) {
+    for (const line of read(f).split('\n')) {
+      if (!/role="dialog"/.test(line) || !/fixed inset-0/.test(line)) continue;
+      seen++;
+      assert.ok(/enter-layer/.test(line), `${f}: a full-screen dialog has no enter-layer`);
+    }
+    for (const line of read(f).split('\n')) {
+      if (/role="dialog"/.test(line) && !/fixed inset-0/.test(line)) assert.match(line, /enter-panel/, `${f}: a dialog panel has no enter-panel`);
+    }
+  }
+  assert.ok(seen >= 5, `only ${seen} full-screen dialogs found`);
 });

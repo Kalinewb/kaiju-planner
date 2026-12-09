@@ -116,7 +116,7 @@ function Lightbox({ shot, parts, onClose }: { shot: Entity; parts: Entity[]; onC
   }, []);
   async function save() { try { await api.update(shot.id, { data: { name: title, caption, source, part_id: part } }); form.dirty = false; toast('Saved.'); onClose(); } catch (x) { toast((x as Error).message, { tone: 'bad' }); } }
   return (
-    <div ref={dialog} className="fixed inset-0 z-50 flex flex-col bg-black/80 p-4 md:flex-row" role="dialog" aria-modal="true" aria-label={shot.title} onClick={close}>
+    <div ref={dialog} className="fixed inset-0 z-50 flex flex-col bg-black/80 p-4 md:flex-row enter-layer" role="dialog" aria-modal="true" aria-label={shot.title} onClick={close}>
       <div className="flex min-h-24 min-w-0 flex-1 items-center justify-center p-2" onClick={(e) => e.stopPropagation()}>{shot.data.file && <img src={`/api/files/${shot.data.file}`} alt={shot.title} className="max-h-full max-w-full rounded-lg object-contain" />}</div>
       <div className="min-h-0 max-h-[55dvh] w-full shrink space-y-3 overflow-y-auto rounded-xl bg-panel p-4 md:max-h-full md:w-80 md:shrink-0" onClick={(e) => e.stopPropagation()}>
         <div><label htmlFor="sh-title" className="mb-1 block text-sm font-medium">Title</label><input ref={titleField} id="sh-title" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
