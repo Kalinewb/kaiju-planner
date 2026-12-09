@@ -41,6 +41,7 @@ const TOOLS: Record<string, string[]> = {
   kaiju_approve: ['id'], kaiju_approve_many: ['project_id', 'ids'], kaiju_close_issue: ['id', 'verdict', 'note'], kaiju_confirm_link: ['link_id'],
   kaiju_assistant_settings: ['enabled', 'model'], kaiju_get_brief: ['id'],
   kaiju_list_items: ['project_id', 'kind', 'status'],
+  kaiju_get_item: ['id'],
   kaiju_read_chat: ['project_id', 'since'],
   kaiju_mark_chat: ['message_id', 'state', 'note'],
 };

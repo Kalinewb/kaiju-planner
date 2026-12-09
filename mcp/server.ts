@@ -112,6 +112,7 @@ const TOOLS = [
   tool('kaiju_list_projects', `Lists the owner\'s projects with progress counts. ${PROGRESS_RULE}`, {}),
   tool('kaiju_get_project', 'Reads one whole project: definition, parts, features, tasks, phases, decisions, docs, debt and relationships. Shows which items are approved. ' + PROGRESS_RULE, { project_id: { type: 'string' } }, ['project_id']),
   tool('kaiju_list_items', 'Short list of a project\'s features, tasks and phases: one row each with id, kind, name, status, approved and parent (a task\'s feature, otherwise the component it belongs to; null if none). Use it to find ids without reading the whole project with kaiju_get_project. Optional "kind" and "status" filters. Any token. Read-only.', { project_id: { type: 'string' }, kind: { type: 'string', enum: ['feature', 'task', 'phase'] }, status: { type: 'string', description: 'A status as the planner writes it, for example "Completed" (capitals do not matter).' } }, ['project_id']),
+  tool('kaiju_get_item', 'Reads ONE record of any kind (feature, task, component, phase, decision, doc, issue, ...) by its id, with every field that has text: id, kind, title, status, approved, has_unapproved_edits, parent (a task\'s feature, otherwise the component it lives in; null if none), data and needs_clarification. Use it to check a draft without reading the whole project with kaiju_get_project. Leaves out earlier versions and what refers to it. Any token. Read-only.', { id: { type: 'string' } }, ['id']),
   tool('kaiju_bulk_import',
     'Imports existing material as unapproved drafts. Use dry_run=true first. Give either "project" (new project fields) or "project_id". Items reference each other by NAME (feature.part, task.feature, link.from/to). Components ("parts") form a TREE: give each a "type" (Plugin, Subplugin, Addon, Integration or your own) and "parent" (name of the component it lives inside). Phases, decisions, docs and debt may have a "part" to scope them to a component. Field names come from kaiju_get_schema. List fields (requirements, acceptance, objectives) may be arrays of strings. Optional "status_hint" on features, tasks and parts records the real state as an unverified note. Also "issues", "pages" (UI designs: name, part, elements [{type, props}]) and "qa" (checklists: name, part, feature, items [strings]). Phases may list "features" (possible roadmap entries the owner confirms), tasks and docs may name a "phase". With a manager token each item may carry "status" and "status_note". Max 500 items per call.',
     { dry_run: { type: 'boolean' }, project_id: { type: 'string' }, project: { type: 'object' }, parts: LIST, features: LIST, tasks: LIST, phases: LIST, decisions: LIST, docs: LIST, debt: LIST, issues: LIST, pages: LIST, qa: LIST,
@@ -192,6 +193,20 @@ async function listItems(a: any): Promise<string> {
     if (!known.some((x) => norm(x) === status)) throw new Error(`No ${kind || 'feature, task or phase'} can have the status "${a.status}". Use one of: ${known.join(', ')}.`);
   }
   return `[${rows.map((r) => JSON.stringify(r)).join(',\n')}]`; // one row per line keeps a large project short
+}
+
+/** kaiju_get_item: the record from the one-record read, without its earlier versions or what refers to it. */
+async function getItem(a: any) {
+  const id = String(a.id ?? '').trim();
+  if (!id) throw new Error('Give the "id" of the record to read. kaiju_list_items shows ids.');
+  let r: any;
+  try { r = await api('GET', `/api/entities/${encodeURIComponent(id)}`); }
+  catch (e) {
+    if (e instanceof ApiFail && e.message === 'Not found') throw new Error(`There is no record with the id "${id}". Check the id; kaiju_list_items shows the ids of a project's features, tasks and phases.`);
+    throw e;
+  }
+  const e = r.entity;
+  return { ...slim(e), kind: e.kind, project_id: e.project_id, parent: (e.kind === 'task' && e.data.feature_id) || e.data.part_id || e.data.parent_id || null };
 }
 
 const TEXT_EXT = new Set(['.md', '.markdown', '.txt', '.html']);
@@ -336,6 +351,7 @@ async function call(name: string, a: any): Promise<unknown> {
         relationships: s.links.map((l: any) => ({ id: l.id, from_id: l.from_id, to_id: l.to_id, type: l.type, confirmed: l.confirmed, source: l.source })), summary: { progress_percent: s.summary.progress, open_questions: s.summary.openQuestions } };
     }
     case 'kaiju_list_items': return listItems(a);
+    case 'kaiju_get_item': return getItem(a);
     case 'kaiju_bulk_import': return api('POST', '/api/bulk', a);
     case 'kaiju_add_item': return slim(await api('POST', '/api/entities', { kind: a.kind, project_id: a.project_id, data: a.data }));
     case 'kaiju_update_item': return slim(await api('PATCH', `/api/entities/${encodeURIComponent(a.id)}`, { data: a.data }));
