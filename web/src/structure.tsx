@@ -99,13 +99,13 @@ function RowMenu({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, onMove, base, dnd }: { n: TreeNode; stats: ReturnType<typeof nodeStats>; drafts: number; toggle: () => void; collapsed: boolean; onAdd: () => void; onEdit: () => void; onMove: () => void; base: string; dnd: { start: (id: string) => void; drop: (id: string) => void } }) {
+function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, onMove, base, dnd }: { n: TreeNode; stats: ReturnType<typeof nodeStats>; drafts: number; toggle: () => void; collapsed: boolean; onAdd: () => void; onEdit: () => void; onMove: () => void; base: string; dnd: { start: (id: string) => void; drop: (id: string) => void; end: () => void } }) {
   const p = n.part;
   const [over, setOver] = useState(false);
   const age = checkedAge(p.data.facts_verified_on);
   return (
     <div className={cx('flex flex-wrap items-center gap-2 border-b border-line py-2 last:border-0', over && 'bg-accent-soft')} style={{ paddingLeft: n.depth * 22 }}
-      draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', p.id); dnd.start(p.id); }}
+      draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', p.id); dnd.start(p.id); }} onDragEnd={dnd.end}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); dnd.drop(p.id); }}>
       <button className={cx('h-6 w-6 shrink-0 rounded text-muted hover:bg-sunken pointer-coarse:min-w-11', !n.children.length && 'invisible')} onClick={toggle} aria-label={collapsed ? `Expand ${p.title}` : `Collapse ${p.title}`} aria-expanded={!collapsed}>{collapsed ? '▸' : '▾'}</button>
       <Dot status={p.status} />
@@ -299,7 +299,7 @@ export function Structure() {
               <Row key={n.part.id} n={n} base={base} stats={nodeStats(d.P, d.F, d.T, n.part.id, true)} drafts={draftsIn(d.P, d.F, n.part.id)} collapsed={collapsed.has(n.part.id)}
                 toggle={() => setCollapsed((s) => { const x = new Set(s); if (x.has(n.part.id)) x.delete(n.part.id); else x.add(n.part.id); return x; })}
                 onAdd={() => setDrawer({ initial: { parent_id: n.part.id } })} onEdit={() => setDrawer(n.part)} onMove={() => setMoving(n.part)}
-                dnd={{ start: setDragId, drop: (target) => { if (dragId) move(dragId, target); setDragId(null); } }} />))}
+                dnd={{ start: setDragId, end: () => setDragId(null), drop: (target) => { if (dragId) move(dragId, target); setDragId(null); } }} />))}
           </Card>
           <p className="mt-3 text-xs text-muted">Counts include everything inside each component. Drag a row onto another to move it inside that one, or press Move.</p>
         </>)}
