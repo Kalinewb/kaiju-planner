@@ -49,23 +49,25 @@ function checkWords(itemsJson: unknown): string[] {
 }
 
 /**
- * True when `q` appears, ignoring capitals (also in non-ASCII letters), in the record's title, in a visible field that
- * is not a reference, in a QA check's text or note, or in the words on a screen page's elements. Every character in `q`
- * is taken literally. Keys, ids, the image file, element types and check states are never searched.
+ * True when every word of `q` (split on white space, in any order) appears, ignoring capitals (also in non-ASCII
+ * letters), somewhere in the record's title, in a visible field that is not a reference, in a QA check's text or note,
+ * or in the words on a screen page's elements. Words may be found in different places. Every character in a word is
+ * taken literally. Keys, ids, the image file, element types and check states are never searched.
  */
 export function matchesSearch(e: { kind: string; title: string; data: Record<string, string> }, q: string): boolean {
-  const needle = fold(q);
-  if (!needle) return true;
-  const has = (s: unknown) => typeof s === 'string' && fold(s).includes(needle);
-  if (has(e.title)) return true;
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const texts: string[] = [];
+  const add = (s: unknown) => { if (typeof s === 'string') texts.push(fold(s)); };
+  add(e.title);
   const def = KINDS[e.kind];
   if (def) {
     for (const f of def.fields) {
       if (f.hidden || f.type === 'ref') continue;
-      if (has(e.data[f.key])) return true;
+      add(e.data[f.key]);
     }
   }
-  if (e.kind === 'qa' && checkWords(e.data.items).some(has)) return true;
-  if (e.kind === 'page' && pageWords(e.data.elements).some(has)) return true;
-  return false;
+  if (e.kind === 'qa') checkWords(e.data.items).forEach(add);
+  if (e.kind === 'page') pageWords(e.data.elements).forEach(add);
+  return words.every((w) => texts.some((t) => t.includes(w)));
 }
