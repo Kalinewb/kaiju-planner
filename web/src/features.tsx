@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FEATURE_STATUSES, ISSUE_OPEN, KINDS, LINK_TYPES, hasUnapprovedChanges } from '../../shared/schema.ts';
 import { featureMode } from '../../shared/readView.ts';
@@ -283,6 +283,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
   const [data, setData] = useState<Record<string, string>>(future ? { origin: 'Future feature planning' } : { origin: 'Guided creation' });
   const [flags, setFlags] = useState<Record<string, string>>({});
   const [part, setPart] = useState(scope.nodeId ?? ''); const [phase, setPhase] = useState('');
+  const nameBox = useRef<HTMLInputElement>(null);
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [askReject, setAskReject] = useState(false);
   // What the planner already has, so leaving only asks when something here is not saved.
   const [stored, setStored] = useState(() => ({ data, flags, part }));
@@ -301,7 +302,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
       setEntity(e); setStored({ data, flags, part }); return e;
     } catch (x) { setErr((x as Error).message); return null; } finally { setBusy(false); }
   }
-  async function next() { if ('fields' in s && s.fields.includes('name') && !data.name?.trim()) { setErr('Please give it a short name first.'); return; } if (await persist()) setStep(step + 1); }
+  async function next() { if ('fields' in s && s.fields.includes('name') && !data.name?.trim()) { setErr('Give it a short name first. You can change it later.'); nameBox.current?.focus(); return; } if (await persist()) setStep(step + 1); }
   async function approve() {
     const e = await persist(); if (!e) return;
     try { const a = await api.approve(e.id); if (phase) await api.addLink({ project_id: project.id, from_id: a.id, to_id: phase, type: 'phase_feature' }); leaveFor(`${scope.base}/features/${a.id}`); } catch (x) { setErr((x as Error).message); }
@@ -325,7 +326,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
               <div key={k} className="mb-3">
                 {s.fields.length > 1 && <label htmlFor={k} className="mb-1 block font-medium">{k === 'name' ? 'Short name' : 'Your description'}</label>}
                 {F.find((f) => f.key === k)!.type === 'text'
-                  ? <input id={k} autoFocus value={data[k] ?? ''} onChange={(e) => setData({ ...data, [k]: e.target.value })} />
+                  ? <input id={k} ref={k === 'name' ? nameBox : undefined} autoFocus value={data[k] ?? ''} onChange={(e) => { if (k === 'name') setErr(''); setData({ ...data, [k]: e.target.value }); }} />
                   : <textarea id={k} value={data[k] ?? ''} onChange={(e) => setData({ ...data, [k]: e.target.value })} />}
                 {k !== 'name' && <label className="mt-1 flex items-center gap-1 text-xs text-muted"><input type="checkbox" className="!w-auto" checked={flags[k] === 'clarify'} onChange={(e) => setFlags({ ...flags, [k]: e.target.checked ? 'clarify' : '' })} /> I am not sure about this yet</label>}
               </div>))}
@@ -335,7 +336,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
             {err && <div role="alert" className="mb-2 text-bad">{err}</div>}
             <div className="flex flex-wrap gap-2">
               {step > 0 && <Button onClick={() => setStep(step - 1)}>Back</Button>}
-              <Button variant="primary" onClick={next} disabled={busy}>{(data[s.fields[s.fields.length - 1]] ?? '').trim() ? 'Next' : 'Skip for now'}</Button>
+              <Button variant="primary" onClick={next} disabled={busy}>{step === 0 || (data[s.fields[s.fields.length - 1]] ?? '').trim() ? 'Next' : 'Skip for now'}</Button>
               <Button variant="ghost" disabled={busy || !data.name?.trim()} onClick={async () => { const e = await persist(); if (e) leaveFor(`${scope.base}/features/${e.id}`); }}>Save and finish later</Button>
             </div>
           </>

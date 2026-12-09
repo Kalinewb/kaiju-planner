@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
@@ -59,11 +59,16 @@ export function NewProject() {
   const [step, setStep] = useState(0);
   const [data, setData] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
+  const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const form = useUnsaved(Object.values(data).some((v) => v.trim()));
   const s = STEPS[step];
   const field = (k: string) => KINDS.project.fields.find((f) => f.key === k)!;
   async function finish() {
     try { const p = await api.create({ kind: 'project', data }); form.dirty = false; nav(`/p/${p.id}/definition`); } catch (x) { setErr((x as Error).message); }
+  }
+  function next() {
+    if (step === 0 && !data.name?.trim()) { setErr('Give it a short name first. You can change it later.'); box.current?.focus(); return; }
+    setErr(''); setStep(step + 1);
   }
   return (
     <div className="mx-auto max-w-2xl">
@@ -73,12 +78,12 @@ export function NewProject() {
         <label htmlFor="q" className="text-lg font-semibold">{s.q}</label>
         <p className="mb-3 text-muted">{s.help}</p>
         {field(s.keys[0]).type === 'text'
-          ? <input id="q" autoFocus value={data[s.keys[0]] ?? ''} onChange={(e) => setData({ ...data, [s.keys[0]]: e.target.value })} />
+          ? <input id="q" ref={box} autoFocus value={data[s.keys[0]] ?? ''} onChange={(e) => { setErr(''); setData({ ...data, [s.keys[0]]: e.target.value }); }} />
           : <textarea id="q" autoFocus value={data[s.keys[0]] ?? ''} onChange={(e) => setData({ ...data, [s.keys[0]]: e.target.value })} />}
         {err && <div role="alert" className="mt-3 text-bad">{err}</div>}
         <div className="mt-5 flex flex-wrap gap-2">
-          {step > 0 && <Button onClick={() => setStep(step - 1)}>Back</Button>}
-          {step < STEPS.length - 1 && <Button variant="primary" onClick={() => setStep(step + 1)} disabled={step === 0 && !data.name?.trim()}>{(data[s.keys[0]] ?? '').trim() ? 'Next' : 'Skip for now'}</Button>}
+          {step > 0 && <Button onClick={() => { setErr(''); setStep(step - 1); }}>Back</Button>}
+          {step < STEPS.length - 1 && <Button variant="primary" onClick={next}>{step === 0 || (data[s.keys[0]] ?? '').trim() ? 'Next' : 'Skip for now'}</Button>}
           {step === STEPS.length - 1 && <Button variant="primary" onClick={finish} disabled={!data.name?.trim()}>Finish and review</Button>}
           {step > 0 && step < STEPS.length - 1 && <Button variant="ghost" onClick={finish} disabled={!data.name?.trim()}>Save and finish later</Button>}
         </div>

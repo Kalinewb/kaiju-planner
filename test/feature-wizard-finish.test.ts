@@ -121,7 +121,7 @@ test('an empty short name is asked for, and nothing is sent', async (t) => {
   await v.type('description', 'Measure the rain.');
   await v.moveOn();
   await v.until(() => v.alerts().length, 'the message about the name');
-  assert.deepEqual(v.alerts(), ['Please give it a short name first.']);
+  assert.deepEqual(v.alerts(), ['Give it a short name first. You can change it later.']);
   assert.deepEqual(v.headings(), ['What do you want?']);
   assert.deepEqual(v.net.sent, []);
 });

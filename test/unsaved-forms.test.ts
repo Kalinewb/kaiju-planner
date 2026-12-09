@@ -198,7 +198,7 @@ test('new feature questions: asks until saved, and again after more typing', asy
   assert.equal(asks(), false);
   await form.type('name', 'Dark mode');
   assert.equal(asks(), true);
-  await form.press('Skip for now');
+  await form.press('Next');
   assert.equal(server.sent.length, 1);
   assert.equal(asks(), false);
   await form.type('problem', 'Bright at night');
