@@ -480,7 +480,7 @@ export function DesignPage() {
               <ul className="space-y-2">{spec.gaps.map((g) => <li key={g.element} className="flex items-center justify-between gap-2 text-sm"><span><strong>{g.element}</strong> × {g.where.length}</span><Button onClick={() => trackGap(g)}>Track as an issue</Button></li>)}</ul>
             </Popover>
           </div>)}
-        <div className="ml-auto flex items-center gap-2"><CopyButton load={() => spec.markdown}>Copy spec</CopyButton><Button onClick={download}>Download .md</Button></div>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2"><CopyButton load={() => spec.markdown}>Copy for Claude Code</CopyButton><Button onClick={download}>Download as a file</Button></div>
         <span role="status" className="text-xs text-muted">{saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved ✓' : saved === 'error' ? 'Could not save' : saved === 'conflict' ? 'Not saved' : ''}</span>
       </div>
       {pages.filter((p) => pageSaves.state(p.id) === 'error').map((p) => (

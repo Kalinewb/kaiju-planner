@@ -89,7 +89,7 @@ function BriefPanel({ target, projectId }: { target: Entity; projectId: string }
           <label htmlFor="brief-text" className="mb-1 block text-sm font-medium">Preview (you can edit it before approving)</label>
           <textarea id="brief-text" value={text} onChange={(e) => setText(e.target.value)} className="min-h-96 font-mono text-xs" />
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={() => replacing(gen)}>Regenerate (discards edits)</Button><CopyButton load={() => text}>Copy as Markdown</CopyButton><Button onClick={download}>Export as file</Button>
+            <Button onClick={() => replacing(gen)}>Regenerate (discards edits)</Button><CopyButton load={() => text}>Copy for Claude Code</CopyButton><Button onClick={download}>Download as a file</Button>
             <Button onClick={() => save(false)}>Save draft</Button><Button variant="primary" onClick={() => save(true)}>Approve this brief</Button>
           </div>
           {msg && <div className="mt-2 text-sm text-ok" role="status">{msg}</div>}
