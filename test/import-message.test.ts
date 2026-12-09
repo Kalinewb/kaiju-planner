@@ -99,3 +99,8 @@ test('import message: the result says 1 project or several, 1 picture or several
   assert.equal(importDone({ imported: 9, pictures: 1, projects: ['A', 'B'] }), 'Imported 9 records and 1 picture as 2 new projects. Safety copy kept on the server.');
   assert.equal(importDone({ imported: 9, pictures: 3, projects: ['A'] }), 'Imported 9 records and 3 pictures as 1 new project. Safety copy kept on the server.');
 });
+
+test('import message: one record is said as 1 record', () => {
+  assert.equal(importDone({ imported: 1, projects: ['A'] }), 'Imported 1 record as 1 new project. Safety copy kept on the server.');
+  assert.equal(importDone({ imported: 0, projects: [] }), 'Imported 0 records as 0 new projects. Safety copy kept on the server.');
+});

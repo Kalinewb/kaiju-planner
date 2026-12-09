@@ -10,6 +10,7 @@ import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
+import { importDone } from '../web/src/import-message.ts';
 
 registerHooks({
   load(url, context, nextLoad) {
@@ -104,4 +105,18 @@ test('a second Import press while the first import is pending sends one request'
   await p.find((n: any) => n.nodeName === 'BUTTON' && n.textContent === 'Import a file…');
   await pick();
   assert.equal(p.sent.length, 2);
+});
+
+test('Settings shows what the import did, and why it failed', async (t) => {
+  const p = await settings(t);
+  const input = await p.find((n: any) => n.nodeName === 'INPUT' && n.attributes.accept?.includes('json'));
+  const pick = (text: string) => act(async () => { p.props(input).onChange({ target: { files: [{ text: async () => text }], value: 'x' } }); });
+  const status = (words: string) => (n: any) => n.attributes.role === 'status' && n.textContent === words;
+  await pick(JSON.stringify({ projects: [] }));
+  await act(async () => { p.imports[0](); });
+  await p.find(status(importDone({ imported: 1, projects: ['P'] })));
+  await p.find((n: any) => n.nodeName === 'BUTTON' && n.textContent === 'Import a file…');
+  await pick('hello');
+  await p.find(status("Could not import the file. It is not a Kaiju export. Choose a file made with 'Export everything', then try again."));
+  assert.equal(p.sent.length, 1);
 });
