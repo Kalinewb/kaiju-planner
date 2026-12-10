@@ -323,7 +323,7 @@ test('export files: a failure after the pictures are written removes them and ke
   t.mock.method(console, 'error', () => {});
   const comments = () => (p.db.prepare('SELECT COUNT(*) AS n FROM comments').get() as { n: number }).n;
   const before = comments();
-  await refusedUnchanged(p, file, 500, 'Something went wrong on the server.', true);
+  await refusedUnchanged(p, file, 500, 'Something went wrong on the server. If it keeps happening, ask whoever set up the planner to check the server log.', true);
   assert.equal(comments(), before);
 });
 

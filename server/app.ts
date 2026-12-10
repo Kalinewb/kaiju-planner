@@ -180,7 +180,7 @@ export function createApp(o: AppOptions) {
     if (err instanceof HttpError) return c.json({ error: err.message, ...(err.extra as object | undefined) }, err.status as 400);
     if (isBusy(err)) return c.json({ error: BUSY_WORDS }, 503);
     console.error(err);
-    return c.json({ error: 'Something went wrong on the server.' }, 500);
+    return c.json({ error: 'Something went wrong on the server. If it keeps happening, ask whoever set up the planner to check the server log.' }, 500);
   });
 
   // ---------- public status (no login; nothing but version and commit) ----------
@@ -218,7 +218,7 @@ export function createApp(o: AppOptions) {
     if (!auth.hasPassword()) return c.json({ error: 'No password has been set yet. Run the set-password command on the server.' }, 503);
     const ip = clientIp(c);
     if (!isHttps(c) && !isPrivateIp(ip))
-      return c.json({ error: 'Login is only allowed over HTTPS when you are not on your home network.' }, 403);
+      return c.json({ error: 'Login is only allowed over HTTPS when you are not on your home network. Open the planner at its https:// address, or connect from your home network, then log in again.' }, 403);
     const wait = limiter.retryAfter(ip);
     if (wait) return c.json({ error: `Too many wrong passwords. Try again in ${minutesLeft(wait)}.` }, 429);
     const body = await jsonObject(c);
@@ -244,7 +244,7 @@ export function createApp(o: AppOptions) {
     if (authz?.startsWith('Bearer ')) {
       // Access token for Claude Code. What each power level may call is decided in one place: tokenMay() in auth.ts.
       const ip = clientIp(c);
-      if (!isHttps(c) && !isPrivateIp(ip)) return c.json({ error: 'Tokens are only accepted over HTTPS when you are not on your home network.' }, 403);
+      if (!isHttps(c) && !isPrivateIp(ip)) return c.json({ error: 'Tokens are only accepted over HTTPS when you are not on your home network. Point Claude Code at the planner\'s https:// address (Settings → Claude Code access gives the connect command).' }, 403);
       // The token is checked first: a token that verifies is never refused by a lockout (256-bit tokens cannot be
       // guessed). Unknown tokens count on their own key, so they never lock the login, and wrong passwords never
       // lock tokens. A try refused while locked does not count, as at the login. After a quiet day the count is

@@ -567,7 +567,7 @@ and run `systemctl restart kaiju-planner`. (You can also set it at install time:
 What this gives you:
 
 - Forwarded headers (real client address, HTTPS or not) are believed **only** from the proxy you list. Anyone else sending them is ignored.
-- From outside your home network, **login over plain HTTP is refused**.
+- From outside your home network, **login over plain HTTP is refused**, and so are access tokens. If you see that refusal, use the planner's `https://` address (for Claude Code, **Settings → Claude Code access** gives the connect command), or connect from your home network. If you see *Something went wrong on the server* and it keeps happening, ask whoever set up the planner to check the server log.
 - Cookies are `HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS. Cross-site writes are blocked, and so are writes whose origin cannot be read (such as `Origin: null`).
 - Wrong passwords are slowed down: five tries, then a lockout that grows up to an hour. This also holds for the current password under **Change password**, counted for each login on its own, so someone who has taken over a logged-in browser cannot keep guessing it; while that login is locked it cannot create access tokens either. Passwords are stored as salted scrypt hashes, at least 12 characters.
 - Changing the password logs out all other devices.

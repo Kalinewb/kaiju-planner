@@ -19,7 +19,7 @@ import { createApp } from '../server/app.ts';
 const PW = 'correct horse battery';
 const PUBLIC = '8.8.8.8';
 const PROXY = '203.0.113.10'; // a public address, so nothing passes just because the proxy is on the home network
-const REFUSED = 'Login is only allowed over HTTPS when you are not on your home network.';
+const REFUSED = 'Login is only allowed over HTTPS when you are not on your home network. Open the planner at its https:// address, or connect from your home network, then log in again.';
 const forwarded = (client: string, proto: 'http' | 'https') => ({ 'x-forwarded-for': client, 'x-forwarded-proto': proto });
 const loginRequest = (headers: Record<string, string>) => ({
   method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ password: PW }),

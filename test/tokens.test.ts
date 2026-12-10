@@ -51,7 +51,7 @@ test('tokens: invalid token is refused; no token and no login is refused; plain-
   const fromPublic = (proto: string) => away.req('GET', '/api/entities', undefined, { authorization: `Bearer ${away.token}`, 'x-forwarded-for': '203.0.113.7', 'x-forwarded-proto': proto });
   const plain = await fromPublic('http');
   assert.equal(plain.status, 403);
-  assert.equal(plain.json.error, 'Tokens are only accepted over HTTPS when you are not on your home network.');
+  assert.equal(plain.json.error, 'Tokens are only accepted over HTTPS when you are not on your home network. Point Claude Code at the planner\'s https:// address (Settings → Claude Code access gives the connect command).');
   assert.equal((await fromPublic('https')).status, 200);
 });
 
