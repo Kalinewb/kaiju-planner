@@ -168,10 +168,17 @@ const onPhoneChange = (cb: () => void) => {
   const q = matchMedia(PHONE_QUERY); q.addEventListener('change', cb); return () => q.removeEventListener('change', cb);
 };
 
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+const deviceIsDark = () => matchMedia(DARK_QUERY).matches;
+const onDeviceLookChange = (cb: () => void) => { const q = matchMedia(DARK_QUERY); q.addEventListener('change', cb); return () => q.removeEventListener('change', cb); };
+
 /** One shared state, so the button in the top bar and the one in the phone menu always agree. */
-function useTheme() {
-  const [t, setT] = useState<'light' | 'dark'>(() => (document.documentElement.dataset.theme as 'light' | 'dark') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
-  const flip = () => { const n = t === 'dark' ? 'light' : 'dark'; setT(n); document.documentElement.dataset.theme = n; paintBar(document, n); try { localStorage.setItem('kaiju-theme', n); } catch { /* ignore */ } };
+export function useTheme() {
+  const dark = useSyncExternalStore(onDeviceLookChange, deviceIsDark, () => false);
+  const [chosen, setChosen] = useState(() => { const c = document.documentElement.dataset.theme; return c === 'light' || c === 'dark' ? c : null; });
+  // Until a choice is made, the button follows the device, as the page's colours do.
+  const t = chosen ?? (dark ? 'dark' : 'light');
+  const flip = () => { const n = t === 'dark' ? 'light' : 'dark'; setChosen(n); document.documentElement.dataset.theme = n; paintBar(document, n); try { localStorage.setItem('kaiju-theme', n); } catch { /* ignore */ } };
   // One name for both buttons, the word they show. The symbol is only decoration, so screen readers and voice control skip it.
   const label = <><span aria-hidden="true">{t === 'dark' ? '☀' : '☾'}</span> {t === 'dark' ? 'Light' : 'Dark'}</>;
   return { label, flip };

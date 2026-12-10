@@ -11,3 +11,14 @@ export function paintBar(page: Page, choice: string | undefined): void {
   if (choice !== 'light' && choice !== 'dark') return;
   for (const tag of page.querySelectorAll('meta[name="theme-color"]')) tag.setAttribute('content', BAR_COLOURS[choice]);
 }
+
+type Device = { readonly matches: boolean; addEventListener(type: 'change', listener: () => void): void };
+
+/** Some phones leave the bar behind when they switch by themselves, so while no choice is made it is
+ *  painted again. Started once in main.tsx, so it also covers the login and offline screens. */
+export function followDeviceBar(page: Page & { documentElement: { dataset: { theme?: string } } }, dark: Device): void {
+  dark.addEventListener('change', () => {
+    const choice = page.documentElement.dataset.theme;
+    if (choice !== 'light' && choice !== 'dark') paintBar(page, dark.matches ? 'dark' : 'light');
+  });
+}
