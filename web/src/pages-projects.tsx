@@ -179,7 +179,7 @@ export function ProjectDashboard() {
         <p className="mb-1"><span className="font-medium">{progressText(s.featuresCompleted, s.features)}</span> · <Link className="text-accent" to={`/p/${project.id}/issues`}>{issuesOpen} open issue{issuesOpen === 1 ? '' : 's'}</Link></p>
         {s.features > 0 && <FeatureBar stats={s} />}
       </Card>
-      <p className="mb-4 text-sm text-muted">{s.parts} component{s.parts === 1 ? '' : 's'} · {s.features} feature{s.features === 1 ? '' : 's'} ({s.featuresCompleted} completed, {s.featuresInDevelopment} in development, {s.featuresPlanned} approved or planned, {s.featuresIdeas} still ideas) · {s.tasksOpen} open task{s.tasksOpen === 1 ? '' : 's'}</p>
+      <p className="mb-4 text-sm text-muted">{s.parts} component{s.parts === 1 ? '' : 's'} · {s.features} feature{s.features === 1 ? '' : 's'} ({s.featuresCompleted} completed, {s.featuresInDevelopment} in development, {s.featuresPlanned} approved or planned, {s.featuresIdeas === 1 ? '1 still an idea' : `${s.featuresIdeas} still ideas`}) · {s.tasksOpen} open task{s.tasksOpen === 1 ? '' : 's'}</p>
       <StructureCards pid={project.id} parts={parts.data} feats={feats.data ?? []} tasks={tasks.data ?? []} />
       <div className="grid gap-4 md:grid-cols-2">
         <QuestionsCard pid={project.id} items={s.questions} chatWaiting={s.chat_waiting?.length ?? 0} where={(id) => (id ? pathTo(parts.data ?? [], id).map((x) => x.title).join(' › ') : '')} />
