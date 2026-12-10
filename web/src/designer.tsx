@@ -252,11 +252,11 @@ export function DesignPage() {
   useEffect(() => { if (all.data) pageSaves.seen(project.id, all.data); }, [all.data]);
   // Changes made elsewhere (another tab, Claude Code) show up by themselves, and when you come back to this tab.
   useEffect(() => {
-    const look = () => { if (!reading.current && document.visibilityState !== 'hidden') all.reload(); };
+    const look = () => { if (!reading.current && document.visibilityState !== 'hidden') all.refresh(); };
     const timer = setInterval(look, LOOK_EVERY_MS);
     window.addEventListener('focus', look); document.addEventListener('visibilitychange', look);
     return () => { clearInterval(timer); window.removeEventListener('focus', look); document.removeEventListener('visibilitychange', look); };
-    // reload only sets state, so the first one keeps working
+    // refresh only sets state, so the first one keeps working
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const pages = (all.data ?? []).filter((p) => p.data.part_id === partId).map(pageSaves.current);

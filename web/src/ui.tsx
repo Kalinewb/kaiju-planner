@@ -246,7 +246,9 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick, version]);
   // Clearing the failure first shows "Loading…" again, so "Try again" visibly does something even if it fails again.
-  return { data, error: failure?.message ?? null, errorStatus: failure?.status, reload: () => { setFailure(null); setTick((t) => t + 1); } };
+  // `refresh` is for checks that run by themselves: it reads again but keeps a failure on screen until a read succeeds.
+  const refresh = () => setTick((t) => t + 1);
+  return { data, error: failure?.message ?? null, errorStatus: failure?.status, reload: () => { setFailure(null); refresh(); }, refresh };
 }
 
 export const fmtDate = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
