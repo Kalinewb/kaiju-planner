@@ -1,3 +1,4 @@
+import type { ChatMark } from '../../shared/chatView.ts';
 import type { Entity, Link } from '../../shared/schema.ts';
 import type { TeamReport } from '../../shared/teamReport.ts';
 import type { LoopUsage } from '../../shared/loopUsage.ts';
@@ -103,12 +104,16 @@ export interface Attention {
   /** Only while Chat is on: the questions Chat shows. They are left out of `decide` and `count`. */
   chat_waiting?: AttentionItem[];
 }
+/** With Read and done marks on, where one of the owner's messages stands (server/chat.ts). */
+export type Receipt = { id?: string; mark?: ChatMark; mark_at?: string; mark_note?: string };
 /** One line of the Chat conversation, as the planner sends it (server/chat.ts). */
 export type ChatEntry =
   | { type: 'card'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'waiting' | 'suggested'; chosen: string; at: string }
-  | { type: 'answered'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'answered'; chosen: string; note: string; latest: boolean; at: string }
-  | { type: 'comment'; author: string; body: string; at: string; decision_id?: string; decision_title?: string };
-export interface ChatPageData { entries: ChatEntry[]; has_more: boolean; waiting: number; unread: number }
+  | { type: 'answered'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'answered'; chosen: string; note: string; latest: boolean; at: string } & Receipt
+  | { type: 'comment'; author: string; body: string; at: string; decision_id?: string; decision_title?: string } & Receipt;
+export interface ChatPageData { entries: ChatEntry[]; has_more: boolean; waiting: number; unread: number;
+  /** Only with Read and done marks on. `read_at` is when Claude Code last read this chat, null when it has not. */
+  receipts?: boolean; read_at?: string | null }
 export interface IssueRow { issue: Entity; where: string; comment_count: number }
 
 export const api = {

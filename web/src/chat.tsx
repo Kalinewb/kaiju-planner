@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from './api.ts';
-import type { ChatEntry, ChatPageData } from './api.ts';
+import type { ChatEntry, ChatPageData, Receipt } from './api.ts';
 import { QuestionCard as AnswerCard } from './question-card.tsx';
 import type { AnswerFn, Question } from './question-card.tsx';
 import { toast } from './toast.tsx';
@@ -12,6 +12,7 @@ import { Button, Card, LinkButton, LoadState, PageHeader, cx, fmtDate, useUnsave
 import { useProject } from './App.tsx';
 import { MoreLinks, useAttention } from './place-links.tsx';
 import { PLACE_LINKS, needsRow } from './places.ts';
+import { timeAgo, timeOf } from '../../shared/teamSummary.ts';
 
 export const CHAT_INTRO = 'Messages between you and Claude Code. Claude reads them the next time it checks in. To brainstorm with the built-in assistant, use Planning Assistant.';
 export const NOT_SENT = 'Not sent. Check your connection, then press Send again.';
@@ -71,22 +72,68 @@ function When({ at }: { at: string }) {
   return <time dateTime={at} className="text-xs text-muted">{fmtDate(at)}</time>;
 }
 
+// A tick, an eye, a clock and a ticked circle: each mark has its own shape and its own words, never only a colour.
+const MARKS = {
+  sent: { icon: <path d="M5 12l5 5L19 7" />, words: 'Sent', says: () => 'Sent. Claude Code has not read this message yet.' },
+  read: { icon: <><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>, words: 'Read by Claude Code', says: (when: string) => `Claude Code has read this message. It last read this chat on ${when}.` },
+  working: { icon: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>, words: 'Claude Code is working on it', says: (when: string) => `Claude Code is working on it, marked on ${when}.` },
+  done: { icon: <><circle cx="12" cy="12" r="9" /><path d="M8 12l3 3 5-6" /></>, words: 'Done', says: (when: string) => `Claude Code marked this as done on ${when}.` },
+};
+
+/** "14:02" for today, with the date for any other day. */
+function shortTime(at: string, now: number): string {
+  const d = new Date(at);
+  return d.toDateString() === new Date(now).toDateString() ? d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : fmtDate(at);
+}
+
+/** The small line under one of your messages or answers. A mark that is missing or cannot be understood shows nothing. */
+export function ReceiptLine({ entry, now = Date.now() }: { entry: Receipt; now?: number }) {
+  const { mark, mark_at, mark_note } = entry;
+  if (!mark || !Object.hasOwn(MARKS, mark) || typeof mark_at !== 'string' || Number.isNaN(timeOf(mark_at))) return null;
+  const { icon, words, says } = MARKS[mark];
+  const when = fmtDate(mark_at);
+  return (
+    <div className="mt-1 min-w-0 max-w-full text-xs text-muted [overflow-wrap:anywhere]">
+      <div role="img" aria-label={says(when)} title={when} className="inline-flex max-w-full items-start gap-1">
+        <svg className="mt-0.5 h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icon}</svg>
+        <span className="min-w-0">{mark === 'sent' ? words : `${words} · ${shortTime(mark_at, now)}`}</span>
+      </div>
+      {mark === 'done' && typeof mark_note === 'string' && mark_note && <div className="whitespace-pre-wrap">Claude Code says: {mark_note}</div>}
+    </div>
+  );
+}
+
+/** The line at the top of the page: when Claude Code last read this chat. A time that cannot be understood shows nothing. */
+export function LastRead({ at, now = Date.now() }: { at: string | null | undefined; now?: number }) {
+  // The time is the planner's own, so one that looks like the future only means this device's clock is behind.
+  const ago = typeof at === 'string' ? timeAgo(at, Math.max(now, timeOf(at))) : '';
+  if (at !== null && !ago) return null;
+  return (
+    <p className="mb-4 text-sm text-muted">
+      {at === null ? 'Claude Code has not read this chat since you turned on read marks' : <>Claude Code last read this chat <time dateTime={at} title={fmtDate(at)}>{ago}</time></>}
+    </p>
+  );
+}
+
 /** One question in Chat: the shared answer card, with its link to the full question. `onAnswer` says whether the answer was saved. */
-export function QuestionCard({ entry, pid, busy = false, onAnswer }: { entry: Question; pid: string; busy?: boolean; onAnswer: AnswerFn }) {
-  return <AnswerCard card={entry} pid={pid} busy={busy} onAnswer={onAnswer} showOpenLink />;
+export function QuestionCard({ entry, pid, busy = false, receipts = false, onAnswer }: { entry: Question; pid: string; busy?: boolean; receipts?: boolean; onAnswer: AnswerFn }) {
+  const card = <AnswerCard card={entry} pid={pid} busy={busy} onAnswer={onAnswer} showOpenLink />;
+  // An answer is yours, so it has a mark; a question still waiting does not.
+  return entry.type === 'answered' ? <div>{card}{receipts && <ReceiptLine entry={entry} />}</div> : card;
 }
 
 /** A message: yours on the right, Claude Code's on the left, each marked with who wrote it. */
-export function Bubble({ entry }: { entry: Extract<ChatEntry, { type: 'comment' }> }) {
+export function Bubble({ entry, receipts = false }: { entry: Extract<ChatEntry, { type: 'comment' }>; receipts?: boolean }) {
   const mine = entry.author === 'You';
   return (
-    <div className={cx('flex', mine ? 'justify-end' : 'justify-start')}>
+    <div className={cx('flex flex-col', mine ? 'items-end' : 'items-start')}>
       <div className={cx('min-w-0 max-w-[90%] rounded-2xl border px-4 py-2 sm:max-w-[75%]', mine ? 'border-accent/40 bg-accent-soft' : 'border-line bg-panel')}>
         <div className="text-xs font-semibold text-muted">{mine ? 'You' : 'Claude Code'}</div>
         {entry.decision_title && <div className="text-xs text-muted [overflow-wrap:anywhere]">About: {entry.decision_title}</div>}
         <Said text={entry.body} />
         <When at={entry.at} />
       </div>
+      {receipts && mine && <ReceiptLine entry={entry} />}
     </div>
   );
 }
@@ -193,13 +240,14 @@ export function ChatPage() {
     <>
       <PageHeader title="Chat" help={CHAT_INTRO} />
       {needsLink}
+      {view.receipts && <LastRead at={view.read_at} />}
       {error && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">The latest messages could not be read. {error} They load again in a minute, or <button type="button" className="underline" onClick={load}>try again now</button>.</div>}
       <div className="space-y-3" aria-live="polite">
         {view.has_more && <div className="text-center"><Button className="min-h-11" disabled={older} onClick={showEarlier}>Show earlier messages</Button></div>}
         {view.entries.length === 0 && <Card><p className="text-muted">Nothing here yet. When Claude Code has a question, it shows up here. You can also write to it below.</p></Card>}
         {view.entries.map((e, i) => e.type === 'comment'
-          ? <Bubble key={`${e.at}-${i}`} entry={e} />
-          : <QuestionCard key={`${e.decision_id}-${e.type}-${e.at}`} entry={e} pid={pid} busy={working === e.decision_id} onAnswer={answer} />)}
+          ? <Bubble key={`${e.at}-${i}`} entry={e} receipts={view.receipts} />
+          : <QuestionCard key={`${e.decision_id}-${e.type}-${e.at}`} entry={e} pid={pid} busy={working === e.decision_id} receipts={view.receipts} onAnswer={answer} />)}
         <div ref={end} />
       </div>
       <form className="sticky bottom-0 !bottom-[var(--places-bar,0px)] mt-4 border-t border-line bg-bg pb-2 pt-3" onSubmit={(e) => { e.preventDefault(); send(); }}>

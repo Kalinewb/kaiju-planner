@@ -13,6 +13,7 @@ import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { saveExperimentalSettings } from '../server/experimental.ts';
 import { chatFeed } from '../server/chat.ts';
+import { markChatMessage } from '../server/chat.ts';
 import { FakeNode } from './fake-page.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
@@ -182,4 +183,26 @@ test('chat screen: a failed reload keeps the messages and says so', async (t) =>
   await act(async () => { for (const f of s.shown) f(); });
   await s.until(() => s.box.textContent.includes('The latest messages could not be read.'));
   assert.match(s.box.textContent, /Keep me on screen/);
+});
+
+test('chat screen: with read and done marks on, the next reading moves a message from Sent to Done', async (t) => {
+  let id = '';
+  const s = await chatScreen(t, (store, pid) => {
+    saveExperimentalSettings(store.db, { chat_receipts: true });
+    id = store.addComment(pid, 'Please fix the gate', 'You').id;
+  });
+  assert.match(s.box.textContent, /Claude Code has not read this chat since you turned on read marks/);
+  assert.match(s.box.textContent, /Sent/);
+
+  chatFeed(s.store, s.pid, undefined, { agent: true });
+  markChatMessage(s.store, id, { state: 'done', note: 'The gate shuts now.' });
+  await act(async () => { for (const f of s.shown) f(); });
+  await s.until(() => s.box.textContent.includes('Claude Code says: The gate shuts now.'));
+  assert.match(s.box.textContent, /Claude Code last read this chat just now/);
+  assert.match(s.box.textContent, /Done · /);
+});
+
+test('chat screen: with read and done marks off, there is no line under a message or the title', async (t) => {
+  const s = await chatScreen(t, (store, pid) => { store.addComment(pid, 'Please fix the gate', 'You'); });
+  assert.doesNotMatch(s.box.textContent, /Sent|read this chat/);
 });
