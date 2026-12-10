@@ -7,7 +7,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { parseElements } from '../../shared/uikit.ts';
 import { pathTo } from '../../shared/tree.ts';
 import { api, ApiError, BAD_ANSWER } from './api.ts';
-import { Button, Card, Confirm, Empty, PageError, PageHeader, Progress, cx, fmtDate, useAsync, useUnsaved, LoadState } from './ui.tsx';
+import { Button, Card, Confirm, Empty, PageError, PageHeader, Progress, cx, fmtDate, useAsync, useUnsaved, LoadState, withHint } from './ui.tsx';
 import { unsaved } from './unsaved.ts';
 import { useLinkedItem } from './linked-item.ts';
 import type { Form } from './unsaved.ts';
@@ -309,9 +309,9 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
                 {/* With a mouse these sit in the row itself. On touch they wrap together onto one line. */}
                 <div className="contents pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:gap-2">
                   <button className={cx('px-1 text-sm pointer-coarse:min-w-11', it.note ? 'text-accent' : 'text-muted')} aria-label="Note" title="Note" onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; })}>💬</button>
-                  <button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button>
-                  <button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === items.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
-                  <button className="px-1 text-muted hover:text-bad pointer-coarse:min-w-11" aria-label="Remove check" onClick={() => removeOne(it.id)}>×</button>
+                  {withHint(<button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button>)}
+                  {withHint(<button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === items.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>)}
+                  {withHint(<button className="px-1 text-muted hover:text-bad pointer-coarse:min-w-11" aria-label="Remove check" onClick={() => removeOne(it.id)}>×</button>)}
                 </div>
               </div>
               {(open.has(it.id) || it.note) && <input aria-label="Note for this check" className="mt-1 text-sm" placeholder="What happened, what you saw…" value={it.note} onChange={(e) => set(it.id, { note: e.target.value })} />}

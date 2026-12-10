@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { cloneElement, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { mutations } from './api.ts';
 import { isOnTop, openLayer, topLayer } from './layers.ts';
@@ -6,13 +6,16 @@ import { closesPanel, holdFocus, keepTabInside } from './panel.ts';
 import { useScope } from './scope.tsx';
 import { unsaved } from './unsaved.ts';
 import type { Form, Panel } from './unsaved.ts';
-import type { ReactNode, ComponentProps, RefObject } from 'react';
+import type { ReactNode, ReactElement, ComponentProps, RefObject } from 'react';
 import { CATEGORY_LABEL } from '../../shared/schema.ts';
 import type { Category, Entity } from '../../shared/schema.ts';
 import { NO_FEATURES, progressText } from '../../shared/progress.ts';
 import type { FeatureProgress } from '../../shared/progress.ts';
 
 export const cx = (...a: (string | false | undefined | null)[]) => a.filter(Boolean).join(' ');
+
+/** Gives an icon-only button hover text that is its spoken name, so the two cannot differ. */
+export const withHint = (button: ReactElement<{ 'aria-label': string; title?: string }>) => cloneElement(button, { title: button.props['aria-label'] });
 
 /** The look of one option in a segmented control (a switch on a bg-sunken track): the chosen one is accent-coloured in light and dark. */
 export const segmentClass = (selected: boolean) => selected ? 'bg-accent font-medium text-accent-fg' : 'text-muted hover:text-fg';
