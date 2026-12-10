@@ -21,6 +21,7 @@ import type { Entity } from '../shared/schema.ts';
 import { buildIssueBrief } from '../shared/issue-brief.ts';
 import { buildDesignSpec, pageElementTypes, parseElements, specPage } from '../shared/uikit.ts';
 import { descendantIds, pathTo } from '../shared/tree.ts';
+import { parseItems } from '../shared/qa-items.ts';
 import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
@@ -332,6 +333,21 @@ export function createApp(o: AppOptions) {
     if (d === undefined || d === null || (typeof d === 'object' && !Array.isArray(d))) return;
     throw new HttpError(400, 'The fields must be sent in "data" as an object, for example {"name": "Export"}, not as text, a number or a list. Nothing was saved. Send them again as an object.');
   };
+  // Recording QA results (a check's pass, fail or skip, and the past runs) needs a "manager" token, as in bulk import
+  // (server/bulk.ts). A drafts token, or one with a level the planner does not know, may still make a checklist and add,
+  // reword or reorder checks: each new check starts as not tested and each existing one (matched by its id) keeps its
+  // result. Checks or runs that are not valid are left to the store, which answers with its own plain 400.
+  const assertMayRecordQa = (scope: string, before: Record<string, string>, data: Record<string, unknown>) => {
+    if (scope === 'manager') return;
+    const read = (v: unknown) => { try { return typeof v === 'string' ? parseItems(v) : []; } catch { return []; } };
+    const had = new Map(read(before.items).map((i) => [i.id, i.state]));
+    const results = read(data.items).some((i) => i.state !== (had.get(i.id) ?? 'todo'));
+    const noRuns = (v: unknown) => v === undefined || v === '' || v === '[]';
+    const runs = typeof data.runs === 'string' && data.runs !== (before.runs ?? '') && !(noRuns(data.runs) && noRuns(before.runs));
+    if (!results && !runs) return;
+    const level = scope.slice(0, 20);
+    throw new HttpError(403, `This token cannot record QA results. It has the "${level}" power level and marking a check as pass, fail or skip, or changing the past runs, needs "manager". Nothing was saved. This token can still add, reword or reorder checks: send each check with the result it already has, and new checks as not tested. The owner can create a stronger token in Settings, or record the results in the app.`, { needs_scope: 'manager', token_scope: scope });
+  };
   app.get('/api/kinds', (c) => c.json(KINDS));
   app.get('/api/page-elements', (c) => c.json(pageElementTypes()));
   app.get('/api/entities', (c) => c.json(store.list({ project_id: c.req.query('project'), kind: c.req.query('kind'), q: c.req.query('q') })));
@@ -342,6 +358,7 @@ export function createApp(o: AppOptions) {
       if (b.kind === 'brief') throw new HttpError(403, `Briefs are made and approved in the app (or with an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
       const data: Record<string, unknown> = { ...(b.data ?? {}) };
       delete data.original_input;
+      if (b.kind === 'qa') assertMayRecordQa(c.get('scope'), {}, data);
       if (b.kind === 'feature') { data.origin = 'Imported by Claude Code'; data.original_input = ''; }
       const prov = Object.fromEntries(Object.entries(data).filter(([k, v]) => typeof v === 'string' && v !== '' && k !== 'origin').map(([k]) => [k, 'ai' as const]));
       return c.json(withIgnored(store.create({ kind: b.kind, project_id: b.project_id, data, status: b.kind === 'feature' ? 'Proposed' : undefined, flags: b.flags, prov, actor: 'Claude Code' }), b.data), 201);
@@ -377,6 +394,8 @@ export function createApp(o: AppOptions) {
       if (store.get(c.req.param('id')).kind === 'brief') throw new HttpError(403, `Briefs are made and approved in the app (or with an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
       store.assertAiMayEdit(c.req.param('id'), Object.keys(data));
       store.assertAiMayFlag(c.req.param('id'), b.flags);
+      const target = store.get(c.req.param('id'));
+      if (target.kind === 'qa') assertMayRecordQa(c.get('scope'), target.data, data);
       const prov = aiChanged(store.get(c.req.param('id')).data, data);
       return c.json(withIgnored(store.update(c.req.param('id'), { data, flags: b.flags, prov, actor: 'Claude Code', ifUpdatedAt: b.if_updated_at, countContents: true }), b.data));
     }
