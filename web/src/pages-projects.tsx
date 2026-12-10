@@ -16,6 +16,7 @@ import { ProjectCard, RecentActivity } from './overview.tsx';
 import { openUrl } from './item-url.ts';
 import { DecideRow, needsPath } from './needs.tsx';
 import { ChatWaitingLine } from './chat.tsx';
+import { componentCounts } from './plural.ts';
 
 export { Overview } from './overview.tsx';
 
@@ -125,7 +126,7 @@ export function StructureCards({ pid, parts, feats, tasks, title = 'Structure', 
         {buildTree(parts).map((n) => { const st = nodeStats(parts, feats, tasks, n.part.id, true); return (
           <Link key={n.part.id} to={`/p/${pid}/n/${n.part.id}`} className="rounded-lg border border-line p-3 hover:border-accent">
             <div className="flex items-center gap-2"><TypeBadge type={n.part.data.type} /><span className="font-medium">{n.part.title}</span></div>
-            <div className="mt-1 text-xs text-muted">{st.features} features · {st.tasksOpen} open tasks{n.children.length ? ` · ${n.children.length} inside` : ''}</div>
+            <div className="mt-1 text-xs text-muted">{componentCounts(st.features, st.tasksOpen)}{n.children.length ? ` · ${n.children.length} inside` : ''}</div>
             <div className="mt-2"><FeatureBar stats={st} /></div>
           </Link>); })}
       </div>

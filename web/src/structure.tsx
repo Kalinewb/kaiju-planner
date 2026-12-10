@@ -21,6 +21,7 @@ import { ScopeContext } from './scope.tsx';
 import { Tabs, tabId, tabPanelId } from './tabs.tsx';
 import { unsaved } from './unsaved.ts';
 import { componentTabs } from './component-tabs.ts';
+import { componentCounts } from './plural.ts';
 import type { TabKey } from './component-tabs.ts';
 
 function useStructureData(pid: string) {
@@ -450,7 +451,7 @@ export function NodeOverview() {
           {kids.length === 0 ? <p className="text-sm text-muted">Nothing inside yet.</p> : (
             <ul className="mb-3 divide-y divide-line">{kids.map((k) => { const s = nodeStats(parts, features, tasks, k.id, true); return (
               <li key={k.id} className="flex flex-wrap items-center gap-2 py-2"><TypeBadge type={k.data.type} /><Link className="tap-link font-medium hover:text-accent" to={`${base}/n/${k.id}`}>{k.title}</Link>
-                <span className="text-xs text-muted">{s.features} features · {s.tasksOpen} open tasks</span><div className="ml-auto flex items-center gap-2"><div className="w-20"><FeatureBar stats={s} /></div><RemoveChild part={k} onDone={reloadStructure} /></div></li>); })}</ul>)}
+                <span className="text-xs text-muted">{componentCounts(s.features, s.tasksOpen)}</span><div className="ml-auto flex items-center gap-2"><div className="w-20"><FeatureBar stats={s} /></div><RemoveChild part={k} onDone={reloadStructure} /></div></li>); })}</ul>)}
           <div className="flex flex-wrap gap-2">{quick.map((t) => <Button key={t} onClick={() => setDrawer({ initial: { parent_id: node.id, type: t } })}>+ {t}</Button>)}<Button variant="ghost" onClick={() => setDrawer({ initial: { parent_id: node.id } })}>+ Other</Button></div>
         </Card>
         <Card>
