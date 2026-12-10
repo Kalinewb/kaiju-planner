@@ -548,7 +548,7 @@ export function DesignPage() {
             <ul className="flex-1 overflow-y-auto p-1">
               {els.length === 0 && <li className="p-2 text-sm text-muted">Nothing on this page yet.</li>}
               {els.map((e, i) => (
-                <li key={e.id} draggable onDragStart={() => { dragFrom.current = i; }} onDragOver={(ev) => ev.preventDefault()} onDrop={() => dropOn(i)} className={cx('flex items-center gap-1 rounded-md', (e.id === selEl || multi.includes(e.id)) && 'bg-accent-soft')}>
+                <li key={e.id} draggable onDragStart={() => { dragFrom.current = i; }} onDragEnd={() => { dragFrom.current = null; }} onDragOver={(ev) => ev.preventDefault()} onDrop={(ev) => { ev.preventDefault(); dropOn(i); }} className={cx('flex items-center gap-1 rounded-md', (e.id === selEl || multi.includes(e.id)) && 'bg-accent-soft')}>
                   <span aria-hidden className="cursor-grab px-1 text-muted" title="Drag to reorder">⠿</span>
                   <button onClick={(ev) => onOutlineClick(e, ev)} aria-pressed={multi.includes(e.id)} className="min-w-0 flex-1 break-words px-2 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11">
                     <span className={cx(!ELEMENT_BY_TYPE[e.type].kit && 'text-warn')}>{ELEMENT_BY_TYPE[e.type].label}</span> <span className="text-muted">{nameOf(e) !== ELEMENT_BY_TYPE[e.type].label ? `· ${nameOf(e)}` : ''}</span>{e.props.if_el ? <span className="ml-1 rounded bg-sunken px-1 text-xs text-muted">if</span> : null}{e.props.col ? <span className="ml-1 rounded bg-sunken px-1 text-xs text-muted">{e.props.col}</span> : null}
