@@ -10,6 +10,7 @@ import { useScope } from './scope.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { offerUndo } from './undo.ts';
 import { useLinkedItem } from './linked-item.ts';
+import { OPENS } from './item-url.ts';
 import { taskPart } from '../../shared/tree.ts';
 
 export function Kanban() {
@@ -158,10 +159,10 @@ export function Roadmap() {
                 </li>))}</ul>
               {pTasks.length > 0 && (
                 <div className="mt-3"><div className="mb-1 text-xs font-semibold uppercase text-muted">Tasks in this phase</div>
-                  <ul className="space-y-1">{pTasks.slice(0, 12).map((t) => <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-sunken px-3 py-1 text-sm"><span className="min-w-0 break-words">{t.title}</span><StatusBadge status={t.status} /></li>)}{pTasks.length > 12 && <li className="px-3 text-xs text-muted">+ {pTasks.length - 12} more on the Tasks board</li>}</ul></div>)}
+                  <ul className="space-y-1">{pTasks.slice(0, 12).map((t) => <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-sunken px-3 py-1 text-sm"><Link className="tap-link min-w-0 text-accent hover:underline" to={`${scope.base || `/p/${project.id}`}/tasks?${OPENS.task}=${t.id}`}><span className="min-w-0 break-words">{t.title}</span></Link><StatusBadge status={t.status} /></li>)}{pTasks.length > 12 && <li className="px-3 text-xs text-muted">+ {pTasks.length - 12} more on the Tasks board</li>}</ul></div>)}
               {pDocs.length > 0 && (
                 <div className="mt-3"><div className="mb-1 text-xs font-semibold uppercase text-muted">Plans and documents</div>
-                  <ul className="space-y-1">{pDocs.map((d) => <li key={d.id} className="break-words"><Link className="tap-link text-sm text-accent hover:underline" to={`${scope.base || `/p/${project.id}`}/docs`}>📄 {d.title}</Link></li>)}</ul></div>)}
+                  <ul className="space-y-1">{pDocs.map((d) => <li key={d.id} className="break-words"><Link className="tap-link text-sm text-accent hover:underline" to={`${scope.base || `/p/${project.id}`}/docs?${OPENS.doc}=${d.id}`}>📄 {d.title}</Link></li>)}</ul></div>)}
               <form className="mt-3 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const name = (newTask[p.id] ?? '').trim(); if (!name) return; try { await api.create({ kind: 'task', project_id: project.id, data: { name, phase_id: p.id, part_id: scope.nodeId ?? '' } }); setNewTask((typed) => ({ ...typed, [p.id]: '' })); } catch (x) { setErr((x as Error).message); } }}>
                 <input aria-label={`Add a task to ${p.title}`} placeholder="+ Add a task to this phase…" value={newTask[p.id] ?? ''} onChange={(e) => setNewTask({ ...newTask, [p.id]: e.target.value })} /><Button>Add</Button></form>
               {candidates.length > 0 && (

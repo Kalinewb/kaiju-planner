@@ -111,6 +111,8 @@ Projects and guided project definition · **Structure: a tree of components** (f
 
 The progress of a project or component is the number of its features marked *Completed* out of all its features that are not *Rejected* (for example "3 of 8 features done"); tasks and issues do not count, so the number of open issues is shown beside it for a project, and "No features yet" appears when there is nothing to count.
 
+On the **Roadmap**, tap a task or document listed in a phase to open it.
+
 ## Structure: the parts of your software
 
 A project is a **tree of components**. Each component has a type you choose (for example Module, Screen, Service, Library, Integration, Group, or your own) and can live inside another one, up to 12 levels deep (a component counts everything inside it when you move it, and the planner tells you if the new place is too deep). Features, tasks, roadmap phases, decisions, docs and debt can each belong to a component.
