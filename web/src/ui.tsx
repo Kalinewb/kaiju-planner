@@ -248,13 +248,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 
 export const fmtDate = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
-/** A date entered without a time (YYYY-MM-DD), as that same day in every time zone. Anything else is shown as written. */
-export function fmtDay(day: string) {
-  const [, y, m, d] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(day) ?? [];
-  const date = new Date(Number(y), Number(m) - 1, Number(d));
-  // A day that does not exist, such as 31 February, would roll over into the next month.
-  return date.getMonth() === Number(m) - 1 && date.getDate() === Number(d) ? date.toLocaleDateString(undefined, { dateStyle: 'medium' }) : day;
-}
+export { fmtDay } from './dates.ts';
 
 /** The words on the browser tab (page-title.ts). Only the screen as a whole calls this, never a part of it. */
 /** True for screens kept out of sight under the login screen (keep-under-login.tsx). */

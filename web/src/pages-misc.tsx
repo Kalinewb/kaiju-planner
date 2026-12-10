@@ -17,6 +17,7 @@ import { useLinkedItem } from './linked-item.ts';
 import { importChosenFile, importFailed } from './import-message.ts';
 import { ExportButtons } from './export-buttons.tsx';
 import { IMPORT_MAX_MB } from '../../shared/importLimit.ts';
+import { matchesSearch } from '../../shared/search.ts';
 
 const HELP: Record<string, string> = {
   decision: 'Write down important choices so you can find out later what was decided and why. Nothing is marked decided until you approve it.',
@@ -37,7 +38,7 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
   const [q, setQ] = useState('');
   useLinkedItem(items.data, open, setOpen, items.reload);
   const opened = useNewest(open && open !== 'new' ? open : undefined, items.data);
-  const list = (items.data ?? []).filter((e) => (!scope.ids || scope.ids.has(e.data.part_id)) && (!q || (e.title + JSON.stringify(e.data)).toLowerCase().includes(q.toLowerCase())));
+  const list = (items.data ?? []).filter((e) => (!scope.ids || scope.ids.has(e.data.part_id)) && matchesSearch(e, q));
   const groups = kind === 'doc' ? DOC_SECTIONS.map((s) => ({ name: s, items: list.filter((e) => (e.data.section || 'General') === s) })).filter((g) => g.items.length) : [{ name: '', items: list }];
   const reload = () => { setOpen(null); items.reload(); };
   if (!items.data || !parts.data || !feats.data) return <LoadState error={items.error ?? parts.error ?? feats.error} onRetry={() => { for (const x of [items, parts, feats]) x.reload(); }} />;

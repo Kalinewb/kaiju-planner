@@ -5,6 +5,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, FeatureBar, StatusBadge, cx, useAsync, useUnsaved, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
+import { fmtDay } from './dates.ts';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { QuickAdd } from './quickadd.tsx';
@@ -167,10 +168,10 @@ export function Roadmap() {
             <Card key={p.id}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0 break-words"><h2 className="text-lg font-semibold">{i + 1}. {p.title}</h2>
-                  {p.data.part_id && !scope.nodeId && <p className="text-xs text-muted">Belongs to: {allParts.data?.find((x) => x.id === p.data.part_id)?.title ?? '?'}</p>}
+                  {p.data.part_id && !scope.nodeId && <p className="text-xs text-muted">Belongs to: {allParts.data?.find((x) => x.id === p.data.part_id)?.title ?? 'a component that was deleted'}</p>}
                   <p className="text-muted">{p.data.description}</p>
                   {p.data.goals && <p className="mt-1 whitespace-pre-wrap text-sm"><span className="text-muted">Goals:</span> {p.data.goals}</p>}
-                  {(p.data.start || p.data.end) && <p className="mt-1 text-sm text-muted">{p.data.start || '…'} → {p.data.end || '…'}</p>}</div>
+                  {(p.data.start || p.data.end) && <p className="mt-1 text-sm text-muted">{p.data.start ? fmtDay(p.data.start) : '…'} → {p.data.end ? fmtDay(p.data.end) : '…'}</p>}</div>
                 <div className="flex items-center gap-1">
                   <select aria-label={`Status of ${p.title}`} className="!w-auto" value={p.status} onChange={async (e) => { const to = e.target.value; try { await api.setStatus(p.id, to); offerStatusUndo(p, to); phases.reload(); } catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setAskPhase({ p, to: e.target.value }); else setErr((x as Error).message); } }}>{PHASE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
                   <Button variant="ghost" disabled={i === 0} onClick={() => swap(i, -1)} aria-label="Move up">↑</Button>
@@ -223,12 +224,12 @@ export function Dependencies() {
   const [sugg, setSugg] = useState<{ suggestions: import('./api.ts').LinkSuggestion[]; note: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const F = feats.data ?? [];
-  const name = (id: string) => F.find((f) => f.id === id)?.title ?? '?';
+  const name = (id: string) => { const f = F.find((x) => x.id === id); return f ? `"${f.title}"` : 'a feature that was deleted'; };
   const rel = (links.data ?? []).filter((l) => l.type !== 'phase_feature');
-  const sentence = (l: { from_id: string; to_id: string; type: string }) => `"${name(l.from_id)}" ${LINK_TYPES[l.type]} "${name(l.to_id)}"`;
+  const sentence = (l: { from_id: string; to_id: string; type: string }) => `${name(l.from_id)} ${LINK_TYPES[l.type]} ${name(l.to_id)}`.replace(/^a/, 'A');
   const tf = F.find((f) => f.id === target);
   const mine = tf ? rel.filter((l) => l.from_id === tf.id || l.to_id === tf.id) : [];
-  const others = (l: { from_id: string; to_id: string }) => F.find((f) => f.id === (l.from_id === tf!.id ? l.to_id : l.from_id));
+  const other = (l: { from_id: string; to_id: string }) => name(l.from_id === tf!.id ? l.to_id : l.from_id);
   const part = tf ? (parts.data ?? []).find((p) => p.id === tf.data.part_id) : undefined;
   const samePart = tf && part ? F.filter((f) => f.id !== tf.id && f.data.part_id === part.id) : [];
   const unrelated = samePart.filter((f) => !mine.some((l) => l.from_id === f.id || l.to_id === f.id));
@@ -267,7 +268,7 @@ export function Dependencies() {
           <select aria-label="Feature to check" value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Choose a feature…</option>{F.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select>
           {tf && (
             <div className="mt-3 space-y-3 text-sm">
-              <div><div className="font-medium">Known (confirmed)</div>{mine.filter((l) => l.confirmed).map((l) => <div key={l.id}>{sentence(l)}. A change here <em>may</em> affect "{others(l)?.title}". {l.made_by_claude && claudeNote}</div>)}{!mine.some((l) => l.confirmed) && <div className="text-muted">None recorded.</div>}</div>
+              <div><div className="font-medium">Known (confirmed)</div>{mine.filter((l) => l.confirmed).map((l) => <div key={l.id}>{sentence(l)}. A change here <em>may</em> affect {other(l)}. {l.made_by_claude && claudeNote}</div>)}{!mine.some((l) => l.confirmed) && <div className="text-muted">None recorded.</div>}</div>
               <div><div className="font-medium">Possible (not confirmed)</div>{mine.filter((l) => !l.confirmed).map((l) => <div key={l.id}>{sentence(l)}</div>)}{!mine.some((l) => !l.confirmed) && <div className="text-muted">None.</div>}</div>
               <div><div className="font-medium">Component</div>{part ? <div>{part.title}{unrelated.length ? `. Other features in this component with no recorded link: ${unrelated.map((f) => f.title).join(', ')}. They may or may not be affected. That is worth a look.` : '.'}</div> : <div className="text-muted">No component set for this feature.</div>}</div>
               <div><div className="font-medium">Tasks</div>{(tasks.data ?? []).filter((t) => t.data.feature_id === tf.id).map((t) => <div key={t.id}>{t.title} ({t.status})</div>)}{!(tasks.data ?? []).some((t) => t.data.feature_id === tf.id) && <div className="text-muted">None.</div>}</div>
@@ -288,7 +289,7 @@ export function Dependencies() {
               {sugg.suggestions.length === 0 && <p className="text-sm text-muted">No new suggestions.</p>}
               {sugg.suggestions.map((s, i) => (
                 <div key={i} className="ai-suggestion rounded-lg p-3 text-sm">
-                  <div className="font-medium">"{name(s.from_id)}" {LINK_TYPES[s.type]} "{name(s.to_id)}"</div>
+                  <div className="font-medium">{sentence(s)}</div>
                   <div className="text-muted">Why Claude thinks so: {s.reason}</div>
                   <div className="mt-2 flex gap-2">
                     <Button onClick={async () => { try { await api.addAiLink({ project_id: project.id, from_id: s.from_id, to_id: s.to_id, type: s.type, note: s.reason }); setSugg({ ...sugg, suggestions: sugg.suggestions.filter((_, j) => j !== i) }); links.reload(); } catch (x) { setErr((x as Error).message); } }}>Add as possible</Button>
