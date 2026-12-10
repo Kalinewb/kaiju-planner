@@ -6,7 +6,7 @@ import { connection, retryWhileLost, startState } from './connection.ts';
 import { afterUnauthorized, keysOnlyForLogin } from './login-expiry.ts';
 import type { AppState } from './login-expiry.ts';
 import { KeepUnderLogin } from './keep-under-login.tsx';
-import { Button, DeletedElsewhere, LoadState, Logo, cx, tabStops, useAsync, useTabTitle } from './ui.tsx';
+import { Button, DeletedElsewhere, Empty, LinkButton, LoadState, Logo, cx, tabStops, useAsync, useTabTitle } from './ui.tsx';
 import { topLayer } from './layers.ts';
 import { Overview } from './overview.tsx';
 import { ChatPage, chatBadge } from './chat.tsx';
@@ -356,6 +356,20 @@ export function ProjectGate() {
   return <ScopeContext.Provider value={{ nodeId: null, includeInside: false, ids: null, base, projectBase: base }}>{deleted && <DeletedElsewhere what="project" />}<Outlet context={ctx} /><QuickAddHost /></ScopeContext.Provider>;
 }
 
+/** An address no page answers: say so, rather than quietly showing something else. */
+export function NotFound() {
+  const { pid, nid } = useParams();
+  // A component's page already has the component's name as its main heading.
+  const Heading = nid ? 'h2' : 'h1';
+  return (
+    <Empty>
+      <Heading className="text-xl font-semibold tracking-tight text-fg">This page does not exist</Heading>
+      <p className="mb-4 mt-2">The link may be old or mistyped.</p>
+      <LinkButton variant="primary" className="min-h-11" to={pid ? `/p/${pid}/dashboard` : '/'}>{pid ? "Open the project's dashboard" : 'Go to Overview'}</LinkButton>
+    </Empty>
+  );
+}
+
 export function App() {
   const [state, setState] = useState<AppState>('loading');
   const check = async () => setState(await startState(api.authStatus));
@@ -412,6 +426,7 @@ export function App() {
               <Route path="design" element={<DesignTab />} />
               <Route path="qa" element={<QaPage />} />
               <Route path="looks" element={<KeepLinkedItem><Navigate to="../design?view=real" replace /></KeepLinkedItem>} />
+              <Route path="*" element={<NotFound />} />
             </Route>
             <Route path="features" element={<FeaturesPage />} />
             <Route path="features/new" element={<FeatureWizard />} />
@@ -425,8 +440,9 @@ export function App() {
             <Route path="decisions" element={<Collection key="decision" kind="decision" />} />
             <Route path="debt" element={<Collection key="debt" kind="debt" />} />
             <Route path="history" element={<HistoryPage />} />
+            <Route path="*" element={<NotFound />} />
           </Route>
-          <Route path="*" element={<Navigate to="/" />} />
+          <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
     </KeepUnderLogin>

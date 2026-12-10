@@ -19,11 +19,14 @@ const PAGES: Record<string, string> = {
   dependencies: 'Dependencies and impact', history: 'Change history', assistant: 'Planning assistant',
 };
 
+/** A list's own entry only: an address such as /constructor is typed by hand, and names nothing. */
+const own = (list: Record<string, string>, key: string): string | undefined => (Object.hasOwn(list, key) ? list[key] : undefined);
+
 /** The name a project page goes by, so that links to it say the same as its tab. */
 export const pageName = (page: string): string => PAGES[page] ?? page;
 
 /** The name a page outside a project goes by ("/projects", "/trash/", "/"), or undefined when there is none. */
-export const appPageName = (pathname: string): string | undefined => APP_PAGES[pathname.split('/').filter(Boolean).join('/')];
+export const appPageName = (pathname: string): string | undefined => own(APP_PAGES, pathname.split('/').filter(Boolean).join('/'));
 
 /** Which records an address is about, so that their names can be looked up. */
 export function routeParts(pathname: string): { pid?: string; nid?: string; fid?: string; page: string } {
@@ -31,7 +34,7 @@ export function routeParts(pathname: string): { pid?: string; nid?: string; fid?
   if (path[0] !== 'p' || !path[1]) return { page: path.join('/') };
   const nid = path[2] === 'n' ? path[3] : undefined;
   const rest = path.slice(nid ? 4 : 2);
-  const fid = rest[0] === 'features' && rest[1] && !['new', 'future'].includes(rest[1]) ? rest[1] : undefined;
+  const fid = rest[0] === 'features' && rest.length === 2 && !['new', 'future'].includes(rest[1]) ? rest[1] : undefined;
   return { pid: path[1], nid, fid, page: fid ? 'features/:fid' : rest.join('/') };
 }
 
@@ -49,7 +52,7 @@ export function recordName(
 /** Names are `undefined` while loading or when the record is gone: the title then goes without them. */
 export function pageTitle(pathname: string, names: { project?: string; component?: string; feature?: string } = {}): string {
   const { pid, nid, fid, page } = routeParts(pathname);
-  if (!pid) return tabTitle(APP_PAGES[page]);
+  if (!pid) return tabTitle(own(APP_PAGES, page));
   const named = (name: string | undefined) => (name === undefined ? undefined : name.trim() || 'Untitled');
   const projectName = named(names.project);
   // The app's own name already ends every title, so a project called the same is left out rather than said twice.
@@ -57,6 +60,6 @@ export function pageTitle(pathname: string, names: { project?: string; component
   const component = nid ? named(names.component) : undefined;
   // A component's own first page goes by the component's name.
   if (nid && page === '') return tabTitle(component ?? 'Component', project);
-  const label = fid ? named(names.feature) ?? 'Feature' : PAGES[page];
+  const label = fid ? named(names.feature) ?? 'Feature' : own(PAGES, page);
   return tabTitle(label, component, project);
 }
