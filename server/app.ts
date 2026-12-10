@@ -406,7 +406,8 @@ export function createApp(o: AppOptions) {
   app.get('/api/entities/:id/comments', (c) => { store.get(c.req.param('id')); return c.json(store.comments(c.req.param('id'))); });
   app.post('/api/entities/:id/comments', async (c) => {
     const b = await jsonObject(c);
-    return c.json(store.addComment(c.req.param('id'), String(b.body ?? ''), c.get('actor')), 201);
+    if (b.body != null && typeof b.body !== 'string') throw new HttpError(400, 'Write your comment as text, then send it again.');
+    return c.json(store.addComment(c.req.param('id'), b.body ?? '', c.get('actor')), 201);
   });
   app.delete('/api/comments/:id', (c) => c.json({ ok: true, trash_id: store.removeComment(c.req.param('id'), c.get('actor')) }));
   app.get('/api/projects/:id/comment-counts', (c) => c.json(store.commentCounts(c.req.param('id'))));
@@ -585,7 +586,8 @@ export function createApp(o: AppOptions) {
       if (own) return c.json({ error: `This login is locked out after wrong passwords, so it cannot create tokens. Try again in ${minutesLeft(own)}.` }, 429);
     }
     const b = await jsonObject(c);
-    try { return c.json(tokens.create(String(b.name ?? ''), String(b.scope ?? 'drafts')), 201); } catch (e) { throw isBusy(e) ? e : new HttpError(400, (e as Error).message); }
+    if ([b.name, b.scope].some((v) => v != null && typeof v !== 'string')) throw new HttpError(400, 'Write the token name and power level as text, then send them again.');
+    try { return c.json(tokens.create(b.name ?? '', b.scope ?? 'drafts'), 201); } catch (e) { throw isBusy(e) ? e : new HttpError(400, (e as Error).message); }
   });
   app.delete('/api/tokens/:id', (c) => {
     // A full token may revoke other tokens, but not the one it is using: that would cut the agent off halfway through
