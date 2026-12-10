@@ -131,7 +131,7 @@ function Offline({ onRetry }: { onRetry: () => Promise<void> }) {
 }
 
 /** Shown during use while the planner cannot be reached. It stays in view and goes away by itself. */
-function OfflineBanner() {
+export function OfflineBanner() {
   const lost = useSyncExternalStore(connection.subscribe, connection.lost);
   useEffect(() => {
     const check = () => { api.authStatus().catch(() => {}); };
