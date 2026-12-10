@@ -280,6 +280,15 @@ export function LightOrDarkSwitch({ on, busy, onChange }: { on: boolean; busy: b
   );
 }
 
+export function OfflineNotesSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>Write ideas without a connection.</strong> When your planner can't be reached, write ideas down on this device and add them to a project later. To write them while Kaiju can't open at all, install it as an app from an https address.</span>
+    </label>
+  );
+}
+
 const THEME_CHOICES: [ThemeChoice, string][] = [['auto', 'Same as this device'], ['light', 'Always light'], ['dark', 'Always dark']];
 
 function ThemeChoices() {
@@ -325,6 +334,7 @@ function ExperimentalSettings() {
       {st.data && !st.error && <OneProjectListSwitch on={st.data.one_project_list} busy={busy} onChange={(one_project_list) => saveSwitch({ one_project_list }, 'One project list')} />}
       {st.data && !st.error && <QuickAnswersSwitch on={st.data.quick_answers} chat={st.data.chat} busy={busy} onChange={(quick_answers) => saveSwitch({ quick_answers }, 'Ask Claude Code from a question')} />}
       {st.data && !st.error && <LightOrDarkSwitch on={st.data.theme_choice} busy={busy} onChange={(theme_choice) => save({ theme_choice }, 'Light or dark in Settings')} />}
+      {st.data && !st.error && <OfflineNotesSwitch on={st.data.offline_notes} busy={busy} onChange={(offline_notes) => saveSwitch({ offline_notes }, 'Write ideas without a connection')} />}
     </Card>
   );
 }

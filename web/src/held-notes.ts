@@ -51,6 +51,21 @@ export function readNotes(storage?: NoteStorage): { ok: boolean; damaged?: true;
   } catch { return { ok: false, notes: [] }; }
 }
 
+const watchers = new Set<() => void>();
+const changed = () => watchers.forEach((f) => f());
+
+/** Calls `f` when the kept notes change, here or in another tab. Returns a stop function. */
+export function watchNotes(f: () => void): () => void {
+  const other = (e: StorageEvent) => { if (e.key === NOTES || e.key === null) f(); };
+  watchers.add(f); window.addEventListener('storage', other);
+  return () => { watchers.delete(f); window.removeEventListener('storage', other); };
+}
+
+/** The stored list as text: it differs exactly when the notes do, so a screen knows when to read them again. */
+export function notesStamp(storage?: Pick<Storage, 'getItem'>): string {
+  try { return (storage ?? localStorage).getItem(NOTES) ?? ''; } catch { return ''; }
+}
+
 /** Reads the list, changes it and writes it back. `change` returns null to leave it alone. */
 function update<T>(storage: NoteStorage | undefined, change: (notes: HeldNote[]) => { notes: HeldNote[]; result: T } | null): T | null {
   try {
@@ -59,6 +74,7 @@ function update<T>(storage: NoteStorage | undefined, change: (notes: HeldNote[])
     const next = found.damaged ? null : change(found.notes);
     if (!next) return null;
     save(s, NOTES, next.notes);
+    changed();
     return next.result;
   } catch { return null; }
 }
@@ -117,6 +133,7 @@ export function forgetNotes(storage?: NoteStorage, session?: NoteStorage): { ok:
       if (before.raw === null) t.removeItem(REMOVED); else t.setItem(REMOVED, before.raw);
       throw err;
     }
+    changed();
     return { ok: true, count: kept.notes.length };
   } catch { return { ok: false, count: 0 }; }
 }
@@ -133,6 +150,7 @@ export function restoreForgotten(storage?: NoteStorage, session?: NoteStorage): 
       if (kept.raw === null) s.removeItem(NOTES); else s.setItem(NOTES, kept.raw);
       throw err;
     }
+    changed();
     return { ok: true, count: removed.notes.length };
   } catch { return { ok: false, count: 0 }; }
 }
@@ -169,4 +187,66 @@ export function syncDeviceSwitch(on: boolean | null, storage?: Pick<Storage, 'se
     if (on) (storage ?? localStorage).setItem(SWITCH, '1');
     else (storage ?? localStorage).removeItem(SWITCH);
   } catch { /* storage is blocked: the copy stays as it is */ }
+}
+
+/** The project a note starts on: its own while that exists, otherwise the only one, otherwise none ('') to be chosen. */
+export function defaultProject(note: Pick<HeldNote, 'project_id'>, projects: readonly { id: string }[]): string {
+  if (projects.some((p) => p.id === note.project_id)) return note.project_id!;
+  return projects.length === 1 ? projects[0].id : '';
+}
+
+export interface SendDeps {
+  /** The chosen project's name, for the message. */
+  projectTitle: string;
+  markTried(id: string): unknown;
+  list(projectId: string, kind: string): Promise<readonly { id: string; kind: string; title: string; created_at: string }[]>;
+  create(projectId: string, kind: QuickKind, title: string, partId: string): Promise<unknown>;
+  remove(id: string): { ok: boolean };
+}
+/** `message` is shown as it is. With `ok` false, the note is still kept. */
+export interface Sent { ok: boolean; message: string }
+
+/** Adds one note to a project. It leaves the device only once the planner has it. */
+export async function sendNote(note: HeldNote, projectId: string, kind: QuickKind, deps: SendDeps): Promise<Sent> {
+  const prev = note.tried;
+  const done = (message: string): Sent => ({ ok: true, message: deps.remove(note.id).ok ? message : `${message} This device could not remove its copy, so press Remove on it.` });
+  try {
+    if (prev && alreadyAdded({ kind, text: note.text }, prev, await deps.list(projectId, kind))) return done(`Already in ${deps.projectTitle}, so it was not added twice.`);
+    let partId = ''; let aside = '';
+    if (note.part_id) {
+      if (projectId !== note.project_id) aside = ' The component it was for is not in this project, so it was added to the whole project.';
+      else if ((await deps.list(projectId, 'part')).some((p) => p.id === note.part_id)) partId = note.part_id;
+      else aside = ' The component it was for is gone, so it was added to the whole project.';
+    }
+    // Marked only now, with nothing left to do but send: a check that fails must not move the time of the last try,
+    // or the next check would miss what an earlier try added.
+    deps.markTried(note.id);
+    await deps.create(projectId, kind, note.text, partId);
+    return done(`Added to ${deps.projectTitle}.${aside}`);
+  } catch (e) {
+    return { ok: false, message: `Not added. ${(e as Error).message} It is still kept on this device.` };
+  }
+}
+
+/** One send at a time for each note: a second press while it runs does nothing, and gets null. */
+export function oncePerNote() {
+  const busy = new Set<string>();
+  return async <T>(id: string, job: () => Promise<T>): Promise<T | null> => {
+    if (busy.has(id)) return null;
+    busy.add(id);
+    try { return await job(); } finally { busy.delete(id); }
+  };
+}
+
+/** One note at a time, stopping at the first that fails. A note `send` gives null for (gone, or already sending) is not counted. */
+export async function addAll(ids: readonly string[], send: (id: string) => Promise<Sent | null>): Promise<{ added: number; total: number; sent: Sent[] }> {
+  const sent: Sent[] = []; let added = 0; let total = ids.length;
+  for (const id of ids) {
+    const r = await send(id);
+    if (!r) { total--; continue; }
+    sent.push(r);
+    if (!r.ok) break;
+    added++;
+  }
+  return { added, total, sent };
 }

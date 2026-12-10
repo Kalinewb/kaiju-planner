@@ -33,6 +33,7 @@ import { notifyTheme, subscribeTheme, themeShown } from './theme.ts';
 import { KeepLinkedItem } from './linked-item.ts';
 import { addNote, clearForgotten, deviceSwitchOn, forgetNotes, forgottenCount, readNotes, restoreForgotten, syncDeviceSwitch } from './held-notes.ts';
 import { lazyPage } from './lazy-page.tsx';
+import { HeldNotesBar } from './held-notes-bar.tsx';
 
 // Pages the first screen does not need are fetched when they open (see lazy-page.tsx).
 const Projects = lazyPage(() => import('./pages-projects.tsx'), 'Projects');
@@ -366,6 +367,7 @@ function Shell() {
       <ToastHost />
       <div className="min-w-0 flex-1">
         <OfflineBanner />
+        <HeldNotesBar />
         <header className="flex items-center gap-2 whitespace-nowrap border-b border-line bg-panel px-2 py-1 sm:justify-between sm:px-4 sm:py-2">
           <Button ref={menuButton} variant="ghost" className="shrink-0 max-sm:h-11 max-sm:w-11 md:hidden" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}><span aria-hidden>☰</span><span className="max-sm:hidden">Menu</span></Button>
           {pid
