@@ -92,6 +92,7 @@ async function show(t: TestContext) {
   return {
     store, project, phase, feature, net, settle,
     text: () => box.textContent as string,
+    bars: () => all().filter((n) => n.attributes.role === 'progressbar').map((n) => n.attributes['aria-valuenow']),
     alerts: () => all().filter((n) => n.attributes.role === 'alert'),
     tasks: () => store.list({ project_id: project.id, kind: 'task' }),
     typed: () => props(input()).value as string,
@@ -113,7 +114,7 @@ test('Roadmap: an added task is listed under its phase and counted without a rel
   await view.type('  Choose the soil ');
   await view.submit();
   assert.match(view.text(), /Tasks in this phase.*Choose the soil/);
-  assert.match(view.text(), /0 of 1 done \(0 features, 1 task\)/);
+  assert.match(view.text(), /No features yet · 0 of 1 task done/);
   assert.match(view.text(), /Created task "Choose the soil"\./);
   assert.equal(view.typed(), '');
 });
@@ -185,4 +186,15 @@ test('Roadmap: a feature chosen twice quickly is added once', async (t) => {
   assert.equal(view.net.sent.length, 1);
   await free();
   assert.equal(view.store.links(view.project.id).length, 1);
+});
+
+test("Roadmap: a phase's bar follows its features, and its tasks are counted apart", async (t) => {
+  const view = await show(t);
+  view.store.approve(view.feature.id);
+  view.store.setStatus(view.feature.id, 'Completed', true);
+  view.store.addLink({ project_id: view.project.id, from_id: view.feature.id, to_id: view.phase.id, type: 'phase_feature' });
+  await view.type('Choose the soil');
+  await view.submit();
+  assert.match(view.text(), /1 of 1 feature done · 0 of 1 task done/);
+  assert.deepEqual(view.bars(), ['100']);
 });

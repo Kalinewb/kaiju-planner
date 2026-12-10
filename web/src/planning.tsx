@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { LINK_TYPES, PHASE_STATUSES, TASK_STATUSES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
-import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, Progress, StatusBadge, cx, useAsync, useUnsaved, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, FeatureBar, StatusBadge, cx, useAsync, useUnsaved, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -14,6 +14,7 @@ import { offerPhaseOrderUndo, offerStatusUndo, offerUndo } from './undo.ts';
 import { useLinkedItem } from './linked-item.ts';
 import { OPENS } from './item-url.ts';
 import { taskPart } from '../../shared/tree.ts';
+import { phaseProgress } from '../../shared/progress.ts';
 
 export function Kanban() {
   const { project } = useProject();
@@ -161,9 +162,7 @@ export function Roadmap() {
           const fs = (links.data ?? []).filter((l) => l.type === 'phase_feature' && l.to_id === p.id).map((l) => ({ l, f: (feats.data ?? []).find((f) => f.id === l.from_id) })).filter((x) => x.f && mine(x.f.data.part_id));
           const pTasks = (tasks.data ?? []).filter((t) => t.data.phase_id === p.id && mine(t.data.part_id || (feats.data ?? []).find((f) => f.id === t.data.feature_id)?.data.part_id || ''));
           const pDocs = (docs.data ?? []).filter((d) => d.data.phase_id === p.id);
-          const total = fs.length + pTasks.length;
-          const done = fs.filter((x) => x.f!.status === 'Completed').length + pTasks.filter((t) => t.status === 'Completed').length;
-          const progress = total ? Math.round((done / total) * 100) : 0;
+          const stats = phaseProgress(fs.map((x) => x.f!), pTasks);
           return (
             <Card key={p.id}>
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -179,7 +178,7 @@ export function Roadmap() {
                   <Button onClick={() => setEdit(p)}>Edit</Button>
                 </div>
               </div>
-              <div className="mt-3"><Progress value={progress} /><div className="mt-1 text-xs text-muted">{total ? `${done} of ${total} done (${fs.length} feature${fs.length === 1 ? '' : 's'}, ${pTasks.length} task${pTasks.length === 1 ? '' : 's'})` : 'Nothing planned in this phase yet.'}</div></div>
+              <div className="mt-3">{stats.features > 0 && <FeatureBar stats={stats} />}<div className="mt-1 text-xs text-muted">{stats.text}</div></div>
               <ul className="mt-3 space-y-1">{fs.map(({ l, f }) => (
                 <li key={l.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-1.5 ${l.confirmed ? 'bg-sunken' : 'border border-dashed border-ai bg-ai-soft'}`}>
                   <span className="min-w-0 break-words"><Link className="tap-link hover:text-accent" to={`${scope.base}/features/${f!.id}`}>{f!.title}</Link>{!l.confirmed && <span className="ml-2 text-xs text-ai">suggested by {l.source === 'ai' ? 'Claude' : 'someone'}, not confirmed</span>}</span>
