@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LINK_TYPES, PHASE_STATUSES, TASK_STATUSES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
@@ -8,6 +8,8 @@ import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { QuickAdd } from './quickadd.tsx';
+import { toast } from './toast.tsx';
+import { saveMessage } from './save-feedback.ts';
 import { offerPhaseOrderUndo, offerStatusUndo, offerUndo } from './undo.ts';
 import { useLinkedItem } from './linked-item.ts';
 import { OPENS } from './item-url.ts';
@@ -86,6 +88,31 @@ export function Roadmap() {
   const [err, setErr] = useState('');
   const [askPhase, setAskPhase] = useState<{ p: Entity; to: string } | null>(null);
   const reload = () => { phases.reload(); links.reload(); };
+  // What each phase's "add a task" form and "add a feature" list are doing, keyed by 'task:<phase>' or 'feature:<phase>'.
+  // The ref refuses a second press at once; the state only draws it.
+  const sending = useRef(new Set<string>());
+  const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const [addErr, setAddErr] = useState<Record<string, string>>({});
+  async function addOnce(key: string, failed: string, add: () => Promise<void>, readAgain: () => void) {
+    if (sending.current.has(key)) return;
+    sending.current.add(key);
+    setBusy((b) => ({ ...b, [key]: true })); setAddErr((m) => ({ ...m, [key]: '' }));
+    try { await add(); }
+    // The list is read again: the addition may have reached the planner although its answer did not reach us.
+    catch (x) { setAddErr((m) => ({ ...m, [key]: `${failed} ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}` })); readAgain(); }
+    finally { sending.current.delete(key); setBusy((b) => ({ ...b, [key]: false })); }
+  }
+  async function addTask(phaseId: string) {
+    const name = (newTask[phaseId] ?? '').trim();
+    if (!name) return;
+    await addOnce(`task:${phaseId}`, 'Could not add the task.', async () => {
+      // Creating it makes every list on screen read again, so the task and the phase's count follow by themselves.
+      const task = await api.create({ kind: 'task', project_id: project.id, data: { name, phase_id: phaseId, part_id: scope.nodeId ?? '' } });
+      // Anything typed since the press is the next task: keep it.
+      setNewTask((typed) => (typed[phaseId]?.trim() === name ? { ...typed, [phaseId]: '' } : typed));
+      toast(saveMessage('create', task));
+    }, tasks.reload);
+  }
   // In a component: its own phases, plus project-wide phases that hold some of its features or tasks.
   const phaseHasScoped = (pid: string) => (links.data ?? []).some((l) => l.type === 'phase_feature' && l.to_id === pid && scope.ids!.has((feats.data ?? []).find((f) => f.id === l.from_id)?.data.part_id ?? ''))
     || (tasks.data ?? []).some((t) => t.data.phase_id === pid && scope.ids!.has(t.data.part_id || (feats.data ?? []).find((f) => f.id === t.data.feature_id)?.data.part_id || ''));
@@ -164,11 +191,13 @@ export function Roadmap() {
               {pDocs.length > 0 && (
                 <div className="mt-3"><div className="mb-1 text-xs font-semibold uppercase text-muted">Plans and documents</div>
                   <ul className="space-y-1">{pDocs.map((d) => <li key={d.id} className="break-words"><Link className="tap-link text-sm text-accent hover:underline" to={`${scope.base || `/p/${project.id}`}/docs?${OPENS.doc}=${d.id}`}>📄 {d.title}</Link></li>)}</ul></div>)}
-              <form className="mt-3 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const name = (newTask[p.id] ?? '').trim(); if (!name) return; try { await api.create({ kind: 'task', project_id: project.id, data: { name, phase_id: p.id, part_id: scope.nodeId ?? '' } }); setNewTask((typed) => ({ ...typed, [p.id]: '' })); } catch (x) { setErr((x as Error).message); } }}>
-                <input aria-label={`Add a task to ${p.title}`} placeholder="+ Add a task to this phase…" value={newTask[p.id] ?? ''} onChange={(e) => setNewTask({ ...newTask, [p.id]: e.target.value })} /><Button>Add</Button></form>
+              <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void addTask(p.id); }}>
+                <input aria-label={`Add a task to ${p.title}`} placeholder="+ Add a task to this phase…" value={newTask[p.id] ?? ''} onChange={(e) => setNewTask({ ...newTask, [p.id]: e.target.value })} /><Button disabled={busy[`task:${p.id}`]}>Add</Button></form>
+              {addErr[`task:${p.id}`] && <PageError className="mt-1 break-words text-sm text-bad" text={addErr[`task:${p.id}`]} />}
               {candidates.length > 0 && (
-                <select aria-label={`Add feature to ${p.title}`} className="mt-3 max-w-xs" value="" onChange={async (e) => { if (!e.target.value) return; try { await api.addLink({ project_id: project.id, from_id: e.target.value, to_id: p.id, type: 'phase_feature' }); links.reload(); } catch (x) { setErr((x as Error).message); } }}>
+                <select aria-label={`Add feature to ${p.title}`} className="mt-3 max-w-xs" disabled={busy[`feature:${p.id}`]} value="" onChange={(e) => { const from_id = e.target.value; if (from_id) void addOnce(`feature:${p.id}`, 'Could not add the feature to this phase.', async () => { await api.addLink({ project_id: project.id, from_id, to_id: p.id, type: 'phase_feature' }); links.reload(); }, links.reload); }}>
                   <option value="">+ Add a feature to this phase…</option>{candidates.map((f) => <option key={f.id} value={f.id}>{f.title} ({f.status})</option>)}</select>)}
+              {addErr[`feature:${p.id}`] && <PageError className="mt-1 break-words text-sm text-bad" text={addErr[`feature:${p.id}`]} />}
             </Card>);
         })}
       </div>
