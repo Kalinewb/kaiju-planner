@@ -21,7 +21,7 @@ import { IMPORT_MAX_MB } from '../../shared/importLimit.ts';
 const HELP: Record<string, string> = {
   decision: 'Write down important choices so you can find out later what was decided and why. Nothing is marked decided until you approve it.',
   doc: 'Notes about how the application is built. Store whatever you know. You do not need to understand every detail.',
-  debt: 'Things that work for now but may cause trouble later (like a temporary fix). Only you add items here.',
+  debt: 'Things that work for now but may cause trouble later (like a temporary fix).',
 };
 
 export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
