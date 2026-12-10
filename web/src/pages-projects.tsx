@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
-import type { AttentionItem } from './api.ts';
-import { Button, Card, Empty, FeatureBar, LinkButton, LoadState, PageHeader, fmtDate, fmtDay, useAsync, useOnce, useUnsaved } from './ui.tsx';
+import type { AttentionItem, Summary } from './api.ts';
+import { Button, Card, Empty, FeatureBar, LinkButton, LoadState, PageHeader, cx, fmtDate, fmtDay, useAsync, useOnce, useUnsaved } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { StatusControl } from './status.tsx';
@@ -12,7 +13,7 @@ import { buildTree, nodeStats, pathTo } from '../../shared/tree.ts';
 import { progressText } from '../../shared/progress.ts';
 import { TypeBadge } from './ui.tsx';
 import { QuickAdd } from './quickadd.tsx';
-import { ProjectCard, RecentActivity } from './overview.tsx';
+import { ProjectCard, RecentActivity, Stat } from './overview.tsx';
 import { openUrl } from './item-url.ts';
 import { DecideRow, needsPath } from './needs.tsx';
 import { ChatWaitingLine } from './chat.tsx';
@@ -42,6 +43,34 @@ export function Projects() {
         : ov.data.length === 0 && !q ? <Empty><p className="mb-3">You have no projects yet. Start one for the thing you want to build.</p><Button variant="primary" className="min-h-11" onClick={() => nav('/projects/new')}>New project</Button></Empty>
         : items.length === 0 ? <Empty>No projects found.</Empty>
         : <div className="grid gap-4 md:grid-cols-2">{items.map(({ project, summary }) => <ProjectCard key={project.id} p={project} s={summary} />)}</div>}
+    </>
+  );
+}
+
+/**
+ * Everything under the Overview's heading. With `oneList` on and enough projects, a search box narrows the cards.
+ * The totals always count every project.
+ */
+export function OverviewBody({ items, recent, oneList, q, setQ }: { items: { project: Entity; summary: Summary }[]; recent: ReactNode; oneList: boolean; q: string; setQ: (q: string) => void }) {
+  const box = useRef<HTMLInputElement>(null);
+  const search = oneList && items.length >= SEARCH_FROM;
+  const shown = search ? matchProjects(items, q) : items;
+  const waiting = items.reduce((n, x) => n + x.summary.featuresAwaitingApproval, 0);
+  const building = items.reduce((n, x) => n + x.summary.featuresInDevelopment, 0);
+  return (
+    <>
+      <div className={cx('mb-6 grid gap-3', waiting > 0 ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3')}>
+        {waiting > 0 && <Card><Stat label="Features waiting for your OK" value={waiting} hint="Approve them in each project's Needs you" /></Card>}
+        <Card><Stat label="Features being built or tested" value={building} hint={!building && waiting ? 'Nothing can be marked as being built until you approve it' : undefined} /></Card>
+        <Card><Stat label="Features done" value={items.reduce((n, x) => n + x.summary.featuresCompleted, 0)} /></Card>
+        <Card><Stat label="Open issues" value={items.reduce((n, x) => n + x.summary.issuesOpen, 0)} /></Card>
+      </div>
+      {search && <input ref={box} aria-label="Search projects" placeholder="Search projects…" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 min-h-11 max-w-sm" />}
+      {shown.length === 0
+        ? <Empty><p className="mb-3 wrap-anywhere">No projects match "{q}".</p><Button className="min-h-11" onClick={() => { setQ(''); box.current?.focus(); }}>Clear search</Button></Empty>
+        : <div className="grid gap-4 md:grid-cols-2">{shown.map(({ project, summary }) => <ProjectCard key={project.id} p={project} s={summary} />)}</div>}
+      <h2 className="mb-2 mt-8 font-semibold">Recent activity</h2>
+      <Card>{recent}</Card>
     </>
   );
 }

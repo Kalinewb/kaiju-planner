@@ -14,6 +14,10 @@ registerHooks({
 });
 const file: string = '../web/src/pages-projects.tsx';
 const { matchProjects, SEARCH_FROM } = await import(file);
+const { Overview, OverviewBody } = await import(file);
+const { createElement } = await import('react');
+const { renderToStaticMarkup } = await import('react-dom/server');
+const { MemoryRouter } = await import('react-router-dom');
 
 const row = (title: string, description: string) => ({ project: { title, data: { description } }, summary: {} });
 const list = [row('Garden Planner', 'Plan the beds'), row('Recipes', 'Keep my FAVOURITE dishes'), row('Taxes', 'Receipts')];
@@ -40,4 +44,44 @@ test('the search box is worth showing from 5 projects', () => {
 test('the project filter is written once in pages-projects.tsx', () => {
   const src = readFileSync(new URL(file, import.meta.url), 'utf8');
   assert.equal(src.split('.toLowerCase().includes(q.toLowerCase())').length - 1, 1);
+});
+
+const projects = (n: number) => Array.from({ length: n }, (_, i) => ({
+  project: { id: `p${i}`, title: `Project ${i}`, status: 'Idea', data: { description: '' } },
+  summary: { features: 1, featuresCompleted: 1, featuresInDevelopment: 0, featuresAwaitingApproval: 0, issuesOpen: 2 },
+}));
+const body = (n: number, oneList: boolean, q = '') => renderToStaticMarkup(createElement(MemoryRouter, null,
+  createElement(OverviewBody, { items: projects(n), recent: 'recent lines', oneList, q, setQ() {} })));
+const searchBox = /<input[^>]*aria-label="Search projects"/;
+
+test('one project list: on with 5 projects shows a search box between the totals and the cards', () => {
+  const html = body(5, true);
+  assert.match(html, searchBox);
+  const at = html.search(searchBox);
+  assert.ok(html.indexOf('Open issues') < at && at < html.indexOf('Project 0'));
+});
+
+test('one project list: no search box with 4 projects, or with the switch off', () => {
+  assert.doesNotMatch(body(4, true), searchBox);
+  assert.doesNotMatch(body(10, false), searchBox);
+});
+
+test('one project list: a search that is not shown hides no project', () => {
+  for (const html of [body(4, true, 'zzz'), body(10, false, 'zzz')]) {
+    assert.match(html, /Project 3/);
+    assert.doesNotMatch(html, /No projects match/);
+  }
+});
+
+test('one project list: a search with no match says so, offers to clear it, and the totals count every project', () => {
+  const html = body(5, true, 'zzz');
+  assert.match(html, /No projects match &quot;zzz&quot;\./);
+  assert.match(html, /<button[^>]*min-h-11[^>]*>Clear search<\/button>/);
+  assert.doesNotMatch(html, /Project 0/);
+  assert.match(html, />5<\/div><div[^>]*>Features done</);
+  assert.match(html, />10<\/div><div[^>]*>Open issues</);
+});
+
+test('one project list: the Overview is exported beside its body', () => {
+  assert.equal(typeof Overview, 'function');
 });
