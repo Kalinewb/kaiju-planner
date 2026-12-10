@@ -252,11 +252,11 @@ export function conditionText(el: El, all: El[]): string {
 }
 
 
-export interface DesignPage { id?: string; name: string; elements: El[]; surface?: string; width?: string; height?: string; samples?: string }
+export interface DesignPage { id?: string; name: string; elements: El[]; surface?: string; width?: string; height?: string; samples?: string; unreadable?: boolean }
 
 /** A saved page as the spec reads it. `fields` replaces the saved ones for a page with newer values on screen. */
-export const specPage = (page: { id: string; title: string; data: Record<string, string> }, elements: El[], fields: Record<string, string> = page.data): DesignPage =>
-  ({ id: page.id, name: page.title, elements, surface: fields.surface, width: fields.width, height: fields.height, samples: fields.samples });
+export const specPage = (page: { id: string; title: string; data: Record<string, string> }, elements: El[] | null, fields: Record<string, string> = page.data): DesignPage =>
+  ({ id: page.id, name: page.title, elements: elements ?? [], unreadable: !elements, surface: fields.surface, width: fields.width, height: fields.height, samples: fields.samples });
 
 /** The written spec for Claude Code. */
 export function buildDesignSpec(component: string, pages: DesignPage[]): { markdown: string; gaps: { element: string; where: string[] }[] } {
@@ -273,7 +273,8 @@ export function buildDesignSpec(component: string, pages: DesignPage[]): { markd
     const size = [pg.width ? `${pg.width}px wide` : '', pg.height ? `${pg.height}px tall` : ''].filter(Boolean).join(', ');
     if (pg.surface) out.push(`Surface: ${pg.surface}${size ? `, ${size}` : ''}.\n`);
     else if (size) out.push(`Size: ${size}.\n`);
-    if (!pg.elements.length) out.push('_Empty._\n');
+    if (pg.unreadable) out.push('**This page’s design could not be read, so it is not described here. It is not an empty page.** Update the planner, then reload it and make this file again.\n');
+    else if (!pg.elements.length) out.push('_Empty._\n');
     pg.elements.forEach((el, i) => {
       const def = ELEMENT_BY_TYPE[el.type];
       const p = el.props;

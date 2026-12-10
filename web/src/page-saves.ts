@@ -240,6 +240,13 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
       pages.delete(id);
       changed();
     },
+    /** Drops a change the server refuses, but keeps what is known of the page, so that a newer version still loads. */
+    giveUp(id: string) {
+      const p = pages.get(id);
+      if (!p || p.sending) return;
+      p.edits = {}; p.tried = []; p.error = '';
+      changed();
+    },
     /** The page as it was last known here, with its waiting changes: for showing a page the list no longer has. */
     known(id: string): Entity | undefined { const p = pages.get(id); return p?.base && this.current(p.base); },
     /** Whether the page was found deleted while a change to it was waiting. */

@@ -264,6 +264,8 @@ export function DesignPage() {
   const open = useRef<string | undefined>(undefined); // the page on screen: a refresh must not swap it for another
   const page: Entity | null = pages.find((p) => p.id === sel) ?? pages.find((p) => p.id === open.current) ?? pages[0] ?? null;
   open.current = page?.id;
+  // Nothing may write or copy the elements of a page that cannot be read: it would replace the saved design.
+  const unreadable = !!page && !readElements(page.data.elements);
   useLinkedItem(all.data ? pages : null, page, (p) => setSel(p.id), all.reload);
   // Says so when the open page is deleted somewhere else, since another one takes its place.
   const shown = useRef<{ id: string; title: string }>(undefined);
@@ -305,11 +307,13 @@ export function DesignPage() {
     const again = !!page && loaded.current === page.id;
     loaded.current = page?.id ?? '';
     if (!page) { setEls([]); return; }
-    try { setEls(parseElements(page.data.elements)); } catch { setEls([]); }
+    const read = readElements(page.data.elements);
+    setEls(read ?? []);
+    if (!read) { setSelEl(null); setMulti([]); }
     // Undo must not bring back what was there before a change made elsewhere.
     undoRef.current = []; redoRef.current = [];
     setSize(loadSize(page.data)); setSurface(page.data.surface || ''); setSamples(page.data.samples || '');
-    if (again) toast(`“${page.title || 'Untitled'}” was changed somewhere else. You now see the newer version.`, { ms: READ_MS });
+    if (again && read) toast(`“${page.title || 'Untitled'}” was changed somewhere else. You now see the newer version.`, { ms: READ_MS });
     // Only another page, or a newer version from elsewhere, loads: otherwise what is on screen is the newest.
   }, [page?.id, reloads]);
   // Leaving a page, or the designer, saves what is still waiting.
@@ -321,13 +325,14 @@ export function DesignPage() {
   const setDemoVal = (el: El, key: string, v: string) => setDemo((d) => ({ ...d, [el.id + key]: v }));
 
   const commit = (next: El[]) => {
+    if (unreadable) return;
     const clean = cleanConditions(next);
     setEls(clean);
     pageSaves.save(page!.id, { data: { elements: JSON.stringify(clean) } }, 600);
   };
   const change = (next: El[]) => { undoRef.current = [...undoRef.current.slice(-49), els]; redoRef.current = []; commit(next); };
-  const undo = () => { const prev = undoRef.current.pop(); if (!prev || !page) return; redoRef.current.push(els); commit(prev); };
-  const redo = () => { const nxt = redoRef.current.pop(); if (!nxt || !page) return; undoRef.current.push(els); commit(nxt); };
+  const undo = () => { if (unreadable) return; const prev = undoRef.current.pop(); if (!prev || !page) return; redoRef.current.push(els); commit(prev); };
+  const redo = () => { if (unreadable) return; const nxt = redoRef.current.pop(); if (!nxt || !page) return; undoRef.current.push(els); commit(nxt); };
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -337,7 +342,7 @@ export function DesignPage() {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   });
 
-  const spec = useMemo(() => buildDesignSpec(comp.data?.entity.title ?? '', pages.map((p) => p.id === page?.id ? specPage(p, els, { ...sizeFields(size), surface, samples }) : specPage(p, safe(p.data.elements)))), [pages, els, page?.id, comp.data, surface, size, samples]);
+  const spec = useMemo(() => buildDesignSpec(comp.data?.entity.title ?? '', pages.map((p) => p.id === page?.id && !unreadable ? specPage(p, els, { ...sizeFields(size), surface, samples }) : specPage(p, readElements(p.data.elements)))), [pages, els, page?.id, unreadable, comp.data, surface, size, samples]);
   const selected = els.find((e) => e.id === selEl) ?? null;
   const idx = selected ? els.indexOf(selected) : -1;
 
@@ -355,7 +360,7 @@ export function DesignPage() {
     try { const p = await api.create({ kind: 'page', project_id: project.id, data: { name: `Page ${pages.length + 1}`, part_id: partId, elements: '[]' } }); all.reload(); setSel(p.id); setPendingRename(p.id); } catch (x) { setErr(couldNot('Could not add the page.', x)); }
   }
   async function duplicatePage() {
-    if (!page) return; setMenu(null);
+    if (!page || unreadable) return; setMenu(null);
     const ids = new Map<string, string>(); const copy = els.map((e) => { const id = uid(); ids.set(e.id, id); return { ...e, id, props: { ...e.props } }; });
     for (const e of copy) { if (e.props.if_el) e.props.if_el = ids.get(e.props.if_el) ?? ''; if (e.props.if2_el) e.props.if2_el = ids.get(e.props.if2_el) ?? ''; }
     try { const p = await api.create({ kind: 'page', project_id: project.id, data: { name: `${page.title} copy`, part_id: partId, elements: JSON.stringify(cleanConditions(copy)), ...sizeFields(size), surface, samples } }); all.reload(); setSel(p.id); toast('Page duplicated.'); } catch (x) { setErr(couldNot(`Could not duplicate the page “${page.title || 'Untitled'}”.`, x)); }
@@ -366,6 +371,11 @@ export function DesignPage() {
     if (page.title !== nameBefore.current) { setErr(`This page was renamed to “${page.title}” somewhere else while you were typing, so “${name}” was not saved. Rename it again if you still want your name.`); return; }
     pageSaves.save(page.id, { data: { name } });
     if (await pageSaves.finish(page.id)) all.reload();
+    else if (unreadable && pageSaves.state(page.id) === 'error') {
+      // The planner may refuse any change to a design it cannot read. Waiting to try again would also block deleting the page.
+      pageSaves.giveUp(page.id);
+      setErr(`Could not rename the page “${page.title || 'Untitled'}”, and nothing was changed. Check your connection. If it still does not work, update the planner, then reload this page.`);
+    }
   }
   async function keepMine(id: string, deleted: boolean) {
     setErr('');
@@ -402,12 +412,14 @@ export function DesignPage() {
     const t = targets(); if (!t.length || !targetId) return;
     const tp = pages.find((x) => x.id === targetId); if (!tp) return;
     const add = t.map((x) => { const c = { ...newEl(x.type), props: { ...x.props } }; delete c.props.if_el; delete c.props.if_op; delete c.props.if_val; delete c.props.if2_el; delete c.props.if2_op; delete c.props.if2_val; delete c.props.if_join; return c; });
-    pageSaves.save(tp.id, { data: { elements: JSON.stringify([...safe(tp.data.elements), ...add]) } });
+    const there = readElements(tp.data.elements);
+    if (!there) { setErr(`Nothing was copied. The design of the page “${tp.title || 'Untitled'}” could not be read, so it was not changed. Update the planner, then reload this page and copy again.`); return; }
+    pageSaves.save(tp.id, { data: { elements: JSON.stringify([...there, ...add]) } });
     // If it cannot be saved, the message above the preview says so and offers "Try again".
     if (await pageSaves.finish(tp.id)) toast(`Copied ${add.length} element${add.length === 1 ? '' : 's'} to "${tp.title}".`);
   }
   async function copyPageTo(partTarget: string) {
-    if (!page || !partTarget) return; setMenu(null);
+    if (!page || unreadable || !partTarget) return; setMenu(null);
     try { await api.create({ kind: 'page', project_id: project.id, data: { name: page.title, part_id: partTarget, elements: JSON.stringify(els), ...sizeFields(size), surface, samples } }); toast('Page copied.'); } catch (x) { setErr(couldNot(`Could not copy the page “${page.title || 'Untitled'}”.`, x)); }
   }
 
@@ -459,16 +471,17 @@ export function DesignPage() {
             <label htmlFor="page-name" className="mb-1 block text-xs text-muted">Rename this page (or double-click its tab)</label>
             <input id="page-name" key={page!.id} defaultValue={page!.title} onFocus={(e) => { e.currentTarget.value = nameBefore.current = page!.title; }} onBlur={(e) => rename(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
             <div className="mt-2 grid gap-1">
-              <Button onClick={duplicatePage}>Duplicate page</Button>
-              <select aria-label="Copy this page to another component" value="" onChange={(e) => copyPageTo(e.target.value)}><option value="">Copy page to component…</option>{(partsList.data ?? []).filter((x) => x.id !== partId).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select>
+              {unreadable && <p className="text-xs text-muted">This page’s design could not be read, so it cannot be duplicated or copied.</p>}
+              <Button onClick={duplicatePage} disabled={unreadable}>Duplicate page</Button>
+              <select aria-label="Copy this page to another component" disabled={unreadable} value="" onChange={(e) => copyPageTo(e.target.value)}><option value="">Copy page to component…</option>{(partsList.data ?? []).filter((x) => x.id !== partId).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select>
               <div className="grid grid-cols-2 gap-1"><Button onClick={() => movePage(-1)}>← Move left</Button><Button onClick={() => movePage(1)}>Move right →</Button></div>
               <Button variant="danger" onClick={() => { setMenu(null); setAskDelete(true); }}>Delete page</Button>
             </div>
           </Popover>
         </div>
         <div className="relative">
-          <Button onClick={() => setMenu(menu === 'size' ? null : 'size')} aria-haspopup="dialog" aria-expanded={menu === 'size'}>Size: {shownWidth(size) || DEFAULT_WIDTH}{size.h ? ` × ${size.h}` : ''} ▾</Button>
-          <Popover open={menu === 'size'} onClose={() => setMenu(null)} className="left-0 top-full mt-1 w-72">
+          <Button disabled={unreadable} onClick={() => setMenu(menu === 'size' ? null : 'size')} aria-haspopup="dialog" aria-expanded={menu === 'size'}>Size: {shownWidth(size) || DEFAULT_WIDTH}{size.h ? ` × ${size.h}` : ''} ▾</Button>
+          <Popover open={menu === 'size' && !unreadable} onClose={() => setMenu(null)} className="left-0 top-full mt-1 w-72">
             <div className="mb-2 text-xs text-muted">How big the panel is on screen. Saved with the page.</div>
             <div className="mb-2"><label htmlFor="surface" className="mb-1 block text-xs text-muted">Surface (what this page is)</label><select id="surface" value={surface} onChange={(e) => saveSurface(e.target.value)}><option value="">Not set</option>{SURFACES.map(([n, w]) => <option key={n} value={n}>{n}{w ? ` (${w}px)` : ''}</option>)}</select></div>
             <div className="mb-2"><label htmlFor="samples" className="mb-1 block text-xs text-muted">Sample values for {'{placeholders}'} in text, e.g. count=3, name=Sam</label><input id="samples" value={samples} onChange={(e) => { setSamples(e.target.value); if (page) pageSaves.save(page.id, { data: { samples: e.target.value } }, 600); }} /></div>
@@ -501,7 +514,12 @@ export function DesignPage() {
       {heldPages}
 
       {/* workspace: the preview on the left, outline and properties on the right. Each scrolls by itself, so the page does not. */}
-      <div className="grid gap-3 lg:h-[calc(100vh-23rem)] lg:min-h-[480px] lg:grid-cols-[minmax(0,1fr)_360px]">
+      {unreadable ? (
+        <div role="alert" className="rounded-lg bg-bad-soft px-3 py-3 text-sm text-bad">
+          <p className="font-medium">This page’s design could not be read. Nothing was changed.</p>
+          <p className="mt-1">Update the planner, then reload this page. Until then you cannot edit or copy this design.</p>
+        </div>
+      ) : <div className="grid gap-3 lg:h-[calc(100vh-23rem)] lg:min-h-[480px] lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="relative flex min-h-[420px] flex-col overflow-hidden rounded-xl border border-line bg-sunken">
           <div className="relative flex items-center gap-2 border-b border-line bg-panel px-3 py-2">
             <Button variant="primary" onClick={() => { setMenu(menu === 'add' ? null : 'add'); setQuery(''); }} aria-haspopup="listbox" aria-expanded={menu === 'add'}>+ Add element</Button>
@@ -551,9 +569,10 @@ export function DesignPage() {
               </>) : <p className="text-sm text-muted">Click an element in the preview or the outline to edit it. Selecting nothing shows this hint.</p>}
           </div>
         </div>
-      </div>
+      </div>}
       {askDelete && page && <Confirm danger title={`Delete the page "${page.title}"?`} confirmLabel="Delete page" body="The page and everything on it go to the trash. You can undo it right after." onConfirm={deletePage} onCancel={() => setAskDelete(false)} />}
     </div>
   );
 }
-function safe(json: string | undefined): El[] { try { return parseElements(json); } catch { return []; } }
+/** The elements of a saved page, or null when it cannot be read: that must never pass for an empty page. */
+function readElements(json: string | undefined): El[] | null { try { return parseElements(json); } catch { return null; } }
