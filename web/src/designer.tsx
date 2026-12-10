@@ -265,6 +265,20 @@ export function DesignPage() {
   const page: Entity | null = pages.find((p) => p.id === sel) ?? pages.find((p) => p.id === open.current) ?? pages[0] ?? null;
   open.current = page?.id;
   useLinkedItem(all.data ? pages : null, page, (p) => setSel(p.id), all.reload);
+  // Says so when the open page is deleted somewhere else, since another one takes its place.
+  const shown = useRef<{ id: string; title: string }>(undefined);
+  const deletedHere = useRef(new Set<string>());
+  useEffect(() => {
+    const last = shown.current;
+    shown.current = page ? { id: page.id, title: page.title } : undefined;
+    // A page that is still in the project's list was not deleted.
+    if (!last || !all.data || all.data.some((p) => p.id === last.id)) return;
+    setAskDelete(false); // the question was about that page, not the one shown now
+    if (deletedHere.current.delete(last.id)) return;
+    // With a change still unsaved, the notice with “Save mine as a copy” says it.
+    const state = pageSaves.state(last.id);
+    if (state === 'idle' || state === 'saved') toast(`The page “${last.title || 'Untitled'}” was deleted somewhere else (another tab, or Claude Code). You can restore it from the Trash.`, { ms: READ_MS });
+  }, [all.data, page?.id, page?.title]);
   const [els, setEls] = useState<El[]>([]);
   const [selEl, setSelEl] = useState<string | null>(null);
   const [themeName, setThemeName] = useState('Notch');
@@ -357,6 +371,7 @@ export function DesignPage() {
     setErr('');
     const copy = await pageSaves.keepCopy(id, (data) => api.create({ kind: 'page', project_id: project.id, data }));
     if (!copy) return;
+    if (deleted) deletedHere.current.add(id); // already said, by the notice that was just answered
     all.reload(); setSel(copy.id); setStack([]);
     toast(deleted ? `Saved your version as “${copy.title}”.` : `Saved your version as “${copy.title}”. The version changed elsewhere is kept too, as its own page.`, { ms: READ_MS });
   }
@@ -369,7 +384,7 @@ export function DesignPage() {
     try { await api.reorder(ids); } catch (x) { setErr(couldNot(`Could not move the page “${page!.title || 'Untitled'}”.`, x)); }
     all.reload();
   }
-  async function deletePage() { setAskDelete(false); setMenu(null); if (!page) return; try { if (!(await pageSaves.finish(page.id))) { setErr(`The page was not deleted, because your latest change to it is not saved. Press “${pageSaves.state(page.id) === 'conflict' ? 'Save mine as a copy' : 'Try again'}”, then delete the page.`); return; } await removeWithUndo(page.id, page.title); setSel(null); all.reload(); } catch (x) { setErr(couldNot(`Could not delete the page “${page.title || 'Untitled'}”.`, x)); } }
+  async function deletePage() { setAskDelete(false); setMenu(null); if (!page) return; try { if (!(await pageSaves.finish(page.id))) { setErr(`The page was not deleted, because your latest change to it is not saved. Press “${pageSaves.state(page.id) === 'conflict' ? 'Save mine as a copy' : 'Try again'}”, then delete the page.`); return; } deletedHere.current.add(page.id); await removeWithUndo(page.id, page.title); setSel(null); all.reload(); } catch (x) { deletedHere.current.delete(page.id); setErr(couldNot(`Could not delete the page “${page.title || 'Untitled'}”.`, x)); } }
 
   const addEl = (type: string) => { const e = newEl(type); const n = [...els]; n.splice(idx >= 0 ? idx + 1 : n.length, 0, e); change(n); setSelEl(e.id); setMenu(null); setQuery(''); };
   const moveEl = (i: number, d: number) => { const n = [...els]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; change(n); };
