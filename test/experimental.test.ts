@@ -52,7 +52,7 @@ test('experimental: the AI team page is off until someone turns it on', async ()
   const { owner } = await setup();
   const r = await owner('GET');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual(r.json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
 });
 
 test('experimental: the owner can turn it on and off, and it is saved', async () => {
@@ -61,8 +61,8 @@ test('experimental: the owner can turn it on and off, and it is saved', async ()
   for (const [team_page, value] of [[true, '1'], [false, '0']] as const) {
     const r = await owner('POST', { team_page });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { team_page, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
-    assert.deepEqual((await owner('GET')).json, { team_page, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+    assert.deepEqual(r.json, { team_page, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
+    assert.deepEqual((await owner('GET')).json, { team_page, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
     assert.equal(saved(), value);
   }
 });
@@ -71,12 +71,12 @@ for (const scope of ['drafts', 'manager']) {
   test(`experimental: a ${scope} token can read the setting but not change it`, async () => {
     const { owner, token } = await setup();
     const agent = await token(scope);
-    assert.deepEqual((await agent('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+    assert.deepEqual((await agent('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
     const r = await agent('POST', { team_page: true });
     assert.equal(r.status, 403);
     assert.equal(r.json.needs_scope, 'admin');
     assert.match(r.json.error, /this needs "admin"/);
-    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   });
 }
 
@@ -86,9 +86,9 @@ for (const scope of ['admin', 'full']) {
     const agent = await token(scope);
     const r = await agent('POST', { team_page: true });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { team_page: true, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
-    assert.deepEqual((await agent('GET')).json, { team_page: true, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
-    assert.deepEqual((await owner('GET')).json, { team_page: true, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+    assert.deepEqual(r.json, { team_page: true, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
+    assert.deepEqual((await agent('GET')).json, { team_page: true, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
+    assert.deepEqual((await owner('GET')).json, { team_page: true, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
     assert.ok(db.prepare("SELECT 1 FROM history WHERE summary='Changed the experimental settings'").get());
   });
 }
@@ -103,7 +103,7 @@ test('experimental: anything that is not true or false is refused in plain words
   }
   const broken = await req('POST', '/api/experimental', 'not json', { cookie });
   assert.equal(broken.status, 400);
-  assert.deepEqual((await owner('GET')).json, { team_page: true, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual((await owner('GET')).json, { team_page: true, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
 });
 
 test('experimental: Chat is saved by itself and keeps the AI team page and what it received', async () => {
@@ -114,12 +114,12 @@ test('experimental: Chat is saved by itself and keeps the AI team page and what 
   db.prepare('INSERT INTO loop_usage (project_id, received_at, body) VALUES (?,?,?)').run(pid, 'now', '{}');
   const r = await owner('POST', { chat: true });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json, { team_page: true, chat: true, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual(r.json, { team_page: true, chat: true, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM team_reports').get() as { n: number }).n, 1);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM loop_usage').get() as { n: number }).n, 1);
   assert.equal((db.prepare("SELECT value FROM settings WHERE key='exp_chat'").get() as { value: string }).value, '1');
   // Turning the AI team page off still clears what it received, and leaves Chat alone.
-  assert.deepEqual((await owner('POST', { team_page: false })).json, { team_page: false, chat: true, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual((await owner('POST', { team_page: false })).json, { team_page: false, chat: true, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM team_reports').get() as { n: number }).n, 0);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM loop_usage').get() as { n: number }).n, 0);
 });
@@ -129,9 +129,9 @@ test('experimental: one wrong value among several changes nothing', async () => 
   const r = await owner('POST', { chat: true, team_page: 'x' });
   assert.equal(r.status, 400);
   assert.match(r.json.error, /Nothing was changed/);
-  assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   const empty = await owner('POST', {});
-  assert.equal(empty.json.error, 'Nothing was changed. Send "team_page", "chat", "read_first" or "four_places" as true (on) or false (off).');
+  assert.equal(empty.json.error, 'Nothing was changed. Send "team_page", "chat", "read_first", "four_places" or "theme_choice" as true (on) or false (off).');
 });
 
 for (const scope of ['drafts', 'manager']) {
@@ -140,7 +140,7 @@ for (const scope of ['drafts', 'manager']) {
     const r = await (await token(scope))('POST', { chat: true });
     assert.equal(r.status, 403);
     assert.equal(r.json.needs_scope, 'admin');
-    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   });
 }
 
@@ -149,8 +149,8 @@ for (const scope of ['admin', 'full']) {
     const { owner, token } = await setup();
     const r = await (await token(scope))('POST', { chat: true });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { team_page: false, chat: true, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
-    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: true, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+    assert.deepEqual(r.json, { team_page: false, chat: true, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
+    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: true, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   });
 }
 
@@ -171,11 +171,11 @@ test('experimental: Read first is saved by itself and leaves the AI team page, C
   db.prepare('INSERT INTO loop_usage (project_id, received_at, body) VALUES (?,?,?)').run(pid, 'now', '{}');
   const r = await owner('POST', { read_first: true });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json, { team_page: true, chat: true, read_first: true, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual(r.json, { team_page: true, chat: true, read_first: true, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM team_reports').get() as { n: number }).n, 1);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM loop_usage').get() as { n: number }).n, 1);
   assert.equal((db.prepare("SELECT value FROM settings WHERE key='exp_read_first'").get() as { value: string }).value, '1');
-  assert.deepEqual((await owner('POST', { read_first: false })).json, { team_page: true, chat: true, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual((await owner('POST', { read_first: false })).json, { team_page: true, chat: true, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
 });
 
 test('experimental: a Read first value that is not true or false changes nothing', async () => {
@@ -183,7 +183,7 @@ test('experimental: a Read first value that is not true or false changes nothing
   const r = await owner('POST', { read_first: 'yes' });
   assert.equal(r.status, 400);
   assert.match(r.json.error, /"read_first"/);
-  assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
 });
 
 for (const scope of ['drafts', 'manager']) {
@@ -192,7 +192,7 @@ for (const scope of ['drafts', 'manager']) {
     const r = await (await token(scope))('POST', { read_first: true });
     assert.equal(r.status, 403);
     assert.equal(r.json.needs_scope, 'admin');
-    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   });
 }
 
@@ -201,8 +201,8 @@ for (const scope of ['admin', 'full']) {
     const { owner, token } = await setup();
     const r = await (await token(scope))('POST', { read_first: true });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { team_page: false, chat: false, read_first: true, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
-    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: true, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+    assert.deepEqual(r.json, { team_page: false, chat: false, read_first: true, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
+    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: true, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   });
 }
 
@@ -225,11 +225,11 @@ test('experimental: Four places is saved by itself and leaves the other switches
   db.prepare('INSERT INTO loop_usage (project_id, received_at, body) VALUES (?,?,?)').run(pid, 'now', '{}');
   const r = await owner('POST', { four_places: true });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json, { team_page: true, chat: true, read_first: true, four_places: true, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual(r.json, { team_page: true, chat: true, read_first: true, four_places: true, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM team_reports').get() as { n: number }).n, 1);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM loop_usage').get() as { n: number }).n, 1);
   assert.equal((db.prepare("SELECT value FROM settings WHERE key='exp_four_places'").get() as { value: string }).value, '1');
-  assert.deepEqual((await owner('POST', { four_places: false })).json, { team_page: true, chat: true, read_first: true, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual((await owner('POST', { four_places: false })).json, { team_page: true, chat: true, read_first: true, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
 });
 
 test('experimental: a Four places value that is not true or false changes nothing', async () => {
@@ -237,7 +237,7 @@ test('experimental: a Four places value that is not true or false changes nothin
   const r = await owner('POST', { four_places: 'yes' });
   assert.equal(r.status, 400);
   assert.match(r.json.error, /"four_places"/);
-  assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
 });
 
 for (const scope of ['drafts', 'manager']) {
@@ -246,7 +246,7 @@ for (const scope of ['drafts', 'manager']) {
     const r = await (await token(scope))('POST', { four_places: true });
     assert.equal(r.status, 403);
     assert.equal(r.json.needs_scope, 'admin');
-    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   });
 }
 
@@ -255,8 +255,8 @@ for (const scope of ['admin', 'full']) {
     const { owner, token } = await setup();
     const r = await (await token(scope))('POST', { four_places: true });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { team_page: false, chat: false, read_first: false, four_places: true, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
-    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: true, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+    assert.deepEqual(r.json, { team_page: false, chat: false, read_first: false, four_places: true, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
+    assert.deepEqual((await owner('GET')).json, { team_page: false, chat: false, read_first: false, four_places: true, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   });
 }
 
@@ -272,11 +272,11 @@ test('experimental: One project list is off by default, saved by itself and leav
   db.prepare('INSERT INTO loop_usage (project_id, received_at, body) VALUES (?,?,?)').run(pid, 'now', '{}');
   const r = await owner('POST', { one_project_list: true, chat_receipts: false });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json, { team_page: true, chat: true, read_first: true, four_places: true, one_project_list: true, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual(r.json, { team_page: true, chat: true, read_first: true, four_places: true, one_project_list: true, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM team_reports').get() as { n: number }).n, 1);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM loop_usage').get() as { n: number }).n, 1);
   assert.equal((db.prepare("SELECT value FROM settings WHERE key='exp_one_project_list'").get() as { value: string }).value, '1');
-  assert.deepEqual((await owner('POST', { one_project_list: false, chat_receipts: false })).json, { team_page: true, chat: true, read_first: true, four_places: true, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+  assert.deepEqual((await owner('POST', { one_project_list: false, chat_receipts: false })).json, { team_page: true, chat: true, read_first: true, four_places: true, one_project_list: false, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
 });
 
 for (const scope of ['drafts', 'manager']) {
@@ -294,7 +294,7 @@ for (const scope of ['admin', 'full']) {
     const { owner, token } = await setup();
     const r = await (await token(scope))('POST', { one_project_list: true, chat_receipts: false });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: true, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false });
+    assert.deepEqual(r.json, { team_page: false, chat: false, read_first: false, four_places: false, one_project_list: true, chat_receipts: false, quick_answers: false, team_live: false, team_spend: false, keep_mine: false, theme_choice: false });
     assert.equal((await owner('GET')).json.one_project_list, true);
   });
 }
@@ -309,3 +309,38 @@ test('the four Experimental switches are separate rows, each tick box level with
   const source = readFileSync(new URL(page, import.meta.url), 'utf8');
   assert.match(source, /<div className="space-y-2"><TeamPageSwitch [^\n]*<FourPlacesSwitch [^\n]*?\/><\/div>/);
 });
+
+test('experimental: Light or dark in Settings is off by default', async () => {
+  const { owner } = await setup();
+  assert.equal((await owner('GET')).json.theme_choice, false);
+});
+
+test('experimental: turning on Light or dark in Settings changes only that switch', async () => {
+  const { owner, db } = await setup();
+  await owner('POST', { chat: true });
+  const before = (await owner('GET')).json;
+  const r = await owner('POST', { theme_choice: true });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json, { ...before, theme_choice: true });
+  assert.equal((db.prepare("SELECT value FROM settings WHERE key='exp_theme_choice'").get() as { value: string }).value, '1');
+  assert.deepEqual((await owner('POST', { theme_choice: false })).json, before);
+});
+
+for (const scope of ['drafts', 'manager']) {
+  test(`experimental: a ${scope} token cannot change Light or dark in Settings`, async () => {
+    const { owner, token } = await setup();
+    const r = await (await token(scope))('POST', { theme_choice: true });
+    assert.equal(r.status, 403);
+    assert.equal(r.json.needs_scope, 'admin');
+    assert.equal((await owner('GET')).json.theme_choice, false);
+  });
+}
+
+for (const scope of ['admin', 'full']) {
+  test(`experimental: ${/^a/.test(scope) ? 'an' : 'a'} ${scope} token can change Light or dark in Settings`, async () => {
+    const { owner, token } = await setup();
+    const r = await (await token(scope))('POST', { theme_choice: true });
+    assert.equal(r.status, 200);
+    assert.equal((await owner('GET')).json.theme_choice, true);
+  });
+}

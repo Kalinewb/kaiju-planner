@@ -272,7 +272,7 @@ export function QuickAnswersSwitch({ on, chat, busy, onChange }: { on: boolean; 
 function ExperimentalSettings() {
   const st = useAsync(() => api.experimental(), []);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
-  async function save(change: { team_page: boolean } | { chat: boolean } | { read_first: boolean } | { four_places: boolean } | { chat_receipts: boolean } | { team_live: boolean } | { team_spend: boolean }, name: string) {
+  async function save(change: { team_page: boolean } | { chat: boolean } | { read_first: boolean } | { four_places: boolean } | { chat_receipts: boolean } | { team_live: boolean } | { team_spend: boolean } | { theme_choice: boolean }, name: string) {
     const on = Object.values(change)[0];
     setBusy(true); setErr(''); setMsg('');
     try { await api.setExperimental(change); setMsg(`${name} switched ${on ? 'on' : 'off'}.`); }

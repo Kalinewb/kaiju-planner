@@ -29,6 +29,7 @@ import { LOGIN_TITLE, OFFLINE_TITLE, pageTitle, recordName, routeParts } from '.
 import { QuickAddDialog } from './quickadd.tsx';
 import { PASSWORD_ASK, PASSWORD_STEPS } from '../../shared/passwordHelp.ts';
 import { paintBar } from './bar-colour.ts';
+import { notifyTheme, subscribeTheme, themeShown } from './theme.ts';
 import { KeepLinkedItem } from './linked-item.ts';
 import { lazyPage } from './lazy-page.tsx';
 
@@ -168,17 +169,12 @@ const onPhoneChange = (cb: () => void) => {
   const q = matchMedia(PHONE_QUERY); q.addEventListener('change', cb); return () => q.removeEventListener('change', cb);
 };
 
-const DARK_QUERY = '(prefers-color-scheme: dark)';
-const deviceIsDark = () => matchMedia(DARK_QUERY).matches;
-const onDeviceLookChange = (cb: () => void) => { const q = matchMedia(DARK_QUERY); q.addEventListener('change', cb); return () => q.removeEventListener('change', cb); };
-
 /** One shared state, so the button in the top bar and the one in the phone menu always agree. */
 export function useTheme() {
-  const dark = useSyncExternalStore(onDeviceLookChange, deviceIsDark, () => false);
-  const [chosen, setChosen] = useState(() => { const c = document.documentElement.dataset.theme; return c === 'light' || c === 'dark' ? c : null; });
-  // Until a choice is made, the button follows the device, as the page's colours do.
-  const t = chosen ?? (dark ? 'dark' : 'light');
-  const flip = () => { const n = t === 'dark' ? 'light' : 'dark'; setChosen(n); document.documentElement.dataset.theme = n; paintBar(document, n); try { localStorage.setItem('kaiju-theme', n); } catch { /* ignore */ } };
+  // The button follows the device until a choice is made, and a choice made anywhere in the app.
+  const t = useSyncExternalStore(subscribeTheme, themeShown, themeShown);
+  const [, redraw] = useState(0);
+  const flip = () => { const n = t === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; paintBar(document, n); try { localStorage.setItem('kaiju-theme', n); } catch { /* ignore */ } redraw((c) => c + 1); notifyTheme(); };
   // One name for both buttons, the word they show. The symbol is only decoration, so screen readers and voice control skip it.
   const label = <><span aria-hidden="true">{t === 'dark' ? '☀' : '☾'}</span> {t === 'dark' ? 'Light' : 'Dark'}</>;
   return { label, flip };
