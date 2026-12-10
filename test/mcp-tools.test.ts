@@ -58,6 +58,11 @@ test('MCP list projects: each project comes with its name and its own counts', a
   const rows = await connect('manager').ok('kaiju_list_projects', {});
   assert.equal(rows.length, 2);
   const row = (id: string) => rows.find((x: any) => x.id === id);
+  // The Needs you count is checked here, then set aside so the whole-row checks below stay exactly as they were.
+  for (const [id, waiting] of [[busy, 1], [empty, 0]] as const) {
+    assert.equal(row(id).needs_you_questions, waiting);
+    delete row(id).needs_you_questions;
+  }
   assert.deepEqual(row(busy), { id: busy, name: 'Garden planner', stage: store.get(busy).status, definition_approved: false, features: 3, completed: 1, open_tasks: 2, open_questions: 1, progress_percent: 33 });
   assert.deepEqual(row(empty), { id: empty, name: 'Empty idea', stage: store.get(empty).status, definition_approved: true, features: 0, completed: 0, open_tasks: 0, open_questions: 0, progress_percent: 0 });
 });
