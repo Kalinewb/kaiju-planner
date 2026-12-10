@@ -17,6 +17,7 @@ import { openUrl } from './item-url.ts';
 import { DecideRow, needsPath } from './needs.tsx';
 import { ChatWaitingLine } from './chat.tsx';
 import { componentCounts } from './plural.ts';
+import { localDay, milestones } from '../../shared/milestones.ts';
 
 export { Overview } from './overview.tsx';
 
@@ -161,8 +162,7 @@ export function ProjectDashboard() {
   if (!sum.data || !phases.data || !feats.data || !tasks.data || !parts.data) return <LoadState error={sum.error ?? phases.error ?? feats.error ?? tasks.error ?? parts.error} onRetry={() => { for (const x of [sum, phases, feats, tasks, parts]) x.reload(); }} />;
   const s = sum.data;
   const issuesOpen = s.issuesOpen;
-  const today = new Date().toISOString().slice(0, 10);
-  const upcoming = (phases.data ?? []).filter((p) => p.data.end && p.data.end >= today && p.status !== 'Completed');
+  const upcoming = milestones(phases.data, localDay());
   const attention = {
     inDev: (feats.data ?? []).filter((f) => f.status === 'In development'),
     noTasks: (feats.data ?? []).filter((f) => f.approved && !['Completed', 'Rejected', 'On hold'].includes(f.status) && !(tasks.data ?? []).some((t) => t.data.feature_id === f.id)),
@@ -193,7 +193,8 @@ export function ProjectDashboard() {
           </ul>
         </Card>
         <Card><h2 className="mb-2 font-semibold">Upcoming milestones</h2>
-          {upcoming.length ? <ul>{upcoming.map((p) => <li key={p.id} className="wrap-anywhere"><Link className="tap-link text-accent" to={openUrl(p)}>{p.title}</Link>: ends {fmtDay(p.data.end)}</li>)}</ul> : <p className="text-muted">No dates entered. Dates only appear when you add them to a roadmap phase.</p>}
+          {upcoming.list.length ? <ul>{upcoming.list.map(({ phase: p, overdue }) => <li key={p.id} className="wrap-anywhere"><Link className="tap-link text-accent" to={openUrl(p)}>{p.title}</Link>: {overdue ? <span className="text-warn">past its planned end of {fmtDay(p.data.end)}</span> : <>ends {fmtDay(p.data.end)}</>}</li>)}</ul>
+            : <p className="text-muted">{upcoming.dated ? 'Every roadmap phase with a planned end is completed.' : 'No dates entered. Dates only appear when you add them to a roadmap phase.'}</p>}
         </Card>
         <Card><h2 className="mb-2 font-semibold">Recent activity</h2>
           <RecentActivity pid={project.id} want={8} newest={s.recent} />
