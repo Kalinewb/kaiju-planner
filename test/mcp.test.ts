@@ -132,7 +132,7 @@ test('MCP server with an admin token: approve one and a list, close an issue, co
     const ai = JSON.parse((await tool('kaiju_assistant_settings', { model: 'claude-opus-5-5' })).text);
     assert.equal(ai.model, 'claude-opus-5-5');
     const needs = JSON.parse((await tool('kaiju_needs_you', { project_id: pid })).text);
-    assert.ok(Array.isArray(needs.drafts));
+    assert.deepEqual(needs.drafts.map((d: any) => [d.id, d.title, d.why]), [[pid, 'P', 'Not approved yet']]); // a, b and c were approved above
     const approvedRows = store.history(pid).filter((h: any) => h.action === 'approved');
     assert.equal(approvedRows.length, 3);
     assert.ok(store.history(pid).filter((h: any) => h.action === 'approved').every((h: any) => h.via === 'agent (admin token)' && h.actor === 'Claude Code'));
