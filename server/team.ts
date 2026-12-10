@@ -66,6 +66,8 @@ export function saveLoopUsage(store: Store, projectId: string, raw: unknown) {
 
 export function latestLoopUsage(store: Store, projectId: string): { received_at: string; usage: LoopUsage } {
   const { received_at, body } = latest<LoopUsage>(store, 'loop_usage', projectId, 'No usage figures from your build loop yet. When it sends them, they appear here.');
+  // Day-by-day figures stay stored, but are only given out while "AI team spend by day" is on.
+  if (!experimentalSettings(store.db).team_spend) delete body.daily;
   return { received_at, usage: body };
 }
 

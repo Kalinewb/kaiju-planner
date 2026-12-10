@@ -4,7 +4,7 @@ import { HttpError } from './store.ts';
 import { getS, setS } from './settings.ts';
 
 /** The known switches: the name in the API, and the settings key that stores it. */
-export const EXPERIMENTAL_KEYS = { team_page: 'exp_team_page', chat: 'exp_chat', read_first: 'exp_read_first', four_places: 'exp_four_places', one_project_list: 'exp_one_project_list', chat_receipts: 'exp_chat_receipts', quick_answers: 'exp_quick_answers', team_live: 'exp_team_live' } as const;
+export const EXPERIMENTAL_KEYS = { team_page: 'exp_team_page', chat: 'exp_chat', read_first: 'exp_read_first', four_places: 'exp_four_places', one_project_list: 'exp_one_project_list', chat_receipts: 'exp_chat_receipts', quick_answers: 'exp_quick_answers', team_live: 'exp_team_live', team_spend: 'exp_team_spend' } as const;
 type Switch = keyof typeof EXPERIMENTAL_KEYS;
 const SWITCHES = Object.keys(EXPERIMENTAL_KEYS) as Switch[];
 
@@ -22,8 +22,8 @@ export function saveExperimentalSettings(db: DatabaseSync, b: Partial<Record<Swi
   // Check everything first, so one wrong value changes nothing.
   for (const k of sent)
     if (typeof b[k] !== 'boolean') throw new HttpError(400, `Nothing was changed. Send "${k}" as true (on) or false (off).`);
-  // "AI team right now" is part of the AI team page. Both in one request is fine.
-  if (b.team_live === true && !(Object.hasOwn(b, 'team_page') ? b.team_page : experimentalSettings(db).team_page))
+  // "AI team right now" and "AI team spend by day" are part of the AI team page. Both in one request is fine.
+  if ((b.team_live === true || b.team_spend === true) && !(Object.hasOwn(b, 'team_page') ? b.team_page : experimentalSettings(db).team_page))
     throw new HttpError(409, 'Turn on the AI team page first, then this.');
   db.exec('BEGIN');
   try {
@@ -31,6 +31,7 @@ export function saveExperimentalSettings(db: DatabaseSync, b: Partial<Record<Swi
     if (b.team_page === false) { // off means nothing from the AI team is kept
       db.exec('DELETE FROM team_reports; DELETE FROM loop_usage');
       setS(db, EXPERIMENTAL_KEYS.team_live, '0');
+      setS(db, EXPERIMENTAL_KEYS.team_spend, '0');
     }
     if (b.team_page === false || b.team_live === false) db.exec('DELETE FROM team_activity');
     db.exec('COMMIT');
