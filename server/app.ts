@@ -180,7 +180,11 @@ export function createApp(o: AppOptions) {
       const origin = c.req.header('origin');
       if (origin) {
         const host = (trusts(c) && c.req.header('x-forwarded-host')) || c.req.header('host');
-        if (new URL(origin).host !== host) return c.json({ error: 'Blocked: request came from another site.' }, 403);
+        // "Origin: null" (a sandboxed page, a local file, a redirect) or an Origin that is not a web address says
+        // nothing about where the request came from, so it is refused like another site, not left to fail as a server fault.
+        let from = '';
+        try { from = new URL(origin).host; } catch { /* unreadable: refused below */ }
+        if (!from || from !== host) return c.json({ error: 'Blocked: request came from another site.' }, 403);
       }
     }
     await next();
@@ -200,7 +204,7 @@ export function createApp(o: AppOptions) {
       return c.json({ error: 'Login is only allowed over HTTPS when you are not on your home network.' }, 403);
     const wait = limiter.retryAfter(ip);
     if (wait) return c.json({ error: `Too many wrong passwords. Try again in ${minutesLeft(wait)}.` }, 429);
-    const body = await c.req.json().catch(() => ({}));
+    const body = await jsonObject(c);
     if (typeof body.password !== 'string' || !auth.check(body.password)) {
       limiter.fail(ip);
       return c.json({ error: 'Wrong password.' }, 401);
@@ -262,7 +266,7 @@ export function createApp(o: AppOptions) {
   });
 
   app.post('/api/auth/change-password', async (c) => {
-    const b = await c.req.json().catch(() => ({}));
+    const b = await jsonObject(c);
     const agent = c.get('agent');
     // Wrong guesses through a token count against that token AND the address it comes from (see ADDRESS_PW_FREE).
     // New tokens therefore do not buy new guesses. A try refused here while locked does not count.
@@ -373,7 +377,7 @@ export function createApp(o: AppOptions) {
   });
   app.get('/api/entities/:id/comments', (c) => { store.get(c.req.param('id')); return c.json(store.comments(c.req.param('id'))); });
   app.post('/api/entities/:id/comments', async (c) => {
-    const b = await c.req.json().catch(() => ({}));
+    const b = await jsonObject(c);
     return c.json(store.addComment(c.req.param('id'), String(b.body ?? ''), c.get('actor')), 201);
   });
   app.delete('/api/comments/:id', (c) => c.json({ ok: true, trash_id: store.removeComment(c.req.param('id'), c.get('actor')) }));
@@ -397,7 +401,12 @@ export function createApp(o: AppOptions) {
   app.post('/api/trash/:id/restore', (c) => c.json(store.restore(c.req.param('id'), c.get('actor'))));
   app.delete('/api/trash/:id', (c) => { store.purgeTrash(c.req.param('id')); return c.json({ ok: true }); });
   app.post('/api/trash/empty', (c) => { store.purgeTrash(); return c.json({ ok: true }); });
-  app.post('/api/reorder', async (c) => { const b = await jsonObject(c); store.reorder(b.ids); return c.json({ ok: true }); });
+  app.post('/api/reorder', async (c) => {
+    const b = await jsonObject(c);
+    if (!Array.isArray(b.ids) || b.ids.some((x: unknown) => typeof x !== 'string')) throw new HttpError(400, 'Send the items in their new order as "ids", a list of record ids written as text. Nothing was moved.');
+    store.reorder(b.ids);
+    return c.json({ ok: true });
+  });
 
   // ?changes=0 leaves the old and new copies of each record out of history entries: no screen shows them, and an
   // imported document would otherwise be sent again with every entry about it. Without it the answer is complete.
@@ -411,6 +420,7 @@ export function createApp(o: AppOptions) {
 
   app.post('/api/links', async (c) => {
     const b = await jsonObject(c);
+    if (typeof b.from_id !== 'string' || typeof b.to_id !== 'string') throw new HttpError(400, 'Say which two records to connect: "from_id" and "to_id" must each be a record\'s id, written as text. Nothing was saved.');
     if (c.get('principal') === 'claude') return c.json(store.addLink({ project_id: b.project_id, from_id: b.from_id, to_id: b.to_id, type: b.type, note: typeof b.note === 'string' ? b.note : '', source: 'ai', confirmed: false, actor: 'Claude Code' }), 201);
     // An admin or full token saves a possible relationship unless it asks for a confirmed one in so many words.
     // Connectors from before 'source' was sent leave both out, and what they suggest must not count as agreed.
@@ -510,7 +520,7 @@ export function createApp(o: AppOptions) {
   });
   app.get('/api/projects/:id/attention', (c) => c.json(store.attention(c.req.param('id'), { chat: chatIsOn(store.db) })));
   app.post('/api/projects/:id/approve-many', async (c) => {
-    const b = await c.req.json().catch(() => ({}));
+    const b = await jsonObject(c);
     if (!Array.isArray(b.ids) || b.ids.some((x: unknown) => typeof x !== 'string')) throw new HttpError(400, 'Send a list of ids.');
     if (b.ids.length > 500) throw new HttpError(400, 'Approve at most 500 at a time.');
     return c.json(store.approveMany(c.req.param('id'), b.ids));
@@ -544,7 +554,7 @@ export function createApp(o: AppOptions) {
       const own = limiter.retryAfter(sessionPwKey(getCookie(c, COOKIE) ?? ''));
       if (own) return c.json({ error: `This login is locked out after wrong passwords, so it cannot create tokens. Try again in ${minutesLeft(own)}.` }, 429);
     }
-    const b = await c.req.json().catch(() => ({}));
+    const b = await jsonObject(c);
     try { return c.json(tokens.create(String(b.name ?? ''), String(b.scope ?? 'drafts')), 201); } catch (e) { throw isBusy(e) ? e : new HttpError(400, (e as Error).message); }
   });
   app.delete('/api/tokens/:id', (c) => {
@@ -623,11 +633,11 @@ export function createApp(o: AppOptions) {
   // ---------- optional Claude assistant (suggestions only) ----------
   const doFetch: FetchLike = o.fetchImpl ?? ((url, init) => fetch(url, init));
   app.get('/api/ai/status', (c) => c.json(aiStatus(store.db)));
-  app.post('/api/ai/settings', async (c) => c.json(saveAiSettings(store.db, await c.req.json().catch(() => ({})))));
+  app.post('/api/ai/settings', async (c) => c.json(saveAiSettings(store.db, await jsonObject(c))));
   app.get('/api/ai/chat/:pid', (c) => c.json(chatHistory(store.db, c.req.param('pid'))));
   app.delete('/api/ai/chat/:pid', (c) => { clearChat(store.db, c.req.param('pid')); return c.json({ ok: true }); });
-  app.post('/api/ai/chat', async (c) => { const b = await c.req.json().catch(() => ({})); return c.json(await chat(store.db, store, doFetch, b.project_id, b.message)); });
-  app.post('/api/ai/suggest-links', async (c) => { const b = await c.req.json().catch(() => ({})); return c.json(await suggestLinks(store.db, store, doFetch, b.project_id)); });
+  app.post('/api/ai/chat', async (c) => { const b = await jsonObject(c); return c.json(await chat(store.db, store, doFetch, b.project_id, b.message)); });
+  app.post('/api/ai/suggest-links', async (c) => { const b = await jsonObject(c); return c.json(await suggestLinks(store.db, store, doFetch, b.project_id)); });
   app.post('/api/ai/accept-feature', async (c) => { const b = await jsonObject(c); return c.json(acceptProposal(store, b.project_id, b), 201); });
 
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));

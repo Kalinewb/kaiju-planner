@@ -565,7 +565,7 @@ What this gives you:
 
 - Forwarded headers (real client address, HTTPS or not) are believed **only** from the proxy you list. Anyone else sending them is ignored.
 - From outside your home network, **login over plain HTTP is refused**.
-- Cookies are `HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS. Cross-site writes are blocked.
+- Cookies are `HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS. Cross-site writes are blocked, and so are writes whose origin cannot be read (such as `Origin: null`).
 - Wrong passwords are slowed down: five tries, then a lockout that grows up to an hour. This also holds for the current password under **Change password**, counted for each login on its own, so someone who has taken over a logged-in browser cannot keep guessing it; while that login is locked it cannot create access tokens either. Passwords are stored as salted scrypt hashes, at least 12 characters.
 - Changing the password logs out all other devices.
 
