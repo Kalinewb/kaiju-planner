@@ -145,7 +145,8 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
     const empty = !(data[f.key] ?? '').trim();
     const id = `f-${f.key}`;
     const canFlag = f.type !== 'select' && f.type !== 'ref' && f.type !== 'date';
-    const mark = { className: cx(ai && 'ai-suggestion'), 'aria-describedby': ai ? `${id}-ai ${claudeNote}` : undefined };
+    // The Project definition page says an empty question reads 'Not answered yet'.
+    const mark = { placeholder: kind === 'project' ? 'Not answered yet' : undefined, className: cx(ai && 'ai-suggestion'), 'aria-describedby': ai ? `${id}-ai ${claudeNote}` : undefined };
     return (
       <>
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -208,7 +209,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
       {essential.map((f) => <div key={f.key}>{renderField(f)}</div>)}
       {advanced.length > 0 && (
         <details open={advancedHasContent} className="rounded-lg border border-line p-3">
-          <summary className="cursor-pointer select-none text-sm font-medium text-muted">More fields ({advanced.length}){!advancedHasContent && ' · all empty'}</summary>
+          <summary className="cursor-pointer select-none text-sm font-medium text-muted">{kind === 'project' ? 'Optional questions' : 'More fields'} ({advanced.length}){!advancedHasContent && ' · all empty'}</summary>
           <div className="mt-3 space-y-4">{advanced.map((f) => <div key={f.key}>{renderField(f)}</div>)}</div>
         </details>
       )}

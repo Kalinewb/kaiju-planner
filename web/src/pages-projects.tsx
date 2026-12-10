@@ -44,6 +44,7 @@ export function Projects() {
   );
 }
 
+/** The guided questions. The Project definition page counts the same ones; the project's other fields are optional. */
 const STEPS: { q: string; help: string; keys: string[] }[] = [
   { q: 'What is the name of the project?', help: 'A working name is fine. You can change it later.', keys: ['name'] },
   { q: 'What do you want to build?', help: 'Describe it in your own words.', keys: ['description'] },
@@ -83,7 +84,7 @@ export function NewProject() {
         {err && <div role="alert" className="mt-3 text-bad">{err}</div>}
         <div className="mt-5 flex flex-wrap gap-2">
           {step > 0 && <Button onClick={() => { setErr(''); setStep(step - 1); }}>Back</Button>}
-          {step < STEPS.length - 1 && <Button variant="primary" onClick={next}>{step === 0 || (data[s.keys[0]] ?? '').trim() ? 'Next' : 'Skip for now'}</Button>}
+          {step < STEPS.length - 1 && <Button variant="primary" onClick={next} aria-disabled={step === 0 && !data.name?.trim()} className={step === 0 && !data.name?.trim() ? 'opacity-50' : undefined}>{step === 0 || (data[s.keys[0]] ?? '').trim() ? 'Next' : 'Skip for now'}</Button>}
           {step === STEPS.length - 1 && <Button variant="primary" onClick={finish} disabled={!data.name?.trim()}>Finish and review</Button>}
           {step > 0 && step < STEPS.length - 1 && <Button variant="ghost" onClick={finish} disabled={!data.name?.trim()}>Save and finish later</Button>}
         </div>
@@ -179,13 +180,17 @@ export function ProjectDashboard() {
 
 export function Definition() {
   const { project, reload } = useProject();
-  const answered = KINDS.project.fields.filter((f) => (project.data[f.key] ?? '').trim()).length;
+  const asked = STEPS.flatMap((s) => s.keys);
+  const filled = (key: string) => !!(project.data[key] ?? '').trim();
+  const answered = asked.filter(filled).length;
+  const optional = KINDS.project.fields.filter((f) => !asked.includes(f.key));
   return (
     <>
-      <PageHeader title="Project definition" help="The foundation of the project. Leave anything you do not know yet empty. It will show as 'Not answered yet'." />
+      <PageHeader title="Project definition" help="The foundation of the project. Leave anything you do not know yet empty. An empty box says 'Not answered yet'." />
       <Card className="mb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><span className="font-medium">{answered} of {KINDS.project.fields.length} questions answered.</span>{' '}
+          <div><span className="font-medium">{answered} of {asked.length} questions answered.</span>{' '}
+            <span className="text-muted">{optional.filter((f) => filled(f.key)).length} of {optional.length} optional ones answered.</span>{' '}
             {project.approved ? <span className="text-ok">Approved {fmtDate(project.approved_at)}.</span> : <span className="text-warn">Not approved yet.</span>}</div>
         </div>
         <p className="mt-1 text-sm text-muted">Review your answers below, then press Approve when they are right. Only approved information is passed to Claude Code as instructions.</p>

@@ -271,7 +271,7 @@ export const kindDef = (kind: unknown): KindDef | undefined =>
   typeof kind === 'string' && Object.hasOwn(KINDS, kind) ? KINDS[kind] : undefined;
 
 const ADVANCED: Record<string, string[]> = {
-  project: ['vision', 'scope', 'core_functionality', 'out_of_scope', 'constraints', 'success'],
+  project: ['vision', 'scope', 'out_of_scope', 'success'], // the optional ones: New project does not ask them
   part: ['commit', 'facts_verified_on', 'purpose', 'responsibilities', 'notes'],
   feature: ['original_input', 'problem', 'users', 'behavior', 'expected_result', 'complexity', 'must_not_change', 'testing_plan', 'docs_notes', 'technical_notes'],
   task: ['acceptance', 'technical_notes'],
