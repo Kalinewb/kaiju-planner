@@ -455,7 +455,8 @@ export function createApp(o: AppOptions) {
     if (c.get('agent')) return c.json(store.addLink({ ...b, confirmed: b.confirmed === true, actor: c.get('actor') }), 201);
     return c.json(store.addLink({ ...b, actor: c.get('actor') }), 201);
   });
-  app.post('/api/bulk', bodyLimit({ maxSize: 5 * 1024 * 1024 }), async (c) => {
+  const bulkLimit = bodyLimit({ maxSize: 5 * 1024 * 1024, onError: (c) => c.json({ error: 'This import is over 5 MB, so nothing was imported. Send it in smaller parts, for example fewer documents at a time.' }, 413) });
+  app.post('/api/bulk', bulkLimit, async (c) => {
     const b = await c.req.json().catch(() => null);
     // A preview sent as "true" or 1, or under another spelling, must never turn into a real import, so anything unclear is refused before anything runs.
     const misspelled = b && typeof b === 'object' ? ['dryRun', 'dry-run'].find((k) => Object.hasOwn(b, k)) : undefined;
@@ -467,7 +468,8 @@ export function createApp(o: AppOptions) {
   });
   // ---------- uploaded pictures (screenshots) ----------
   const filesDir = o.filesDir;
-  app.post('/api/files', bodyLimit({ maxSize: MAX_PICTURE_BYTES }), async (c) => {
+  const pictureLimit = bodyLimit({ maxSize: MAX_PICTURE_BYTES, onError: (c) => c.json({ error: 'This picture is over 10 MB, so it was not added. Make it smaller (for example save it as JPEG) and add it again.' }, 413) });
+  app.post('/api/files', pictureLimit, async (c) => {
     if (!filesDir) throw new HttpError(503, 'File storage is not set up on this server.');
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     const mime = pictureType(bytes);
