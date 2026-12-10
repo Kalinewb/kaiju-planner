@@ -16,6 +16,7 @@ import { useScope } from './scope.tsx';
 import { removeWithUndo } from './undo.ts';
 import { CopyButton } from './copy-button.tsx';
 import { dismiss, toast } from './toast.tsx';
+import { downloadFile, markdownFileName } from './export-file.ts';
 
 type Theme = { bg: string; fg: string; sub: string; line: string; row: string; accent: string; warn: string; glass?: boolean; flat?: boolean; font?: string; pad?: number; rowH?: number; rad?: number; swW?: number; swH?: number; btnH?: number; defW?: number };
 const THEMES: Record<string, Theme> = {
@@ -423,7 +424,7 @@ export function DesignPage() {
     try { await api.create({ kind: 'page', project_id: project.id, data: { name: page.title, part_id: partTarget, elements: JSON.stringify(els), ...sizeFields(size), surface, samples } }); toast('Page copied.'); } catch (x) { setErr(couldNot(`Could not copy the page “${page.title || 'Untitled'}”.`, x)); }
   }
 
-  function download() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([spec.markdown], { type: 'text/markdown' })); a.download = `ui-design-${(comp.data?.entity.title ?? 'component').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`; a.click(); URL.revokeObjectURL(a.href); }
+  function download() { downloadFile(new Blob([spec.markdown], { type: 'text/markdown' }), markdownFileName('ui-design', comp.data?.entity.title ?? 'component')); }
   async function trackGap(g: { element: string; where: string[] }) {
     try {
       const parts = await api.list({ project: project.id, kind: 'part' });

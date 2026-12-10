@@ -18,6 +18,7 @@ import { CopyButton } from './copy-button.tsx';
 import { ApprovedVersions, FeatureHistory, ReadView, useFocusFlagged } from './read-view.tsx';
 import { openUrl } from './item-url.ts';
 import { counted } from './plural.ts';
+import { downloadFile, markdownFileName } from './export-file.ts';
 
 /** The note above the approval button. */
 export function unclearSummary(n: number): string {
@@ -78,7 +79,7 @@ function BriefPanel({ target, projectId }: { target: Entity; projectId: string }
       setMsg(approve ? 'Brief approved and saved.' : 'Draft saved.');
     } catch (x) { setErr((x as Error).message); }
   });
-  const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' })); a.download = `brief-${target.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`; a.click(); URL.revokeObjectURL(a.href); };
+  const download = () => downloadFile(new Blob([text], { type: 'text/markdown' }), markdownFileName('brief', target.title));
   return (
     <Card>
       <h2 className="font-semibold">Instructions for Claude Code</h2>

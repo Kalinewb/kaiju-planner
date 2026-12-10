@@ -9,9 +9,29 @@ export interface ExportSteps {
   save: (file: Blob, name: string) => void; // puts the file in the browser's downloads
 }
 
+/**
+ * A title as part of a file name: its words, in any language, joined by single dashes, at most 60 characters.
+ * A mark stays only with the letter or number it belongs to, so what is left of an emoji never reaches the name.
+ */
+function fileNamePart(title: string, fallback: string): string {
+  let part = '';
+  for (const [word] of title.normalize('NFC').matchAll(/(?:[\p{L}\p{N}]\p{M}*)+/gu)) {
+    for (const [letter] of ((part ? ' ' : '') + word).matchAll(/ ?[^ ]\p{M}*/gu)) {
+      if ([...part, ...letter].length > 60) return part || fallback;
+      part += letter.replace(' ', '-');
+    }
+  }
+  return part || fallback;
+}
+
+/** The name of a downloaded brief or design, for example "brief-sign-in.md". */
+export function markdownFileName(kind: 'brief' | 'ui-design', title: string): string {
+  return `${kind}-${fileNamePart(title.toLowerCase(), 'untitled')}.md`;
+}
+
 /** The name of the downloaded file. A project's file carries the project's name, so the files can be told apart. */
 export function exportFileName(project: string | undefined, day: Date = new Date()): string {
-  const name = project === undefined ? 'export' : project.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').slice(0, 60).replace(/^-+|-+$/g, '') || 'project';
+  const name = project === undefined ? 'export' : fileNamePart(project, 'project');
   return `kaiju-planner-${name}-${day.toISOString().slice(0, 10)}.json`;
 }
 
@@ -57,9 +77,10 @@ function exportFailed(error: unknown): string {
 export function downloadFile(file: Blob, name: string): void {
   const url = URL.createObjectURL(file);
   const link = Object.assign(document.createElement('a'), { href: url, download: name });
-  document.body.appendChild(link);
+  document.body?.appendChild(link); // the screen tests' stand-in page has no body and no remove()
   link.click();
-  link.remove();
+  link.remove?.();
   // Not at once: some browsers ask first, and read the file only after the answer.
-  setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+  const timer: unknown = setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+  (timer as { unref?: () => void }).unref?.(); // a number in browsers; in the tests, do not wait for it
 }
