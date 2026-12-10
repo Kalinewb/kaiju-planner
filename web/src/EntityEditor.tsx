@@ -32,8 +32,12 @@ export function ApproveConfirm({ label, onConfirm, onCancel }: { label: string; 
   );
 }
 
-export function EntityEditor({ entity, kind, projectId, options = {}, initial, onSaved, onDeleted, extraActions }: Props) {
+export function EntityEditor({ entity: given, kind, projectId, options = {}, initial, onSaved, onDeleted, extraActions }: Props) {
   const def = KINDS[kind];
+  // A status change answers with the record, shown at once. Not passed to `onSaved`, which closes some panels:
+  // the lists behind the form read themselves again after any change.
+  const [restatused, setRestatused] = useState<Entity>();
+  const entity = given && restatused?.id === given.id && restatused.updated_at >= given.updated_at ? restatused : given;
   const isFuture = entity?.data.origin === 'Future feature planning' || initial?.origin === 'Future feature planning';
   const fields = def.fields.filter((f) => !f.hidden && (!f.futureOnly || isFuture));
   const [data, setData] = useState<Record<string, string>>(() => ({ ...(entity?.data ?? initial ?? {}) }));
@@ -192,8 +196,8 @@ export function EntityEditor({ entity, kind, projectId, options = {}, initial, o
           You have changes that are not approved yet. The approved version ({fmtDate(entity.approved_at)}) is unchanged until you approve these edits.
         </div>
       )}
-      {/* A new status shows the record afresh, which replaces what is typed here, so it asks first. */}
-      {entity && def.statuses && <StatusControl entity={entity} onChanged={(e) => { show(e); dropComment(); onSaved(e); }} guard={(go) => unsaved.leave({ by: 'replacing a form', form }, go)} />}
+      {/* Saving sends no status, so what is typed here can stay and be saved later without undoing this. */}
+      {entity && def.statuses && <StatusControl entity={entity} onChanged={setRestatused} />}
       {fields.some((f) => byClaude(f.key)) && (
         <p className="flex items-center gap-2 text-sm text-muted">
           <span aria-hidden="true" className="ai-suggestion h-4 w-6 shrink-0 rounded" />

@@ -9,7 +9,7 @@ export interface Form { panel: Panel | null; dirty: boolean; discard?: () => voi
 export type Leaving =
   | { by: 'closing a panel'; panel: Panel }
   | { by: 'opening a page'; from: string; to: string }  // paths, without what follows "?"
-  | { by: 'replacing a form'; form: Form }              // for example a status change, which reads the record again
+  | { by: 'replacing a form'; form: Form }              // for example showing a newer version of the record
   | { by: 'leaving edit mode' }                         // the page stays, its form goes (Done on a read-first page)
   | { by: 'opening another record' }                    // in the side panel, for example one picked in Search
   | { by: 'leaving the app' };                          // closing or reloading the tab, logging out

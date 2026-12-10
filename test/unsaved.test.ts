@@ -218,7 +218,7 @@ test('unsaved: the record form reports its changes and its typed comment, and is
   assert.match(editor, /useUnsaved\(!gone && \(dirty \|\| commentTyped\)\)/);
   assert.match(editor, /form\.dirty = commentTyped; onSaved\(e\)/);
   assert.match(editor, /form\.dirty = false; setGone\(true\); setAskDelete\(null\); onDeleted\?\.\(\)/);
-  assert.match(editor, /guard=\{\(go\) => unsaved\.leave\(\{ by: 'replacing a form', form \}, go\)\}/);
+  assert.match(editor, /<StatusControl entity=\{entity\} onChanged=\{setRestatused\} \/>/); // no question, and typed text stays
   assert.match(editor, /<Comments [^\n]*onTyped=\{setCommentTyped\}/);
   assert.match(read('App.tsx'), /const logOut = \(\) => unsaved\.leave\(\{ by: 'leaving the app' \}/);
 });

@@ -318,7 +318,7 @@ test('feature page: a change made somewhere else does not replace the form being
   assert.equal(asks(), false);
 });
 
-test('record form: "Show the newer version" and a status change replace typed text only after asking', async (t) => {
+test('record form: "Show the newer version" replaces typed text only after asking; a status change keeps it without asking', async (t) => {
   const task = record('task', { name: 'Paint', description: 'Old' }, { status: 'Planned' });
   const server = planner(t, [task]);
   const { EntityEditor } = await load('EntityEditor.tsx');
@@ -338,12 +338,10 @@ test('record form: "Show the newer version" and a status change replace typed te
   const status = () => form.field(`status-${task.id}`);
   const choose = (value: string) => act(async () => status()[Object.keys(status()).find((k) => k.startsWith('__reactProps'))!].onChange({ target: { value } }));
   await choose('In progress');
-  await form.answer('stay');
+  assert.equal(unsaved.pending(), null); // no question appears
+  assert.equal(server.records[0].status, 'In progress');
   assert.equal(form.value('f-description'), 'Mine again');
-  await choose('In progress');
-  await form.answer('leave');
-  assert.equal(form.value('f-description'), 'Newer');
-  assert.equal(asks(), false);
+  assert.equal(server.records[0].data.description, 'Newer'); // the typed text is not sent
 
   await form.type('New comment', 'Not added');
   await form.type('f-description', 'Saved text');
