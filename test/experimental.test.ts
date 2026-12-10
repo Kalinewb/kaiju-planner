@@ -298,3 +298,14 @@ for (const scope of ['admin', 'full']) {
     assert.equal((await owner('GET')).json.one_project_list, true);
   });
 }
+
+test('the four Experimental switches are separate rows, each tick box level with the first line of its text', async () => {
+  const mod = await import(page);
+  for (const name of ['TeamPageSwitch', 'ChatSwitch', 'ReadFirstSwitch', 'FourPlacesSwitch']) {
+    const html = renderToStaticMarkup(createElement(mod[name], { on: false, busy: false, onChange: () => {} }));
+    // py-2.5 around a 24px line keeps a one-line row 44px tall, with the same room above and below as a longer one.
+    assert.match(html, /^<label class="[^"]*\bmin-h-11\b[^"]*\bitems-start\b[^"]*\bpy-2\.5\b[^"]*"><input type="checkbox" role="switch" class="mt-0\.5 /, name);
+  }
+  const source = readFileSync(new URL(page, import.meta.url), 'utf8');
+  assert.match(source, /<div className="space-y-2"><TeamPageSwitch [^\n]*<FourPlacesSwitch [^\n]*?\/><\/div>/);
+});

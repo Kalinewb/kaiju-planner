@@ -178,8 +178,8 @@ function AiSettings() {
 
 export function TeamPageSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3">
-      <input type="checkbox" role="switch" className="!h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
       <span><strong>AI team page.</strong> For people who run an AI build loop on a project: adds an “AI team” page to each project, showing what each AI helper is doing and how much the loop has used. Turning it off deletes the last update it received.</span>
     </label>
   );
@@ -187,8 +187,8 @@ export function TeamPageSwitch({ on, busy, onChange }: { on: boolean; busy: bool
 
 export function ChatSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3">
-      <input type="checkbox" role="switch" className="!h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
       <span><strong>Chat.</strong> Adds a Chat page, first in each project’s menu: your AI team’s questions become cards you answer with one tap, and you can send Claude Code a message. Turning it off deletes nothing.</span>
     </label>
   );
@@ -196,8 +196,8 @@ export function ChatSwitch({ on, busy, onChange }: { on: boolean; busy: boolean;
 
 export function ReadFirstSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3">
-      <input type="checkbox" role="switch" className="!h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
       <span><strong>Read first.</strong> Opens a feature as a short page you can read, with an Edit button for the form. Turning it off brings back the form as the first view.</span>
     </label>
   );
@@ -205,8 +205,8 @@ export function ReadFirstSwitch({ on, busy, onChange }: { on: boolean; busy: boo
 
 export function FourPlacesSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3">
-      <input type="checkbox" role="switch" className="!h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
       <span><strong>Four places.</strong> Show each project as four places (Chat, Progress, Issues and Project) with a bottom bar on phones. Everything else stays one tap away.</span>
     </label>
   );
@@ -225,7 +225,7 @@ function ExperimentalSettings() {
   return (
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Experimental</h2>
       <p className="mb-3 text-sm text-muted">Features that are still being tried out. They are off until you switch them on.</p>
-      {st.data && !st.error ? <><TeamPageSwitch on={st.data.team_page} busy={busy} onChange={(team_page) => save({ team_page }, 'AI team page')} /><ChatSwitch on={st.data.chat} busy={busy} onChange={(chat) => save({ chat }, 'Chat')} /><ReadFirstSwitch on={st.data.read_first} busy={busy} onChange={(read_first) => save({ read_first }, 'Read first')} /><FourPlacesSwitch on={st.data.four_places} busy={busy} onChange={(four_places) => save({ four_places }, 'Four places')} /></> : <LoadState error={st.error} onRetry={st.reload} />}
+      {st.data && !st.error ? <div className="space-y-2"><TeamPageSwitch on={st.data.team_page} busy={busy} onChange={(team_page) => save({ team_page }, 'AI team page')} /><ChatSwitch on={st.data.chat} busy={busy} onChange={(chat) => save({ chat }, 'Chat')} /><ReadFirstSwitch on={st.data.read_first} busy={busy} onChange={(read_first) => save({ read_first }, 'Read first')} /><FourPlacesSwitch on={st.data.four_places} busy={busy} onChange={(four_places) => save({ four_places }, 'Four places')} /></div> : <LoadState error={st.error} onRetry={st.reload} />}
       {err && <div role="alert" className="mt-2 break-words text-bad">{err}</div>}{msg && <div role="status" className="mt-2 text-ok">{msg}</div>}
     </Card>
   );
