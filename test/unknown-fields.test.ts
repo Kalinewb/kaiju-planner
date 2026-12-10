@@ -2,7 +2,6 @@
 // with the closest real one, so the text can be sent again instead of vanishing without a word.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -14,6 +13,7 @@ import { Auth, ApiTokens, TOKEN_SCOPES, type TokenScope } from '../server/auth.t
 import { createApp } from '../server/app.ts';
 import { ignoredFields } from '../shared/fieldNames.ts';
 import { KINDS } from '../shared/schema.ts';
+import { mcpClient } from './mcp-client.ts';
 
 // The keys an add or update answered with before this, and still answers with when every name is known.
 const USUAL_ANSWER = ['id', 'title', 'status', 'approved', 'has_unapproved_edits', 'data', 'needs_clarification'];
@@ -28,16 +28,8 @@ async function planner(t: test.TestContext, scope: TokenScope) {
   t.after(() => { server.close(); });
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const home = mkdtempSync(join(tmpdir(), 'kaiju-unknown-fields-'));
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, HOME: home, USERPROFILE: home, KAIJU_CHECK: '', KAIJU_URL: url, KAIJU_TOKEN: token } });
-  t.after(() => { child.kill(); rmSync(home, { recursive: true, force: true }); });
-  const lines: any[] = []; let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  let n = 0;
-  const rpc = async (method: string, params?: unknown) => {
-    const id = ++n; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-    for (let k = 0; k < 200; k++) { const m = lines.find((x) => x.id === id); if (m) return m; await new Promise((r) => setTimeout(r, 25)); }
-    throw new Error('no reply to ' + method);
-  };
+  const { call: rpc, kill } = mcpClient({ HOME: home, USERPROFILE: home, KAIJU_CHECK: '', KAIJU_URL: url, KAIJU_TOKEN: token });
+  t.after(() => { kill(); rmSync(home, { recursive: true, force: true }); });
   /** Calls a tool, fails the test if it is refused, and returns its reply. */
   const tool = async (name: string, args: unknown) => {
     const m = await rpc('tools/call', { name, arguments: args });

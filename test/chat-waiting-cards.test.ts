@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import ts from 'typescript';
@@ -12,6 +11,7 @@ import { Auth, ApiTokens } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { chatFeed, CHAT_PAGE } from '../server/chat.ts';
 import { setS } from '../server/settings.ts';
+import { mcpClient } from './mcp-client.ts';
 
 registerHooks({
   load(url, context, nextLoad) {
@@ -111,13 +111,9 @@ test('kaiju_read_chat lists a pinned question in time order, oldest first', asyn
   const { token } = new ApiTokens(db).create('chat reader', 'drafts');
   const server = serve({ fetch: createApp({ store, auth: new Auth(db) }).fetch, port: 0, hostname: '127.0.0.1' });
   await new Promise((r) => server.once('listening', r));
-  const child = spawn('node', ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, KAIJU_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, KAIJU_TOKEN: token, KAIJU_CHECK: '' } });
-  t.after(() => { child.kill(); server.close(); });
-  let buf = ''; const lines: any[] = [];
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'kaiju_read_chat', arguments: { project_id: pid, since: '2025-12-31T00:00:00Z' } } }) + '\n');
-  for (let n = 0; n < 200 && !lines.find((x) => x.id === 1); n++) await new Promise((r) => setTimeout(r, 25));
-  const text: string = lines.find((x) => x.id === 1).result.content[0].text;
+  const { call, kill } = mcpClient({ KAIJU_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, KAIJU_TOKEN: token, KAIJU_CHECK: '' });
+  t.after(() => { kill(); server.close(); });
+  const text: string = (await call('tools/call', { name: 'kaiju_read_chat', arguments: { project_id: pid, since: '2025-12-31T00:00:00Z' } })).result.content[0].text;
   const rows = text.split('\n').slice(1);
   assert.equal(rows.length, 121);
   assert.match(rows[5], /^2026-01-01 00:05 Waiting for the owner's answer to "Layout"/);

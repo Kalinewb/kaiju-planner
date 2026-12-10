@@ -1,13 +1,13 @@
 // POST /api/bulk with a "dry_run" that is not true or false. A preview sent as text must never become a real import.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, ApiTokens, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
+import { mcpClient } from './mcp-client.ts';
 
 const PW = 'correct horse battery';
 type Call = (m: string, p: string, b?: unknown) => Promise<{ status: number; json: any; text: string }>;
@@ -94,21 +94,14 @@ test('through the Claude Code connector, dry_run sent as text is an error and sa
   const server = serve({ fetch: createApp({ store, auth }).fetch, port: 0, hostname: '127.0.0.1' });
   await new Promise((r) => server.once('listening', r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const child = spawn('node', ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, KAIJU_URL: url, KAIJU_TOKEN: token } });
-  const lines: any[] = []; let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  const rpc = async (id: number, method: string, params?: unknown) => {
-    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-    for (let n = 0; n < 200; n++) { const m = lines.find((x) => x.id === id); if (m) return m; await new Promise((r) => setTimeout(r, 25)); }
-    throw new Error('no reply to ' + method);
-  };
+  const { call, kill } = mcpClient({ KAIJU_URL: url, KAIJU_TOKEN: token });
   try {
-    await rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
+    await call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
     const before = rows(db);
-    const r = (await rpc(2, 'tools/call', { name: 'kaiju_bulk_import', arguments: { project: { name: 'From MCP' }, ...CONTENT, dry_run: 'true' } })).result;
+    const r = (await call('tools/call', { name: 'kaiju_bulk_import', arguments: { project: { name: 'From MCP' }, ...CONTENT, dry_run: 'true' } })).result;
     assert.equal(!!r.isError, true, r.content[0].text);
     assert.match(r.content[0].text, /must be true or false, without quotes/);
     assert.match(r.content[0].text, /Nothing was saved/);
     assert.deepEqual(rows(db), before);
-  } finally { child.kill(); server.close(); }
+  } finally { kill(); server.close(); }
 });

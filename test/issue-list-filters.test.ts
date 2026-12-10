@@ -2,7 +2,6 @@
 // Capital letters, spaces, dashes and underscores are forgiven; valid calls keep returning what they always did.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -12,6 +11,7 @@ import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, ApiTokens } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
+import { mcpClient } from './mcp-client.ts';
 
 async function setup(t: test.TestContext) {
   const db = openDb(':memory:'); const store = new Store(db); const auth = new Auth(db); auth.setPassword('correct horse battery');
@@ -20,19 +20,11 @@ async function setup(t: test.TestContext) {
   await new Promise((r) => server.once('listening', r));
   const home = mkdtempSync(join(tmpdir(), 'kaiju-mcp-home-'));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, HOME: home, USERPROFILE: home, KAIJU_CHECK: '', KAIJU_URL: url, KAIJU_TOKEN: token } });
-  t.after(() => { child.kill(); server.close(); rmSync(home, { recursive: true, force: true }); });
-  const lines: any[] = []; let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  let n = 0;
+  const { call, kill } = mcpClient({ HOME: home, USERPROFILE: home, KAIJU_CHECK: '', KAIJU_URL: url, KAIJU_TOKEN: token });
+  t.after(() => { kill(); server.close(); rmSync(home, { recursive: true, force: true }); });
   const tool = async (name: string, args: unknown) => {
-    const id = ++n; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) + '\n');
-    for (let k = 0; k < 200; k++) {
-      const m = lines.find((x) => x.id === id);
-      if (m) return { err: !!m.result.isError, text: m.result.content[0].text as string };
-      await new Promise((r) => setTimeout(r, 25));
-    }
-    throw new Error('no reply to ' + name);
+    const m = await call('tools/call', { name, arguments: args });
+    return { err: !!m.result.isError, text: m.result.content[0].text as string };
   };
   const pid = store.create({ kind: 'project', data: { name: 'P' } }).id;
   const issue = (name: string, status: string, severity?: string) => {

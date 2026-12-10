@@ -3,7 +3,6 @@
 // kaiju_confirm_link, or you in the app make one count as agreed.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -13,6 +12,7 @@ import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { Auth, ApiTokens, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
+import { mcpClient } from './mcp-client.ts';
 
 const temps: string[] = [];
 const tempDir = (prefix: string) => { const d = mkdtempSync(join(tmpdir(), prefix)); temps.push(d); return d; };
@@ -128,19 +128,11 @@ test('through the connector, kaiju_suggest_link saves a possible link and kaiju_
   const home = mkdtempSync(join(tmpdir(), 'kaiju-legacy-link-home-'));
   t.after(() => { server.close(); rmSync(home, { recursive: true, force: true }); });
   const { token } = tokens.create('full agent', 'full');
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'mcp/server.ts'], { env: { ...process.env, HOME: home, USERPROFILE: home, KAIJU_CHECK: '', KAIJU_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, KAIJU_TOKEN: token } });
-  t.after(() => { child.kill(); });
-  const lines: any[] = []; let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  let n = 0;
+  const { call, kill } = mcpClient({ HOME: home, USERPROFILE: home, KAIJU_CHECK: '', KAIJU_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, KAIJU_TOKEN: token });
+  t.after(() => { kill(); });
   const tool = async (name: string, args: unknown) => {
-    const id = ++n; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) + '\n');
-    for (let k = 0; k < 200; k++) {
-      const m = lines.find((x) => x.id === id);
-      if (m) { assert.ok(!m.result.isError, `${name}: ${m.result.content[0].text}`); return JSON.parse(m.result.content[0].text); }
-      await new Promise((r) => setTimeout(r, 25));
-    }
-    throw new Error('no reply to ' + name);
+    const m = await call('tools/call', { name, arguments: args });
+    assert.ok(!m.result.isError, `${name}: ${m.result.content[0].text}`); return JSON.parse(m.result.content[0].text);
   };
   const pid = store.create({ kind: 'project', data: { name: 'P' } }).id;
   const [a, b] = ['Search', 'Login'].map((name) => store.create({ kind: 'feature', project_id: pid, data: { name } }).id);
