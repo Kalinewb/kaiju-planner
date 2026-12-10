@@ -378,6 +378,8 @@ With the switch on, open a project and choose **AI team** in the menu, under **N
 
 The page only shows information: nothing on it changes your project, and you cannot answer questions there. It asks for the newest update when you open it and when you come back to it, and once a minute while the one on screen is more than 2 hours old. Until the first report arrives it says so.
 
+**AI team right now** (experimental, off by default) is being built. The planner can already receive what each helper is doing at this moment, but the **AI team** page does not show it yet and Settings has no switch for it yet, so there is nothing for you to do. For people writing a build loop: it needs **AI team page** on and `team_live` on (`POST /api/experimental`), and takes `POST /api/projects/<project id>/team-activity` with an **admin** or **full** token (one JSON object of at most 64 KB with `generated_at` and a list of `helpers`). Only the latest is kept, it is not part of **Export** or the trash, and switching either setting off or deleting the project removes it.
+
 ### Sending the AI team report
 
 Turn **AI team page** on first. Then have your build loop write its status to a `.json` file and send it: ask Claude Code, for example, *"Send team-report.json to my planner project as the team report"* (the tool is `kaiju_send_team_report`). This needs an **admin** or **full** token. If Claude Code says it has no such tool, connect it again: create a new **Admin** token in **Settings → Claude Code access** and paste its command. The reply says what arrived, for example *Sent: 9 roles, 15 tasks, 42 messages*. If it is refused, the message says why and what to do; the earlier report stays.

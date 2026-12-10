@@ -26,9 +26,10 @@ import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, a
 import type { FetchLike } from './ai.ts';
 import { experimentalSettings, saveExperimentalSettings, chatIsOn } from './experimental.ts';
 import { chatFeed, markChatSeen, answerQuestion, markChatMessage, CHAT_OWNER_ONLY, MARK_OWNER_ONLY, MARK_HISTORY } from './chat.ts';
-import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage } from './team.ts';
+import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage, saveTeamActivity, latestTeamActivity } from './team.ts';
 import { TEAM_REPORT_MAX_BYTES, TEAM_REPORT_HISTORY } from '../shared/teamReport.ts';
 import { LOOP_USAGE_MAX_BYTES } from '../shared/loopUsage.ts';
+import { TEAM_ACTIVITY_MAX_BYTES } from '../shared/teamActivity.ts';
 import { IMPORT_MAX_BYTES, IMPORT_MAX_MB } from '../shared/importLimit.ts';
 
 export interface AppOptions {
@@ -87,11 +88,11 @@ function historyOffset(raw: string | undefined): number | undefined {
 }
 
 /**
- * Writes that get no history line. A build loop sends loop-usage every few minutes, so lines for it would bury everything
- * else. Suggesting relationships saves nothing, but it waits for Claude, and another request's write in that time would
+ * Writes that get no history line. A build loop sends loop-usage every few minutes and team-activity as often as every
+ * 30 seconds, so lines for them would bury everything else. Suggesting relationships saves nothing, but it waits for Claude, and another request's write in that time would
  * count as its own (total_changes() covers the whole database connection).
  */
-const NO_HISTORY = /^\/api\/(projects\/[^/]+\/loop-usage|ai\/suggest-links)$/;
+const NO_HISTORY = /^\/api\/(projects\/[^/]+\/(loop-usage|team-activity)|ai\/suggest-links)$/;
 
 /** Plain words for a token's change that the store does not describe itself. */
 function tokenAction(method: string, path: string): string {
@@ -648,6 +649,9 @@ export function createApp(o: AppOptions) {
   const usageLimit = bodyLimit({ maxSize: LOOP_USAGE_MAX_BYTES, onError: (c) => c.json({ error: 'These usage figures are over 256 KB, so they were not saved. Send fewer entries and try again.' }, 413) });
   app.post('/api/projects/:id/loop-usage', usageLimit, async (c) => c.json(saveLoopUsage(store, c.req.param('id')!, await jsonObject(c))));
   app.get('/api/projects/:id/loop-usage', (c) => c.json(latestLoopUsage(store, c.req.param('id'))));
+  const activityLimit = bodyLimit({ maxSize: TEAM_ACTIVITY_MAX_BYTES, onError: (c) => c.json({ error: 'This update about your AI team is over 64 KB, so it was not saved. Send shorter text or fewer helpers and try again.' }, 413) });
+  app.post('/api/projects/:id/team-activity', activityLimit, async (c) => c.json(saveTeamActivity(store, c.req.param('id')!, await jsonObject(c))));
+  app.get('/api/projects/:id/team-activity', (c) => c.json(latestTeamActivity(store, c.req.param('id'))));
 
   // ---------- optional Claude assistant (suggestions only) ----------
   const doFetch: FetchLike = o.fetchImpl ?? ((url, init) => fetch(url, init));

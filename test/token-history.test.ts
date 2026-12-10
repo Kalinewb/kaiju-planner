@@ -134,6 +134,8 @@ test('token history: no write route a token may call leaves a raw web address', 
   await one(admin, 'POST /api/comments/:id/mark', `/api/comments/${mine}/mark`, { state: 'done' });
   await one(admin, 'POST /api/projects/:id/team-report', `/api/projects/${s.pid}/team-report`, { generated_at: '2026-01-31T15:00:00Z', roles: [], tasks: [], feed: [], standup: '', scorecard: [], needs_you: [] });
   await write(admin, 'POST /api/projects/:id/loop-usage', `/api/projects/${s.pid}/loop-usage`, { generated_at: '2026-01-31T15:00:00Z' });
+  assert.equal((await s.owner('POST', '/api/experimental', { team_live: true })).status, 200);
+  await write(admin, 'POST /api/projects/:id/team-activity', `/api/projects/${s.pid}/team-activity`, { generated_at: '2026-01-31T15:00:00Z' });
   const child = (await one(full, 'POST /api/tokens', '/api/tokens', { name: 'child', scope: 'drafts' })).json.id;
   await one(full, 'DELETE /api/tokens/:id', `/api/tokens/${child}`);
   await one(full, 'POST /api/auth/change-password', '/api/auth/change-password', { current: PW, next: 'another long password' });

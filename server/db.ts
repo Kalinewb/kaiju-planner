@@ -288,6 +288,7 @@ export function openDb(path: string, busyMs: number = BUSY_MS): DatabaseSync {
     CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS team_reports (project_id TEXT PRIMARY KEY, received_at TEXT NOT NULL, body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS loop_usage (project_id TEXT PRIMARY KEY, received_at TEXT NOT NULL, body TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS team_activity (project_id TEXT PRIMARY KEY, received_at TEXT NOT NULL, body TEXT NOT NULL);
     -- What Claude Code said about one of the owner's Chat messages (working on it, or done). Not exported, like team_reports.
     CREATE TABLE IF NOT EXISTS chat_marks (comment_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('working','done')), note TEXT NOT NULL DEFAULT '', at TEXT NOT NULL);
   `);

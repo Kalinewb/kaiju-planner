@@ -1,5 +1,6 @@
-// The AI team report and the build loop's usage figures (an experimental setting): only the latest of each per project
-// is kept, and each new one replaces it. Each is a copy of what a build loop knows about itself, so it is left out of exports and trash snapshots.
+// The AI team report, the build loop's usage figures and what its helpers are doing right now (experimental settings):
+// only the latest of each per project is kept, and each new one replaces it. Each is a copy of what a build loop knows
+// about itself, so it is left out of exports and trash snapshots.
 import { HttpError } from './store.ts';
 import type { Store } from './store.ts';
 import { experimentalSettings } from './experimental.ts';
@@ -7,6 +8,8 @@ import { validateTeamReport, TeamReportError } from '../shared/teamReport.ts';
 import type { TeamReport } from '../shared/teamReport.ts';
 import { validateLoopUsage } from '../shared/loopUsage.ts';
 import type { LoopUsage } from '../shared/loopUsage.ts';
+import { validateTeamActivity } from '../shared/teamActivity.ts';
+import type { TeamActivity } from '../shared/teamActivity.ts';
 
 const OFF = 'The AI team page is turned off. Turn it on in Settings, Experimental.';
 
@@ -18,7 +21,7 @@ function checked<T>(validate: (raw: unknown) => T, raw: unknown): T {
   }
 }
 
-type Table = 'team_reports' | 'loop_usage';
+type Table = 'team_reports' | 'loop_usage' | 'team_activity';
 
 /** Replaces the project's row, and says when it arrived. */
 function keep(store: Store, table: Table, projectId: string, body: unknown): string {
@@ -64,4 +67,27 @@ export function saveLoopUsage(store: Store, projectId: string, raw: unknown) {
 export function latestLoopUsage(store: Store, projectId: string): { received_at: string; usage: LoopUsage } {
   const { received_at, body } = latest<LoopUsage>(store, 'loop_usage', projectId, 'No usage figures from your build loop yet. When it sends them, they appear here.');
   return { received_at, usage: body };
+}
+
+const LIVE_OFF = '"AI team right now" is turned off. Turn it on in Settings, Experimental.';
+
+/** Why nothing can be sent or read now, or null. It needs the AI team page and its own switch. */
+function liveOff(store: Store): string | null {
+  const on = experimentalSettings(store.db);
+  return !on.team_page ? OFF : !on.team_live ? LIVE_OFF : null;
+}
+
+export function saveTeamActivity(store: Store, projectId: string, raw: unknown) {
+  assertProject(store, projectId);
+  const off = liveOff(store);
+  if (off) throw new HttpError(409, off, { code: 'off' });
+  return { received_at: keep(store, 'team_activity', projectId, checked(validateTeamActivity, raw)) };
+}
+
+export function latestTeamActivity(store: Store, projectId: string): { received_at: string; activity: TeamActivity } {
+  assertProject(store, projectId);
+  const off = liveOff(store);
+  if (off) throw new HttpError(404, off, { code: 'off' });
+  const { received_at, body } = latest<TeamActivity>(store, 'team_activity', projectId, 'Nothing yet about what your AI helpers are doing. When your build loop sends it, it appears here.');
+  return { received_at, activity: body };
 }

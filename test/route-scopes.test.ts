@@ -80,6 +80,8 @@ const TABLE: [string, string, Scope][] = [
   ['GET', '/api/projects/:id/team', D],
   ['POST', '/api/projects/:id/loop-usage', A],
   ['GET', '/api/projects/:id/loop-usage', D],
+  ['POST', '/api/projects/:id/team-activity', A],
+  ['GET', '/api/projects/:id/team-activity', D],
   ['GET', '/api/ai/status', A],
   ['POST', '/api/ai/settings', A],
   ['GET', '/api/ai/chat/:pid', A],

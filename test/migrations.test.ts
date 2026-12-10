@@ -268,7 +268,7 @@ function schemaOf(db: DatabaseSync) {
 }
 
 // sha256 of the schema a new install gets today.
-const SCHEMA_FINGERPRINT = '32cc934530191809afc39cc55f71483bc48c3cb4a544a577150c1d0abb03df1d';
+const SCHEMA_FINGERPRINT = 'a3108fe1f931cbecd1e990821232269a2b3ef0d307def764a87466afea1daf9e';
 
 test('the current schema fingerprint is the one pinned here', (t) => {
   const db = openDb(':memory:');
@@ -370,3 +370,35 @@ for (const f of FIXTURES) {
     assert.deepEqual(chatHistory(db, 'p1'), chat);
   });
 }
+
+// bc0cebf had everything up to chat_marks. It has its own test because the one above expects a schema without that table.
+const CHAT_MARKS = "CREATE TABLE IF NOT EXISTS chat_marks (comment_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('working','done')), note TEXT NOT NULL DEFAULT '', at TEXT NOT NULL);";
+const CHAT_MARK_ROWS = "INSERT INTO chat_marks VALUES ('c1', 'p1', 'done', 'Added it.', '2026-01-16T10:00:00.000Z');";
+
+test('bc0cebf: a database with read and done marks, before team activity, upgrades without losing data', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'kaiju-migration-'));
+  let open: DatabaseSync | undefined;
+  t.after(() => { open?.close(); rmSync(dir, { recursive: true, force: true }); });
+  const path = join(dir, 'planner.db');
+  open = new DatabaseSync(path);
+  for (const sql of [CORE, AI_MESSAGES, API_TOKENS, COMMENTS, TRASH_AND_FILES, SETTINGS_AND_SESSIONS, TEAM_REPORTS, LOOP_USAGE, CHAT_MARKS, ADD_SCOPE,
+    CORE_ROWS, AI_ROWS, SCOPED_TOKEN_ROWS, COMMENT_ROWS, TRASH_AND_FILE_ROWS, 'ALTER TABLE history ADD COLUMN via TEXT;', TEAM_REPORT_ROWS, LOOP_USAGE_ROWS, CHAT_MARK_ROWS]) open.exec(sql);
+  const before = rowsOf(open);
+  for (const [table, rows] of Object.entries(before)) assert.ok(rows.length, `the fixture needs a row in ${table}`);
+  open.close();
+
+  open = openDb(path);
+  const fresh = openDb(':memory:');
+  t.after(() => fresh.close());
+  assert.deepEqual(schemaOf(open), schemaOf(fresh));
+  const upgraded = rowsOf(open);
+  assert.deepEqual(upgraded, { ...before, team_activity: [] });
+  assert.deepEqual(all(open, 'PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
+
+  open.close();
+  const bytes = readFileSync(path);
+  open = openDb(path);
+  assert.deepEqual(rowsOf(open), upgraded);
+  open.close(); open = undefined;
+  assert.ok(readFileSync(path).equals(bytes), 'the database file changed on the second open');
+});
