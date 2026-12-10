@@ -70,6 +70,8 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Wind
    docker compose exec kaiju node server/cli.ts set-password
    ```
 
+   If the login screen says no password has been set, run step 3, then press **I have chosen a password**.
+
 4. Open `http://127.0.0.1:3210` and log in.
 
 **To stop Kaiju:** `docker compose stop`. **To start it again:** `docker compose up -d`. Forgot your password? Do step 3 again. On Linux, if you see *permission denied*, put `sudo ` in front of the command. If you see *port is already allocated*, another program (often Kaiju started with `npm run local`) is using port 3210: stop it, then try again.

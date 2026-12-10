@@ -86,7 +86,12 @@ export const TYPED_KEPT = 'What you typed is still there, not saved yet. After l
 export function Login({ onDone, ranOut }: { onDone: () => void; ranOut?: { typed: boolean } }) {
   const [pw, setPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const st = useAsync(() => api.authStatus(), []);
+  // The answer on screen when "I have chosen a password" was last pressed; a different one means the new check came back.
+  const [asked, setAsked] = useState<typeof st.data>(null);
   useTabTitle(LOGIN_TITLE);
+  const noPassword = st.data?.passwordSet === false;
+  // Until the planner answers, and when it cannot be asked, the usual form stays so nobody is locked out.
+  const showForm = !noPassword || !!st.error;
   return (
     <div className="flex min-h-full items-center justify-center p-4">
       <form className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-sm"
@@ -94,9 +99,19 @@ export function Login({ onDone, ranOut }: { onDone: () => void; ranOut?: { typed
         <div className="flex items-center gap-3"><Logo /><div><h1 className="text-lg font-semibold">Kaiju Planner</h1><div className="text-sm text-muted">Log in to continue</div></div></div>
         {ranOut && <div id="ran-out" className="space-y-1 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn"><p>{RAN_OUT}</p>{ranOut.typed && <p>{TYPED_KEPT}</p>}</div>}
         {st.data && !st.data.passwordSet && <div className="space-y-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn"><p>No password has been set yet. To choose one:</p><PasswordSteps /><p>Then log in with the new password.</p></div>}
-        <div><label htmlFor="pw" className="mb-1 block font-medium">Password</label><input id="pw" type="password" autoFocus aria-describedby={ranOut ? 'ran-out' : undefined} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
-        {err && <div role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
-        <Button variant="primary" className="w-full" disabled={busy || !pw}>Log in</Button>
+        {noPassword && (
+          <>
+            <Button type="button" variant={st.error ? undefined : 'primary'} className="min-h-11 w-full" onClick={() => { setAsked(st.data); st.reload(); }}>I have chosen a password</Button>
+            <p role="status" className="text-sm text-muted">{st.error ? 'Could not check for your password. Check that Kaiju is running, then press the button again.' : asked && asked !== st.data && 'Still no password. Run the line that matches how Kaiju was installed, then press the button again.'}</p>
+          </>
+        )}
+        {showForm && (
+          <>
+            <div><label htmlFor="pw" className="mb-1 block font-medium">Password</label><input id="pw" type="password" autoFocus aria-describedby={ranOut ? 'ran-out' : undefined} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+            {err && <div role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
+            <Button variant="primary" className="w-full" disabled={busy || !pw}>Log in</Button>
+          </>
+        )}
         {st.data?.passwordSet !== false && (
           <details>
             <summary className="min-h-11 cursor-pointer select-none content-center rounded-lg text-center text-sm text-muted">Forgot your password?</summary>
