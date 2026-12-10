@@ -85,3 +85,50 @@ test('one project list: a search with no match says so, offers to clear it, and 
 test('one project list: the Overview is exported beside its body', () => {
   assert.equal(typeof Overview, 'function');
 });
+
+// The menu, the /projects address and the Settings switch.
+import { FakeNode, draw } from './fake-page.ts';
+// App.tsx looks for a page and a screen query as it loads.
+Object.assign(globalThis, { document: new FakeNode(9, '#document', null), matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
+const appFile: string = '../web/src/App.tsx';
+const { projectsRoute, ProjectsPage } = await import(appFile);
+const { Routes, Route, Outlet, useLocation } = await import('react-router-dom');
+const miscFile: string = '../web/src/pages-misc.tsx';
+const { OneProjectListSwitch } = await import(miscFile);
+const appSource = readFileSync(new URL(appFile, import.meta.url), 'utf8');
+
+test('projectsRoute: waits while loading, lists when failed or off, goes to the Overview when on', () => {
+  assert.equal(projectsRoute('loading'), 'wait');
+  assert.equal(projectsRoute('failed'), 'list');
+  assert.equal(projectsRoute({ four_places: false }), 'list');
+  assert.equal(projectsRoute({ four_places: false, one_project_list: false }), 'list');
+  assert.equal(projectsRoute({ four_places: false, one_project_list: true }), 'overview');
+});
+
+test('one project list: with the switch on, /projects ends at the Overview', async (t) => {
+  let at = '';
+  const Where = () => { at = useLocation().pathname; return null; };
+  const box = await draw(t, createElement(MemoryRouter, { initialEntries: ['/projects'] }, createElement(Where), createElement(Routes, null,
+    createElement(Route, { element: createElement(Outlet, { context: { expState: { four_places: false, one_project_list: true } } }) },
+      createElement(Route, { index: true, element: createElement('p', null, 'OVERVIEW ARRIVED') }),
+      createElement(Route, { path: 'projects', element: createElement(ProjectsPage) })))), () => ({}));
+  assert.equal(at, '/');
+  assert.match(box.textContent, /OVERVIEW ARRIVED/);
+});
+
+test('one project list: the menu hides My projects only when on, and the switches are read on every page', () => {
+  const aside = appSource.slice(appSource.indexOf('<aside'), appSource.indexOf('</aside>'));
+  assert.match(aside, /experimental\.data\?\.one_project_list === true \? null : <NavLink to="\/projects"/);
+  assert.equal(aside.split('to="/projects"').length - 1, 1);
+  assert.match(appSource, /const experimental = useAsync\(\(\) => api\.experimental\(\), \[pid, loc\.pathname\]\);/);
+  assert.match(appSource, /path="projects" element=\{<ProjectsPage \/>\}/);
+});
+
+test('one project list: the Settings switch is finger-sized, says what it does, and is on the page', () => {
+  const html = (on: boolean) => renderToStaticMarkup(createElement(OneProjectListSwitch, { on, busy: false, onChange() {} }));
+  assert.match(html(false), /^<label class="[^"]*\bmin-h-11\b[^"]*"><input type="checkbox" role="switch"/);
+  assert.match(html(false), /One project list\..*Show your projects only on the Overview, with search, and take My projects out of the menu\./);
+  assert.doesNotMatch(html(false), /checked/);
+  assert.match(html(true), /checked/);
+  assert.match(readFileSync(new URL(miscFile, import.meta.url), 'utf8'), /<OneProjectListSwitch on=\{st\.data\.one_project_list\}/);
+});

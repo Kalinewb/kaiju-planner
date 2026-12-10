@@ -284,7 +284,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
   - It ignores capital letters, never matches field names, ids, links to other records or button kinds, and reads signs such as % and _ as ordinary characters.
 - **On a phone:** the top bar is one row with the **☰** menu, the project or page name and the **🔍** search button. On a project page there is also a **＋** button for *Quick add*. Tap a project's name to open its dashboard, which shows a long name in full. *Quick add*, the **Light** or **Dark** button and *Log out* are in the menu. Close the menu with **✕**, by tapping beside it, or with the Escape key. While it is open, Tab stays inside it, and a screen reader announces it as "Menu".
 - **Calmer forms:** on the add and edit forms for records only the name (or title) is needed; while it is empty, *Create* or *Save* is greyed out and a line under the buttons says what to fill in. If you empty the name of a saved record and press *Approve*, nothing is saved or approved and the form says *Give it a name before approving.*; type a name and press *Approve* again. The essential fields come first, the rest folded under "More fields" ("Optional questions" on the Project definition page). Only exceptions are marked: a field Claude wrote has a dashed outline, which one line at the top of the form explains (screen readers say it on the field itself), and an approved or unclear field gets a label. Mark something as unclear with one small link.
-- **Fewer sidebar items:** Overview, My Projects, Trash, Settings. Inside a project: Dashboard, Needs you, Issues, Screenshots, Test checklists, Structure (with the tree), Project Definition, then *Whole project* and *More* folded away.
+- **Fewer sidebar items:** Overview, My Projects, Trash, Settings (My Projects leaves the menu when [One project list](#one-project-list) is on). Inside a project: Dashboard, Needs you, Issues, Screenshots, Test checklists, Structure (with the tree), Project Definition, then *Whole project* and *More* folded away.
 
 ## If the planner cannot be reached
 
@@ -332,7 +332,7 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place.
 
 ### Four places
 
@@ -346,6 +346,13 @@ Switch on **Four places** in **Settings → Experimental** and each project is s
 - On a computer the menu on the left reads **Overview, My projects, Trash, Settings**, then the project's name and its four places. On a phone the same menu opens with ☰, and a **bar along the bottom** has the four places, with the numbers of things waiting. The bar hides while you type, so it never covers the keyboard.
 - The numbers on **Chat** (or **Needs you**) and **Issues** are things waiting for you. If a number cannot be read, the place is still there, without it.
 - While this is experimental, **Progress** is a new page and the **Dashboard** stays, linked from Progress. If Four places stays, Progress will take the Dashboard's place.
+
+### One project list
+
+Switch on **One project list** in **Settings → Experimental** and your projects are shown on the **Overview** only. It is off until you switch it on, and switching it off brings **My Projects** back. Nothing is deleted or moved.
+
+- **My Projects** leaves the menu. An old link or bookmark to it opens the Overview.
+- Once you have 5 or more projects, a **Search projects** box appears above them. It looks at each project's name and description. The totals still count every project.
 
 ### Keep as mine
 

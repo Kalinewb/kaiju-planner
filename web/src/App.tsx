@@ -203,7 +203,7 @@ function Shell() {
   const { pid, nid, fid } = routeParts(loc.pathname);
   const project = useAsync(() => (pid ? api.get(pid) : Promise.resolve(null)), [pid]);
   const attn = useAsync(() => (pid ? api.attention(pid) : Promise.resolve(null)), [pid, loc.pathname]);
-  const experimental = useAsync(() => (pid ? api.experimental() : Promise.resolve(null)), [pid, loc.pathname]);
+  const experimental = useAsync(() => api.experimental(), [pid, loc.pathname]);
   const expState: ExpState = experimental.data ?? (experimental.error ? 'failed' : 'loading');
   // The number in the Chat menu item: questions waiting plus new messages. Only read while Chat is on.
   const chatOn = experimental.data?.chat === true;
@@ -259,7 +259,8 @@ function Shell() {
         {pid && <Button variant="primary" className="mb-3 min-h-11 shrink-0 sm:hidden" onClick={() => { closeMenu(); quickAdd(); }} aria-label="Quick add an idea, issue or task">＋ Quick add</Button>}
         <nav className="space-y-0.5" aria-label="Main">
           <NavLink to="/" end className={linkCls}>Overview</NavLink>
-          <NavLink to="/projects" className={linkCls}>My projects</NavLink>
+          {/* One project list (Settings → Experimental) keeps the projects on the Overview only. */}
+          {experimental.data?.one_project_list === true ? null : <NavLink to="/projects" className={linkCls}>My projects</NavLink>}
           <NavLink to="/trash" className={linkCls}>Trash</NavLink>
           <NavLink to="/settings" className={linkCls}>Settings</NavLink>
         </nav>
@@ -346,6 +347,21 @@ export function ProjectIndex() {
   return <ProjectDashboard />;
 }
 
+/** Whether the old projects address waits for the setting, shows the list, or goes to the Overview. */
+export function projectsRoute(expState: ExpState): 'wait' | 'list' | 'overview' {
+  if (expState === 'loading') return 'wait';
+  if (expState === 'failed') return 'list';
+  return expState.one_project_list === true ? 'overview' : 'list';
+}
+
+export function ProjectsPage() {
+  const { expState } = useOutletContext<Pick<ProjectCtx, 'expState'>>();
+  const route = projectsRoute(expState);
+  if (route === 'wait') return <LoadState error={null} />;
+  if (route === 'overview') return <Navigate to="/" replace />;
+  return <Projects />;
+}
+
 export function ProjectGate() {
   const { pid } = useParams();
   const ctx = useOutletContext<Omit<ProjectCtx, 'project'> & { project?: Entity }>();
@@ -354,7 +370,9 @@ export function ProjectGate() {
   if (deleted && !(ctx.project?.id === pid && unsaved.mustAsk({ by: 'leaving the app' }))) return (
     <LoadState error="This project is not here any more. It may be in the Trash.">
       <div className="mt-2 flex flex-wrap gap-x-5">
-        <Link className="inline-flex min-h-11 items-center text-accent underline" to="/projects">My projects</Link>
+        {projectsRoute(ctx.expState) === 'overview'
+          ? <Link className="inline-flex min-h-11 items-center text-accent underline" to="/">Overview</Link>
+          : <Link className="inline-flex min-h-11 items-center text-accent underline" to="/projects">My projects</Link>}
         <Link className="inline-flex min-h-11 items-center text-accent underline" to="/trash">Trash</Link>
       </div>
     </LoadState>);
@@ -400,7 +418,7 @@ export function App() {
       <Routes>
         <Route element={<Shell />}>
           <Route index element={<Overview />} />
-          <Route path="projects" element={<Projects />} />
+          <Route path="projects" element={<ProjectsPage />} />
           <Route path="projects/new" element={<NewProject />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="trash" element={<TrashPage />} />
