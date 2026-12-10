@@ -54,6 +54,9 @@ const ipPwKey = (ip: string) => `pw-ip:${ip}`;       // ... and from one address
 // so the limiter's memory holds nothing that could log anyone in). A stolen login cannot guess the password freely.
 const sessionPwKey = (cookie: string) => `pw-session:${createHash('sha256').update(cookie).digest('hex')}`;
 const badTokenKey = (ip: string) => `bad-token:${ip}`; // unknown or revoked tokens from one address (the login counts on the bare address)
+// An address that sends no unknown or revoked token for this long has its bad-token count forgotten, so one old,
+// stopped mistake does not make the next lockout longer. Only the bad-token count fades; the login counts do not.
+const BAD_TOKEN_QUIET_MS = 24 * 60 * 60_000;
 // Wrong current passwords sent with a token: each token has 5 free tries, like login. The address has 15, looser
 // than login's 5 on purpose: several agents (Claude Code sessions, the build loops) usually share one address, and
 // each already has its own 5, so a cap of 5 would let one mistaken agent lock every other agent out of the password.
@@ -126,6 +129,20 @@ function withIgnored(e: Entity, sent: unknown): Entity & { ignored_fields?: Igno
 export function createApp(o: AppOptions) {
   const { store, auth } = o;
   const limiter = o.limiter ?? new LoginLimiter();
+  // When each address last sent an unknown or revoked token (counted or refused), by its bad-token key. Every try
+  // moves the key to the end, so the map stays oldest first and the stale ones are cut from the front.
+  const badTokenSeen = new Map<string, number>();
+  const noteBadToken = (key: string) => {
+    const now = limiter.now();
+    const stale = (seen: number) => now - seen >= BAD_TOKEN_QUIET_MS;
+    for (const [k, seen] of badTokenSeen) { // forget every address that has been quiet for a day, so neither map grows without limit
+      if (!stale(seen)) break;
+      limiter.ok(k); badTokenSeen.delete(k);
+    }
+    const seen = badTokenSeen.get(key); // in case the clock went backwards and the order is off
+    if (seen !== undefined && stale(seen)) limiter.ok(key);
+    badTokenSeen.delete(key); badTokenSeen.set(key, now); // this try restarts the quiet day, refused or not
+  };
   const tokens = new ApiTokens(store.db);
   // principal: 'owner' = you, or an admin/full token acting with your powers; 'claude' = a drafts or manager token.
   // actor: the name written in the history and on comments. agent: the request came with an access token.
@@ -230,9 +247,11 @@ export function createApp(o: AppOptions) {
       if (!isHttps(c) && !isPrivateIp(ip)) return c.json({ error: 'Tokens are only accepted over HTTPS when you are not on your home network.' }, 403);
       // The token is checked first: a token that verifies is never refused by a lockout (256-bit tokens cannot be
       // guessed). Unknown tokens count on their own key, so they never lock the login, and wrong passwords never
-      // lock tokens. A try refused while locked does not count, as at the login.
+      // lock tokens. A try refused while locked does not count, as at the login. After a quiet day the count is
+      // forgotten; any unknown token, refused or not, starts that day again, so the limit holds while tries continue.
       const tok = tokens.verify(authz.slice(7).trim());
       if (!tok) {
+        noteBadToken(badTokenKey(ip));
         const wait = limiter.retryAfter(badTokenKey(ip));
         if (wait) return c.json({ error: `Too many unknown or revoked access tokens came from this address, so they are refused for now. Try again in ${minutesLeft(wait)}. Check the token you gave Claude Code, or make a new one in Settings → Claude Code access.` }, 429);
         limiter.fail(badTokenKey(ip));
