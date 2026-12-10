@@ -215,7 +215,7 @@ export function Confirm({ title, body, confirmLabel, cancelLabel = 'Cancel', foc
   }, []);
   return (
     <div ref={dialog} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 enter-layer" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="enter-question w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-xl">
+      <div className="enter-question max-h-full w-full max-w-md overflow-y-auto rounded-xl border border-line bg-panel p-5 shadow-xl">
         <h2 className="break-words text-lg font-semibold">{title}</h2>
         <div className="mt-2 text-muted">{body}</div>
         <div className="mt-5 flex flex-wrap justify-end gap-2">

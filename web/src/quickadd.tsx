@@ -130,7 +130,7 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
     <div ref={dialog} className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh] outline-none enter-layer" onClick={onClose} role="dialog" aria-modal="true" aria-label="Quick add" tabIndex={-1}
       // Escape closes it wherever in the box the keyboard is, unless a question opened over it: that one takes the key.
       onKeyDown={(e) => { if (e.nativeEvent.isComposing || !isOnTop(dialog.current)) return; if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-      <form className="enter-question w-full max-w-lg space-y-3 rounded-xl border border-line bg-panel p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); add(); }}>
+      <form className="enter-question max-h-full w-full max-w-lg space-y-3 overflow-y-auto rounded-xl border border-line bg-panel p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); add(); }}>
         <KindChoice kinds={['feature', 'issue', 'task']} value={kind} onChange={setKind} buttonClass="flex-1 rounded-md px-3 py-1.5 text-sm" />
         <input ref={field} autoFocus readOnly={busy} aria-label="Title" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} />
         {kind === 'feature' && <p id={note} className="text-sm text-muted">{IDEA_NOTE}</p>}
