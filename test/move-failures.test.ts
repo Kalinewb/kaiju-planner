@@ -5,7 +5,7 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import { Outlet, RouterProvider, createMemoryRouter } from 'react-router-dom';
 import ts from 'typescript';
 import { openDb } from '../server/db.ts';
@@ -33,6 +33,7 @@ Object.assign(globalThis, { document: page, window: { document: page, HTMLIFrame
 const load = async (file: string) => import(file);
 const { Roadmap } = await load('../web/src/planning.tsx');
 const { DesignPage } = await load('../web/src/designer.tsx');
+const { ToastHost } = await load('../web/src/toast.tsx');
 const { ScopeContext } = await load('../web/src/scope.tsx');
 
 const unhandled: unknown[] = [];
@@ -70,7 +71,7 @@ async function show(t: TestContext, kind: 'phase' | 'page') {
   const { createRoot } = await import('react-dom/client');
   const scope = { nodeId: part.id, includeInside: false, ids: new Set([part.id]), base: '', projectBase: '' };
   const frame = createElement(ScopeContext.Provider, { value: scope }, createElement(Outlet, { context: { project } }));
-  const router = createMemoryRouter([{ element: frame, children: [{ path: '/', element: createElement(kind === 'phase' ? Roadmap : DesignPage) }] }]);
+  const router = createMemoryRouter([{ element: frame, children: [{ path: '/', element: createElement(Fragment, null, createElement(kind === 'phase' ? Roadmap : DesignPage), createElement(ToastHost)) }] }]);
   const box: FakeNode = page.createElement('div');
   const root = createRoot(box as unknown as Element);
   t.after(async () => { await act(async () => root.unmount()); globalThis.fetch = realFetch; });
@@ -124,8 +125,8 @@ for (const [kind, where, failed] of [
       assert.deepEqual(ui.shown(), ['One', 'Two']);
       ui.net.fault = fault;
       await ui.move();
-      // The Design tab's message ends with its "dismiss" button.
-      assert.equal(ui.alert()?.replace(/dismiss$/, ''), failed + next);
+      // The Design tab's message ends with its "×" (Dismiss) button.
+      assert.equal(ui.alert()?.replace(/×$/, ''), failed + next);
       assert.deepEqual(ui.shown(), order);
       const sent = ui.net.asked.indexOf('POST /api/reorder');
       assert.ok(ui.net.asked.slice(sent + 1).some((a) => a.startsWith('GET /api/entities?') && a.includes(`kind=${kind}`)), 'the list was not read again');

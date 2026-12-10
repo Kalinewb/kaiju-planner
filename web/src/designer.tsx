@@ -15,6 +15,7 @@ import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { removeWithUndo } from './undo.ts';
 import { CopyButton } from './copy-button.tsx';
+import { dismiss, toast } from './toast.tsx';
 
 type Theme = { bg: string; fg: string; sub: string; line: string; row: string; accent: string; warn: string; glass?: boolean; flat?: boolean; font?: string; pad?: number; rowH?: number; rad?: number; swW?: number; swH?: number; btnH?: number; defW?: number };
 const THEMES: Record<string, Theme> = {
@@ -269,9 +270,11 @@ export function DesignPage() {
   const [themeName, setThemeName] = useState('Notch');
   const [asUser, setAsUser] = useState(false);
   const [demo, setDemo] = useState<Record<string, string>>({});
-  const [err, setErr] = useState(''); const errShown = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (err) errShown.current?.scrollIntoView({ block: 'center' }); }, [err]);
-  const [msg, setMsg] = useState(''); const [askDelete, setAskDelete] = useState(false);
+  // The designer shows one failure at a time: the next one, a retry ('') or leaving the designer takes the earlier one away.
+  const failure = useRef(0);
+  const setErr = (m: string) => { dismiss(failure.current); failure.current = m ? toast(m, { tone: 'bad' }) : 0; };
+  useEffect(() => () => dismiss(failure.current), []);
+  const [askDelete, setAskDelete] = useState(false);
   const [menu, setMenu] = useState<null | 'add' | 'page' | 'gaps' | 'size'>(null); const [query, setQuery] = useState('');
   const [size, setSize] = useState<PageSize>({ w: null, h: '' });
   const [surface, setSurface] = useState('');
@@ -292,7 +295,7 @@ export function DesignPage() {
     // Undo must not bring back what was there before a change made elsewhere.
     undoRef.current = []; redoRef.current = [];
     setSize(loadSize(page.data)); setSurface(page.data.surface || ''); setSamples(page.data.samples || '');
-    if (again) flash(`“${page.title || 'Untitled'}” was changed somewhere else. You now see the newer version.`, READ_MS);
+    if (again) toast(`“${page.title || 'Untitled'}” was changed somewhere else. You now see the newer version.`, { ms: READ_MS });
     // Only another page, or a newer version from elsewhere, loads: otherwise what is on screen is the newest.
   }, [page?.id, reloads]);
   // Leaving a page, or the designer, saves what is still waiting.
@@ -323,7 +326,6 @@ export function DesignPage() {
   const spec = useMemo(() => buildDesignSpec(comp.data?.entity.title ?? '', pages.map((p) => p.id === page?.id ? specPage(p, els, { ...sizeFields(size), surface, samples }) : specPage(p, safe(p.data.elements)))), [pages, els, page?.id, comp.data, surface, size, samples]);
   const selected = els.find((e) => e.id === selEl) ?? null;
   const idx = selected ? els.indexOf(selected) : -1;
-  const flash = (m: string, ms = 2600) => { setMsg(m); setTimeout(() => setMsg(''), ms); };
 
   const saveSize = (w: string | null, h: string) => { setSize({ w, h }); if (page) pageSaves.save(page.id, { data: sizeFields({ w, h }) }); };
   const SURFACES: [string, string][] = [['Notch panel', '423'], ['Face-size panel', '370'], ['Menu card', '318'], ['Card under the camera', ''], ['Lock screen', ''], ['Popup (OSD)', ''], ['Window', '']];
@@ -342,7 +344,7 @@ export function DesignPage() {
     if (!page) return; setMenu(null);
     const ids = new Map<string, string>(); const copy = els.map((e) => { const id = uid(); ids.set(e.id, id); return { ...e, id, props: { ...e.props } }; });
     for (const e of copy) { if (e.props.if_el) e.props.if_el = ids.get(e.props.if_el) ?? ''; if (e.props.if2_el) e.props.if2_el = ids.get(e.props.if2_el) ?? ''; }
-    try { const p = await api.create({ kind: 'page', project_id: project.id, data: { name: `${page.title} copy`, part_id: partId, elements: JSON.stringify(cleanConditions(copy)), ...sizeFields(size), surface, samples } }); all.reload(); setSel(p.id); flash('Page duplicated.'); } catch (x) { setErr(couldNot(`Could not duplicate the page “${page.title || 'Untitled'}”.`, x)); }
+    try { const p = await api.create({ kind: 'page', project_id: project.id, data: { name: `${page.title} copy`, part_id: partId, elements: JSON.stringify(cleanConditions(copy)), ...sizeFields(size), surface, samples } }); all.reload(); setSel(p.id); toast('Page duplicated.'); } catch (x) { setErr(couldNot(`Could not duplicate the page “${page.title || 'Untitled'}”.`, x)); }
   }
   const nameBefore = useRef(''); // the name when you started typing a new one
   async function rename(name: string) {
@@ -356,7 +358,7 @@ export function DesignPage() {
     const copy = await pageSaves.keepCopy(id, (data) => api.create({ kind: 'page', project_id: project.id, data }));
     if (!copy) return;
     all.reload(); setSel(copy.id); setStack([]);
-    flash(deleted ? `Saved your version as “${copy.title}”.` : `Saved your version as “${copy.title}”. The version changed elsewhere is kept too, as its own page.`, READ_MS);
+    toast(deleted ? `Saved your version as “${copy.title}”.` : `Saved your version as “${copy.title}”. The version changed elsewhere is kept too, as its own page.`, { ms: READ_MS });
   }
   async function movePage(d: number) {
     setMenu(null);
@@ -387,11 +389,11 @@ export function DesignPage() {
     const add = t.map((x) => { const c = { ...newEl(x.type), props: { ...x.props } }; delete c.props.if_el; delete c.props.if_op; delete c.props.if_val; delete c.props.if2_el; delete c.props.if2_op; delete c.props.if2_val; delete c.props.if_join; return c; });
     pageSaves.save(tp.id, { data: { elements: JSON.stringify([...safe(tp.data.elements), ...add]) } });
     // If it cannot be saved, the message above the preview says so and offers "Try again".
-    if (await pageSaves.finish(tp.id)) flash(`Copied ${add.length} element${add.length === 1 ? '' : 's'} to "${tp.title}".`);
+    if (await pageSaves.finish(tp.id)) toast(`Copied ${add.length} element${add.length === 1 ? '' : 's'} to "${tp.title}".`);
   }
   async function copyPageTo(partTarget: string) {
     if (!page || !partTarget) return; setMenu(null);
-    try { await api.create({ kind: 'page', project_id: project.id, data: { name: page.title, part_id: partTarget, elements: JSON.stringify(els), ...sizeFields(size), surface, samples } }); flash('Page copied.'); } catch (x) { setErr(couldNot(`Could not copy the page “${page.title || 'Untitled'}”.`, x)); }
+    try { await api.create({ kind: 'page', project_id: project.id, data: { name: page.title, part_id: partTarget, elements: JSON.stringify(els), ...sizeFields(size), surface, samples } }); toast('Page copied.'); } catch (x) { setErr(couldNot(`Could not copy the page “${page.title || 'Untitled'}”.`, x)); }
   }
 
   function download() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([spec.markdown], { type: 'text/markdown' })); a.download = `ui-design-${(comp.data?.entity.title ?? 'component').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`; a.click(); URL.revokeObjectURL(a.href); }
@@ -400,10 +402,10 @@ export function DesignPage() {
       const parts = await api.list({ project: project.id, kind: 'part' });
       const kit = parts.find((p) => p.data.type === 'Library') ?? parts.find((p) => /ui kit|omarchy-ui/i.test(p.title));
       const title = `The UI kit has no ${g.element.toLowerCase()}`;
-      if ((issues.data ?? []).some((i) => i.title.toLowerCase() === title.toLowerCase())) { flash(`Already tracked: "${title}".`); return; }
+      if ((issues.data ?? []).some((i) => i.title.toLowerCase() === title.toLowerCase())) { toast(`Already tracked: "${title}".`); return; }
       const seen = ELEMENTS.find((e) => e.label === g.element)?.seenIn;
       await api.create({ kind: 'issue', project_id: project.id, data: { name: title, part_id: kit?.id ?? '', type: 'Visual / UX', severity: 'Medium', problem: `Used in the UI design of ${comp.data?.entity.title}: ${g.where.join('; ')}. The UI kit has no ${g.element.toLowerCase()}.${seen?.length ? ` It is already built by hand in: ${seen.join(', ')}.` : ''}`, fix: `Add a ${g.element.toLowerCase()} to the UI kit, then mark it as part of the kit in the UI builder.` } });
-      issues.reload(); flash(`Added an issue: "${title}".`);
+      issues.reload(); toast(`Added an issue: "${title}".`);
     } catch (x) { setErr(couldNot('Could not add the issue.', x)); }
   }
 
@@ -420,16 +422,9 @@ export function DesignPage() {
       <Button className="min-h-11" disabled={pageSaves.busy(h.id)} onClick={() => keepMine(h.id, h.deleted)}>Save mine as a copy</Button>
     </div>));
 
-  // Shown on every screen of the designer, also before the first page exists. The message says what to do next.
-  const errorBox = err && (
-    <div ref={errShown} role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
-      <span className="min-w-0 flex-1 basis-60 break-words">{err}</span>
-      <Button className="min-h-11 capitalize" onClick={() => setErr('')}>dismiss</Button>
-    </div>);
-
   if (!all.data) return <LoadState error={all.error} onRetry={() => { for (const x of [all, comp, partsList, issues]) x.reload(); }} />;
   if (pages.length === 0) return (
-    <>{errorBox}{heldPages}<Empty><p className="mb-1 font-medium">Design the screens of {comp.data?.entity.title ?? 'this component'}</p>
+    <>{heldPages}<Empty><p className="mb-1 font-medium">Design the screens of {comp.data?.entity.title ?? 'this component'}</p>
       <p className="mb-3 text-sm">Build each page from ready-made pieces such as buttons, switches and lists (together they are called the UI kit), then hand Claude Code a written description of it to build from. A page is one screen, for example "Main" or "Settings".</p>
       <Button variant="primary" onClick={addPage}>Add the first page</Button></Empty></>);
 
@@ -489,8 +484,6 @@ export function DesignPage() {
           <Button className="min-h-11" disabled={pageSaves.busy(p.id)} onClick={() => pageSaves.flush(p.id)}>Try again</Button>
         </div>))}
       {heldPages}
-      {errorBox}
-      {msg && !err && <div role="status" className="fixed bottom-4 right-4 z-40 mb-[var(--places-bar,0px)] max-w-sm rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok shadow-lg">{msg}</div>}
 
       {/* workspace: the preview on the left, outline and properties on the right. Each scrolls by itself, so the page does not. */}
       <div className="grid gap-3 lg:h-[calc(100vh-23rem)] lg:min-h-[480px] lg:grid-cols-[minmax(0,1fr)_360px]">

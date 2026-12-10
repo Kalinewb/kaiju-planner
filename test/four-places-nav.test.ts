@@ -134,7 +134,7 @@ test('four places nav (8): the bar is under every menu, panel, question and mess
   }
   assert.ok(level(/fixed inset-y-0 left-0 z-\d+/.exec(src('App.tsx'))![0]) > 20, 'the menu is not above the bar');
   assert.ok(level(/fixed bottom-3 left-3 z-\[\d+\]/.exec(src('toast.tsx'))![0]) > 20, 'the toast host is not above the bar');
-  assert.ok(level(/fixed bottom-4 right-4 z-\d+/.exec(src('designer.tsx'))![0]) > 20, 'the builder message is not above the bar');
+  assert.match(src('designer.tsx'), /from '\.\/toast\.tsx'/, 'the builder messages do not use the toast host checked above');
   // Nothing in the app sits at the bar's own level except the offline notice, which is pinned to the top.
   const sameLevel = ['App.tsx', 'ui.tsx', 'quickadd.tsx', 'palette.tsx', 'looks.tsx', 'copy-button.tsx', 'toast.tsx', 'needs.tsx', 'chat.tsx'].filter((f) => /\bfixed\b[^"]*\bz-20\b/.test(src(f)));
   assert.deepEqual(sameLevel, []);
@@ -148,7 +148,7 @@ test('four places nav (8): what is pinned to the bottom keeps clear of the bar',
   const uses = (f: string, anchor: RegExp) => { const m = anchor.exec(src(f)); assert.ok(m, `${f} lost its pinned element`); assert.ok(m![0].includes('var(--places-bar,0px)'), `${f} does not keep clear of the bar`); };
   uses('toast.tsx', /fixed bottom-3 left-3 z-\[60\][^"]*"/);
   uses('needs.tsx', /<div ref=\{aboveBar\} className="[^"]*"/);
-  uses('designer.tsx', /fixed bottom-4 right-4 z-40[^"]*"/);
+  assert.doesNotMatch(src('designer.tsx'), /\bfixed bottom-/); // its messages are in the toast host above
   uses('chat.tsx', /<form className="sticky bottom-0[^"]*"/);
   uses('App.tsx', /<main id="main"[^>]*>/);
   // Without the class the variable is not set, so every offset is 0.

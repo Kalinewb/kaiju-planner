@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { join } from 'node:path';
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { Outlet, RouterProvider, createMemoryRouter } from 'react-router-dom';
 import ts from 'typescript';
@@ -28,6 +28,7 @@ registerHooks({
 const load = async (file: string) => import(file);
 const { ScopeContext } = await load('../web/src/scope.tsx');
 const { DesignPage } = await load('../web/src/designer.tsx');
+const { ToastHost } = await load('../web/src/toast.tsx');
 const { api } = await load('../web/src/api.ts') as typeof import('../web/src/api.ts');
 const { UNSEEN, createPageSaves, pageSaves } = await load('../web/src/page-saves.ts') as typeof import('../web/src/page-saves.ts');
 
@@ -91,7 +92,7 @@ async function designer(t: T, project: object, nodeId: string) {
   const { createRoot } = await import('react-dom/client');
   const scope = { nodeId, includeInside: false, ids: null, base: '', projectBase: '' };
   const frame: ReactNode = createElement(ScopeContext.Provider, { value: scope }, createElement(Outlet, { context: { project } }));
-  const router = createMemoryRouter([{ element: frame, children: [{ path: '/design', element: createElement(DesignPage) }] }], { initialEntries: ['/design'] });
+  const router = createMemoryRouter([{ element: frame, children: [{ path: '/design', element: createElement(Fragment, null, createElement(DesignPage), createElement(ToastHost)) }] }], { initialEntries: ['/design'] });
   const box = doc.createElement('div');
   const root = createRoot(box);
   let drawn = true;
