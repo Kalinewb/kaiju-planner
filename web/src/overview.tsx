@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { Summary } from './api.ts';
-import { Card, Empty, FeatureBar, LinkButton, LoadState, PageHeader, StatusBadge, cx, useAsync } from './ui.tsx';
+import { Card, FeatureBar, LinkButton, LoadState, PageHeader, StatusBadge, cx, useAsync } from './ui.tsx';
 import { progressText } from '../../shared/progress.ts';
 import { lazyPage } from './lazy-page.tsx';
 
@@ -29,27 +29,28 @@ export function ProjectCard({ p, s }: { p: Entity; s: Summary }) {
 /** Loaded apart from the first screen: it pages back past records Claude created until it has enough of your lines. */
 export const RecentActivity = lazyPage(() => import('./recent-activity.tsx'), 'RecentActivity');
 
+/** Only someone without a project sees it, so it stays out of the first screen's script. */
+const FirstRun = lazyPage(() => import('./pages-projects.tsx'), 'FirstRun');
+
 export function Overview() {
   const ov = useAsync(() => api.overview(), []);
   if (!ov.data) return <LoadState error={ov.error} onRetry={ov.reload} />;
+  // With no project yet, the first steps are the whole page: one way to start, and no empty lists.
+  if (ov.data.length === 0) return <><PageHeader title="Overview" /><FirstRun /></>;
   return (
     <>
       <PageHeader title="Overview" help="Where every project stands. Everything here comes from what you entered." actions={<LinkButton to="/projects/new" variant="primary">New project</LinkButton>} />
-      {ov.data.length === 0 ? <Empty>No projects yet. Create your first one. You can answer as much or as little as you like.</Empty> : (
-        <>
-          {(() => {
-            const waiting = ov.data.reduce((n, x) => n + x.summary.featuresAwaitingApproval, 0); const building = ov.data.reduce((n, x) => n + x.summary.featuresInDevelopment, 0);
-            return (
-              <div className={cx('mb-6 grid gap-3', waiting > 0 ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3')}>
-                {waiting > 0 && <Card><Stat label="Features waiting for your OK" value={waiting} hint="Approve them in each project's Needs you" /></Card>}
-                <Card><Stat label="Features being built or tested" value={building} hint={!building && waiting ? 'Nothing can be marked as being built until you approve it' : undefined} /></Card>
-                <Card><Stat label="Features done" value={ov.data.reduce((n, x) => n + x.summary.featuresCompleted, 0)} /></Card>
-                <Card><Stat label="Open issues" value={ov.data.reduce((n, x) => n + x.summary.issuesOpen, 0)} /></Card>
-              </div>);
-          })()}
-          <div className="grid gap-4 md:grid-cols-2">{ov.data.map(({ project, summary }) => <ProjectCard key={project.id} p={project} s={summary} />)}</div>
-        </>
-      )}
+      {(() => {
+        const waiting = ov.data.reduce((n, x) => n + x.summary.featuresAwaitingApproval, 0); const building = ov.data.reduce((n, x) => n + x.summary.featuresInDevelopment, 0);
+        return (
+          <div className={cx('mb-6 grid gap-3', waiting > 0 ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3')}>
+            {waiting > 0 && <Card><Stat label="Features waiting for your OK" value={waiting} hint="Approve them in each project's Needs you" /></Card>}
+            <Card><Stat label="Features being built or tested" value={building} hint={!building && waiting ? 'Nothing can be marked as being built until you approve it' : undefined} /></Card>
+            <Card><Stat label="Features done" value={ov.data.reduce((n, x) => n + x.summary.featuresCompleted, 0)} /></Card>
+            <Card><Stat label="Open issues" value={ov.data.reduce((n, x) => n + x.summary.issuesOpen, 0)} /></Card>
+          </div>);
+      })()}
+      <div className="grid gap-4 md:grid-cols-2">{ov.data.map(({ project, summary }) => <ProjectCard key={project.id} p={project} s={summary} />)}</div>
       <h2 className="mb-2 mt-8 font-semibold">Recent activity</h2>
       <Card><RecentActivity pid={null} want={10} /></Card>
     </>

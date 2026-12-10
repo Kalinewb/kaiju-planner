@@ -45,6 +45,23 @@ export function Projects() {
   );
 }
 
+/** What the Overview shows before there is a project. */
+export function FirstRun() {
+  return (
+    <Card className="max-w-2xl">
+      <p className="mb-4">Kaiju Planner is where you plan what you build with Claude Code, and nothing is used as instructions until you approve it.</p>
+      <ol className="list-decimal space-y-4 pl-5">
+        <li>
+          <p className="mb-2">Say what you want to build; only the name is required.</p>
+          <LinkButton to="/projects/new" variant="primary" className="min-h-11">Start your first project</LinkButton>
+        </li>
+        <li>Once you have a project, add ideas, issues and tasks whenever they come to you with Quick add.</li>
+        <li>Connect Claude Code so it can read your plans, using <Link className="tap-link text-accent underline" to="/settings">Settings</Link>.</li>
+      </ol>
+    </Card>
+  );
+}
+
 /** The guided questions. The Project definition page counts the same ones; the project's other fields are optional. */
 const STEPS: { q: string; help: string; keys: string[] }[] = [
   { q: 'What is the name of the project?', help: 'A working name is fine. You can change it later.', keys: ['name'] },
