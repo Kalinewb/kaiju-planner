@@ -8,7 +8,7 @@ import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { QuickAdd } from './quickadd.tsx';
-import { offerUndo } from './undo.ts';
+import { offerPhaseOrderUndo, offerStatusUndo, offerUndo } from './undo.ts';
 import { useLinkedItem } from './linked-item.ts';
 import { OPENS } from './item-url.ts';
 import { taskPart } from '../../shared/tree.ts';
@@ -28,7 +28,7 @@ export function Kanban() {
   const approved = (feats.data ?? []).filter((f) => f.status !== 'Rejected' && (!scope.ids || scope.ids.has(f.data.part_id)));
   async function move(t: Entity, to: string, confirmed = false) {
     setErr('');
-    try { await api.setStatus(t.id, to, confirmed); setPending(null); tasks.reload(); }
+    try { await api.setStatus(t.id, to, confirmed); offerStatusUndo(t, to); setPending(null); tasks.reload(); }
     catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setPending({ t, to }); else setErr((x as Error).message); }
   }
   const items = (tasks.data ?? []).filter((t) => (!scope.ids || scope.ids.has(taskPart(t, feats.data ?? []))) && (!filter || t.data.feature_id === filter));
@@ -93,10 +93,11 @@ export function Roadmap() {
   const projectWide = (phases.data ?? []).filter((p) => !p.data.part_id).length;
   async function swap(i: number, d: number) {
     // The two phases trade places in the whole project's order. A component lists only some phases, so numbering just those would move the others.
-    const ids = (phases.data ?? []).map((p) => p.id);
+    const before = (phases.data ?? []).map((p) => p.id), ids = [...before];
     const a = ids.indexOf(list[i].id), b = ids.indexOf(list[i + d].id); [ids[a], ids[b]] = [ids[b], ids[a]];
     setErr('');
-    try { await api.reorder(ids); } catch (x) { setErr(`Could not move the phase "${list[i].title}". ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}`); }
+    try { await api.reorder(ids); } catch (x) { setErr(`Could not move the phase "${list[i].title}". ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}`); phases.reload(); return; }
+    offerPhaseOrderUndo(project.id, list[i].title, before, ids);
     phases.reload();
   }
   // After a failure the list is read again: the change may have reached the planner although its answer did not reach us.
@@ -113,7 +114,7 @@ export function Roadmap() {
   }
   async function completePhase({ p, to }: { p: Entity; to: string }) {
     setErr('');
-    try { await api.setStatus(p.id, to, true); } catch { setErr(`Could not mark "${p.title}" as completed. Check your connection and try again.`); }
+    try { await api.setStatus(p.id, to, true); offerStatusUndo(p, to); } catch { setErr(`Could not mark "${p.title}" as completed. Check your connection and try again.`); }
     setAskPhase(null); phases.reload();
   }
   const planned = new Set((links.data ?? []).filter((l) => l.type === 'phase_feature').map((l) => l.from_id));
@@ -145,7 +146,7 @@ export function Roadmap() {
                   {p.data.goals && <p className="mt-1 whitespace-pre-wrap text-sm"><span className="text-muted">Goals:</span> {p.data.goals}</p>}
                   {(p.data.start || p.data.end) && <p className="mt-1 text-sm text-muted">{p.data.start || '…'} → {p.data.end || '…'}</p>}</div>
                 <div className="flex items-center gap-1">
-                  <select aria-label={`Status of ${p.title}`} className="!w-auto" value={p.status} onChange={async (e) => { try { await api.setStatus(p.id, e.target.value); phases.reload(); } catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setAskPhase({ p, to: e.target.value }); else setErr((x as Error).message); } }}>{PHASE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
+                  <select aria-label={`Status of ${p.title}`} className="!w-auto" value={p.status} onChange={async (e) => { const to = e.target.value; try { await api.setStatus(p.id, to); offerStatusUndo(p, to); phases.reload(); } catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setAskPhase({ p, to: e.target.value }); else setErr((x as Error).message); } }}>{PHASE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
                   <Button variant="ghost" disabled={i === 0} onClick={() => swap(i, -1)} aria-label="Move up">↑</Button>
                   <Button variant="ghost" disabled={i === list.length - 1} onClick={() => swap(i, 1)} aria-label="Move down">↓</Button>
                   <Button onClick={() => setEdit(p)}>Edit</Button>

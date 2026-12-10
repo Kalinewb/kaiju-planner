@@ -8,6 +8,7 @@ import { briefState, briefSummary, openSavedBrief } from './saved-brief.ts';
 import type { ShownBrief } from './saved-brief.ts';
 import { Button, Card, Confirm, DeletedElsewhere, Empty, PageHeader, StatusBadge, fmtDate, useAsync, useUnsaved, cx, LinkButton, LoadState } from './ui.tsx';
 import { hasChanges, unsaved } from './unsaved.ts';
+import { offerStatusUndo } from './undo.ts';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -374,7 +375,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
         )}
       </Card>
       {askReject && <Confirm danger title="Reject this idea?" confirmLabel="Reject" body="It is kept and marked Rejected, so you can still see it later. Nothing is deleted."
-        onConfirm={async () => { const e = await persist(); if (e) { await api.setStatus(e.id, 'Rejected'); leaveFor(`${scope.base}/features`); } }} onCancel={() => setAskReject(false)} />}
+        onConfirm={async () => { const e = await persist(); if (e) { await api.setStatus(e.id, 'Rejected'); offerStatusUndo(e, 'Rejected'); leaveFor(`${scope.base}/features`); } }} onCancel={() => setAskReject(false)} />}
     </div>
   );
 }

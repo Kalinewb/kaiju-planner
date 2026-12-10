@@ -3,6 +3,7 @@ import { KINDS, FEATURE_NEEDS_APPROVAL } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import { Confirm, cx } from './ui.tsx';
+import { offerStatusUndo } from './undo.ts';
 
 /** One status picker used everywhere. Shows errors, asks before Completed, and says why an option is locked. */
 export function StatusControl({ entity, onChanged, className, label = true, describedBy, guard = (go) => go() }: {
@@ -22,7 +23,7 @@ export function StatusControl({ entity, onChanged, className, label = true, desc
   const anyLocked = def.statuses.some(locked);
   async function change(to: string, confirmed = false) {
     setErr(''); setBusy(true);
-    try { onChanged(await api.setStatus(entity.id, to, confirmed)); setAskDone(null); }
+    try { const changed = await api.setStatus(entity.id, to, confirmed); offerStatusUndo(entity, to); onChanged(changed); setAskDone(null); }
     catch (x) {
       if (confirmed) { setAskDone(null); setErr(`Could not mark "${entity.title || 'this'}" as completed. Check your connection and try again.`); } // the question is answered; say what happened
       else if (x instanceof ApiError && x.body?.needsConfirmation) setAskDone(to);

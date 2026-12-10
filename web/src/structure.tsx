@@ -13,7 +13,7 @@ import { branchesOpenFor, isBranchOpen, openComponentId } from './sidebar-tree.t
 import { Button, Card, Confirm, Drawer, Empty, FeatureBar, LoadState, PageError, PageHeader, StatusBadge, TypeBadge, cx, segmentClass, useAsync, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { StatusControl } from './status.tsx';
-import { removeWithUndo } from './undo.ts';
+import { offerPlaceUndo, removeWithUndo } from './undo.ts';
 import { ReportIssueButton } from './issues.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { useProject } from './App.tsx';
@@ -276,8 +276,9 @@ export function Structure() {
   async function move(id: string, parent: string) {
     setErr('');
     if (id === parent) return;
-    const name = d.P.find((p) => p.id === id)?.title || 'Untitled';
-    try { await api.update(id, { data: { parent_id: parent } }); d.reload(); } catch (x) { setErr(`Could not move "${name}". ${(x as Error).message}`); d.reload(); }
+    const part = d.P.find((p) => p.id === id);
+    const name = part?.title || 'Untitled';
+    try { await api.update(id, { data: { parent_id: parent } }); if (part) offerPlaceUndo(part, part.data.parent_id || '', parent); d.reload(); } catch (x) { setErr(`Could not move "${name}". ${(x as Error).message}`); d.reload(); }
   }
   const viewId = useId();
   if (!d.loaded || !links.data) return <LoadState error={d.error ?? links.error} onRetry={() => { d.reload(); links.reload(); }} />;
