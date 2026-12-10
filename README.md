@@ -325,13 +325,13 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 - **Planning Assistant** (per project): talk an idea through. Claude asks one or two plain-language questions at a time and only proposes a feature once it has enough from you. A proposal shows what you said, what is still unclear, and Claude's own ideas **separately as suggestions**. **Clear conversation** removes only the chat; if that fails, your messages stay and a message says what to do.
 - **Possible relationships** (Dependencies page): Claude suggests which features may be related, with its reasoning.
-- **Claude can only suggest.** Proposals are shown to you and save nothing. If you keep one it becomes a **draft** (status "Proposed", labelled *AI suggestion*, not your original words). Suggested relationships stay *possible* until you confirm them. Claude cannot approve, complete, decide, or delete anything. Changing the text of an AI-written field makes it yours; a field you save without changing stays Claude's.
+- **Claude can only suggest.** Proposals are shown to you and save nothing. If you keep one it becomes a **draft** (status "Proposed", labelled *AI suggestion*, not your original words). Suggested relationships stay *possible* until you confirm them. Claude cannot approve, complete, decide, or delete anything. Changing the text of an AI-written field makes it yours; a field you save without changing stays Claude's. To make it yours without changing it, switch on [Keep as mine](#keep-as-mine).
 - **What is sent to Anthropic:** your messages and a summary of the current project (definition, parts, feature names and descriptions). Project text is passed as data, with instructions telling Claude to ignore any commands inside it.
 - **The key** lives in the app's database on your server, is never sent back to the browser, and is not part of exports. It *is* in the database file, so it is also in any backup of that database, such as a Proxmox backup of the container. Use a key with a spending limit and remove it in Settings if you stop using the assistant.
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own.
 
 ### Four places
 
@@ -345,6 +345,16 @@ Switch on **Four places** in **Settings → Experimental** and each project is s
 - On a computer the menu on the left reads **Overview, My projects, Trash, Settings**, then the project's name and its four places. On a phone the same menu opens with ☰, and a **bar along the bottom** has the four places, with the numbers of things waiting. The bar hides while you type, so it never covers the keyboard.
 - The numbers on **Chat** (or **Needs you**) and **Issues** are things waiting for you. If a number cannot be read, the place is still there, without it.
 - While this is experimental, **Progress** is a new page and the **Dashboard** stays, linked from Progress. If Four places stays, Progress will take the Dashboard's place.
+
+### Keep as mine
+
+Switch on **Keep as mine** in **Settings → Experimental**. It is off until you switch it on.
+
+1. Open an item's edit form. Text Claude wrote has a dashed outline.
+2. Read it. If you agree with it, press **Keep as mine** under that field.
+3. It is saved at once: the text stays exactly as it was and the outline goes away. Other fields keep their outline, and anything you have typed but not saved stays in the form.
+
+The change is written in **Change History**. Only you can do this, signed in to the app: no access token can, whatever its power level. From then on the field is yours, so drafts and manager tokens can no longer change it. If the item was changed somewhere else after you opened it, nothing happens and a message asks you to reload and read it again. There is no button for a field you have edited and not saved yet (saving it already makes it yours), or for text that is part of an approved version.
 
 ### Read first
 
@@ -487,7 +497,7 @@ A connection made by hand in one folder wins over the pasted command in that fol
 
 **What a token can and cannot do** (enforced by the server in one place, not by trust):
 
-- **Drafts and manager** work exactly as before. Everything they add is **unapproved**, status "Proposed" for features, labelled *AI suggestion*, and never fills your "original words". They **cannot overwrite** text you wrote or touch anything you approved; they can fill empty fields and extend their own drafts. When you save a record, only the fields you actually changed become yours: the rest of what Claude wrote stays labelled as Claude's, and these tokens can still correct it unless the record is approved. To make a field yours, change its text. Every status change and deletion needs a written reason (at least 3 characters), and a status change also stays visible as a comment on the item. A drafts-only token also cannot change a status, comment, delete or restore. Drafts and manager tokens also cannot make or change a saved brief.
+- **Drafts and manager** work exactly as before. Everything they add is **unapproved**, status "Proposed" for features, labelled *AI suggestion*, and never fills your "original words". They **cannot overwrite** text you wrote or touch anything you approved; they can fill empty fields and extend their own drafts. When you save a record, only the fields you actually changed become yours: the rest of what Claude wrote stays labelled as Claude's, and these tokens can still correct it unless the record is approved. To make a field yours, change its text, or, signed in to the app with the experimental [Keep as mine](#keep-as-mine) setting on, press **Keep as mine** under it. No access token can do that. Every status change and deletion needs a written reason (at least 3 characters), and a status change also stays visible as a comment on the item. A drafts-only token also cannot change a status, comment, delete or restore. Drafts and manager tokens also cannot make or change a saved brief.
 - **Admin and full act as you**: the server gives them your routes, so new features reach them without a separate list to keep up to date. Admin is simply "you, minus the password and the tokens". What they *write* is still labelled *AI suggestion* (author Claude Code) and new items still start **unapproved**: they become approved only when someone approves them (you, or the token itself on your instruction). Marking something *Completed* needs a reason in the note, just as it needs your confirmation in the app.
 - **Everything a token changes is in the Change History** with the author *Claude Code* and the token's name and power level (for example "Claude Code, using the access token “Laptop” (admin level)"). That includes settings, the trash, password and token changes; those that belong to no single project are listed under **Recent activity** on the Overview instead. A refused request leaves nothing behind.
 - When a token is too weak, the planner says so and names the level that is needed (for example *needs "admin"*). The MCP tools say in their descriptions which level they need, and `kaiju_whoami` tells Claude which level it has.

@@ -356,6 +356,27 @@ export class Store {
     return this.get(id);
   }
 
+  /**
+   * The owner keeps one field Claude wrote as their own: only who wrote it changes, never the text. `ifUpdatedAt` is the
+   * version the owner was reading, so text they have not seen cannot become theirs. Only the owner's route calls this.
+   */
+  keepAsMine(id: string, field: unknown, ifUpdatedAt: unknown): Entity {
+    const e = this.get(id);
+    if (ifUpdatedAt !== e.updated_at)
+      throw new HttpError(409, 'This was changed somewhere else after you opened it, so nothing was changed. Reload the page, read the text again, then press Keep as mine.', { changed: true, entity: e });
+    const def = KINDS[e.kind];
+    const f = def.fields.find((x) => x.key === field && !x.hidden);
+    if (!f || e.prov[f.key] !== 'ai' || !(e.data[f.key] ?? '').trim())
+      throw new HttpError(409, 'There is no text written by Claude in that field, so nothing was changed. Reload the page to see how it is now.');
+    const last = Date.parse(e.updated_at);
+    const at = new Date(Math.max(Date.now(), Number.isFinite(last) ? last + 1 : 0)).toISOString();
+    this.atomic(() => {
+      this.db.prepare('UPDATE entities SET prov=?, updated_at=? WHERE id=?').run(J({ ...e.prov, [f.key]: 'user' }), at, id);
+      this.log(e.project_id ?? id, id, e.kind, 'edited', `Kept Claude's text as your own in ${def.label.toLowerCase()} "${e.title || 'Untitled'}": ${f.label}`);
+    });
+    return this.get(id);
+  }
+
   /** Claude Code may only fill empty fields or fields Claude wrote itself, and never touch approved records. */
   assertAiMayEdit(id: string, keys: string[]) {
     const e = this.get(id);

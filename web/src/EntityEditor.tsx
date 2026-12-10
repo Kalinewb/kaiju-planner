@@ -3,7 +3,7 @@ import { KINDS, fieldCategory, hasUnapprovedChanges } from '../../shared/schema.
 import { descendantIds, pathTo } from '../../shared/tree.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
-import { Button, CategoryBadge, Confirm, cx, fmtDate, useUnsaved } from './ui.tsx';
+import { Button, CategoryBadge, Confirm, cx, fmtDate, useAsync, useUnsaved } from './ui.tsx';
 import { hasChanges, rebase, unsaved } from './unsaved.ts';
 import { StatusControl } from './status.tsx';
 import { Comments } from './comments.tsx';
@@ -34,8 +34,8 @@ export function ApproveConfirm({ label, onConfirm, onCancel }: { label: string; 
 
 export function EntityEditor({ entity: given, kind, projectId, options = {}, initial, onSaved, onDeleted, extraActions }: Props) {
   const def = KINDS[kind];
-  // A status change answers with the record, shown at once. Not passed to `onSaved`, which closes some panels:
-  // the lists behind the form read themselves again after any change.
+  // A status change, and "Keep as mine", answer with the record, shown at once. Not passed to `onSaved`, which closes
+  // some panels: the lists behind the form read themselves again after any change.
   const [restatused, setRestatused] = useState<Entity>();
   const entity = given && restatused?.id === given.id && restatused.updated_at >= given.updated_at ? restatused : given;
   const isFuture = entity?.data.origin === 'Future feature planning' || initial?.origin === 'Future feature planning';
@@ -139,6 +139,23 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
   const byClaude = (key: string) => category(key) === 'ai' && !!(data[key] ?? '').trim();
   const claudeNote = useId();
 
+  // "Keep as mine" (experimental): the switch is only read when there is text by Claude to offer it for.
+  const hasClaudeText = !!entity && fields.some((f) => byClaude(f.key));
+  const exp = useAsync(() => (hasClaudeText ? api.experimental() : Promise.resolve(null)), [hasClaudeText]);
+  const [keepErr, setKeepErr] = useState<{ key: string; message: string } | null>(null);
+  // Not offered for text changed on screen: saving that makes it yours anyway, and the saved text is not what you see.
+  const canKeep = (key: string) => !!entity && exp.data?.keep_mine === true && byClaude(key) && data[key] === stored.data[key];
+
+  /** Saves at once and touches no text, so whatever is typed elsewhere in the form stays unsaved. */
+  async function keepMine(key: string) {
+    setBusy(true); setKeepErr(null);
+    try {
+      setRestatused(await api.update(entity!.id, { keep_mine: key, if_updated_at: entity!.updated_at }));
+      toast(`“${def.fields.find((f) => f.key === key)!.label}” is now marked as yours.`);
+      document.getElementById(`f-${key}`)?.focus(); // the button goes away, so the keyboard stays on its field
+    } catch (x) { setKeepErr({ key, message: (x as Error).message }); } finally { setBusy(false); }
+  }
+
   function renderField(f: (typeof fields)[number]) {
     const cat = category(f.key);
     const ai = byClaude(f.key);
@@ -175,6 +192,12 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
             <input id={id} list={f.suggestions ? `${id}-list` : undefined} value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} {...mark} />
             {f.suggestions && <datalist id={`${id}-list`}>{f.suggestions.map((o) => <option key={o} value={o} />)}</datalist>}
           </>
+        )}
+        {canKeep(f.key) && (
+          <div className="mt-1">
+            <Button type="button" className="min-h-11" aria-label={`Keep as mine: ${f.label}`} disabled={busy} onClick={() => keepMine(f.key)}>Keep as mine</Button>
+            {keepErr?.key === f.key && <p role="alert" className="mt-1 break-words text-sm text-bad">{keepErr.message}</p>}
+          </div>
         )}
         {canFlag && (flags[f.key] ? (
           <div className="mt-1 flex items-center gap-2 text-xs">

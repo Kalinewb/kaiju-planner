@@ -4,7 +4,7 @@ import { HttpError } from './store.ts';
 import { getS, setS } from './settings.ts';
 
 /** The known switches: the name in the API, and the settings key that stores it. */
-export const EXPERIMENTAL_KEYS = { team_page: 'exp_team_page', chat: 'exp_chat', read_first: 'exp_read_first', four_places: 'exp_four_places', one_project_list: 'exp_one_project_list', chat_receipts: 'exp_chat_receipts', quick_answers: 'exp_quick_answers', team_live: 'exp_team_live', team_spend: 'exp_team_spend' } as const;
+export const EXPERIMENTAL_KEYS = { team_page: 'exp_team_page', chat: 'exp_chat', read_first: 'exp_read_first', four_places: 'exp_four_places', one_project_list: 'exp_one_project_list', chat_receipts: 'exp_chat_receipts', quick_answers: 'exp_quick_answers', team_live: 'exp_team_live', team_spend: 'exp_team_spend', keep_mine: 'exp_keep_mine' } as const;
 type Switch = keyof typeof EXPERIMENTAL_KEYS;
 const SWITCHES = Object.keys(EXPERIMENTAL_KEYS) as Switch[];
 
@@ -15,6 +15,8 @@ export const chatIsOn = (db: DatabaseSync) => getS(db, EXPERIMENTAL_KEYS.chat) =
 /** Read and done marks in Chat: only in effect while Chat itself is on. */
 export const chatReceiptsOn = (db: DatabaseSync) => chatIsOn(db) && getS(db, EXPERIMENTAL_KEYS.chat_receipts) === '1';
 export const readFirstIsOn = (db: DatabaseSync) => getS(db, EXPERIMENTAL_KEYS.read_first) === '1';
+
+export const keepMineIsOn = (db: DatabaseSync) => getS(db, EXPERIMENTAL_KEYS.keep_mine) === '1';
 
 export function saveExperimentalSettings(db: DatabaseSync, b: Partial<Record<Switch, unknown>>) {
   const sent = SWITCHES.filter((k) => Object.hasOwn(b, k));

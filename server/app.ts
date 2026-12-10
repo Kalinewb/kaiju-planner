@@ -24,7 +24,7 @@ import { descendantIds, pathTo } from '../shared/tree.ts';
 import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
-import { experimentalSettings, saveExperimentalSettings, chatIsOn } from './experimental.ts';
+import { experimentalSettings, saveExperimentalSettings, chatIsOn, keepMineIsOn } from './experimental.ts';
 import { chatFeed, markChatSeen, answerQuestion, markChatMessage, CHAT_OWNER_ONLY, MARK_OWNER_ONLY, MARK_HISTORY } from './chat.ts';
 import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage, saveTeamActivity, latestTeamActivity } from './team.ts';
 import { TEAM_REPORT_MAX_BYTES, TEAM_REPORT_HISTORY } from '../shared/teamReport.ts';
@@ -361,6 +361,14 @@ export function createApp(o: AppOptions) {
   });
   app.patch('/api/entities/:id', async (c) => {
     const b = await jsonObject(c);
+    // "Keep as mine" (experimental) says Claude's text is now the owner's, so every access token is refused, whatever
+    // its power level. It is its own kind of save: nothing else may come with it.
+    if (b.keep_mine !== undefined) {
+      if (c.get('agent')) throw new HttpError(403, 'Only you can keep text written by Claude as your own, signed in to the app. Access tokens cannot. Nothing was changed.');
+      if (!keepMineIsOn(store.db)) throw new HttpError(409, 'Nothing was changed. Turn on "Keep as mine" in Settings → Experimental first.');
+      if (b.data !== undefined || b.flags !== undefined) throw new HttpError(400, 'Nothing was changed. Keeping text as your own cannot be sent together with other changes. Send it by itself.');
+      return c.json(store.keepAsMine(c.req.param('id'), b.keep_mine, b.if_updated_at));
+    }
     requireDataObject(b);
     if (c.get('principal') === 'claude') {
       const data: Record<string, unknown> = { ...(b.data ?? {}) };

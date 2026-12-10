@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KINDS, DOC_SECTIONS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
-import type { TokenInfo } from './api.ts';
+import type { Experimental, TokenInfo } from './api.ts';
 import { deleteForGood, trashLabel } from './purge-confirm.ts';
 import type { Question } from './purge-confirm.ts';
 import { Button, Card, Confirm, Drawer, Empty, LoadState, PageHeader, StatusBadge, fmtDate, useAsync, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
@@ -241,6 +241,15 @@ export function ChatReceiptsSwitch({ on, busy, onChange }: { on: boolean; busy: 
   );
 }
 
+export function KeepMineSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>Keep as mine.</strong> Adds a “Keep as mine” button under each field Claude wrote in an edit form, so the text counts as yours without typing it again.</span>
+    </label>
+  );
+}
+
 function ExperimentalSettings() {
   const st = useAsync(() => api.experimental(), []);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
@@ -251,11 +260,13 @@ function ExperimentalSettings() {
     catch (x) { setErr(`Could not save the change. ${(x as Error).message} Check the switch, then press it again if needed.`); }
     finally { st.reload(); setBusy(false); }
   }
+  const saveSwitch = save as (change: Partial<Experimental>, name: string) => Promise<void>; // the same save, for any one switch
   return (
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Experimental</h2>
       <p className="mb-3 text-sm text-muted">Features that are still being tried out. They are off until you switch them on.</p>
       {st.data && !st.error ? <div className="space-y-2"><TeamPageSwitch on={st.data.team_page} busy={busy} onChange={(team_page) => save({ team_page }, 'AI team page')} /><TeamLiveSwitch on={st.data.team_live} teamPage={st.data.team_page} busy={busy} onChange={(team_live) => save({ team_live }, 'AI team right now')} /><ChatSwitch on={st.data.chat} busy={busy} onChange={(chat) => save({ chat }, 'Chat')} /><ChatReceiptsSwitch on={st.data.chat_receipts} busy={busy} onChange={(chat_receipts) => save({ chat_receipts }, 'Read and done marks')} /><ReadFirstSwitch on={st.data.read_first} busy={busy} onChange={(read_first) => save({ read_first }, 'Read first')} /><FourPlacesSwitch on={st.data.four_places} busy={busy} onChange={(four_places) => save({ four_places }, 'Four places')} /><TeamSpendSwitch on={st.data.team_spend} teamPage={st.data.team_page} busy={busy} onChange={(team_spend) => save({ team_spend }, 'AI team spend by day')} /></div> : <LoadState error={st.error} onRetry={st.reload} />}
       {err && <div role="alert" className="mt-2 break-words text-bad">{err}</div>}{msg && <div role="status" className="mt-2 text-ok">{msg}</div>}
+      {st.data && !st.error && <div className="mt-2"><KeepMineSwitch on={st.data.keep_mine} busy={busy} onChange={(keep_mine) => saveSwitch({ keep_mine }, 'Keep as mine')} /></div>}
     </Card>
   );
 }

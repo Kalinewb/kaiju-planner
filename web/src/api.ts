@@ -86,7 +86,7 @@ export interface Summary {
 export interface HistoryItem { id: string; project_id: string; entity_id: string; kind: string; action: string; summary: string; actor: string; via?: string | null; at: string }
 export interface Brief { markdown: string; complete: boolean; questions: string[] }
 
-export interface Experimental { team_page: boolean; chat: boolean; read_first: boolean; four_places: boolean; one_project_list: boolean; chat_receipts: boolean; quick_answers: boolean; team_live: boolean; team_spend: boolean }
+export interface Experimental { team_page: boolean; chat: boolean; read_first: boolean; four_places: boolean; one_project_list: boolean; chat_receipts: boolean; quick_answers: boolean; team_live: boolean; team_spend: boolean; keep_mine: boolean }
 export interface AiStatus { hasKey: boolean; keyHint: string; enabled: boolean; model: string; models: string[] }
 export interface Proposal { kind: 'feature'; data: Record<string, string>; part_id: string; user_said: string; unclear_fields: string[]; open_questions: string[]; my_suggestions: string[] }
 export interface LinkSuggestion { from_id: string; to_id: string; type: string; reason: string }
@@ -152,7 +152,7 @@ export const api = {
   get: (id: string) => req<{ entity: Entity; revisions: { id: string; approved_at: string; data: Record<string, string> }[]; referencedBy: { id: string; kind: string; title: string; field: string }[] }>('GET', `/entities/${id}`),
   create: (b: { kind: string; project_id?: string; data?: Record<string, string>; status?: string; flags?: Record<string, string> }) => req<Entity>('POST', '/entities', b),
   /** `if_updated_at` names the version being changed: a newer one on the server is then refused, not written over. */
-  update: (id: string, b: { data?: Record<string, string>; flags?: Record<string, string | null>; if_updated_at?: string }, silent = false) => req<Entity>('PATCH', `/entities/${id}`, b, silent),
+  update: (id: string, b: { data?: Record<string, string>; flags?: Record<string, string | null>; if_updated_at?: string; keep_mine?: string }, silent = false) => req<Entity>('PATCH', `/entities/${id}`, b, silent),
   setStatus: (id: string, status: string, confirmed = false) => req<Entity>('POST', `/entities/${id}/status`, { status, confirmed }),
   approve: (id: string) => req<Entity>('POST', `/entities/${id}/approve`, {}),
   /** Puts an approved record's text back to its approved version. `turned_down` is the text it had. */
