@@ -31,6 +31,7 @@ import { PASSWORD_ASK, PASSWORD_STEPS } from '../../shared/passwordHelp.ts';
 import { paintBar } from './bar-colour.ts';
 import { notifyTheme, subscribeTheme, themeShown } from './theme.ts';
 import { KeepLinkedItem } from './linked-item.ts';
+import { syncDeviceSwitch } from './held-notes.ts';
 import { lazyPage } from './lazy-page.tsx';
 
 // Pages the first screen does not need are fetched when they open (see lazy-page.tsx).
@@ -201,6 +202,8 @@ function Shell() {
   const attn = useAsync(() => (pid ? api.attention(pid) : Promise.resolve(null)), [pid, loc.pathname]);
   const experimental = useAsync(() => api.experimental(), [pid, loc.pathname]);
   const expState: ExpState = experimental.data ?? (experimental.error ? 'failed' : 'loading');
+  // This device's copy of "Write ideas without a connection", for when the planner cannot be asked.
+  useEffect(() => syncDeviceSwitch(experimental.data ? experimental.data.offline_notes === true : null), [experimental.data]);
   // The number in the Chat menu item: questions waiting plus new messages. Only read while Chat is on.
   const chatOn = experimental.data?.chat === true;
   const chat = useAsync(() => (pid && chatOn ? api.chat(pid) : Promise.resolve(null)), [pid, chatOn, loc.pathname]);
