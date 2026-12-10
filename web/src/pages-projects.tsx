@@ -4,7 +4,7 @@ import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { AttentionItem } from './api.ts';
-import { Button, Card, Empty, FeatureBar, LinkButton, LoadState, PageHeader, fmtDate, fmtDay, useAsync, useUnsaved } from './ui.tsx';
+import { Button, Card, Empty, FeatureBar, LinkButton, LoadState, PageHeader, fmtDate, fmtDay, useAsync, useOnce, useUnsaved } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { StatusControl } from './status.tsx';
@@ -62,11 +62,14 @@ export function NewProject() {
   const [err, setErr] = useState('');
   const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const form = useUnsaved(Object.values(data).some((v) => v.trim()));
+  const [busy, once] = useOnce();
   const s = STEPS[step];
+  const last = step === STEPS.length - 1;
   const field = (k: string) => KINDS.project.fields.find((f) => f.key === k)!;
-  async function finish() {
+  const finish = () => once(async () => {
+    setErr('');
     try { const p = await api.create({ kind: 'project', data }); form.dirty = false; nav(`/p/${p.id}/definition`); } catch (x) { setErr((x as Error).message); }
-  }
+  });
   function next() {
     if (step === 0 && !data.name?.trim()) { setErr('Give it a short name first. You can change it later.'); box.current?.focus(); return; }
     setErr(''); setStep(step + 1);
@@ -75,19 +78,23 @@ export function NewProject() {
     <div className="mx-auto max-w-2xl">
       <PageHeader title="New project" help="Answer what you can. Every question except the name can be skipped, and you can finish any time. Nothing is approved until you approve it." />
       <Card>
-        <div className="mb-1 text-xs text-muted">Question {step + 1} of {STEPS.length}</div>
-        <label htmlFor="q" className="text-lg font-semibold">{s.q}</label>
-        <p className="mb-3 text-muted">{s.help}</p>
-        {field(s.keys[0]).type === 'text'
-          ? <input id="q" ref={box} autoFocus value={data[s.keys[0]] ?? ''} onChange={(e) => { setErr(''); setData({ ...data, [s.keys[0]]: e.target.value }); }} />
-          : <textarea id="q" autoFocus value={data[s.keys[0]] ?? ''} onChange={(e) => setData({ ...data, [s.keys[0]]: e.target.value })} />}
-        {err && <div role="alert" className="mt-3 text-bad">{err}</div>}
-        <div className="mt-5 flex flex-wrap gap-2">
-          {step > 0 && <Button onClick={() => { setErr(''); setStep(step - 1); }}>Back</Button>}
-          {step < STEPS.length - 1 && <Button variant="primary" onClick={next} aria-disabled={step === 0 && !data.name?.trim()} className={step === 0 && !data.name?.trim() ? 'opacity-50' : undefined}>{step === 0 || (data[s.keys[0]] ?? '').trim() ? 'Next' : 'Skip for now'}</Button>}
-          {step === STEPS.length - 1 && <Button variant="primary" onClick={finish} disabled={!data.name?.trim()}>Finish and review</Button>}
-          {step > 0 && step < STEPS.length - 1 && <Button variant="ghost" onClick={finish} disabled={!data.name?.trim()}>Save and finish later</Button>}
-        </div>
+        {/* Enter in a one-line box does what the main button does. That works because no button here submits the form
+            and no step has a second one-line box; in a bigger box Enter still starts a new line. */}
+        <form onSubmit={(e) => { e.preventDefault(); if (last) finish(); else next(); }}>
+          <div className="mb-1 text-xs text-muted">Question {step + 1} of {STEPS.length}</div>
+          <label htmlFor="q" className="text-lg font-semibold">{s.q}</label>
+          <p className="mb-3 text-muted">{s.help}</p>
+          {field(s.keys[0]).type === 'text'
+            ? <input id="q" ref={box} autoFocus value={data[s.keys[0]] ?? ''} onChange={(e) => { setErr(''); setData({ ...data, [s.keys[0]]: e.target.value }); }} />
+            : <textarea id="q" autoFocus value={data[s.keys[0]] ?? ''} onChange={(e) => setData({ ...data, [s.keys[0]]: e.target.value })} />}
+          {err && <div role="alert" className="mt-3 text-bad">{err}</div>}
+          <div className="mt-5 flex flex-wrap gap-2">
+            {step > 0 && <Button type="button" disabled={busy} onClick={() => { setErr(''); setStep(step - 1); }}>Back</Button>}
+            {!last && <Button type="button" variant="primary" onClick={next} disabled={busy} aria-disabled={step === 0 && !data.name?.trim()} className={step === 0 && !data.name?.trim() ? 'opacity-50' : undefined}>{step === 0 || (data[s.keys[0]] ?? '').trim() ? 'Next' : 'Skip for now'}</Button>}
+            {last && <Button type="button" variant="primary" onClick={finish} disabled={busy || !data.name?.trim()}>Finish and review</Button>}
+            {step > 0 && !last && <Button type="button" variant="ghost" onClick={finish} disabled={busy || !data.name?.trim()}>Save and finish later</Button>}
+          </div>
+        </form>
       </Card>
     </div>
   );

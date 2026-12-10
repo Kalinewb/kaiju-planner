@@ -17,6 +17,21 @@ export const cx = (...a: (string | false | undefined | null)[]) => a.filter(Bool
 /** The look of one option in a segmented control (a switch on a bg-sunken track): the chosen one is accent-coloured in light and dark. */
 export const segmentClass = (selected: boolean) => selected ? 'bg-accent font-medium text-accent-fg' : 'text-muted hover:text-fg';
 
+/**
+ * Runs one save at a time, so a second press never makes a second record. A press while one is running does nothing,
+ * even before the buttons have been redrawn as disabled; `busy` is for disabling them.
+ */
+export function useOnce(): [boolean, (job: () => Promise<void>) => Promise<void>] {
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const run = useCallback(async (job: () => Promise<void>) => {
+    if (running.current) return;
+    running.current = true; setBusy(true);
+    try { await job(); } finally { running.current = false; setBusy(false); }
+  }, []);
+  return [busy, run];
+}
+
 type Variant = 'default' | 'primary' | 'danger' | 'ghost';
 
 /** How a button looks. Shared by Button and LinkButton, so the two cannot drift apart. */
