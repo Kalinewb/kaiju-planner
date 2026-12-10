@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { openDataOrStop, details } from './db.ts';
-import { listenProblem, UNEXPECTED } from './start-errors.ts';
+import { listenProblem, portFrom, UNEXPECTED } from './start-errors.ts';
 import { Store } from './store.ts';
 import { Auth, DEFAULT_SESSION_DAYS, sessionDaysNotice } from './auth.ts';
 import { createApp } from './app.ts';
@@ -46,9 +46,9 @@ const sessionNotice = sessionDaysNotice(process.env.KAIJU_SESSION_DAYS);
 if (sessionNotice) console.warn(sessionNotice);
 const app = createApp({ store, auth, trustedProxies: (process.env.KAIJU_TRUSTED_PROXIES ?? '').split(',').map((x) => x.trim().replace(/^::ffff:/, '')).filter(Boolean), webDir: join(root, 'dist', 'web'), filesDir, safetyCopy, version, commit: runningCommit() });
 
-const port = Number(process.env.PORT ?? 3210);
+const port = portFrom(process.env.PORT);
 const host = process.env.HOST ?? '0.0.0.0';
-if (!Number.isInteger(port) || port < 0 || port > 65535) stop(listenProblem('ERR_SOCKET_BAD_PORT', host, port), new Error(`PORT is "${process.env.PORT}"`));
+if (port === null) stop(listenProblem('ERR_SOCKET_BAD_PORT', host, NaN), new Error(`PORT is "${process.env.PORT}"`));
 const cannotListen = (e: NodeJS.ErrnoException) => stop(listenProblem(e.code, host, port), e);
 const server = serve({ fetch: app.fetch, port, hostname: host }, () => {
   server.off('error', cannotListen);

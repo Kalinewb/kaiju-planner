@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listenProblem, UNEXPECTED } from '../server/start-errors.ts';
+import { portFrom } from '../server/start-errors.ts';
 
 const index = fileURLToPath(new URL('../server/index.ts', import.meta.url));
 
@@ -75,4 +76,21 @@ test('an unknown listening error keeps a plain sentence', () => {
 test('a normal start still says it is listening', async (t) => {
   const result = await start({ KAIJU_DATA: join(folder(t), 'data') });
   assert.match(result.stdout, /^Kaiju Planner listening on http:\/\/127\.0\.0\.1:0$/m, result.stderr);
+});
+
+test('an empty PORT means not set, and so does a blank one', () => {
+  for (const value of [undefined, '', '   ']) assert.equal(portFrom(value), 3210, JSON.stringify(value));
+});
+
+test('PORT takes a whole number from 0 to 65535 and refuses anything else', () => {
+  assert.equal(portFrom('4000'), 4000);
+  assert.equal(portFrom('0'), 0);
+  for (const value of ['abc', '70000', '-1', '1.5']) assert.equal(portFrom(value), null, value);
+});
+
+test('an empty PORT starts the server on 3210, not on a random port', async (t) => {
+  const result = await start({ KAIJU_DATA: join(folder(t), 'data'), PORT: '' });
+  // 3210 may be taken on this computer, by a running Kaiju for one; then the refusal names it.
+  if (result.stdout.includes('listening on')) assert.match(result.stdout, /^Kaiju Planner listening on http:\/\/127\.0\.0\.1:3210$/m);
+  else assert.match(result.stderr, /port 3210 is already in use/);
 });

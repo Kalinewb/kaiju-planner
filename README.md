@@ -673,7 +673,7 @@ For live reloading run `npm run dev:server` and `npm run dev:web` (port 5173) in
 
 The first screen has a size budget: the script a visitor downloads before the login or Overview shows may be at most 149,000 bytes gzipped, and `test/first-screen-size.test.ts` checks it on a fresh build. A new page that the first screen does not need should load on its own with `lazyPage` (`web/src/lazy-page.tsx`), as the pages in `web/src/App.tsx` do. If a page cannot be fetched (offline, or an old file after an update), the app shows its "This page stopped working" screen with a Reload button.
 
-Data lives in `./data/kaiju.db` (override with `KAIJU_DATA`). Settings: `PORT`, `HOST`, `KAIJU_TRUSTED_PROXIES`, `KAIJU_SESSION_DAYS` (how many days a login lasts before you log in again: whole days, 14 if unset or invalid, at most 400; Kaiju says at start when it uses 14 or 400 instead).
+Data lives in `./data/kaiju.db` (override with `KAIJU_DATA`). Settings: `PORT` (3210 if unset or empty), `HOST`, `KAIJU_TRUSTED_PROXIES`, `KAIJU_SESSION_DAYS` (how many days a login lasts before you log in again: whole days, 14 if unset or invalid, at most 400; Kaiju says at start when it uses 14 or 400 instead).
 
 ## How it is built
 

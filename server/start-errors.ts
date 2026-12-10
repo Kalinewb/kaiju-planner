@@ -1,6 +1,13 @@
 /** For an error nobody foresaw while starting; the details line follows it. */
 export const UNEXPECTED = 'Kaiju did not start because something unexpected went wrong. Start Kaiju again; if it happens again, give the line below to whoever helps you.';
 
+/** The port to listen on from PORT: 3210 when it is unset or blank, null when it is not a port number. */
+export function portFrom(value: string | undefined): number | null {
+  if (!value?.trim()) return 3210;
+  const port = Number(value);
+  return Number.isInteger(port) && port >= 0 && port <= 65535 ? port : null;
+}
+
 /** Why the server cannot listen, and what to do next. */
 export function listenProblem(code: string | undefined, host: string, port: number): string {
   if (code === 'EADDRINUSE')
