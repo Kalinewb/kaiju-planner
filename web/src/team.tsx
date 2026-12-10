@@ -7,8 +7,9 @@ import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { MESSAGES_PER_PAGE, newestFirst, staleSentence, taskGroups, teamRoles, timeAgo, timeOf, topLine } from '../../shared/teamSummary.ts';
 import { dayTime, money, paceLine, percent, runway, trendWords, usageStale } from '../../shared/usageSummary.ts';
-import type { LoopUsage, UsageAgent, UsageWindow } from '../../shared/loopUsage.ts';
+import type { LoopUsage, UsageAgent, UsageDaily, UsageWindow } from '../../shared/loopUsage.ts';
 import type { TeamReport } from '../../shared/teamReport.ts';
+import { dailyCards } from '../../shared/dailySpend.ts';
 import { liveCards } from '../../shared/teamActivity.ts';
 import type { LiveCard, TeamActivity } from '../../shared/teamActivity.ts';
 import { api, ApiError, req } from './api.ts';
@@ -239,16 +240,49 @@ function PlanBar({ title, limit, w, now }: { title: string; limit: string; w?: U
   );
 }
 
-function HourlyChart({ hours }: { hours: number[] }) {
-  const top = Math.max(0, ...hours);
+/** One bar per value, as tall as its share of the highest. `label` says the same in words for screen readers. */
+function Bars({ values, label, caption }: { values: number[]; label: string; caption: ReactNode }) {
+  const top = Math.max(0, ...values);
   return (
     <figure>
-      <div role="img" aria-label={`Estimated spend in each hour. Highest ${money(top)}, newest ${money(hours[hours.length - 1])}.`}
-        className={cx('flex h-24 items-end border-b border-line', hours.length <= 48 && 'gap-px')}>
-        {hours.map((usd, i) => <span key={i} className="min-w-0 flex-1 bg-accent" style={{ height: `${top > 0 ? Math.max(0, usd / top) * 100 : 0}%` }} />)}
+      <div role="img" aria-label={label} className={cx('flex h-24 items-end border-b border-line', values.length <= 48 && 'gap-px')}>
+        {values.map((v, i) => <span key={i} className="min-w-0 flex-1 bg-accent" style={{ height: `${top > 0 ? Math.max(0, v / top) * 100 : 0}%` }} />)}
       </div>
-      <figcaption className="mt-1 text-sm text-muted">{`Spend in each hour, oldest on the left. Highest hour: ${money(top)}.`}</figcaption>
+      <figcaption className="mt-1 text-sm text-muted">{caption}</figcaption>
     </figure>
+  );
+}
+
+function HourlyChart({ hours }: { hours: number[] }) {
+  const top = Math.max(0, ...hours);
+  return <Bars values={hours} label={`Estimated spend in each hour. Highest ${money(top)}, newest ${money(hours[hours.length - 1])}.`}
+    caption={`Spend in each hour, oldest on the left. Highest hour: ${money(top)}.`} />;
+}
+
+/** What each helper spent on each day ("AI team spend by day"), one card per helper. */
+function DayByDay({ daily, weekPctPerUsd, roles }: { daily: UsageDaily; weekPctPerUsd: number | null; roles: TeamReport['roles'] }) {
+  const { cards, quiet } = dailyCards(daily, weekPctPerUsd, roles);
+  const period = daily.days.length === 1 ? 'day' : `${daily.days.length} days`;
+  return (
+    <div className="space-y-2">
+      <h3 className="font-semibold">{`Day by day (last ${period})`}</h3>
+      {cards.length > 0 && (
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">{cards.map((c) => (
+          <li key={c.title} className="min-w-0 space-y-2 rounded-lg border border-line p-3">
+            <h4 className="font-semibold"><Said text={c.title} /></h4>
+            <p>{c.total}</p>
+            {/* Initials fit under a week of bars; a longer run of days has no room for them. */}
+            <Bars values={c.bars} label={`${c.total}. ${c.busiest}.`} caption={c.days.length > 7 ? 'Oldest day on the left, today on the right.' : (
+              <span aria-hidden="true" className="flex gap-px text-xs">{c.days.map((d, i) => <span key={i} className="min-w-0 flex-1 text-center">{d.initial}</span>)}</span>)} />
+            <p className="text-sm">{c.busiest}</p>
+            <details>
+              <summary className="min-h-11 cursor-pointer select-none py-3 text-accent">See each day</summary>
+              <ul className="divide-y divide-line text-sm">{c.days.map((d, i) => (
+                <li key={i} className="flex justify-between gap-3 py-1"><span>{d.label}</span><span className="text-right">{`${d.amount}, ${d.runs}`}</span></li>))}</ul>
+            </details>
+          </li>))}</ul>)}
+      {(quiet || cards.length === 0) && <p className="text-muted [overflow-wrap:anywhere]">{quiet ?? `No spend in the last ${period}.`}</p>}
+    </div>
   );
 }
 
@@ -282,7 +316,9 @@ function Agents({ agents }: { agents: UsageAgent[] }) {
   );
 }
 
-function UsageFigures({ received_at, usage, now }: { received_at: string; usage: LoopUsage; now: number }) {
+type DaySettings = { spendOn?: boolean; roles?: TeamReport['roles'] };
+
+function UsageFigures({ received_at, usage, now, spendOn, roles = [] }: DaySettings & { received_at: string; usage: LoopUsage; now: number }) {
   const stale = usageStale(received_at, now);
   const period = usage.hours === null ? 'this period' : `the last ${usage.hours} hours`;
   const before = usage.prev_total_usd === null ? '' : ` The period before: ${money(usage.prev_total_usd)}.`;
@@ -323,19 +359,24 @@ function UsageFigures({ received_at, usage, now }: { received_at: string; usage:
             <p className="text-sm text-muted">Trend compares the average cost of a run with the period before.</p>
           </>)}
       </div>
+      {usage.daily ? <DayByDay daily={usage.daily} weekPctPerUsd={usage.plan.week_pct_per_usd} roles={roles} /> : spendOn && (
+        <div className="space-y-2">
+          <h3 className="font-semibold">Day by day (last 7 days)</h3>
+          <Nothing>No day-by-day figures yet. When your build loop sends them, they appear here.</Nothing>
+        </div>)}
     </div>
   );
 }
 
 /** Loaded on its own, so the rest of the page works whatever happens here. Nothing is shown while the page is off. */
-export function Usage({ view, error, onRetry, now }: { view: UsageView | null; error: string | null; onRetry: () => void; now: number }) {
+export function Usage({ view, error, onRetry, now, spendOn, roles }: DaySettings & { view: UsageView | null; error: string | null; onRetry: () => void; now: number }) {
   if (view?.state === 'off') return null;
   return (
     <Section title="Usage">
       {/* Figures already on screen stay there when asking again fails. */}
       {(error || !view) && <div className="mb-3"><LoadState error={error} onRetry={onRetry} /></div>}
       {view?.state === 'nothing_yet' && <Nothing>No usage figures yet. When your build loop sends them, they appear here.</Nothing>}
-      {view?.state === 'usage' && <UsageFigures received_at={view.received_at} usage={view.usage} now={now} />}
+      {view?.state === 'usage' && <UsageFigures received_at={view.received_at} usage={view.usage} now={now} spendOn={spendOn} roles={roles} />}
     </Section>
   );
 }
@@ -386,11 +427,13 @@ function ProjectTeam({ pid }: { pid: string }) {
   const view = useRepeated(() => loadTeam(() => api.team(pid)));
   const spend = useRepeated(() => loadUsage(() => api.loopUsage(pid)));
   const live = useRepeated(() => loadLive(() => req<LiveView>('GET', `/projects/${pid}/team-activity`)));
+  // Tells "AI team spend by day" apart from "switched on, but nothing sent yet". If it cannot be read, neither is said.
+  const settings = useRepeated(() => api.experimental());
   const [now, setNow] = useState(() => Date.now());
   const { data, error, reload } = view;
   // Coming back to the page asks for the newest update.
   useEffect(() => {
-    const back = () => { if (document.visibilityState === 'visible') { setNow(Date.now()); reload(); spend.reload(); live.reload(); } };
+    const back = () => { if (document.visibilityState === 'visible') { setNow(Date.now()); reload(); spend.reload(); live.reload(); settings.reload(); } };
     document.addEventListener('visibilitychange', back); return () => document.removeEventListener('visibilitychange', back);
     // reload only sets state, so the first one keeps working
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -418,7 +461,8 @@ function ProjectTeam({ pid }: { pid: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watching, spent, spend.error]);
   // Under the report's questions when there is a report, and on its own otherwise.
-  const usage = data?.state === 'off' ? null : <Usage view={spend.data} error={spend.error} onRetry={spend.reload} now={now} />;
+  const usage = data?.state === 'off' ? null : <Usage view={spend.data} error={spend.error} onRetry={spend.reload} now={now}
+    spendOn={settings.data?.team_spend} roles={data?.state === 'report' ? data.report.roles : undefined} />;
   return (
     <>
       <PageHeader title="AI team" help="What your AI build loop last reported. Nothing on this page changes anything." />

@@ -222,6 +222,16 @@ export function FourPlacesSwitch({ on, busy, onChange }: { on: boolean; busy: bo
   );
 }
 
+export function TeamSpendSwitch({ on, teamPage, busy, onChange }: { on: boolean; teamPage: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className={`flex min-h-11 items-start gap-3 py-2.5 ${teamPage ? 'cursor-pointer' : ''}`}>
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer disabled:cursor-default" checked={teamPage && on} disabled={busy || !teamPage} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>AI team spend by day:</strong> shows what each AI helper spent on each of the last 7 days, on the AI team page. Needs the AI team page turned on too.
+        {!teamPage && <span className="block text-sm text-muted">Turn on the AI team page first.</span>}</span>
+    </label>
+  );
+}
+
 export function ChatReceiptsSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
@@ -234,7 +244,7 @@ export function ChatReceiptsSwitch({ on, busy, onChange }: { on: boolean; busy: 
 function ExperimentalSettings() {
   const st = useAsync(() => api.experimental(), []);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
-  async function save(change: { team_page: boolean } | { chat: boolean } | { read_first: boolean } | { four_places: boolean } | { chat_receipts: boolean } | { team_live: boolean }, name: string) {
+  async function save(change: { team_page: boolean } | { chat: boolean } | { read_first: boolean } | { four_places: boolean } | { chat_receipts: boolean } | { team_live: boolean } | { team_spend: boolean }, name: string) {
     const on = Object.values(change)[0];
     setBusy(true); setErr(''); setMsg('');
     try { await api.setExperimental(change); setMsg(`${name} switched ${on ? 'on' : 'off'}.`); }
@@ -244,7 +254,7 @@ function ExperimentalSettings() {
   return (
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Experimental</h2>
       <p className="mb-3 text-sm text-muted">Features that are still being tried out. They are off until you switch them on.</p>
-      {st.data && !st.error ? <div className="space-y-2"><TeamPageSwitch on={st.data.team_page} busy={busy} onChange={(team_page) => save({ team_page }, 'AI team page')} /><TeamLiveSwitch on={st.data.team_live} teamPage={st.data.team_page} busy={busy} onChange={(team_live) => save({ team_live }, 'AI team right now')} /><ChatSwitch on={st.data.chat} busy={busy} onChange={(chat) => save({ chat }, 'Chat')} /><ChatReceiptsSwitch on={st.data.chat_receipts} busy={busy} onChange={(chat_receipts) => save({ chat_receipts }, 'Read and done marks')} /><ReadFirstSwitch on={st.data.read_first} busy={busy} onChange={(read_first) => save({ read_first }, 'Read first')} /><FourPlacesSwitch on={st.data.four_places} busy={busy} onChange={(four_places) => save({ four_places }, 'Four places')} /></div> : <LoadState error={st.error} onRetry={st.reload} />}
+      {st.data && !st.error ? <div className="space-y-2"><TeamPageSwitch on={st.data.team_page} busy={busy} onChange={(team_page) => save({ team_page }, 'AI team page')} /><TeamLiveSwitch on={st.data.team_live} teamPage={st.data.team_page} busy={busy} onChange={(team_live) => save({ team_live }, 'AI team right now')} /><ChatSwitch on={st.data.chat} busy={busy} onChange={(chat) => save({ chat }, 'Chat')} /><ChatReceiptsSwitch on={st.data.chat_receipts} busy={busy} onChange={(chat_receipts) => save({ chat_receipts }, 'Read and done marks')} /><ReadFirstSwitch on={st.data.read_first} busy={busy} onChange={(read_first) => save({ read_first }, 'Read first')} /><FourPlacesSwitch on={st.data.four_places} busy={busy} onChange={(four_places) => save({ four_places }, 'Four places')} /><TeamSpendSwitch on={st.data.team_spend} teamPage={st.data.team_page} busy={busy} onChange={(team_spend) => save({ team_spend }, 'AI team spend by day')} /></div> : <LoadState error={st.error} onRetry={st.reload} />}
       {err && <div role="alert" className="mt-2 break-words text-bad">{err}</div>}{msg && <div role="status" className="mt-2 text-ok">{msg}</div>}
     </Card>
   );
