@@ -376,6 +376,7 @@ export function createApp(o: AppOptions) {
       // Like making one: a brief says whether questions are still open, so these tokens may not change any part of it.
       if (store.get(c.req.param('id')).kind === 'brief') throw new HttpError(403, `Briefs are made and approved in the app (or with an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
       store.assertAiMayEdit(c.req.param('id'), Object.keys(data));
+      store.assertAiMayFlag(c.req.param('id'), b.flags);
       const prov = aiChanged(store.get(c.req.param('id')).data, data);
       return c.json(withIgnored(store.update(c.req.param('id'), { data, flags: b.flags, prov, actor: 'Claude Code', ifUpdatedAt: b.if_updated_at, countContents: true }), b.data));
     }

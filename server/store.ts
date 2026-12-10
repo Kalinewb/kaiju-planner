@@ -391,6 +391,19 @@ export class Store {
     if (blocked.length) throw new HttpError(409, `These fields contain text you wrote, so Claude cannot overwrite them: ${blocked.map((k) => KINDS[e.kind].fields.find((f) => f.key === k)?.label ?? k).join(', ')}.`, { protectedFields: blocked });
   }
 
+  /**
+   * A "Needs clarification" or "Not decided" mark is the owner's own note, so drafts and manager tokens may add a mark
+   * to an unmarked field but may not clear or change one that is there. Refused before anything is written.
+   */
+  assertAiMayFlag(id: string, flags: unknown) {
+    if (flags === undefined || flags === null || typeof flags !== 'object') return;
+    const e = this.get(id);
+    const blocked = Object.entries(flags).filter(([k, v]) => Object.hasOwn(e.flags, k) && (v || null) !== e.flags[k]).map(([k]) => k);
+    if (!blocked.length) return;
+    const names = blocked.map((k) => `${KINDS[e.kind].fields.find((f) => f.key === k)?.label ?? k} (${e.flags[k] === 'clarify' ? 'Needs clarification' : 'Not decided'})`).join(', ');
+    throw new HttpError(409, `Nothing was changed. These fields carry your "Needs clarification" or "Not decided" mark, and only you (or an "admin" or "full" token) can clear or change it, in the app: ${names}.`, { protectedFlags: blocked });
+  }
+
   private checkStatusAllowed(kind: string, status: string, hasApproval: boolean) {
     const def = KINDS[kind];
     if (!def.statuses) return;
