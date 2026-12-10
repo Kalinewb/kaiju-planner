@@ -169,7 +169,7 @@ export function FeatureDetail() {
     <Card><h2 className="mb-2 font-semibold">Tasks</h2>
       {!e.approved ? <p className="text-sm text-muted">Tasks can be added after you approve this feature.</p> : (
         <>
-          {tasksState ?? <ul className="mb-3 space-y-1">{myTasks.map((t) => <li key={t.id} className="flex items-center justify-between gap-2"><span>{t.title}</span><StatusBadge status={t.status} /></li>)}{!myTasks.length && <li className="text-sm text-muted">No tasks yet.</li>}</ul>}
+          {tasksState ?? <ul className="mb-3 space-y-1">{myTasks.map((t) => <li key={t.id} className="flex items-center justify-between gap-2"><span className="min-w-0 wrap-anywhere">{t.title}</span><StatusBadge status={t.status} /></li>)}{!myTasks.length && <li className="text-sm text-muted">No tasks yet.</li>}</ul>}
           <form className="flex gap-2" onSubmit={async (ev) => { ev.preventDefault(); if (!newTask.trim()) return; try { await api.create({ kind: 'task', project_id: project.id, data: { name: newTask, feature_id: e.id, part_id: e.data.part_id ?? '' } }); setNewTask(''); tasks.reload(); } catch (x) { setErr((x as Error).message); } }}>
             <input aria-label="New task name" placeholder="New task…" value={newTask} onChange={(ev) => setNewTask(ev.target.value)} /><Button>Add</Button>
           </form>
