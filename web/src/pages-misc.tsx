@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { KINDS, DOC_SECTIONS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
@@ -18,6 +18,8 @@ import { importChosenFile, importFailed } from './import-message.ts';
 import { ExportButtons } from './export-buttons.tsx';
 import { IMPORT_MAX_MB } from '../../shared/importLimit.ts';
 import { matchesSearch } from '../../shared/search.ts';
+import { applyChoice, subscribeTheme, themeChoice } from './theme.ts';
+import type { ThemeChoice } from './theme.ts';
 
 const HELP: Record<string, string> = {
   decision: 'Write down important choices so you can find out later what was decided and why. Nothing is marked decided until you approve it.',
@@ -269,6 +271,40 @@ export function QuickAnswersSwitch({ on, chat, busy, onChange }: { on: boolean; 
   );
 }
 
+export function LightOrDarkSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>Light or dark in Settings:</strong> lets each phone or computer choose Same as this device, Always light or Always dark. The choice stays on that device.</span>
+    </label>
+  );
+}
+
+const THEME_CHOICES: [ThemeChoice, string][] = [['auto', 'Same as this device'], ['light', 'Always light'], ['dark', 'Always dark']];
+
+function ThemeChoices() {
+  const choice = useSyncExternalStore(subscribeTheme, themeChoice, themeChoice);
+  return (
+    <Card className="lg:col-span-2">
+      <fieldset>
+        <legend className="mb-1 font-semibold">Light or dark</legend>
+        {THEME_CHOICES.map(([value, label]) => (
+          <label key={value} className="flex min-h-11 cursor-pointer items-center gap-3">
+            <input type="radio" name="theme-choice" value={value} className="!h-5 !w-5 shrink-0 cursor-pointer" checked={choice === value} onChange={() => applyChoice(value)} />
+            <span>{label}</span>
+          </label>
+        ))}
+      </fieldset>
+      <p className="mt-1 text-sm text-muted">Saved on this phone or computer only. Your other devices keep their own choice.</p>
+    </Card>
+  );
+}
+
+/** Shown only once the settings are read and 'Light or dark in Settings' is on. */
+export function ThemeChoiceCard({ settings }: { settings: { data: Experimental | null; error: string | null } }) {
+  return !settings.error && settings.data?.theme_choice === true ? <ThemeChoices /> : null;
+}
+
 function ExperimentalSettings() {
   const st = useAsync(() => api.experimental(), []);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
@@ -288,6 +324,7 @@ function ExperimentalSettings() {
       {st.data && !st.error && <div className="mt-2"><KeepMineSwitch on={st.data.keep_mine} busy={busy} onChange={(keep_mine) => saveSwitch({ keep_mine }, 'Keep as mine')} /></div>}
       {st.data && !st.error && <OneProjectListSwitch on={st.data.one_project_list} busy={busy} onChange={(one_project_list) => saveSwitch({ one_project_list }, 'One project list')} />}
       {st.data && !st.error && <QuickAnswersSwitch on={st.data.quick_answers} chat={st.data.chat} busy={busy} onChange={(quick_answers) => saveSwitch({ quick_answers }, 'Ask Claude Code from a question')} />}
+      {st.data && !st.error && <LightOrDarkSwitch on={st.data.theme_choice} busy={busy} onChange={(theme_choice) => save({ theme_choice }, 'Light or dark in Settings')} />}
     </Card>
   );
 }
@@ -296,6 +333,7 @@ export function SettingsPage() {
   const [cur, setCur] = useState(''); const [next, setNext] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const [imp, setImp] = useState(''); const [importing, setImporting] = useState(false); const importLock = useRef(false); const file = useRef<HTMLInputElement>(null);
   const status = useAsync(() => api.authStatus(), []);
+  const experimental = useAsync(() => api.experimental(), []);
   return (
     <>
       <PageHeader title="Settings" />
@@ -325,6 +363,7 @@ export function SettingsPage() {
         <InstallCard />
         <AiSettings />
         <TokenSettings />
+        <ThemeChoiceCard settings={experimental} />
         <ExperimentalSettings />
       </div>
     </>

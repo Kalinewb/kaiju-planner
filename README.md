@@ -106,7 +106,7 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Wind
 
 ## What is in this version
 
-Projects and guided project definition · **Structure: a tree of components** (for example project → module → screen / service, your own types, any depth) · Features with guided creation and future-feature planning · Tasks (Kanban) · Roadmap phases · Dependencies and impact check · Decisions · Documentation · Technical debt · Change history · Claude Code briefs (preview, edit, approve, copy, export) · Export/import · Light and dark theme, with status labels and the selected menu item readable in both.
+Projects and guided project definition · **Structure: a tree of components** (for example project → module → screen / service, your own types, any depth) · Features with guided creation and future-feature planning · Tasks (Kanban) · Roadmap phases · Dependencies and impact check · Decisions · Documentation · Technical debt · Change history · Claude Code briefs (preview, edit, approve, copy, export) · Export/import · Light and dark theme, or follow your device, with status labels and the selected menu item readable in both.
 
 **Optional Claude assistant** (off by default, see below). Everything else works without AI.
 
@@ -332,7 +332,7 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again.
 
 ### Four places
 
@@ -353,6 +353,10 @@ Switch on **One project list** in **Settings → Experimental** and your project
 
 - **My Projects** leaves the menu. An old link or bookmark to it opens the Overview.
 - Once you have 5 or more projects, a **Search projects** box appears above them. It looks at each project's name and description. The totals still count every project.
+
+### Light or dark
+
+Switch on **Light or dark in Settings** in **Settings → Experimental**. It is off until you switch it on. Settings then shows a **Light or dark** card with three choices: **Same as this device**, **Always light** and **Always dark**. A choice takes effect at once and is saved on that phone or computer only. The Light/Dark button still works as before; to follow your device again after pressing it, choose **Same as this device**. Switching the setting off hides the card, and each device keeps what it had chosen.
 
 ### Keep as mine
 
