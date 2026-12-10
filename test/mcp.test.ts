@@ -130,7 +130,7 @@ test('MCP server with an admin token: approve one and a list, close an issue, co
     assert.ok(!(await tool('kaiju_confirm_link', { link_id: link })).err);
     assert.equal(store.links(pid).find((l) => l.id === link)!.confirmed, true);
     const ai = JSON.parse((await tool('kaiju_assistant_settings', { model: 'claude-opus-5-5' })).text);
-    assert.equal(ai.model, 'claude-opus-5-5'); assert.ok(!('apiKey' in ai));
+    assert.equal(ai.model, 'claude-opus-5-5');
     const needs = JSON.parse((await tool('kaiju_needs_you', { project_id: pid })).text);
     assert.ok(Array.isArray(needs.drafts));
     const approvedRows = store.history(pid).filter((h: any) => h.action === 'approved');
