@@ -9,7 +9,9 @@ import { MESSAGES_PER_PAGE, newestFirst, staleSentence, taskGroups, teamRoles, t
 import { dayTime, money, paceLine, percent, runway, trendWords, usageStale } from '../../shared/usageSummary.ts';
 import type { LoopUsage, UsageAgent, UsageWindow } from '../../shared/loopUsage.ts';
 import type { TeamReport } from '../../shared/teamReport.ts';
-import { api, ApiError } from './api.ts';
+import { liveCards } from '../../shared/teamActivity.ts';
+import type { LiveCard, TeamActivity } from '../../shared/teamActivity.ts';
+import { api, ApiError, req } from './api.ts';
 import { Button, Empty, LoadState, PageHeader, cx, fmtDate, useAsync } from './ui.tsx';
 import { useProject } from './App.tsx';
 
@@ -30,6 +32,17 @@ export async function loadUsage(get: () => Promise<{ received_at: string; usage:
   try { return { state: 'usage', ...await get() }; } catch (e) {
     const code = e instanceof ApiError ? e.body?.code : undefined;
     if (code === 'off' || code === 'nothing_yet') return { state: code };
+    throw e;
+  }
+}
+
+export type LiveView = { received_at: string; activity: TeamActivity };
+
+/** Null while "AI team right now" is off or nothing has been sent, so the cards keep the report's words. */
+export async function loadActivity(get: () => Promise<LiveView>): Promise<LiveView | null> {
+  try { return await get(); } catch (e) {
+    const code = e instanceof ApiError ? e.body?.code : undefined;
+    if (code === 'off' || code === 'nothing_yet') return null;
     throw e;
   }
 }
@@ -81,17 +94,26 @@ function Questions({ items, now }: { items: TeamReport['needs_you']; now: number
   );
 }
 
-function Team({ roles, now }: { roles: TeamReport['roles']; now: number }) {
+/** `live` holds the cards with what each helper is doing now. Without it the cards show the report alone. */
+export function Team({ roles, now, live, reportAt = '' }: { roles: TeamReport['roles']; now: number; live?: ReturnType<typeof liveCards>; reportAt?: string }) {
+  const cards: (Partial<LiveCard> & Pick<LiveCard, 'title' | 'job' | 'model' | 'doing' | 'last' | 'last_at'>)[] =
+    live?.cards ?? teamRoles(roles).map((r) => ({ title: r.title, job: r.job, model: r.model, doing: r.now, last: r.last_result, last_at: r.last_at }));
   return (
     <Section title="Team">
-      {roles.length === 0 ? <Nothing>No helpers in the last update.</Nothing> : (
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{teamRoles(roles).map((r, i) => (
+      {live?.sentence && <p role="status" className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-warn">{live.sentence}</p>}
+      {cards.length === 0 ? <Nothing>No helpers in the last update.</Nothing> : (
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{cards.map((c, i) => (
           <li key={i} className="min-w-0 space-y-2 rounded-lg border border-line p-3">
-            <div><h3 className="font-semibold"><Said text={r.title} /></h3>{r.job && <Said text={r.job} className="block text-sm text-muted" />}</div>
-            <div><div className="text-xs font-semibold text-muted">Doing now</div><Said text={r.now || 'Nothing reported'} className="block" /></div>
-            {(r.last_result || r.last_at) && <div><div className="text-xs font-semibold text-muted">Last result</div>
-              {r.last_result && <Said text={r.last_result} className="block" />}<Time at={r.last_at} now={now} className="text-sm text-muted" /></div>}
-            {r.model && <div className="text-sm text-muted">Model: <Said text={r.model} /></div>}
+            {c.state && <div className={cx('text-sm font-semibold', c.state === 'working' ? 'text-ok' : 'text-muted')}>
+              <span aria-hidden="true">{c.state === 'working' ? '▶ ' : '○ '}</span>{c.state === 'working' ? 'Working' : 'Idle'}</div>}
+            <div><h3 className="font-semibold"><Said text={c.title} /></h3>{c.job && <Said text={c.job} className="block text-sm text-muted" />}</div>
+            <div><div className="text-xs font-semibold text-muted">Doing now</div>
+              {/* With one line per lane the time gets its own line: it belongs to the oldest of them, not the last. */}
+              <Said text={[c.doing || 'Nothing reported', c.duration && (c.doing?.includes('\n') ? `Longest ${c.duration}` : c.duration)].filter(Boolean).join(c.doing?.includes('\n') ? '\n' : ' · ')} className="block" />
+              {c.fromReport && timeAgo(reportAt, now) && <span className="block text-sm text-muted">{`From the update ${timeAgo(reportAt, now)}`}</span>}</div>
+            {(c.last || c.last_at) && <div><div className="text-xs font-semibold text-muted">Last result</div>
+              {c.last && <Said text={c.last} className="block" />}<Time at={c.last_at} now={now} className="text-sm text-muted" /></div>}
+            {c.model && <div className="text-sm text-muted">Model: <Said text={c.model} /></div>}
           </li>))}</ul>)}
     </Section>
   );
@@ -273,15 +295,20 @@ export function Usage({ view, error, onRetry, now }: { view: UsageView | null; e
   );
 }
 
-export function TeamReportView({ received_at, report, now, usage }: { received_at: string; report: TeamReport; now: number; usage?: ReactNode }) {
-  const stale = staleSentence(received_at, now);
+export function TeamReportView({ received_at, report, now, usage, activity, activityError, onActivityRetry }: {
+  received_at: string; report: TeamReport; now: number; usage?: ReactNode; activity?: LiveView | null; activityError?: string | null; onActivityRetry?: () => void;
+}) {
+  const live = activity ? liveCards(report.roles, activity.activity, activity.received_at, now) : undefined;
+  // One staleness message at a time: the newer, shorter one wins.
+  const stale = live?.sentence ? null : staleSentence(received_at, now);
   return (
     <div className="space-y-3">
       <Time at={received_at} now={now} label={topLine(received_at, report, now)} className="font-medium" />
       {stale && <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-warn">{stale}</p>}
       <Questions items={report.needs_you} now={now} />
       {usage}
-      <Team roles={report.roles} now={now} />
+      <Team roles={report.roles} now={now} live={live} reportAt={received_at} />
+      {activityError && <LoadState error={activityError} onRetry={onActivityRetry} />}
       <Tasks tasks={report.tasks} />
       <Messages feed={report.feed} now={now} />
       <Section title="Today's standup" folded>
@@ -313,11 +340,12 @@ export function TeamNothingYet() {
 function ProjectTeam({ pid }: { pid: string }) {
   const view = useAsync(() => loadTeam(() => api.team(pid)), [pid]);
   const spend = useAsync(() => loadUsage(() => api.loopUsage(pid)), [pid]);
+  const live = useAsync(() => loadActivity(() => req<LiveView>('GET', `/projects/${pid}/team-activity`)), [pid]);
   const [now, setNow] = useState(() => Date.now());
   const { data, error, reload } = view;
   // Coming back to the page asks for the newest update.
   useEffect(() => {
-    const back = () => { if (document.visibilityState === 'visible') { setNow(Date.now()); reload(); spend.reload(); } };
+    const back = () => { if (document.visibilityState === 'visible') { setNow(Date.now()); reload(); spend.reload(); live.reload(); } };
     document.addEventListener('visibilitychange', back); return () => document.removeEventListener('visibilitychange', back);
     // reload only sets state, so the first one keeps working
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -336,6 +364,14 @@ function ProjectTeam({ pid }: { pid: string }) {
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spent, spend.error]);
+  // Live activity on screen is asked for again, so that an open page does not call a busy team paused.
+  const watching = !!live.data;
+  useEffect(() => {
+    if (!watching) return;
+    const timer = setInterval(() => { setNow(Date.now()); live.reload(); }, 60_000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watching]);
   // Under the report's questions when there is a report, and on its own otherwise.
   const usage = data?.state === 'off' ? null : <Usage view={spend.data} error={spend.error} onRetry={spend.reload} now={now} />;
   return (
@@ -346,7 +382,7 @@ function ProjectTeam({ pid }: { pid: string }) {
       {data?.state === 'off' && <TeamOff />}
       {data?.state === 'nothing_yet' && <TeamNothingYet />}
       {data?.state === 'report'
-        ? <TeamReportView received_at={data.received_at} report={data.report} now={now} usage={usage} />
+        ? <TeamReportView received_at={data.received_at} report={data.report} now={now} usage={usage} activity={live.data} activityError={live.error} onActivityRetry={live.reload} />
         : <div className="mt-3">{usage}</div>}
     </>
   );
