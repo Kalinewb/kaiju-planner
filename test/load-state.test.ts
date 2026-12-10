@@ -46,3 +46,21 @@ test('load state: no screen prints its own Loading… and forgets about failures
   const bare = files.filter((f) => readFileSync(new URL(f, dir), 'utf8').includes('Loading…</p>'));
   assert.deepEqual(bare, [], 'use <LoadState error={...} onRetry={...} /> from ui.tsx instead');
 });
+
+/** Whether the code, comments aside, holds the words Loading…: as screen text, a string or part of a template. */
+function printsLoading(code: string): boolean {
+  const found = (node: ts.Node): boolean =>
+    ((ts.isStringLiteralLike(node) || ts.isJsxText(node) || ts.isTemplateLiteralToken(node)) && node.text.includes('Loading…'))
+    || !!ts.forEachChild(node, (child) => found(child) || undefined);
+  return found(ts.createSourceFile('screen.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
+}
+
+test('load state: no screen prints its own Loading… in any form', () => {
+  for (const code of ["'Loading…'}</p>", "<p>{e ? 'Failed' : 'Loading…'}</p>", '<p>Loading…</p>', '`Loading… ${name}`']) assert.ok(printsLoading(code), code);
+  assert.ok(!printsLoading('// "Loading…"\n/** Loading… */\nconst a = <p>{/* Loading… */}</p>;'));
+  const dir = new URL('../web/src/', import.meta.url);
+  const files = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith('.tsx') && f !== 'ui.tsx');
+  assert.ok(files.includes('App.tsx'));
+  const own = files.filter((f) => printsLoading(readFileSync(new URL(f, dir), 'utf8')));
+  assert.deepEqual(own, [], 'use <LoadState error={...} onRetry={...} /> from ui.tsx instead');
+});

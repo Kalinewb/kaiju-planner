@@ -9,7 +9,7 @@ import { ApproveConfirm } from './EntityEditor.tsx';
 import { StatusControl } from './status.tsx';
 import { saveMessage } from './save-feedback.ts';
 import { toast } from './toast.tsx';
-import { Button, Card, fmtDate, useAsync } from './ui.tsx';
+import { Button, Card, fmtDate, LoadState, useAsync } from './ui.tsx';
 import { TurnedDownEdits } from './turned-down.tsx';
 
 /** The first field the owner marked as unclear or not decided, in the order the form shows them. */
@@ -100,7 +100,7 @@ export function FeatureHistory({ entity, projectId, revisions }: { entity: Entit
       {h.data ? (
         mine.length ? <ul className="space-y-1 text-sm">{mine.map((i) => <li key={i.id} className="break-words">{i.summary} <span className="text-xs text-muted">· {i.actor} · {fmtDate(i.at)}</span></li>)}</ul>
           : <p className="text-sm text-muted">No changes recorded yet.</p>
-      ) : <p role="status" className="text-sm text-muted">{h.error ? 'Could not load the changes. Close History and open it again to retry.' : 'Loading…'}</p>}
+      ) : <LoadState error={h.error ? 'Could not load the changes. Check your connection, then press Try again.' : null} onRetry={h.reload} />}
     </div>
   );
 }

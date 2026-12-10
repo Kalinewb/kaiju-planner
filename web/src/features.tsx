@@ -164,6 +164,7 @@ export function FeatureDetail() {
   const tasksState = cardState('tasks', [tasks]);
   const relState = cardState('relationships', [links, all]);
   const roadmapState = cardState('roadmap', [links, phases]);
+  const issuesState = cardState('issues', [issues]);
   const myTasks = (tasks.data ?? []).filter((t) => t.data.feature_id === e.id);
   const inPhases = (links.data ?? []).filter((l) => l.type === 'phase_feature' && l.from_id === e.id).map((l) => (phases.data ?? []).find((p) => p.id === l.to_id)).filter(Boolean) as Entity[];
   async function setStatus(s: string, confirmed = false) {
@@ -220,10 +221,9 @@ export function FeatureDetail() {
           <ReadView entity={e} openIssues={openIssues.length} onChanged={() => f.reload()} />
           {tasksCard}
           <Card><h2 className="mb-2 font-semibold">Open issues</h2>
-            {issues.data ? (openIssues.length
+            {issuesState ?? (openIssues.length
               ? <ul className="space-y-1 text-sm">{openIssues.map((i) => <li key={i.id} className="flex flex-wrap items-center justify-between gap-2"><Link className="tap-link min-w-0 break-words text-accent underline" to={openUrl(i)}>{i.title || 'Untitled issue'}</Link><StatusBadge status={i.status} /></li>)}</ul>
-              : <p className="text-sm text-muted">No open issues.</p>)
-              : <p role="status" className="text-sm text-muted">{issues.error ? 'Could not load the issues. Reload the page to try again.' : 'Loading…'}</p>}
+              : <p className="text-sm text-muted">No open issues.</p>)}
           </Card>
           {hasDesign && <Link className="tap-link block text-sm text-accent underline" to={`${scope.projectBase}/n/${e.data.part_id}/design`}>Design</Link>}
           {relationshipsCard}
