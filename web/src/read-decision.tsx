@@ -54,13 +54,13 @@ export function DecisionReadView({ decision, onCard = false, cardButtons = true 
 }
 
 /** What the panel shows in place of the form. `onAnswered` runs after a saved answer, so the page can read the decision again. */
-export function DecisionRead({ mode, decision, pid, owner, saved, onAnswered }: {
-  mode: Exclude<DecisionMode, 'form'>; decision: Entity; pid: string; owner: boolean; saved?: string; onAnswered?: (a: Answer) => void;
+export function DecisionRead({ mode, decision, pid, owner, saved, quick, onAnswered }: {
+  mode: Exclude<DecisionMode, 'form'>; decision: Entity; pid: string; owner: boolean; saved?: string; quick?: boolean; onAnswered?: (a: Answer) => void;
 }) {
   const card = mode === 'waiting' ? cardFor(decision) : null;
   return (
     <div className="space-y-3">
-      {card && <QuestionCard card={card} pid={pid} showOpenLink={false} onAnswered={onAnswered} />}
+      {card && <QuestionCard card={card} pid={pid} showOpenLink={false} quick={quick} onAnswered={onAnswered} />}
       {saved && <p role="status" className="rounded-lg bg-accent-soft px-3 py-2">You chose: <strong className="[overflow-wrap:anywhere]">{saved}</strong></p>}
       <DecisionReadView decision={decision} onCard={!!card} cardButtons={card?.buttons ?? true} />
       {mode === 'settled' && owner && <Link className="tap-link block text-accent underline" to={`/p/${pid}/chat`}>Change my answer in Chat</Link>}
@@ -72,8 +72,8 @@ export function DecisionRead({ mode, decision, pid, owner, saved, onAnswered }: 
 export function startEditing(open: () => void) { unsaved.leave({ by: 'leaving edit mode' }, open); }
 
 /** The side panel of a decision when Read first is on. `editor` is today's form; Edit opens it and Done comes back. */
-export function DecisionPanel({ decision, mode, pid, editor, deleted, onClose, onAnswered }: {
-  decision: Entity; mode: Exclude<DecisionMode, 'form'>; pid: string; editor: ReactNode; deleted?: boolean; onClose: () => void; onAnswered: () => void;
+export function DecisionPanel({ decision, mode, pid, editor, deleted, quick, onClose, onAnswered }: {
+  decision: Entity; mode: Exclude<DecisionMode, 'form'>; pid: string; editor: ReactNode; deleted?: boolean; quick?: boolean; onClose: () => void; onAnswered: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState('');
@@ -86,7 +86,7 @@ export function DecisionPanel({ decision, mode, pid, editor, deleted, onClose, o
       actions={editing ? <Button variant="primary" onClick={done}>Done</Button> : <Button variant="primary" onClick={() => startEditing(() => setEditing(true))}>Edit</Button>}>
       {deleted && <DeletedElsewhere what="decision" />}
       {editing ? editor : (
-        <DecisionRead mode={mode} decision={decision} pid={pid} owner={ownerAnswered(comments.data ?? [])} saved={saved}
+        <DecisionRead mode={mode} decision={decision} pid={pid} owner={ownerAnswered(comments.data ?? [])} saved={saved} quick={quick}
           onAnswered={(a) => { if (a.choice) setSaved(a.choice); onAnswered(); }} />)}
     </Drawer>
   );

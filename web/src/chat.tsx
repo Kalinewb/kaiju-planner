@@ -116,8 +116,8 @@ export function LastRead({ at, now = Date.now() }: { at: string | null | undefin
 }
 
 /** One question in Chat: the shared answer card, with its link to the full question. `onAnswer` says whether the answer was saved. */
-export function QuestionCard({ entry, pid, busy = false, receipts = false, onAnswer }: { entry: Question; pid: string; busy?: boolean; receipts?: boolean; onAnswer: AnswerFn }) {
-  const card = <AnswerCard card={entry} pid={pid} busy={busy} onAnswer={onAnswer} showOpenLink />;
+export function QuestionCard({ entry, pid, busy = false, receipts = false, quick = false, onAsked, onAnswer }: { entry: Question; pid: string; busy?: boolean; receipts?: boolean; quick?: boolean; onAsked?: () => void; onAnswer: AnswerFn }) {
+  const card = <AnswerCard card={entry} pid={pid} busy={busy} onAnswer={onAnswer} quick={quick} onAsked={onAsked} showOpenLink />;
   // An answer is yours, so it has a mark; a question still waiting does not.
   return entry.type === 'answered' ? <div>{card}{receipts && <ReceiptLine entry={entry} />}</div> : card;
 }
@@ -232,6 +232,10 @@ export function ChatPage() {
     finally { setOlder(false); }
   }
 
+  const quick = typeof expState === 'object' && expState.chat === true && expState.quick_answers === true;
+  // The request you sent is a new message at the bottom, so go there.
+  const asked = () => { scroll.current = true; load(); };
+
   // With Four places on, the way to Needs you is always here, whether or not the conversation or the numbers could be read.
   const needsLink = typeof expState === 'object' && expState.four_places === true && <div className="mb-4"><MoreLinks pid={pid} links={PLACE_LINKS.chat} badges={{ needs: needsRow(attn).badge }} /></div>;
   if (!view) return <><PageHeader title="Chat" help={CHAT_INTRO} />{needsLink}<LoadState error={error} onRetry={load} /></>;
@@ -247,7 +251,7 @@ export function ChatPage() {
         {view.entries.length === 0 && <Card><p className="text-muted">Nothing here yet. When Claude Code has a question, it shows up here. You can also write to it below.</p></Card>}
         {view.entries.map((e, i) => e.type === 'comment'
           ? <Bubble key={`${e.at}-${i}`} entry={e} receipts={view.receipts} />
-          : <QuestionCard key={`${e.decision_id}-${e.type}-${e.at}`} entry={e} pid={pid} busy={working === e.decision_id} receipts={view.receipts} onAnswer={answer} />)}
+          : <QuestionCard key={`${e.decision_id}-${e.type}-${e.at}`} entry={e} pid={pid} busy={working === e.decision_id} receipts={view.receipts} quick={quick} onAsked={asked} onAnswer={answer} />)}
         <div ref={end} />
       </div>
       <form className="sticky bottom-0 !bottom-[var(--places-bar,0px)] mt-4 border-t border-line bg-bg pb-2 pt-3" onSubmit={(e) => { e.preventDefault(); send(); }}>

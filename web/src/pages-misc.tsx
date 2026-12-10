@@ -67,7 +67,7 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
             onSaved={(e) => { if (open === 'new') reload(); else { items.reload(); setOpen(e); } }} onDeleted={reload} />);
         const deleted = wasDeleted(opened, items.data);
         const mode = kind === 'decision' && open !== 'new' && opened ? decisionMode(exp.data?.read_first === true, exp.data?.chat === true, opened) : 'form';
-        if (mode !== 'form' && opened) return <DecisionPanel key={opened.id} decision={opened} mode={mode} pid={project.id} editor={editor} deleted={deleted} onClose={() => setOpen(null)} onAnswered={items.reload} />;
+        if (mode !== 'form' && opened) return <DecisionPanel key={opened.id} decision={opened} mode={mode} pid={project.id} editor={editor} deleted={deleted} quick={exp.data?.chat === true && exp.data?.quick_answers === true} onClose={() => setOpen(null)} onAnswered={items.reload} />;
         return (
           <Drawer key={open === 'new' ? 'new' : open.id} title={open === 'new' ? `New ${def.label.toLowerCase()}` : open.title || def.label} onClose={() => setOpen(null)}>
             {deleted && <DeletedElsewhere what={def.label.toLowerCase()} />}
@@ -259,6 +259,16 @@ export function OneProjectListSwitch({ on, busy, onChange }: { on: boolean; busy
   );
 }
 
+export function QuickAnswersSwitch({ on, chat, busy, onChange }: { on: boolean; chat: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className={`flex min-h-11 items-start gap-3 py-2.5 ${chat ? 'cursor-pointer' : ''}`}>
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer disabled:cursor-default" checked={chat && on} disabled={busy || !chat} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>Ask Claude Code from a question:</strong> adds Suggest an answer and Explain it more simply to each waiting question in Chat. Each button sends Claude Code a ready-made request, and Claude Code answers in Chat the next time it reads it. Needs Chat turned on too.
+        {!chat && <span className="block text-sm text-muted">Turn on Chat first.</span>}</span>
+    </label>
+  );
+}
+
 function ExperimentalSettings() {
   const st = useAsync(() => api.experimental(), []);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
@@ -277,6 +287,7 @@ function ExperimentalSettings() {
       {err && <div role="alert" className="mt-2 break-words text-bad">{err}</div>}{msg && <div role="status" className="mt-2 text-ok">{msg}</div>}
       {st.data && !st.error && <div className="mt-2"><KeepMineSwitch on={st.data.keep_mine} busy={busy} onChange={(keep_mine) => saveSwitch({ keep_mine }, 'Keep as mine')} /></div>}
       {st.data && !st.error && <OneProjectListSwitch on={st.data.one_project_list} busy={busy} onChange={(one_project_list) => saveSwitch({ one_project_list }, 'One project list')} />}
+      {st.data && !st.error && <QuickAnswersSwitch on={st.data.quick_answers} chat={st.data.chat} busy={busy} onChange={(quick_answers) => saveSwitch({ quick_answers }, 'Ask Claude Code from a question')} />}
     </Card>
   );
 }
