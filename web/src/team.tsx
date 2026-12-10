@@ -12,7 +12,7 @@ import type { TeamReport } from '../../shared/teamReport.ts';
 import { liveCards } from '../../shared/teamActivity.ts';
 import type { LiveCard, TeamActivity } from '../../shared/teamActivity.ts';
 import { api, ApiError, req } from './api.ts';
-import { Button, Empty, LoadState, PageHeader, cx, fmtDate, useAsync } from './ui.tsx';
+import { Button, Empty, LoadState, PageHeader, cx, fmtDate } from './ui.tsx';
 import { useProject } from './App.tsx';
 
 export type TeamView = { state: 'report'; received_at: string; report: TeamReport } | { state: 'off' } | { state: 'nothing_yet' };
@@ -38,6 +38,16 @@ export async function loadUsage(get: () => Promise<{ received_at: string; usage:
 
 export type LiveView = { received_at: string; activity: TeamActivity };
 
+/** `on` is false only while "AI team right now" is switched off. On with nothing sent yet still keeps asking. */
+export async function loadLive(get: () => Promise<LiveView>): Promise<{ on: boolean; view: LiveView | null }> {
+  let on = true;
+  const view = await loadActivity(() => get().catch((e) => {
+    if (e instanceof ApiError && e.body?.code === 'off') on = false;
+    throw e;
+  }));
+  return { on, view };
+}
+
 /** Null while "AI team right now" is off or nothing has been sent, so the cards keep the report's words. */
 export async function loadActivity(get: () => Promise<LiveView>): Promise<LiveView | null> {
   try { return await get(); } catch (e) {
@@ -45,6 +55,41 @@ export async function loadActivity(get: () => Promise<LiveView>): Promise<LiveVi
     if (code === 'off' || code === 'nothing_yet') return null;
     throw e;
   }
+}
+
+/** A request counter, as in chat.tsx: a late answer never replaces the answer to a newer request. */
+export function newestOnly<T>(get: () => Promise<T>, show: (data: T) => void, fail: (message: string) => void) {
+  let latest = 0;
+  return {
+    load() {
+      const n = ++latest;
+      return get().then((data) => { if (n === latest) show(data); }, (e) => { if (n === latest) fail((e as Error).message); });
+    },
+    stop() { latest++; },
+  };
+}
+
+/**
+ * Calls `tick` every 60 seconds. With `live` ("AI team right now" is on) it is every 30 seconds instead, and the
+ * interval only runs while the page is on screen. Returns what stops it.
+ */
+export function keepAsking(live: boolean, tick: (now: number) => void, doc: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'> = document): () => void {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const stop = () => { clearInterval(timer); timer = undefined; };
+  const start = () => { timer ??= setInterval(() => tick(Date.now()), live ? 30_000 : 60_000); };
+  const follow = () => { if (!live || doc.visibilityState === 'visible') start(); else stop(); };
+  follow();
+  if (live) doc.addEventListener('visibilitychange', follow);
+  return () => { stop(); doc.removeEventListener('visibilitychange', follow); };
+}
+
+/** Like useAsync, for something asked for again and again: `refresh` keeps a failure on screen until an answer arrives. */
+function useRepeated<T>(get: () => Promise<T>) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [asking] = useState(() => newestOnly(get, (d) => { setData(() => d); setError(null); }, setError));
+  useEffect(() => { asking.load(); return asking.stop; }, [asking]);
+  return { data, error, refresh: asking.load, reload: () => { setError(null); asking.load(); } };
 }
 
 /** Text from the loop, with its own line breaks. */
@@ -338,9 +383,9 @@ export function TeamNothingYet() {
 }
 
 function ProjectTeam({ pid }: { pid: string }) {
-  const view = useAsync(() => loadTeam(() => api.team(pid)), [pid]);
-  const spend = useAsync(() => loadUsage(() => api.loopUsage(pid)), [pid]);
-  const live = useAsync(() => loadActivity(() => req<LiveView>('GET', `/projects/${pid}/team-activity`)), [pid]);
+  const view = useRepeated(() => loadTeam(() => api.team(pid)));
+  const spend = useRepeated(() => loadUsage(() => api.loopUsage(pid)));
+  const live = useRepeated(() => loadLive(() => req<LiveView>('GET', `/projects/${pid}/team-activity`)));
   const [now, setNow] = useState(() => Date.now());
   const { data, error, reload } = view;
   // Coming back to the page asks for the newest update.
@@ -350,28 +395,28 @@ function ProjectTeam({ pid }: { pid: string }) {
     // reload only sets state, so the first one keeps working
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // The ages on screen keep counting. Once an update looks old, keep asking, so the warning never outlives a newer one.
+  // "AI team right now": everything on screen is asked for again, so nothing on the page stands still.
+  const watching = !!live.data?.on;
+  useEffect(() => {
+    if (!watching) return;
+    return keepAsking(true, (t) => { setNow(t); view.refresh(); spend.refresh(); live.refresh(); });
+    // refresh only sets state, so the first one keeps working
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watching]);
+  // Without it, the ages on screen keep counting. Once an update looks old, keep asking, so the warning never outlives a newer one.
   const received = data?.state === 'report' ? data.received_at : '';
   useEffect(() => {
-    const timer = setInterval(() => { const t = Date.now(); setNow(t); if (!error && staleSentence(received, t)) reload(); }, 60_000);
-    return () => clearInterval(timer);
+    if (watching) return;
+    return keepAsking(false, (t) => { setNow(t); if (!error && staleSentence(received, t)) reload(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [received, error]);
+  }, [watching, received, error]);
   // Usage figures are sent every 10 minutes, so older ones on screen are asked for again.
   const spent = spend.data?.state === 'usage' ? spend.data.received_at : '';
   useEffect(() => {
-    const timer = setInterval(() => { const t = Date.now(); setNow(t); if (!spend.error && t - timeOf(spent) > 10 * 60_000) spend.reload(); }, 60_000);
-    return () => clearInterval(timer);
+    if (watching) return;
+    return keepAsking(false, (t) => { setNow(t); if (!spend.error && t - timeOf(spent) > 10 * 60_000) spend.reload(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spent, spend.error]);
-  // Live activity on screen is asked for again, so that an open page does not call a busy team paused.
-  const watching = !!live.data;
-  useEffect(() => {
-    if (!watching) return;
-    const timer = setInterval(() => { setNow(Date.now()); live.reload(); }, 60_000);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watching]);
+  }, [watching, spent, spend.error]);
   // Under the report's questions when there is a report, and on its own otherwise.
   const usage = data?.state === 'off' ? null : <Usage view={spend.data} error={spend.error} onRetry={spend.reload} now={now} />;
   return (
@@ -382,7 +427,7 @@ function ProjectTeam({ pid }: { pid: string }) {
       {data?.state === 'off' && <TeamOff />}
       {data?.state === 'nothing_yet' && <TeamNothingYet />}
       {data?.state === 'report'
-        ? <TeamReportView received_at={data.received_at} report={data.report} now={now} usage={usage} activity={live.data} activityError={live.error} onActivityRetry={live.reload} />
+        ? <TeamReportView received_at={data.received_at} report={data.report} now={now} usage={usage} activity={live.data?.view} activityError={live.error} onActivityRetry={live.reload} />
         : <div className="mt-3">{usage}</div>}
     </>
   );

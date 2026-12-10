@@ -377,9 +377,26 @@ With the switch on, open a project and choose **AI team** in the menu, under **N
 
 **Usage** (under the questions) shows what your build loop has used, if the loop sends it: how much of your Claude plan's 5-hour and weekly limits is used, when each resets and whether it lasts until then, whether the loops are working or waiting, and the spend for the period in total, per hour, per loop and per agent. Dollar figures are estimates at API prices, not a bill, and the plan percentages include your own use of Claude. After 30 minutes without new figures it says how old they are. You change the pace where you run your loops, not here. A loop sends the figures with `POST /api/projects/<project id>/loop-usage` and an **admin** or **full** token (one JSON object of at most 256 KB with `generated_at`). Only the latest is kept, it is not part of **Export** or the trash, and switching **AI team page** off or deleting the project removes it.
 
-The page only shows information: nothing on it changes your project, and you cannot answer questions there. It asks for the newest update when you open it and when you come back to it, and once a minute while the one on screen is more than 2 hours old. Until the first report arrives it says so.
+The page only shows information: nothing on it changes your project, and you cannot answer questions there. It asks for the newest update when you open it and when you come back to it, and once a minute while the one on screen is more than 2 hours old (every 30 seconds with [AI team right now](#ai-team-right-now)). Until the first report arrives it says so.
 
-**AI team right now** (experimental, off by default) is being built. When it is on, each **Team** card starts with **Working** or **Idle**, **Doing now** shows what the helper is doing at this moment and for how long, and working helpers come first. If nothing has arrived for 10 minutes, one sentence says when your AI team was last heard from and that it may be paused. If this information cannot be loaded, press **Try again** under **Team**. Settings has no switch for it yet, so there is nothing for you to do. For people writing a build loop: it needs **AI team page** on and `team_live` on (`POST /api/experimental`), and takes `POST /api/projects/<project id>/team-activity` with an **admin** or **full** token (one JSON object of at most 64 KB with `generated_at` and a list of `helpers`). Only the latest is kept, it is not part of **Export** or the trash, and switching either setting off or deleting the project removes it.
+### AI team right now
+
+An experimental extra for the **AI team** page, off by default. You need **both** switches in **Settings → Experimental**: first **AI team page**, then **AI team right now**. Turning **AI team page** off turns this off too.
+
+With it on, the page asks for news every 30 seconds while it is on your screen. Each **Team** card starts with **Working** or **Idle**, **Doing now** says what the helper is doing at this moment and for how long, and working helpers come first. If nothing has arrived for 10 minutes, one sentence says when your AI team was last heard from and that it may be paused. If this information cannot be loaded, press **Try again** under **Team**. Your build loop has to send it; until it does, the cards show what the latest report said.
+
+For people writing a build loop: send `POST /api/projects/<project id>/team-activity` with an **admin** or **full** token, as one JSON object of at most 64 KB with `generated_at` and up to 30 `helpers`. `handle` matches a helper in the team report, `state` is `working` or `idle`, and times are written as below:
+
+```json
+{"generated_at": "2026-12-10T14:05:00Z", "helpers": [
+  {"handle": "@engineer", "state": "working",
+   "doing": "Building: Close Search when a result is chosen",
+   "since": "2026-12-10T14:01:00Z",
+   "last": "Merged the Settings page spacing", "last_at": "2026-12-10T13:50:00Z"}
+]}
+```
+
+Only the latest is kept, it is not part of **Export** or the trash, and switching either setting off or deleting the project removes it.
 
 ### Sending the AI team report
 
