@@ -142,9 +142,9 @@ function IconPicker({ value, onChange }: { value: string; onChange: (v: string) 
       <Button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}>{value ? <><span className="glyph">{iconOf(value)}</span> {iconGlyph(value) ? value : 'pasted glyph'}</> : 'No icon'} ▾</Button>
       <Popover open={open} onClose={() => setOpen(false)} className="left-0 top-full mt-1 w-72">
         <div className="mb-1 text-xs text-muted">Small pictures from the Nerd Font symbol set, drawn as text.</div>
-        <div className="grid grid-cols-6 gap-1" role="listbox" aria-label="Placeholder icon">
-          <button type="button" role="option" aria-selected={!value} onClick={() => { onChange(''); setOpen(false); }} className={cx('h-8 rounded border text-xs', !value ? 'border-accent bg-accent-soft' : 'border-line')}>none</button>
-          {ICONS.map((i) => <button key={i.name} type="button" role="option" aria-selected={value === i.name} title={`${i.name} (${i.nerd})`} aria-label={i.name} onClick={() => { onChange(i.name); setOpen(false); }} className={cx('glyph h-8 rounded border text-base', value === i.name ? 'border-accent bg-accent-soft' : 'border-line hover:bg-sunken')}>{i.glyph}</button>)}
+        <div className="grid grid-cols-6 gap-1 pointer-coarse:grid-cols-5" role="listbox" aria-label="Placeholder icon">
+          <button type="button" role="option" aria-selected={!value} onClick={() => { onChange(''); setOpen(false); }} className={cx('h-8 rounded border text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11', !value ? 'border-accent bg-accent-soft' : 'border-line')}>none</button>
+          {ICONS.map((i) => <button key={i.name} type="button" role="option" aria-selected={value === i.name} title={`${i.name} (${i.nerd})`} aria-label={i.name} onClick={() => { onChange(i.name); setOpen(false); }} className={cx('glyph h-8 rounded border text-base pointer-coarse:min-h-11 pointer-coarse:min-w-11', value === i.name ? 'border-accent bg-accent-soft' : 'border-line hover:bg-sunken')}>{i.glyph}</button>)}
         </div>
         <label className="mt-2 block text-xs text-muted">Or paste any glyph
           <input className="glyph mt-1" aria-label="Paste a glyph" placeholder="e.g. 󰂯" value={iconGlyph(value) ? '' : value} onChange={(e) => onChange([...e.target.value.trim()].slice(-1).join(''))} /></label>
@@ -450,7 +450,7 @@ export function DesignPage() {
         <div className="flex w-full min-w-0 items-center gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]" role="tablist" aria-label="Pages">
           {pages.map((p) => renaming === p.id
             ? <input key={p.id} autoFocus aria-label="Page name" className="!w-36 !py-1" defaultValue={p.title} onFocus={(e) => { nameBefore.current = p.title; e.currentTarget.select(); }} onBlur={(e) => { rename(e.target.value); setRenaming(null); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setRenaming(null); }} />
-            : <button key={p.id} role="tab" aria-selected={p.id === page?.id} title="Double-click to rename" onClick={() => { setSel(p.id); setStack([]); }} onDoubleClick={() => { setSel(p.id); setRenaming(p.id); }} className={cx('whitespace-nowrap rounded-lg px-3 py-1.5 text-sm', p.id === page?.id ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-sunken')}>{p.title || 'Untitled'}</button>)}
+            : <button key={p.id} role="tab" aria-selected={p.id === page?.id} title="Double-click to rename" onClick={() => { setSel(p.id); setStack([]); }} onDoubleClick={() => { setSel(p.id); setRenaming(p.id); }} className={cx('whitespace-nowrap rounded-lg px-3 py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11', p.id === page?.id ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-sunken')}>{p.title || 'Untitled'}</button>)}
           <Button variant="ghost" onClick={addPage} aria-label="Add page">+ Page</Button>
         </div>
         <div className="relative">
@@ -472,14 +472,14 @@ export function DesignPage() {
             <div className="mb-2 text-xs text-muted">How big the panel is on screen. Saved with the page.</div>
             <div className="mb-2"><label htmlFor="surface" className="mb-1 block text-xs text-muted">Surface (what this page is)</label><select id="surface" value={surface} onChange={(e) => saveSurface(e.target.value)}><option value="">Not set</option>{SURFACES.map(([n, w]) => <option key={n} value={n}>{n}{w ? ` (${w}px)` : ''}</option>)}</select></div>
             <div className="mb-2"><label htmlFor="samples" className="mb-1 block text-xs text-muted">Sample values for {'{placeholders}'} in text, e.g. count=3, name=Sam</label><input id="samples" value={samples} onChange={(e) => { setSamples(e.target.value); if (page) pageSaves.save(page.id, { data: { samples: e.target.value } }, 600); }} /></div>
-            <div className="mb-2 grid grid-cols-4 gap-1">{[['Compact', '280'], ['Panel', '340'], ['Wide', '440'], ['Wider', '560']].map(([l, w]) => <button key={w} onClick={() => saveSize(w, size.h)} className={cx('rounded-md border px-1 py-1.5 text-xs', shownWidth(size) === w ? 'border-accent bg-accent-soft' : 'border-line hover:bg-sunken')}>{l}<br /><span className="text-muted">{w}</span></button>)}</div>
+            <div className="mb-2 grid grid-cols-4 gap-1">{[['Compact', '280'], ['Panel', '340'], ['Wide', '440'], ['Wider', '560']].map(([l, w]) => <button key={w} onClick={() => saveSize(w, size.h)} className={cx('rounded-md border px-1 py-1.5 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11', shownWidth(size) === w ? 'border-accent bg-accent-soft' : 'border-line hover:bg-sunken')}>{l}<br /><span className="text-muted">{w}</span></button>)}</div>
             <div className="grid grid-cols-2 gap-2">
               <div><label htmlFor="size-w" className="mb-1 block text-xs text-muted">Width (px)</label><input id="size-w" type="number" min={200} max={900} value={shownWidth(size)} onChange={(e) => saveSize(e.target.value, size.h)} /></div>
               <div><label htmlFor="size-h" className="mb-1 block text-xs text-muted">Height (px, empty = fits content)</label><input id="size-h" type="number" min={80} max={1400} value={size.h} onChange={(e) => saveSize(size.w, e.target.value)} /></div>
             </div>
           </Popover>
         </div>
-        <div className="flex gap-1 rounded-lg bg-sunken p-1" role="tablist" aria-label="Preview look">{Object.keys(THEMES).map((n) => <button key={n} role="tab" aria-selected={themeName === n} onClick={() => setThemeName(n)} className={cx('rounded-md px-2.5 py-1 text-sm', segmentClass(themeName === n))}>{n}</button>)}</div>
+        <div className="flex flex-wrap gap-1 rounded-lg bg-sunken p-1" role="tablist" aria-label="Preview look">{Object.keys(THEMES).map((n) => <button key={n} role="tab" aria-selected={themeName === n} onClick={() => setThemeName(n)} className={cx('rounded-md px-2.5 py-1 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11', segmentClass(themeName === n))}>{n}</button>)}</div>
         <label className="flex items-center gap-1.5 text-sm" title="Try it like a user: conditions hide elements, buttons open their pages, controls respond"><input type="checkbox" className="!w-auto" checked={asUser} onChange={(e) => setAsUser(e.target.checked)} /> Preview as user</label>
         {asUser && stack.length > 0 && <Button onClick={goBack}>← Back to {pages.find((p) => p.id === stack[stack.length - 1])?.title}</Button>}
         {spec.gaps.length > 0 && (
@@ -512,7 +512,7 @@ export function DesignPage() {
               <div className="mt-2 max-h-72 overflow-y-auto" role="listbox" aria-label="Elements">
                 {groups.map(({ g, items }) => (
                   <div key={g} className="mb-2"><div className={cx('px-1 text-xs font-semibold uppercase', g === 'Not in the kit yet' ? 'text-warn' : 'text-muted')}>{g}</div>
-                    {items.map((d) => <button key={d.type} role="option" aria-selected="false" onClick={() => addEl(d.type)} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sunken"><span>{d.label}</span><span className={cx('text-xs', d.kit ? 'text-muted' : 'text-warn')}>{d.kit ?? 'not in kit'}</span></button>)}
+                    {items.map((d) => <button key={d.type} role="option" aria-selected="false" onClick={() => addEl(d.type)} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sunken pointer-coarse:min-h-11 pointer-coarse:min-w-11"><span>{d.label}</span><span className={cx('text-xs', d.kit ? 'text-muted' : 'text-warn')}>{d.kit ?? 'not in kit'}</span></button>)}
                   </div>))}
                 {groups.length === 0 && <p className="p-2 text-sm text-muted">Nothing matches.</p>}
               </div>
@@ -531,11 +531,11 @@ export function DesignPage() {
               {els.map((e, i) => (
                 <li key={e.id} draggable onDragStart={() => { dragFrom.current = i; }} onDragOver={(ev) => ev.preventDefault()} onDrop={() => dropOn(i)} className={cx('flex items-center gap-1 rounded-md', (e.id === selEl || multi.includes(e.id)) && 'bg-accent-soft')}>
                   <span aria-hidden className="cursor-grab px-1 text-muted" title="Drag to reorder">⠿</span>
-                  <button onClick={(ev) => onOutlineClick(e, ev)} aria-pressed={multi.includes(e.id)} className="min-w-0 flex-1 break-words px-2 py-1 text-left text-sm">
+                  <button onClick={(ev) => onOutlineClick(e, ev)} aria-pressed={multi.includes(e.id)} className="min-w-0 flex-1 break-words px-2 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11">
                     <span className={cx(!ELEMENT_BY_TYPE[e.type].kit && 'text-warn')}>{ELEMENT_BY_TYPE[e.type].label}</span> <span className="text-muted">{nameOf(e) !== ELEMENT_BY_TYPE[e.type].label ? `· ${nameOf(e)}` : ''}</span>{e.props.if_el ? <span className="ml-1 rounded bg-sunken px-1 text-xs text-muted">if</span> : null}{e.props.col ? <span className="ml-1 rounded bg-sunken px-1 text-xs text-muted">{e.props.col}</span> : null}
                   </button>
-                  {withHint(<button className="px-1 text-muted hover:text-fg disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === 0} onClick={() => moveEl(i, -1)} aria-label={`Move ${nameOf(e)} up`}>↑</button>)}
-                  {withHint(<button className="px-1 text-muted hover:text-fg disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === els.length - 1} onClick={() => moveEl(i, 1)} aria-label={`Move ${nameOf(e)} down`}>↓</button>)}
+                  {withHint(<button className="px-1 text-muted hover:text-fg disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11" disabled={i === 0} onClick={() => moveEl(i, -1)} aria-label={`Move ${nameOf(e)} up`}>↑</button>)}
+                  {withHint(<button className="px-1 text-muted hover:text-fg disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11" disabled={i === els.length - 1} onClick={() => moveEl(i, 1)} aria-label={`Move ${nameOf(e)} down`}>↓</button>)}
                 </li>))}
             </ul>
           </div>
