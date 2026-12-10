@@ -31,7 +31,7 @@ import { PASSWORD_ASK, PASSWORD_STEPS } from '../../shared/passwordHelp.ts';
 import { paintBar } from './bar-colour.ts';
 import { notifyTheme, subscribeTheme, themeShown } from './theme.ts';
 import { KeepLinkedItem } from './linked-item.ts';
-import { syncDeviceSwitch } from './held-notes.ts';
+import { addNote, clearForgotten, deviceSwitchOn, forgetNotes, forgottenCount, readNotes, restoreForgotten, syncDeviceSwitch } from './held-notes.ts';
 import { lazyPage } from './lazy-page.tsx';
 
 // Pages the first screen does not need are fetched when they open (see lazy-page.tsx).
@@ -95,9 +95,10 @@ export function Login({ onDone, ranOut }: { onDone: () => void; ranOut?: { typed
   // Until the planner answers, and when it cannot be asked, the usual form stays so nobody is locked out.
   const showForm = !noPassword || !!st.error;
   return (
-    <div className="flex min-h-full items-center justify-center p-4">
+    <div className="flex min-h-full flex-col items-center justify-center gap-4 p-4">
       <form className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-sm"
-        onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { await api.login(pw); onDone(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } }}>
+        // Notes removed from this device can no longer be put back once someone has logged in (not read when the login ran out).
+        onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { await api.login(pw); if (!ranOut) clearForgotten(); onDone(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } }}>
         <div className="flex items-center gap-3"><Logo /><div><h1 className="text-lg font-semibold">Kaiju Planner</h1><div className="text-sm text-muted">Log in to continue</div></div></div>
         {ranOut && <div id="ran-out" className="space-y-1 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn"><p>{RAN_OUT}</p>{ranOut.typed && <p>{TYPED_KEPT}</p>}</div>}
         {st.data && !st.data.passwordSet && <div className="space-y-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn"><p>No password has been set yet. To choose one:</p><PasswordSteps /><p>Then log in with the new password.</p></div>}
@@ -121,14 +122,52 @@ export function Login({ onDone, ranOut }: { onDone: () => void; ranOut?: { typed
           </details>
         )}
       </form>
+      {/* Outside the form, so its buttons never send the password. When the login ran out, device storage is not read at all. */}
+      {!ranOut && <KeptOnLogin />}
     </div>
   );
 }
 
-function Offline({ onRetry }: { onRetry: () => Promise<void> }) {
+const notesWord = (n: number) => (n === 1 ? '1 note' : `${n} notes`);
+
+/** After logging out: notes still kept on this device can be removed, with Undo, so the next person cannot read them. */
+function KeptOnLogin() {
+  const [count, setCount] = useState(() => ({ kept: readNotes().notes.length, removed: forgottenCount() }));
+  const [err, setErr] = useState('');
+  const remove = () => {
+    const r = forgetNotes();
+    setErr(r.ok ? '' : 'They could not be removed from this device. Try again.');
+    setCount({ kept: readNotes().notes.length, removed: forgottenCount() });
+  };
+  const undo = () => {
+    const r = restoreForgotten();
+    setErr(r.ok ? '' : 'They could not be put back. Try again.');
+    setCount({ kept: readNotes().notes.length, removed: forgottenCount() });
+  };
+  if (!count.kept && !count.removed) return null;
+  return (
+    <section aria-label="Notes kept on this device" className="w-full max-w-sm space-y-3 rounded-2xl border border-line bg-panel p-4 text-sm">
+      {count.kept > 0
+        ? <>
+            <p role="status">{count.kept === 1 ? '1 note you wrote is' : `${count.kept} notes you wrote are`} still kept on this device. Anyone using it can see {count.kept === 1 ? 'it' : 'them'}.</p>
+            <Button type="button" className="min-h-11 w-full" onClick={remove}>{count.kept === 1 ? 'Remove it from this device' : 'Remove them from this device'}</Button>
+          </>
+        : <div className="flex flex-wrap items-center gap-2">
+            <p role="status" className="min-w-0 flex-1">{notesWord(count.removed)} {count.removed === 1 ? 'was' : 'were'} removed from this device.</p>
+            <Button type="button" variant="ghost" className="min-h-11" onClick={undo}>Undo</Button>
+          </div>}
+      {err && <p className="text-bad">{err}</p>}
+    </section>
+  );
+}
+
+export function Offline({ onRetry }: { onRetry: () => Promise<void> }) {
   const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false);
   const retry = async () => { setBusy(true); setFailed(false); await onRetry(); setBusy(false); setFailed(true); };
   useTabTitle(OFFLINE_TITLE);
+  // This device's copy of "Write ideas without a connection". Notes already kept are listed even with it off.
+  const [on] = useState(() => deviceSwitchOn());
+  const [kept, setKept] = useState(() => readNotes().notes);
   return (
     <main className="flex min-h-full items-center justify-center p-4">
       <div className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-sm">
@@ -140,10 +179,36 @@ function Offline({ onRetry }: { onRetry: () => Promise<void> }) {
           <li>If your planner only works on your home network or a VPN, connect to that first.</li>
           <li>Check that the computer or server running your planner is on. After an update or restart, wait a minute.</li>
         </ul>
+        {on && <KeepIdea onKept={() => setKept(readNotes().notes)} />}
         <Button variant="primary" className="min-h-11 w-full" disabled={busy} onClick={retry}>{busy ? 'Trying…' : 'Try again'}</Button>
         <p role="status" className="text-sm text-muted">{failed && 'Still no connection. Check the points above, then try again.'}</p>
+        {kept.length > 0 && (
+          <section aria-labelledby="kept-here" className="space-y-2 border-t border-line pt-4">
+            <h2 id="kept-here" className="font-semibold">Kept on this device ({kept.length})</h2>
+            <ul className="space-y-2 text-sm">{kept.map((n) => <li key={n.id} className="whitespace-pre-wrap rounded-lg bg-sunken px-3 py-2 [overflow-wrap:anywhere]">{n.text}</li>)}</ul>
+          </section>
+        )}
       </div>
     </main>
+  );
+}
+
+/** The Offline screen's box: an idea written here stays on this device until it is added to a project. */
+function KeepIdea({ onKept }: { onKept: () => void }) {
+  const [text, setText] = useState(''); const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const keep = () => {
+    const r = addNote({ text, kind: 'feature' });
+    if (!r.ok) { setSaid({ ok: false, text: r.message }); return; }
+    setText(''); setSaid({ ok: true, text: "Kept. Add it when you're connected again." }); onKept();
+  };
+  return (
+    <form className="space-y-2 border-t border-line pt-4" aria-labelledby="write-idea" onSubmit={(e) => { e.preventDefault(); keep(); }}>
+      <h2 id="write-idea" className="font-semibold">Write down an idea</h2>
+      <input aria-label="Your idea" aria-describedby="keep-note" value={text} onChange={(e) => { setText(e.target.value); setSaid(null); }} />
+      <Button className="min-h-11 w-full">Keep on this device</Button>
+      <p id="keep-note" className="text-sm text-muted">It stays on this phone or computer until you add it to a project. Nothing is sent until then. Anyone using this device can see it.</p>
+      <p role="status" className={cx('text-sm', said && !said.ok ? 'text-bad' : 'text-muted')}>{said?.text}</p>
+    </form>
   );
 }
 

@@ -137,6 +137,16 @@ export function restoreForgotten(storage?: NoteStorage, session?: NoteStorage): 
   } catch { return { ok: false, count: 0 }; }
 }
 
+/** How many notes "Remove them from this device" put aside in this tab, for Undo. 0 when none, or when it cannot be read. */
+export function forgottenCount(session?: NoteStorage): number {
+  try { return load(session ?? sessionStorage, REMOVED).notes.length; } catch { return 0; }
+}
+
+/** After a successful login the removed notes are gone for good: Undo is no longer offered. */
+export function clearForgotten(session?: Pick<Storage, 'removeItem'>): void {
+  try { (session ?? sessionStorage).removeItem(REMOVED); } catch { /* storage is blocked: the tab closing clears it */ }
+}
+
 /**
  * Whether an earlier try to add this note did reach the planner. `prevTried` is `note.tried` as it was
  * before this try; a note never tried is never taken for one already there.
@@ -145,6 +155,11 @@ export function alreadyAdded(note: Pick<HeldNote, 'kind' | 'text'>, prevTried: s
   if (!prevTried) return false;
   const since = Date.parse(prevTried) - CLOCK_SLACK;
   return records.some((r) => r.kind === note.kind && r.title.trim() === note.text.trim() && Date.parse(r.created_at) >= since);
+}
+
+/** Whether "Write ideas without a connection" was on when this device last asked the planner. */
+export function deviceSwitchOn(storage?: Pick<Storage, 'getItem'>): boolean {
+  try { return (storage ?? localStorage).getItem(SWITCH) === '1'; } catch { return false; }
 }
 
 /** This device's copy of the setting, so it is known while the planner cannot be reached. null: not known, so keep it. */
