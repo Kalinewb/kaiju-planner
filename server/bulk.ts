@@ -2,6 +2,7 @@
 // Nothing is approved, completed, confirmed or overwritten. Existing records with the same name are skipped.
 import { KINDS, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
 import { newItem } from '../shared/qa.ts';
+import { IMPORT_NOTE_LEAD } from '../shared/import-note.ts';
 import type { Entity } from '../shared/schema.ts';
 import { HttpError } from './store.ts';
 import type { Store } from './store.ts';
@@ -128,7 +129,7 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
 
         if (typeof raw.status_hint === 'string' && raw.status_hint.trim()) {
           const target = HINT_TARGET[kind];
-          if (target) data[target] = [data[target], `Status according to the import (not applied, unverified): ${raw.status_hint.trim()}`].filter(Boolean).join('\n\n');
+          if (target) data[target] = [data[target], `${IMPORT_NOTE_LEAD}${raw.status_hint.trim()}`].filter(Boolean).join('\n\n');
           else report.warnings.push(`${label}: status_hint is not supported for ${kind}, ignored`);
         }
         if (kind === 'feature') { data.origin = 'Imported by Claude Code'; data.original_input = ''; }

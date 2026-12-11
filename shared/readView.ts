@@ -2,10 +2,12 @@
 // Pure rules shared by the page and its tests. Empty fields are left out, and nothing is rewritten.
 import { KINDS } from './schema.ts';
 import { parseOptions } from './chatView.ts';
+import { foldImportNote } from './import-note.ts';
 
-export interface ReadRecord { data: Record<string, string | undefined> }
+export interface ReadRecord { data: Record<string, string | undefined>; status?: string; created_at?: string }
 export interface ReadSection { title: string; text?: string; list?: string[] }
-export interface ReadDetail { key: string; label: string; text: string }
+/** `earlier`: import notes written before a status was set, shown as history (dated `earlierOn`), never as the current state. */
+export interface ReadDetail { key: string; label: string; text: string; earlier?: string[]; earlierOn?: string }
 export interface ReadView { sections: ReadSection[]; details: ReadDetail[]; missingImportant: string[] }
 
 const has = (v: unknown) => typeof v === 'string' && v.trim() !== '';
@@ -17,11 +19,15 @@ const FEATURE_SECTION_KEYS = ['original_input', 'description', 'problem', 'users
 const FEATURE_HEADER_KEYS = ['name', 'part_id', 'origin'];
 
 /** Every feature field that is not a section lands here, so a field the owner wrote is never hidden. */
-function featureDetails(data: ReadRecord['data']): ReadDetail[] {
+function featureDetails(data: ReadRecord['data'], status = '', created_at?: string): ReadDetail[] {
   return KINDS.feature.fields
     .filter((f) => !f.hidden && !FEATURE_SECTION_KEYS.includes(f.key) && !FEATURE_HEADER_KEYS.includes(f.key) && has(data[f.key]))
     .filter((f) => !(f.type === 'select' && ['Not set', 'Not estimated'].includes(String(data[f.key]))))
-    .map((f) => ({ key: f.key, label: f.label, text: String(data[f.key]).trim() }));
+    .map((f): ReadDetail => {
+      const { kept, notes } = f.key === 'technical_notes' ? foldImportNote('feature', status, data[f.key]) : { kept: String(data[f.key]), notes: [] };
+      return { key: f.key, label: f.label, text: kept.trim(), ...(notes.length ? { earlier: notes, earlierOn: created_at } : {}) };
+    })
+    .filter((d) => d.text || d.earlier);
 }
 
 function featureSections(data: ReadRecord['data']): ReadSection[] {
@@ -64,7 +70,7 @@ export function readSections(kind: 'feature' | 'decision', entity: ReadRecord): 
     ...(has(data.problem) ? [] : ['Why']),
     ...(has(data.acceptance) ? [] : ["How you'll know it works"]),
   ];
-  return { sections: featureSections(data), details: featureDetails(data), missingImportant };
+  return { sections: featureSections(data), details: featureDetails(data, entity.status, entity.created_at), missingImportant };
 }
 
 /** One plain line under the Status picker for each feature status. */

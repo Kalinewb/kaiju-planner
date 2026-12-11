@@ -23,6 +23,8 @@ import { unsaved } from './unsaved.ts';
 import { pageName } from './page-title.ts';
 import { componentTabs } from './component-tabs.ts';
 import { componentCounts, featuresInsideNote } from './plural.ts';
+import { foldImportNote } from '../../shared/import-note.ts';
+import { EarlierImportNote } from './import-note.tsx';
 import type { TabKey } from './component-tabs.ts';
 
 function useStructureData(pid: string) {
@@ -447,7 +449,9 @@ export function NodeOverview() {
   const kids = parts.filter((p) => p.data.parent_id === node.id);
   const ids = new Set([node.id, ...(inside ? descendantIds(parts, node.id) : [])]);
   const feats = features.filter((f) => f.status !== 'Rejected' && ids.has(f.data.part_id)).slice(0, 6);
-  const details = KINDS.part.fields.filter((f) => ['description', 'purpose', 'responsibilities', 'notes'].includes(f.key) && (node.data[f.key] ?? '').trim());
+  // Once a status is set, the import's status note is history: folded away under its own heading.
+  const shown = (key: string) => (key === 'notes' ? foldImportNote('part', node.status, node.data[key]) : { kept: node.data[key] ?? '', notes: [] as string[] });
+  const details = KINDS.part.fields.filter((f) => ['description', 'purpose', 'responsibilities', 'notes'].includes(f.key) && (shown(f.key).kept.trim() || shown(f.key).notes.length));
   const quick = ['Module', 'Screen', 'Service', 'Library'].filter((x) => PART_TYPES.includes(x));
   return (
     <>
@@ -468,7 +472,7 @@ export function NodeOverview() {
         </Card>
         <Card className="min-w-0">
           <div className="mb-2 flex items-center justify-between gap-2"><h2 className="min-w-0 break-words font-semibold">About</h2><Button className="shrink-0" onClick={() => setDrawer(node)}>✎ Edit details</Button></div>
-          {details.length === 0 ? <p className="text-sm text-muted">Not described yet.</p> : <dl className="min-w-0 space-y-2 text-sm">{details.map((f) => <div key={f.key} className="min-w-0"><dt className="text-xs font-medium uppercase text-muted">{f.label}</dt><dd className="min-w-0 whitespace-pre-wrap break-words">{node.data[f.key]}</dd></div>)}</dl>}
+          {details.length === 0 ? <p className="text-sm text-muted">Not described yet.</p> : <dl className="min-w-0 space-y-2 text-sm">{details.map((f) => <div key={f.key} className="min-w-0"><dt className="text-xs font-medium uppercase text-muted">{f.label}</dt>{shown(f.key).kept.trim() && <dd className="min-w-0 whitespace-pre-wrap break-words">{shown(f.key).kept}</dd>}{shown(f.key).notes.length > 0 && <EarlierImportNote notes={shown(f.key).notes} on={node.created_at} />}</div>)}</dl>}
         </Card>
         <Card className="min-w-0 lg:col-span-2">
           <div className="mb-2 flex items-center justify-between gap-2"><h2 className="min-w-0 break-words font-semibold">Features {inside ? 'in here and inside it' : 'in here'}</h2><Link className="tap-link text-sm text-accent" to={`${base}/n/${node.id}/features`}>See all</Link></div>

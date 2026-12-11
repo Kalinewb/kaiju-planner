@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
+import { EarlierImportNote } from './import-note.tsx';
 import { readSections, statusLine } from '../../shared/readView.ts';
 import { api, newerRecord } from './api.ts';
 import { ApproveConfirm } from './EntityEditor.tsx';
@@ -82,7 +83,7 @@ export function ReadView({ entity, openIssues, onChanged, compare = false, parts
       {view.details.length > 0 && (
         <details className="mt-4 rounded-lg border border-line p-3">
           <summary className="cursor-pointer select-none text-sm font-medium text-muted pointer-coarse:min-h-11">Details ({view.details.length})</summary>
-          <div className="mt-3 space-y-3">{view.details.map((d) => <div key={d.key}><div className="text-sm font-medium">{d.label}</div><p className={TEXT}>{d.text}</p></div>)}</div>
+          <div className="mt-3 space-y-3">{view.details.map((d) => <div key={d.key}><div className="text-sm font-medium">{d.label}</div>{d.text && <p className={TEXT}>{d.text}</p>}{d.earlier && <EarlierImportNote notes={d.earlier} on={d.earlierOn} />}</div>)}</div>
         </details>)}
       {ask && <ApproveConfirm label={KINDS.feature.label} onConfirm={approve} onCancel={() => setAsk('')} />}
     </Card>

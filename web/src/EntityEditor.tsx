@@ -3,6 +3,7 @@ import { KINDS, fieldCategory, hasUnapprovedChanges } from '../../shared/schema.
 import { descendantIds, pathTo } from '../../shared/tree.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError, newerRecord } from './api.ts';
+import { foldImportNote } from '../../shared/import-note.ts';
 import { Button, CategoryBadge, Confirm, cx, fmtDate, useAsync, useUnsaved } from './ui.tsx';
 import { changedFields, hasChanges, rebase, unsaved } from './unsaved.ts';
 import { StatusControl } from './status.tsx';
@@ -205,6 +206,8 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
           </span>
         </div>
         {f.help && <p className="mb-1 text-xs text-muted">{f.help}</p>}
+        {f.type === 'long' && entity && foldImportNote(kind, entity.status, data[f.key]).notes.length > 0 && (
+          <p className="mb-1 text-xs text-muted">The line that starts “Status according to the import” is an older note from {entity.created_at ? fmtDate(entity.created_at) : 'the import'}. It is history, not the current status. You can leave it or delete it.</p>)}
         {f.type === 'long' ? (
           <textarea id={id} value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} {...mark} />
         ) : f.type === 'select' ? (

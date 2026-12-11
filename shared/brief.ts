@@ -4,6 +4,7 @@
 import { KINDS, lines } from './schema.ts';
 import type { Entity, Link } from './schema.ts';
 import { pathTo } from './tree.ts';
+import { foldImportNote } from './import-note.ts';
 
 export interface BriefInput {
   project: Entity;
@@ -19,6 +20,9 @@ const NONE = '_Not provided._';
 const GONE = 'a record that was deleted or is in the Trash';
 const UNAPPROVED = '(not approved, context only)';
 const CLAUDE_TEXT = 'written by Claude, not approved';
+/** An import note after a status was set: dated, and labelled so it is not read as the current state. */
+const importNoteHistory = (e: Entity, note: string) =>
+  `Older note from the import, dated ${e.created_at.slice(0, 10)} (history, not the current state; the status is now "${e.status}"): ${note.replace(/\n/g, ' ')}`;
 const bullets = (items: string[]) => (items.length ? items.map((i) => `- ${i}`).join('\n') : NONE);
 
 export function buildBrief(inp: BriefInput): { markdown: string; complete: boolean; questions: string[] } {
@@ -128,9 +132,15 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   out.push(section(8, 'Relevant existing functionality', bullets(existing.map((f) => `${f.title}${f.approved?.description ? `: ${f.approved.description}` : ''}`))));
   out.push(buildSection(9, 'Things that must not be changed', fa ? bullets(lines(fa.must_not_change)) : NONE));
 
-  const notes = (t: Entity) => `Technical notes (${t.prov.technical_notes === 'ai' ? CLAUDE_TEXT : 'from the owner'}): ${t.data.technical_notes.replace(/\n/g, '\n    ')}`;
+  const notes = (t: Entity) => {
+    const { kept, notes: old } = foldImportNote(t.kind, t.status, t.data.technical_notes);
+    return [
+      kept.trim() && `Technical notes (${t.prov.technical_notes === 'ai' ? CLAUDE_TEXT : 'from the owner'}): ${kept.replace(/\n/g, '\n    ')}`,
+      ...old.map((n) => importNoteHistory(t, n)),
+    ].filter(Boolean).join('\n  - ');
+  };
   out.push(buildSection(10, 'Implementation tasks', tasks.length
-    ? tasks.map((t) => `- [${t.status === 'Completed' ? 'x' : ' '}] **${t.title}**${t.data.description ? `: ${t.data.description}${t.prov.description === 'ai' ? ` (${CLAUDE_TEXT})` : ''}` : ''}${t.data.technical_notes ? `\n  - ${notes(t)}` : ''}`).join('\n')
+    ? tasks.map((t) => `- [${t.status === 'Completed' ? 'x' : ' '}] **${t.title}**${t.data.description ? `: ${t.data.description}${t.prov.description === 'ai' ? ` (${CLAUDE_TEXT})` : ''}` : ''}${t.data.technical_notes?.trim() ? `\n  - ${notes(t)}` : ''}`).join('\n')
     : '_No tasks have been created for this yet._'));
   const accept = fa ? lines(fa.acceptance) : [];
   const fromTask = isTask ? lines(target.data.acceptance) : [];
@@ -142,9 +152,14 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   out.push(buildSection(13, 'Documentation requirements', fa?.docs_notes?.trim() ? fa.docs_notes : '_No documentation requirements were approved._'));
 
   const sugg: string[] = [];
-  if (feature && feature.data.technical_notes && !isTask) sugg.push(`Technical notes (not approved as requirements): ${feature.data.technical_notes}`);
+  const featureNotes = feature ? foldImportNote(feature.kind, feature.status, feature.data.technical_notes) : { kept: '', notes: [] };
+  if (feature && !isTask) {
+    if (featureNotes.kept.trim()) sugg.push(`Technical notes (not approved as requirements): ${featureNotes.kept}`);
+    for (const n of featureNotes.notes) sugg.push(importNoteHistory(feature, n));
+  }
   for (const [k, v] of Object.entries(feature?.data ?? {})) {
-    if (fa && (fa[k] ?? '') !== v && v.trim()) sugg.push(`Unapproved edit to "${KINDS.feature.fields.find((f) => f.key === k)?.label ?? k}": ${v.replace(/\n/g, ' ')}`);
+    const shown = k === 'technical_notes' && feature ? foldImportNote(feature.kind, feature.status, v).kept : v;
+    if (fa && (fa[k] ?? '') !== v && shown.trim()) sugg.push(`Unapproved edit to "${KINDS.feature.fields.find((f) => f.key === k)?.label ?? k}": ${shown.replace(/\n/g, ' ')}`);
   }
   for (const [k, p] of Object.entries(feature?.prov ?? {})) if (p === 'ai' && !fa?.[k]) sugg.push(`AI suggestion for "${KINDS.feature.fields.find((f) => f.key === k)?.label ?? k}" (not approved).`);
   sugg.push(...otherDecisions);
