@@ -34,6 +34,7 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
   const items = useAsync(() => api.list({ project: project.id, kind }), [project.id, kind]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
+  const phases = useAsync(() => api.list({ project: project.id, kind: 'phase' }), [project.id]);
   // Read first and Chat (Settings → Experimental) decide how a decision opens. Until they are known, it opens as the form, as it always did.
   const exp = useAsync(() => (kind === 'decision' ? api.experimental() : Promise.resolve(null)), [kind]);
   const [open, setOpen] = useState<Entity | 'new' | null>(null);
@@ -43,7 +44,8 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
   const list = (items.data ?? []).filter((e) => (!scope.ids || scope.ids.has(e.data.part_id)) && matchesSearch(e, q));
   const groups = kind === 'doc' ? DOC_SECTIONS.map((s) => ({ name: s, items: list.filter((e) => (e.data.section || 'General') === s) })).filter((g) => g.items.length) : [{ name: '', items: list }];
   const reload = () => { setOpen(null); items.reload(); };
-  if (!items.data || !parts.data || !feats.data) return <LoadState error={items.error ?? parts.error ?? feats.error} onRetry={() => { for (const x of [items, parts, feats]) x.reload(); }} />;
+  if (!items.data || !parts.data || !feats.data) return <LoadState error={items.error ?? parts.error ?? feats.error} onRetry={() => { for (const x of [items, parts, feats, phases]) x.reload(); }} />;
+  if (!phases.data) return <LoadState error={phases.error} onRetry={phases.reload} />;
   return (
     <>
       <PageHeader title={def.plural} help={HELP[kind]} actions={<Button variant="primary" onClick={() => setOpen('new')}>Add {def.label.toLowerCase()}</Button>} />
@@ -66,7 +68,7 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
         </div>))}
       {open && (() => {
         const editor = (
-          <EntityEditor key={open === 'new' ? 'new' : open.id} kind={kind} entity={opened} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
+          <EntityEditor key={open === 'new' ? 'new' : open.id} kind={kind} entity={opened} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ part: parts.data ?? [], feature: feats.data ?? [], phase: phases.data ?? [] }}
             onSaved={(e) => { if (open === 'new') reload(); else { items.reload(); setOpen(e); } }} onDeleted={reload} />);
         const deleted = wasDeleted(opened, items.data);
         const mode = kind === 'decision' && open !== 'new' && opened ? decisionMode(exp.data?.read_first === true, exp.data?.chat === true, opened) : 'form';

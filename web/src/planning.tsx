@@ -24,6 +24,7 @@ export function Kanban() {
   const tasks = useAsync(() => api.list({ project: project.id, kind: 'task' }), [project.id]);
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
+  const phases = useAsync(() => api.list({ project: project.id, kind: 'phase' }), [project.id]);
   const [open, setOpen] = useState<Entity | 'new' | null>(null);
   useLinkedItem(tasks.data, open, setOpen, tasks.reload);
   const opened = useNewest(open && open !== 'new' ? open : undefined, tasks.data);
@@ -37,7 +38,8 @@ export function Kanban() {
     catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setPending({ t, to }); else { setPending(null); setErr((x as Error).message); } }
   }
   const items = (tasks.data ?? []).filter((t) => (!scope.ids || scope.ids.has(taskPart(t, feats.data ?? []))) && (!filter || t.data.feature_id === filter));
-  if (!tasks.data || !feats.data || !parts.data) return <LoadState error={tasks.error ?? feats.error ?? parts.error} onRetry={() => { for (const x of [tasks, feats, parts]) x.reload(); }} />;
+  if (!tasks.data || !feats.data || !parts.data) return <LoadState error={tasks.error ?? feats.error ?? parts.error} onRetry={() => { for (const x of [tasks, feats, parts, phases]) x.reload(); }} />;
+  if (!phases.data) return <LoadState error={phases.error} onRetry={phases.reload} />;
   return (
     <>
       <PageHeader title="Tasks" help="Small pieces of development work for approved features. Move cards yourself. Nothing is completed automatically."
@@ -66,7 +68,7 @@ export function Kanban() {
       {open && (
         <Drawer key={open === 'new' ? 'new' : open.id} title={open === 'new' ? 'New task' : open.title || 'Task'} onClose={() => setOpen(null)}>
           {wasDeleted(opened, tasks.data) && <DeletedElsewhere what="task" />}
-          <EntityEditor key={open === 'new' ? 'new' : open.id} kind="task" entity={opened} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ feature: feats.data ?? [], part: parts.data ?? [] }}
+          <EntityEditor key={open === 'new' ? 'new' : open.id} kind="task" entity={opened} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ feature: feats.data ?? [], part: parts.data ?? [], phase: phases.data ?? [] }}
             onSaved={() => { setOpen(null); tasks.reload(); }} onDeleted={() => { setOpen(null); tasks.reload(); }} />
         </Drawer>)}
       {pending && <Confirm title="Mark task as completed?" confirmLabel="Yes, completed" body={`Please confirm that "${pending.t.title}" is really finished. Nothing is marked completed on assumption.`} onConfirm={() => move(pending.t, pending.to, true)} onCancel={() => setPending(null)} />}

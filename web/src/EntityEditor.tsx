@@ -127,13 +127,16 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
 
   // Choices for a "points to" field. A component cannot be placed inside itself or its own contents.
   const refOptions = (f: { key: string; refKind?: string }) => {
+    // A task is offered approved features only, but the one it already points to stays listed, so the link shows and can be cleared.
+    const approvedOnly = f.refKind === 'feature' && kind === 'task';
+    const saved = entity ? stored.data[f.key] : undefined;
     const all = options[f.refKind!] ?? [];
-    let list = all.filter((o) => f.refKind !== 'feature' || kind !== 'task' || o.approved);
+    let list = all.filter((o) => !approvedOnly || o.approved || o.id === saved);
     if (f.refKind === 'part') {
       if (kind === 'part' && f.key === 'parent_id' && entity) { const bad = new Set([entity.id, ...descendantIds(all, entity.id)]); list = list.filter((o) => !bad.has(o.id)); }
       return list.map((o) => ({ id: o.id, label: pathTo(all, o.id).map((x) => x.title || 'Untitled').join(' › ') })).sort((a, b) => a.label.localeCompare(b.label));
     }
-    return list.map((o) => ({ id: o.id, label: o.title }));
+    return list.map((o) => ({ id: o.id, label: approvedOnly && !o.approved ? `${o.title} (not approved)` : o.title }));
   };
 
   const live = entity ? { ...entity, data, flags: flags as Entity['flags'] } : null;
