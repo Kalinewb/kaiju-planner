@@ -350,6 +350,8 @@ To get to your planner on a phone without typing its address, switch on [Open on
 
 Turn it on in **Settings** with your own Anthropic API key (console.anthropic.com, billed by use, separate from a Claude subscription).
 
+**Remove key** in Settings asks first: it deletes the key from your planner, switches the assistant off and keeps your saved conversations, and to use the assistant again you paste a key.
+
 The **Model** list shows plain names such as *Sonnet 5.5: good balance of quality and cost (recommended)*, *Haiku* (fastest and cheapest) and *Opus* (most capable, costs more). Leave it on Sonnet unless you have a reason to change it.
 
 - **Planning Assistant** (per project): talk an idea through. Claude asks one or two plain-language questions at a time and only proposes a feature once it has enough from you. A proposal shows what you said, what is still unclear, and Claude's own ideas **separately as suggestions**. **Clear conversation** removes only the chat and moves it to the **Trash** as one *Conversation*, with *Undo* right after; *Restore* on the Trash page brings it back too, in order beside anything you wrote since (if its project is in the Trash, restore the project first). If clearing fails, your messages stay and a message says what to do.

@@ -195,6 +195,7 @@ function TokenSettings() {
 function AiSettings() {
   const st = useAsync(() => api.aiStatus(), []);
   const [key, setKey] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const [removing, setRemoving] = useState(false);
   const a = st.data;
   const run = async (b: { apiKey?: string; enabled?: boolean; model?: string }, ok: string) => { setErr(''); setMsg(''); try { await api.aiSettings(b); setMsg(ok); setKey(''); st.reload(); } catch (x) { setErr((x as Error).message); } };
   return (
@@ -211,7 +212,7 @@ function AiSettings() {
             <label htmlFor="aikey" className="font-medium">Anthropic API key</label>
             <p className="text-xs text-muted">Create one at console.anthropic.com. This is separate from a Claude subscription and is billed by use. {a.hasKey && <>Saved key ends in <code>{a.keyHint}</code>.</>}</p>
             <input id="aikey" type="password" autoComplete="off" placeholder={a.hasKey ? 'Paste a new key to replace it' : 'sk-ant-…'} value={key} onChange={(e) => setKey(e.target.value)} />
-            <div className="flex gap-2"><Button variant="primary" disabled={!key.trim()}>Save key</Button>{a.hasKey && <Button type="button" variant="danger" onClick={() => run({ apiKey: '' }, 'Key removed and assistant switched off.')}>Remove key</Button>}</div>
+            <div className="flex flex-wrap gap-2"><Button variant="primary" disabled={!key.trim()}>Save key</Button>{a.hasKey && <Button type="button" variant="danger" onClick={() => setRemoving(true)}>Remove key</Button>}</div>
           </form>
           <div className="space-y-2">
             <label className="flex items-center gap-2 font-medium"><input type="checkbox" className="!w-auto" checked={a.enabled} disabled={!a.hasKey} onChange={(e) => run({ enabled: e.target.checked }, e.target.checked ? 'Assistant switched on.' : 'Assistant switched off.')} /> Use the Claude assistant</label>
@@ -221,6 +222,11 @@ function AiSettings() {
           </div>
         </div>)}
       {err && <div role="alert" className="mt-2 text-bad">{err}</div>}{msg && <div role="status" className="mt-2 text-ok">{msg}</div>}
+      {removing && (
+        <Confirm danger focusCancel title="Remove the Anthropic API key?" confirmLabel="Remove key"
+          body={<p className="break-words">The key is deleted from this planner and cannot be shown again, and the assistant switches off. Your saved conversations stay. To use the assistant again you will need to paste a key.</p>}
+          onConfirm={() => { setRemoving(false); run({ apiKey: '' }, 'Key removed and assistant switched off.'); }} onCancel={() => setRemoving(false)} />
+      )}
     </Card>
   );
 }

@@ -133,6 +133,8 @@ test('Remove key deletes the stored key, switches the assistant off and says so'
   assert.equal((await p.aiStatus()).enabled, true);
 
   await act(async () => { p.props(p.button('Remove key')).onClick(); });
+  // The question comes first; the key goes only when it is answered.
+  await act(async () => { p.props(p.el((n: any) => n.nodeName === 'BUTTON' && n.textContent === 'Remove key' && p.el((d: any) => d.attributes.role === 'dialog')?.all().includes(n))).onClick(); });
   await p.said('status', 'Key removed and assistant switched off.');
   assert.equal(stored(), false, 'the key is gone from the database');
   const after = await p.aiStatus();
