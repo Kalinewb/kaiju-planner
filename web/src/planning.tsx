@@ -74,6 +74,29 @@ export function Kanban() {
   );
 }
 
+/**
+ * One request at a time for each button or list, so that a second tap cannot send the change again and report a false failure.
+ * `send` answers true when the change was made: the control then also stays off until `list`, which it is drawn from, has been read again.
+ * If that read fails the control comes back on, so that a weak connection never leaves it off for good.
+ */
+function useOnce() {
+  // The ref refuses a second press at once; the count only draws it.
+  const held = useRef(new Map<string, unknown>());
+  const [, setDrawn] = useState(0);
+  const draw = () => setDrawn((n) => n + 1);
+  const off = (key: string, list?: List | null) => held.current.has(key) && (held.current.get(key) === SENDING || (!!list && !list.error && held.current.get(key) === list.data));
+  async function once(key: string, list: List | null, send: () => Promise<boolean>) {
+    if (off(key, list)) return;
+    held.current.set(key, SENDING); draw();
+    let made = false;
+    try { made = await send(); }
+    finally { if (made && list) held.current.set(key, list.data); else held.current.delete(key); draw(); }
+  }
+  return { off, once };
+}
+const SENDING = Symbol('sending');
+type List = { data: unknown; error: string | null };
+
 export function Roadmap() {
   const { project } = useProject();
   const scope = useScope();
@@ -91,19 +114,19 @@ export function Roadmap() {
   const [err, setErr] = useState('');
   const [askPhase, setAskPhase] = useState<{ p: Entity; to: string } | null>(null);
   const reload = () => { phases.reload(); links.reload(); };
-  // What each phase's "add a task" form and "add a feature" list are doing, keyed by 'task:<phase>' or 'feature:<phase>'.
-  // The ref refuses a second press at once; the state only draws it.
-  const sending = useRef(new Set<string>());
-  const [busy, setBusy] = useState<Record<string, boolean>>({});
+  // Keyed by the control: 'task:<phase>' and 'feature:<phase>' add to a phase, 'link:<id>' is a feature's row, 'status:<phase>' and 'order' move phases on.
+  const { off, once } = useOnce();
   const [addErr, setAddErr] = useState<Record<string, string>>({});
+  // Every action starts by taking away what an earlier one said.
+  const clearErrors = () => { setErr(''); setAddErr({}); };
   async function addOnce(key: string, failed: string, add: () => Promise<void>, readAgain: () => void) {
-    if (sending.current.has(key)) return;
-    sending.current.add(key);
-    setBusy((b) => ({ ...b, [key]: true })); setAddErr((m) => ({ ...m, [key]: '' }));
-    try { await add(); }
-    // The list is read again: the addition may have reached the planner although its answer did not reach us.
-    catch (x) { setAddErr((m) => ({ ...m, [key]: `${failed} ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}` })); readAgain(); }
-    finally { sending.current.delete(key); setBusy((b) => ({ ...b, [key]: false })); }
+    await once(key, null, async () => {
+      clearErrors();
+      try { await add(); }
+      // The list is read again: the addition may have reached the planner although its answer did not reach us.
+      catch (x) { setAddErr((m) => ({ ...m, [key]: `${failed} ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}` })); readAgain(); }
+      return false;
+    });
   }
   async function addTask(phaseId: string) {
     const name = (newTask[phaseId] ?? '').trim();
@@ -125,27 +148,50 @@ export function Roadmap() {
     // The two phases trade places in the whole project's order. A component lists only some phases, so numbering just those would move the others.
     const before = (phases.data ?? []).map((p) => p.id), ids = [...before];
     const a = ids.indexOf(list[i].id), b = ids.indexOf(list[i + d].id); [ids[a], ids[b]] = [ids[b], ids[a]];
-    setErr('');
-    try { await api.reorder(ids); } catch (x) { setErr(`Could not move the phase "${list[i].title}". ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}`); phases.reload(); return; }
-    offerOrderUndo(project.id, 'phase', list[i].title, before, ids);
-    phases.reload();
+    await once('order', phases, async () => {
+      clearErrors();
+      try { await api.reorder(ids); } catch (x) { setErr(`Could not move the phase "${list[i].title}". ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}`); phases.reload(); return false; }
+      offerOrderUndo(project.id, 'phase', list[i].title, before, ids);
+      phases.reload();
+      return true;
+    });
   }
   // After a failure the list is read again: the change may have reached the planner although its answer did not reach us.
   async function confirmFeature(linkId: string) {
-    setErr('');
-    try { await api.confirmLink(linkId); } catch { setErr('Could not confirm it. Check your connection and try again.'); }
-    links.reload();
+    await once(`link:${linkId}`, links, async () => {
+      clearErrors();
+      let made = false;
+      try { await api.confirmLink(linkId); made = true; } catch { setErr('Could not confirm it. Check your connection and try again.'); }
+      links.reload();
+      return made;
+    });
   }
   async function takeOut(linkId: string) {
-    setErr('');
-    try { const r = await api.removeLink(linkId); offerUndo('Feature taken out of this phase.', r.trash_id, 'Feature put back in this phase.'); }
-    catch { setErr('Could not take the feature out of this phase. Check your connection and try again.'); }
-    links.reload();
+    await once(`link:${linkId}`, links, async () => {
+      clearErrors();
+      let made = false;
+      try { const r = await api.removeLink(linkId); made = true; offerUndo('Feature taken out of this phase.', r.trash_id, 'Feature put back in this phase.'); }
+      catch { setErr('Could not take the feature out of this phase. Check your connection and try again.'); }
+      links.reload();
+      return made;
+    });
+  }
+  async function changeStatus(p: Entity, to: string) {
+    await once(`status:${p.id}`, phases, async () => {
+      clearErrors();
+      try { await api.setStatus(p.id, to); } catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setAskPhase({ p, to }); else setErr((x as Error).message); return false; }
+      offerStatusUndo(p, to); phases.reload();
+      return true;
+    });
   }
   async function completePhase({ p, to }: { p: Entity; to: string }) {
-    setErr('');
-    try { await api.setStatus(p.id, to, true); offerStatusUndo(p, to); } catch { setErr(`Could not mark "${p.title}" as completed. Check your connection and try again.`); }
-    setAskPhase(null); phases.reload();
+    await once(`status:${p.id}`, phases, async () => {
+      clearErrors();
+      let made = false;
+      try { await api.setStatus(p.id, to, true); made = true; offerStatusUndo(p, to); } catch { setErr(`Could not mark "${p.title}" as completed. Check your connection and try again.`); }
+      setAskPhase(null); phases.reload();
+      return made;
+    });
   }
   const planned = new Set((links.data ?? []).filter((l) => l.type === 'phase_feature').map((l) => l.from_id));
   const candidates = (feats.data ?? []).filter((f) => f.status !== 'Rejected' && !planned.has(f.id) && (!scope.ids || scope.ids.has(f.data.part_id)));
@@ -174,9 +220,9 @@ export function Roadmap() {
                   {p.data.goals && <p className="mt-1 whitespace-pre-wrap text-sm"><span className="text-muted">Goals:</span> {p.data.goals}</p>}
                   {phaseDates(p.data) && <p className="mt-1 text-sm text-muted">{phaseDates(p.data)}</p>}</div>
                 <div className="flex items-center gap-1">
-                  <select aria-label={`Status of ${p.title}`} className="!w-auto" value={p.status} onChange={async (e) => { const to = e.target.value; try { await api.setStatus(p.id, to); offerStatusUndo(p, to); phases.reload(); } catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setAskPhase({ p, to: e.target.value }); else setErr((x as Error).message); } }}>{PHASE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
-                  <Button variant="ghost" disabled={i === 0} onClick={() => swap(i, -1)} aria-label="Move up">↑</Button>
-                  <Button variant="ghost" disabled={i === list.length - 1} onClick={() => swap(i, 1)} aria-label="Move down">↓</Button>
+                  <select aria-label={`Status of ${p.title}`} className="!w-auto" disabled={off(`status:${p.id}`, phases)} value={p.status} onChange={(e) => changeStatus(p, e.target.value)}>{PHASE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
+                  <Button variant="ghost" disabled={i === 0 || off('order', phases)} onClick={() => swap(i, -1)} aria-label="Move up">↑</Button>
+                  <Button variant="ghost" disabled={i === list.length - 1 || off('order', phases)} onClick={() => swap(i, 1)} aria-label="Move down">↓</Button>
                   <Button onClick={() => setEdit(p)}>Edit</Button>
                 </div>
               </div>
@@ -184,7 +230,7 @@ export function Roadmap() {
               <ul className="mt-3 space-y-1">{fs.map(({ l, f }) => (
                 <li key={l.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-1.5 ${l.confirmed ? 'bg-sunken' : 'border border-dashed border-ai bg-ai-soft'}`}>
                   <span className="min-w-0 break-words"><Link className="tap-link hover:text-accent" to={`${scope.base}/features/${f!.id}`}>{f!.title}</Link>{!l.confirmed && <span className="ml-2 text-xs text-ai">suggested by {l.source === 'ai' ? 'Claude' : 'someone'}, not confirmed</span>}</span>
-                  <span className="ml-auto flex flex-wrap items-center justify-end gap-1"><span className="text-xs text-muted">{tasks.data?.filter((t) => t.data.feature_id === f!.id).length ?? 0} tasks</span><StatusBadge status={f!.status} />{!l.confirmed && <Button onClick={() => confirmFeature(l.id)}>Confirm</Button>}<Button variant="ghost" aria-label={`Remove ${f!.title} from phase`} onClick={() => takeOut(l.id)}>✕</Button></span>
+                  <span className="ml-auto flex flex-wrap items-center justify-end gap-1"><span className="text-xs text-muted">{tasks.data?.filter((t) => t.data.feature_id === f!.id).length ?? 0} tasks</span><StatusBadge status={f!.status} />{!l.confirmed && <Button disabled={off(`link:${l.id}`, links)} onClick={() => confirmFeature(l.id)}>Confirm</Button>}<Button variant="ghost" disabled={off(`link:${l.id}`, links)} aria-label={`Remove ${f!.title} from phase`} onClick={() => takeOut(l.id)}>✕</Button></span>
                 </li>))}</ul>
               {pTasks.length > 0 && (
                 <div className="mt-3"><div className="mb-1 text-xs font-semibold uppercase text-muted">Tasks in this phase</div>
@@ -193,10 +239,10 @@ export function Roadmap() {
                 <div className="mt-3"><div className="mb-1 text-xs font-semibold uppercase text-muted">Plans and documents</div>
                   <ul className="space-y-1">{pDocs.map((d) => <li key={d.id} className="break-words"><Link className="tap-link text-sm text-accent hover:underline" to={`${scope.base || `/p/${project.id}`}/docs?${OPENS.doc}=${d.id}`}>📄 {d.title}</Link></li>)}</ul></div>)}
               <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void addTask(p.id); }}>
-                <input aria-label={`Add a task to ${p.title}`} placeholder="+ Add a task to this phase…" value={newTask[p.id] ?? ''} onChange={(e) => setNewTask({ ...newTask, [p.id]: e.target.value })} /><Button disabled={busy[`task:${p.id}`]}>Add</Button></form>
+                <input aria-label={`Add a task to ${p.title}`} placeholder="+ Add a task to this phase…" value={newTask[p.id] ?? ''} onChange={(e) => setNewTask({ ...newTask, [p.id]: e.target.value })} /><Button disabled={off(`task:${p.id}`)}>Add</Button></form>
               {addErr[`task:${p.id}`] && <PageError className="mt-1 break-words text-sm text-bad" text={addErr[`task:${p.id}`]} />}
               {candidates.length > 0 && (
-                <select aria-label={`Add feature to ${p.title}`} className="mt-3 max-w-xs" disabled={busy[`feature:${p.id}`]} value="" onChange={(e) => { const from_id = e.target.value; if (from_id) void addOnce(`feature:${p.id}`, 'Could not add the feature to this phase.', async () => { await api.addLink({ project_id: project.id, from_id, to_id: p.id, type: 'phase_feature' }); links.reload(); }, links.reload); }}>
+                <select aria-label={`Add feature to ${p.title}`} className="mt-3 max-w-xs" disabled={off(`feature:${p.id}`)} value="" onChange={(e) => { const from_id = e.target.value; if (from_id) void addOnce(`feature:${p.id}`, 'Could not add the feature to this phase.', async () => { await api.addLink({ project_id: project.id, from_id, to_id: p.id, type: 'phase_feature' }); links.reload(); }, links.reload); }}>
                   <option value="">+ Add a feature to this phase…</option>{candidates.map((f) => <option key={f.id} value={f.id}>{f.title} ({f.status})</option>)}</select>)}
               {addErr[`feature:${p.id}`] && <PageError className="mt-1 break-words text-sm text-bad" text={addErr[`feature:${p.id}`]} />}
             </Card>);
@@ -235,16 +281,44 @@ export function Dependencies() {
   const samePart = tf && part ? F.filter((f) => f.id !== tf.id && f.data.part_id === part.id) : [];
   const unrelated = samePart.filter((f) => !mine.some((l) => l.from_id === f.id || l.to_id === f.id));
   const claudeNote = <span className="inline-block rounded bg-ai-soft px-1.5 py-0.5 text-xs text-ai">Made by Claude. Check it.</span>;
+  // Keyed by the control: 'link:<id>' is a relationship's row, 'add' the form, 'suggestion:…' one of Claude's.
+  const { off, once } = useOnce();
   async function confirmRelation(id: string) {
-    setErr('');
-    try { await api.confirmLink(id); } catch { setErr('Could not confirm it. Check your connection and try again.'); }
-    links.reload();
+    await once(`link:${id}`, links, async () => {
+      setErr('');
+      let made = false;
+      try { await api.confirmLink(id); made = true; } catch { setErr('Could not confirm it. Check your connection and try again.'); }
+      links.reload();
+      return made;
+    });
   }
   async function removeRelation(id: string) {
-    setErr('');
-    try { const r = await api.removeLink(id); offerUndo('Relationship moved to the trash.', r.trash_id, 'Relationship restored.'); }
-    catch { setErr('Could not remove it. Check your connection and try again.'); }
-    links.reload();
+    await once(`link:${id}`, links, async () => {
+      setErr('');
+      let made = false;
+      try { const r = await api.removeLink(id); made = true; offerUndo('Relationship moved to the trash.', r.trash_id, 'Relationship restored.'); }
+      catch { setErr('Could not remove it. Check your connection and try again.'); }
+      links.reload();
+      return made;
+    });
+  }
+  // A change that worked takes its own control away (the form empties, the suggestion goes), so neither waits for the list.
+  async function addRelation() {
+    await once('add', null, async () => {
+      setErr('');
+      try { await api.addLink({ project_id: project.id, from_id: from, to_id: to, type, confirmed }); links.reload(); setTo(''); } catch (x) { setErr((x as Error).message); }
+      return false;
+    });
+  }
+  const suggestionKey = (s: import('./api.ts').LinkSuggestion) => `suggestion:${s.from_id}:${s.to_id}:${s.type}`;
+  // Works from what is listed now, not at the press: another suggestion may have left while this one was being added.
+  const drop = (s: import('./api.ts').LinkSuggestion) => setSugg((now) => now && { ...now, suggestions: now.suggestions.filter((x) => x !== s) });
+  async function addSuggestion(s: import('./api.ts').LinkSuggestion) {
+    await once(suggestionKey(s), null, async () => {
+      setErr('');
+      try { await api.addAiLink({ project_id: project.id, from_id: s.from_id, to_id: s.to_id, type: s.type, note: s.reason }); drop(s); links.reload(); } catch (x) { setErr((x as Error).message); }
+      return false;
+    });
   }
   if (!links.data || !feats.data || !parts.data || !tasks.data || !decisions.data) return <LoadState error={links.error ?? feats.error ?? parts.error ?? tasks.error ?? decisions.error} onRetry={() => { for (const x of [links, feats, parts, tasks, decisions]) x.reload(); }} />;
   return (
@@ -254,13 +328,13 @@ export function Dependencies() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <h2 className="mb-2 font-semibold">Add a relationship</h2>
-          <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); setErr(''); try { await api.addLink({ project_id: project.id, from_id: from, to_id: to, type, confirmed }); links.reload(); setTo(''); } catch (x) { setErr((x as Error).message); } }}>
+          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void addRelation(); }}>
             <select aria-label="First feature" value={from} onChange={(e) => setFrom(e.target.value)}><option value="">Choose a feature…</option>{F.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select>
             <select aria-label="Relationship" value={type} onChange={(e) => setType(e.target.value)}><option value="depends_on">needs</option><option value="related">is related to</option></select>
             <select aria-label="Second feature" value={to} onChange={(e) => setTo(e.target.value)}><option value="">Choose a feature…</option>{F.filter((f) => f.id !== from).map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="!w-auto" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I am sure about this (confirmed). Otherwise it is saved as a possible relationship.</label>
             {err && <PageError className="text-bad" text={err} />}
-            <Button variant="primary" disabled={!from || !to}>Add</Button>
+            <Button variant="primary" disabled={!from || !to || off('add')}>Add</Button>
           </form>
         </Card>
         <Card>
@@ -293,8 +367,8 @@ export function Dependencies() {
                   <div className="font-medium">{sentence(s)}</div>
                   <div className="text-muted">Why Claude thinks so: {s.reason}</div>
                   <div className="mt-2 flex gap-2">
-                    <Button onClick={async () => { try { await api.addAiLink({ project_id: project.id, from_id: s.from_id, to_id: s.to_id, type: s.type, note: s.reason }); setSugg({ ...sugg, suggestions: sugg.suggestions.filter((_, j) => j !== i) }); links.reload(); } catch (x) { setErr((x as Error).message); } }}>Add as possible</Button>
-                    <Button variant="ghost" onClick={() => setSugg({ ...sugg, suggestions: sugg.suggestions.filter((_, j) => j !== i) })}>Dismiss</Button>
+                    <Button disabled={off(suggestionKey(s))} onClick={() => addSuggestion(s)}>Add as possible</Button>
+                    <Button variant="ghost" disabled={off(suggestionKey(s))} onClick={() => drop(s)}>Dismiss</Button>
                   </div>
                 </div>))}
             </div>)}
@@ -307,8 +381,8 @@ export function Dependencies() {
               <span className={cx(!l.confirmed && 'italic text-muted')}>{sentence(l)}</span>
               <span className="flex flex-wrap items-center gap-2"><span className={cx('rounded px-1.5 py-0.5 text-xs', l.confirmed ? 'bg-ok-soft text-ok' : l.source === 'ai' ? 'bg-ai-soft text-ai' : 'bg-warn-soft text-warn')}>{l.confirmed ? 'Confirmed' : l.source === 'ai' ? 'AI suggestion' : 'Possible'}</span>
                 {l.confirmed && l.made_by_claude && claudeNote}
-                {!l.confirmed && <Button onClick={() => confirmRelation(l.id)}>Confirm</Button>}
-                <Button variant="ghost" onClick={() => removeRelation(l.id)}>Remove</Button></span>
+                {!l.confirmed && <Button disabled={off(`link:${l.id}`, links)} onClick={() => confirmRelation(l.id)}>Confirm</Button>}
+                <Button variant="ghost" disabled={off(`link:${l.id}`, links)} onClick={() => removeRelation(l.id)}>Remove</Button></span>
             </li>))}</ul>)}
       </Card>
     </>
