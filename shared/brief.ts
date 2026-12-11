@@ -51,7 +51,8 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   const linkedIds = (type: string, confirmed: boolean) =>
     inp.links.filter((l) => l.type === type && l.confirmed === confirmed && feature && (l.from_id === feature.id || l.to_id === feature.id))
       .map((l) => (l.from_id === feature!.id ? l.to_id : l.from_id));
-  const nameOf = (id: string) => inp.features.find((f) => f.id === id)?.title || inp.parts.find((p) => p.id === id)?.title || GONE;
+  const decisionName = (id: string) => { const d = inp.decisions.find((x) => x.id === id); return d && `Decision: ${d.title}`; };
+  const nameOf = (id: string) => inp.features.find((f) => f.id === id)?.title || inp.parts.find((p) => p.id === id)?.title || decisionName(id) || GONE;
   const confirmedDeps = [...new Set([...linkedIds('depends_on', true), ...linkedIds('related', true)])];
   const possibleDeps = [...new Set([...linkedIds('depends_on', false), ...linkedIds('related', false)])];
   const existing = confirmedDeps.map((id) => inp.features.find((f) => f.id === id)).filter((f): f is Entity => !!f && f.status === 'Completed');
@@ -59,8 +60,23 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
     const f = inp.features.find((x) => x.id === id);
     if (f && f.status !== 'Completed') questions.push(`Confirmed dependency "${f.title}" is not completed yet (status: ${f.status}).`);
   }
-  const openDecisions = inp.decisions.filter((d) => d.status === 'Not decided' || d.status === 'Proposed');
-  for (const d of openDecisions) questions.push(`Decision still open: "${d.title}".`);
+  // An open decision is a question only if it is about this work: on its component, or linked to it and confirmed.
+  // Others that may matter are listed as context and do not block.
+  const tasks = isTask ? [target] : inp.tasks.filter((t) => t.data.feature_id === target.id);
+  const trail = part ? pathTo(inp.parts, part.id) : [];
+  const work = new Set([target.id, feature?.id, ...tasks.map((t) => t.id)]);
+  const linkedToWork = (id: string, confirmed: boolean) => inp.links.some((l) => l.confirmed === confirmed
+    && ((l.from_id === id && work.has(l.to_id)) || (l.to_id === id && work.has(l.from_id))));
+  const otherDecisions: string[] = [];
+  for (const d of inp.decisions) {
+    if (d.status !== 'Not decided' && d.status !== 'Proposed') continue;
+    const on = d.data.part_id;
+    if ((part && on === part.id) || linkedToWork(d.id, true)) { questions.push(`Decision still open: "${d.title}".`); continue; }
+    const why = linkedToWork(d.id, false) ? 'possibly related, but the link is not confirmed'
+      : !on ? 'for the whole project'
+      : trail.some((p) => p.id === on) ? 'on a component that contains this one' : '';
+    if (why) otherDecisions.push(`Open decision (${why}; it does not block this work): "${d.title}".`);
+  }
 
   const section = (n: number, title: string, body: string) => `## ${n}. ${title}\n\n${body}\n`;
   const out: string[] = [];
@@ -84,7 +100,6 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   }
   out.push(section(4, 'Approved requirements (instructions)', fa ? bullets(lines(fa.requirements)) : '_None approved._'));
   out.push(section(5, 'Expected behavior', fa ? [fa.behavior && `**How it should work:** ${fa.behavior}`, fa.expected_result && `**Expected result:** ${fa.expected_result}`].filter(Boolean).join('\n\n') || NONE : NONE));
-  const trail = part ? pathTo(inp.parts, part.id) : [];
   // A purpose that was never approved is context, kept on one line under its label.
   const purpose = part?.approved?.purpose?.trim() ? `: ${part.approved.purpose}`
     : part?.data.purpose?.trim() ? `\n  - Purpose (not approved, context only): ${lines(part.data.purpose).join(' ')}` : '';
@@ -106,7 +121,6 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   out.push(section(8, 'Relevant existing functionality', bullets(existing.map((f) => `${f.title}${f.approved?.description ? `: ${f.approved.description}` : ''}`))));
   out.push(section(9, 'Things that must not be changed', fa ? bullets(lines(fa.must_not_change)) : NONE));
 
-  const tasks = isTask ? [target] : inp.tasks.filter((t) => t.data.feature_id === target.id);
   const notes = (t: Entity) => `Technical notes (${t.prov.technical_notes === 'ai' ? CLAUDE_TEXT : 'from the owner'}): ${t.data.technical_notes.replace(/\n/g, '\n    ')}`;
   out.push(section(10, 'Implementation tasks', tasks.length
     ? tasks.map((t) => `- [${t.status === 'Completed' ? 'x' : ' '}] **${t.title}**${t.data.description ? `: ${t.data.description}${t.prov.description === 'ai' ? ` (${CLAUDE_TEXT})` : ''}` : ''}${t.data.technical_notes ? `\n  - ${notes(t)}` : ''}`).join('\n')
@@ -126,6 +140,7 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
     if (fa && (fa[k] ?? '') !== v && v.trim()) sugg.push(`Unapproved edit to "${KINDS.feature.fields.find((f) => f.key === k)?.label ?? k}": ${v.replace(/\n/g, ' ')}`);
   }
   for (const [k, p] of Object.entries(feature?.prov ?? {})) if (p === 'ai' && !fa?.[k]) sugg.push(`AI suggestion for "${KINDS.feature.fields.find((f) => f.key === k)?.label ?? k}" (not approved).`);
+  sugg.push(...otherDecisions);
 
   out.push(`## 14. Unresolved questions / Questions Before Implementation\n\n${questions.length ? questions.map((q, i) => `${i + 1}. ${q}`).join('\n') : '_None found in the approved information. This does not mean nothing is missing, so ask if something is unclear._'}\n`);
   out.push(`## Suggestions and unapproved information (context only)\n\n${bullets(sugg)}\n`);
