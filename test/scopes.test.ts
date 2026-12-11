@@ -29,8 +29,9 @@ async function setup() {
   };
   const cookie = (await call('POST', '/api/auth/login', { password: PW })).cookie!.split(';')[0];
   const owner = (m: string, p: string, b?: unknown) => call(m, p, b, { cookie });
-  const mkToken = async (scope: string, name = `${scope} bot`) => {
-    const t = (await owner('POST', '/api/tokens', { name, scope })).json;
+  const mkToken = async (scope: string, name = `${scope} bot`) => { // each token is made from its own fresh sign-in
+    const fresh = (await call('POST', '/api/auth/login', { password: PW })).cookie!.split(';')[0];
+    const t = (await call('POST', '/api/tokens', { name, scope }, { cookie: fresh })).json;
     return { id: t.id as string, token: t.token as string, as: (m: string, p: string, b?: unknown) => call(m, p, b, { authorization: `Bearer ${t.token}` }) };
   };
   return { db, store, auth, limiter, call, owner, mkToken };
@@ -314,11 +315,10 @@ test('an owner export still round-trips through import with comments, links, rev
 });
 
 test('password guessing has no way around the limit: a locked token cannot mint tokens, and the address is limited too', async () => {
-  const { mkToken, auth, call } = await setup();
+  const { mkToken, auth } = await setup();
   const a = await mkToken('full', 'A');
-  const as = (t: string) => (m: string, p: string, b?: unknown) => call(m, p, b, { authorization: `Bearer ${t}` });
-  // B, C and D are minted by A before it is locked
-  const [b, c, d] = await Promise.all(['B', 'C', 'D'].map(async (n) => as((await a.as('POST', '/api/tokens', { name: n, scope: 'full' })).json.token)));
+  // B, C and D are made before A is locked, each from its own sign-in
+  const [b, c, d] = [(await mkToken('full', 'B')).as, (await mkToken('full', 'C')).as, (await mkToken('full', 'D')).as];
   const wrong = { current: 'wrong guess!!', next: 'another long password' };
   for (let i = 0; i < 5; i++) assert.equal((await a.as('POST', '/api/auth/change-password', wrong)).status, 401);
   assert.equal((await a.as('POST', '/api/auth/change-password', wrong)).status, 429); // A is locked

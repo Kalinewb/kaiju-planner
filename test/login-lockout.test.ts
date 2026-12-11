@@ -69,9 +69,8 @@ test('more wrong passwords give a longer wait, said in minutes, until it has pas
 
 test('the lockout messages for access tokens say 1 minute or several minutes too', async () => {
   const { clock, call, login } = setup();
-  const session = (await login()).cookie;
-  const mkToken = async (name: string) => {
-    const t = (await call('POST', '/api/tokens', { name, scope: 'full' }, { cookie: session })).json.token as string;
+  const mkToken = async (name: string) => { // each token is made from its own fresh sign-in
+    const t = (await call('POST', '/api/tokens', { name, scope: 'full' }, { cookie: (await login()).cookie })).json.token as string;
     return (path: string, body: unknown) => call('POST', path, body, { authorization: `Bearer ${t}` });
   };
   const a = await mkToken('A'); const b = await mkToken('B'); const c = await mkToken('C');

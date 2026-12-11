@@ -21,11 +21,14 @@ async function setup() {
     const r = await app.request(p, { method: m, headers: { 'content-type': 'application/json', 'x-forwarded-for': ADDR, ...h }, body: b === undefined ? undefined : JSON.stringify(b) });
     const t = await r.text(); return { status: r.status, json: t ? JSON.parse(t) : null };
   };
-  const login = await app.request('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': ADDR }, body: JSON.stringify({ password: PW }) });
-  const session = login.headers.get('set-cookie')!.split(';')[0];
+  // Each token is made from its own fresh sign-in, so only the token and address counts below are in play.
+  const signIn = async () => {
+    const login = await app.request('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': ADDR }, body: JSON.stringify({ password: PW }) });
+    return login.headers.get('set-cookie')!.split(';')[0];
+  };
   const as = (token: string) => (m: string, p: string, b?: unknown) => call(m, p, b, { authorization: `Bearer ${token}` });
   const mkToken = async (name: string) => {
-    const t = (await call('POST', '/api/tokens', { name, scope: 'full' }, { cookie: session })).json;
+    const t = (await call('POST', '/api/tokens', { name, scope: 'full' }, { cookie: await signIn() })).json;
     return { id: t.id as string, as: as(t.token) };
   };
   const wrong = (t: { as: ReturnType<typeof as> }) => t.as('POST', '/api/auth/change-password', { current: 'wrong guess!!', next: NEXT });
@@ -81,11 +84,7 @@ test('fresh tokens cannot be used for unlimited guessing', async () => {
   const { mkToken, as, wrong, clock } = await setup();
   const maker = await mkToken('maker'); // never guesses itself
   const fresh: { as: ReturnType<typeof as> }[] = [];
-  for (let i = 0; i < 10; i++) {
-    const r = await maker.as('POST', '/api/tokens', { name: `fresh ${i}`, scope: 'full' });
-    assert.equal(r.status, 201);
-    fresh.push({ as: as(r.json.token) });
-  }
+  for (let i = 0; i < 10; i++) fresh.push(await mkToken(`fresh ${i}`)); // each from its own sign-in
   // each fresh token tries 5 times; only 15 wrong tries from the address are ever checked
   let checked = 0;
   for (const t of fresh) for (let i = 0; i < 5; i++) { const s = (await wrong(t)).status; if (s === 401) checked++; else assert.equal(s, 429); }

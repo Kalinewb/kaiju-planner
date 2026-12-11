@@ -151,6 +151,11 @@ export function createApp(o: AppOptions) {
     badTokenSeen.delete(key); badTokenSeen.set(key, now); // this try restarts the quiet day, refused or not
   };
   const tokens = new ApiTokens(store.db);
+  // Which sign-in made each access token, by token id: the hashed login key (sessionPwKey), never the login cookie.
+  // A token made by a token gets the same sign-in. Wrong current passwords sent with the token also count against that
+  // sign-in, so a signed-in browser cannot win extra guesses by making tokens. Kept in memory like the limiter itself:
+  // after a restart, older tokens are counted only by themselves and their address, as the limiter's counts are gone too.
+  const tokenSignIn = new Map<string, string>();
   // principal: 'owner' = you, or an admin/full token acting with your powers; 'claude' = a drafts or manager token.
   // actor: the name written in the history and on comments. agent: the request came with an access token.
   const app = new Hono<{ Variables: { principal: 'owner' | 'claude'; scope: string; actor: string; agent: boolean; tokenId: string; tokenName: string; picture: boolean } }>();
@@ -300,9 +305,10 @@ export function createApp(o: AppOptions) {
     const addressKey = agent ? ipPwKey(clientIp(c)) : '';
     // A signed-in browser counts on its own login: 5 free tries, then the same doubling lockout as the login page.
     // The middleware above has already checked that this cookie is a valid login.
-    const sessionKey = agent ? '' : sessionPwKey(getCookie(c, COOKIE) ?? '');
+    // A token's tries also count against the sign-in that made it (5 free tries in all, shared with that browser).
+    const sessionKey = agent ? tokenSignIn.get(c.get('tokenId')) ?? '' : sessionPwKey(getCookie(c, COOKIE) ?? '');
     if (agent) {
-      const wait = Math.max(limiter.retryAfter(tokenKey), limiter.retryAfter(addressKey));
+      const wait = Math.max(limiter.retryAfter(tokenKey), limiter.retryAfter(addressKey)) || (sessionKey ? limiter.retryAfter(sessionKey) : 0);
       if (wait) return c.json({ error: `Too many wrong passwords. Try again in ${minutesLeft(wait)}.` }, 429);
     } else {
       const wait = limiter.retryAfter(sessionKey);
@@ -310,13 +316,14 @@ export function createApp(o: AppOptions) {
     }
     if (typeof b.current !== 'string' || !auth.check(b.current)) {
       if (agent) { limiter.fail(tokenKey, TOKEN_PW_FREE); limiter.fail(addressKey, ADDRESS_PW_FREE, c.get('tokenId')); }
-      else limiter.fail(sessionKey, SESSION_PW_FREE);
+      if (sessionKey) limiter.fail(sessionKey, SESSION_PW_FREE);
       return c.json({ error: 'Your current password is wrong.' }, 401);
     }
     // The right current password proves whoever sent it knows it: start this token and this address afresh, as a
-    // right login does. Other tokens keep their own counts. In a browser, only this login's count is cleared.
+    // right login does, and the sign-in that made this token. Other tokens keep their own counts. In a browser, only
+    // this login's count is cleared.
     if (agent) { limiter.ok(tokenKey); limiter.ok(addressKey); }
-    else limiter.ok(sessionKey);
+    if (sessionKey) limiter.ok(sessionKey);
     if (typeof b.next !== 'string' || b.next.length < MIN_PASSWORD) return c.json({ error: `The new password must be at least ${MIN_PASSWORD} characters.` }, 400);
     auth.setPassword(b.next);
     if (agent) return c.json({ ok: true }); // a token gets no login cookie; you log in again with the new password
@@ -619,6 +626,9 @@ export function createApp(o: AppOptions) {
       const lockedGuessers = limiter.sources(addressKey).filter((id) => limiter.retryAfter(tokenPwKey(id)) > 0).length;
       const shared = lockedGuessers > 1 ? limiter.retryAfter(addressKey) : 0;
       if (shared) return c.json({ error: `Too many wrong passwords came from this address with several tokens, so no token here can create tokens for now. Try again in ${minutesLeft(shared)}, or create it in the app under Settings → Claude Code access.` }, 429);
+      const signIn = tokenSignIn.get(c.get('tokenId'));
+      const fromSignIn = signIn ? limiter.retryAfter(signIn) : 0;
+      if (fromSignIn) return c.json({ error: `The login that made this token is locked out after wrong passwords, so this token cannot create tokens. Try again in ${minutesLeft(fromSignIn)}.` }, 429);
     } else {
       // A browser login locked out for guessing the current password may not make a token to keep guessing with.
       const own = limiter.retryAfter(sessionPwKey(getCookie(c, COOKIE) ?? ''));
@@ -626,13 +636,18 @@ export function createApp(o: AppOptions) {
     }
     const b = await jsonObject(c);
     if ([b.name, b.scope].some((v) => v != null && typeof v !== 'string')) throw new HttpError(400, 'Write the token name and power level as text, then send them again.');
-    try { return c.json(tokens.create(b.name ?? '', b.scope ?? 'drafts'), 201); } catch (e) { throw isBusy(e) ? e : new HttpError(400, (e as Error).message); }
+    // The new token belongs to this browser's sign-in, or to the sign-in that made the token asking for it.
+    const signIn = c.get('agent') ? tokenSignIn.get(c.get('tokenId')) : sessionPwKey(getCookie(c, COOKIE) ?? '');
+    let made: ReturnType<ApiTokens['create']>;
+    try { made = tokens.create(b.name ?? '', b.scope ?? 'drafts'); } catch (e) { throw isBusy(e) ? e : new HttpError(400, (e as Error).message); }
+    if (signIn) tokenSignIn.set(made.id, signIn);
+    return c.json(made, 201);
   });
   app.delete('/api/tokens/:id', (c) => {
     // A full token may revoke other tokens, but not the one it is using: that would cut the agent off halfway through
     // its work. You revoke it in Settings (or with another full token).
     if (c.get('agent') && c.req.param('id') === c.get('tokenId')) throw new HttpError(409, 'This is the token making this request, so it cannot revoke itself. Revoke it in the app under Settings → Claude Code access.');
-    tokens.revoke(c.req.param('id')); return c.json({ ok: true });
+    tokens.revoke(c.req.param('id')); tokenSignIn.delete(c.req.param('id')); return c.json({ ok: true });
   });
   app.post('/api/links/:id/confirm', (c) => { store.confirmLink(c.req.param('id')); return c.json({ ok: true }); });
   app.delete('/api/links/:id', (c) => c.json({ ok: true, trash_id: store.removeLink(c.req.param('id'), c.get('actor')) }));

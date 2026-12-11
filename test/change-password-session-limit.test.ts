@@ -1,5 +1,6 @@
 // Wrong current passwords from a signed-in browser are limited too: a stolen login cannot guess the password freely.
-// Each login counts on its own (keyed by a hash of its cookie), and token tries are counted exactly as before.
+// Each login counts on its own (keyed by a hash of its cookie). A token's tries count against itself, its address and
+// the login that made it, so tokens do not buy a signed-in browser extra guesses.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../server/db.ts';
@@ -122,29 +123,41 @@ test('a locked browser login cannot create a token to keep guessing with, and ca
   assert.match(after.json.token, /.{20,}/);
 });
 
-test('a token\'s wrong current passwords are counted exactly as before, apart from the browser\'s', async () => {
-  const { call, login, wrong, refused } = await setup();
+test('a token made by a browser that is now locked is refused too, even with the right password; a token from another login keeps its own 5 tries', async () => {
+  const { call, login, wrong, refused, unchanged } = await setup();
+  const make = async (cookie: string) => (await call('POST', '/api/tokens', { name: 'Claude', scope: 'full' }, { cookie })).json.token as string;
+  const guess = (token: string, current: string) => call('POST', '/api/auth/change-password', { current, next: NEW }, { authorization: `Bearer ${token}` });
+  const mint = (token: string) => call('POST', '/api/tokens', { name: 'more', scope: 'full' }, { authorization: `Bearer ${token}` });
   const browser = await login();
-  const t = (await call('POST', '/api/tokens', { name: 'Claude', scope: 'full' }, { cookie: browser })).json.token as string;
-  const guess = (current: string) => call('POST', '/api/auth/change-password', { current, next: NEW }, { authorization: `Bearer ${t}` });
+  const t = await make(browser);
 
-  // The browser locks itself; the token, from the same address, still has all 5 of its own free tries.
+  // The browser locks itself, and the token it made is locked with it, even with the right current password.
   await wrong(browser, 5);
   await refused(browser, PW, '1 minute');
-  for (let i = 0; i < 5; i++) {
-    const r = await guess('wrong guess!!');
-    assert.equal(r.status, 401);
-    assert.equal(r.json.error, WRONG);
-  }
-  const r = await guess(PW);
+  const r = await guess(t, PW);
   assert.equal(r.status, 429);
   assert.equal(r.json.error, locked('1 minute'));
-  // A locked token cannot create tokens, as before.
-  const mk = await call('POST', '/api/tokens', { name: 'more', scope: 'full' }, { authorization: `Bearer ${t}` });
+  const mk = await mint(t);
   assert.equal(mk.status, 429);
-  assert.equal(mk.json.error, 'This token is locked out after wrong passwords, so it cannot create tokens. Try again in 1 minute.');
+  assert.equal(mk.json.error, 'The login that made this token is locked out after wrong passwords, so this token cannot create tokens. Try again in 1 minute.');
+  assert.ok(!mk.json.token, 'no token is given');
+  await unchanged();
 
-  // A fresh browser login is not locked by the token's tries either.
+  // A token made from another login still has all 5 of its own free tries, then is locked, as before.
+  const u = await make(await login());
+  for (let i = 0; i < 5; i++) {
+    const w = await guess(u, 'wrong guess!!');
+    assert.equal(w.status, 401);
+    assert.equal(w.json.error, WRONG);
+  }
+  const ru = await guess(u, PW);
+  assert.equal(ru.status, 429);
+  assert.equal(ru.json.error, locked('1 minute'));
+  const mu = await mint(u);
+  assert.equal(mu.status, 429);
+  assert.equal(mu.json.error, 'This token is locked out after wrong passwords, so it cannot create tokens. Try again in 1 minute.');
+
+  // A fresh browser login is not locked by that token's tries.
   const other = await login();
   await wrong(other, 4);
 });
