@@ -49,7 +49,7 @@ function ComponentDrawer({ pid, parts, target, onClose, onDone }: { pid: string;
 
 const DOT: Record<string, string> = { Completed: 'bg-ok', 'In development': 'bg-accent', Testing: 'bg-accent', 'On hold': 'bg-warn', Planned: 'bg-muted', 'Not started': 'bg-line' };
 export function Dot({ status }: { status: string }) {
-  return <span className={cx('inline-block h-2.5 w-2.5 shrink-0 rounded-full', DOT[status] ?? 'bg-line')} title={status} aria-label={status} />;
+  return <span className={cx('inline-block h-2.5 w-2.5 shrink-0 rounded-full', DOT[status] ?? 'bg-line')} role="img" aria-label={status} title={status} />;
 }
 const STALE_DAYS = 30;
 function checkedAge(date: string | undefined): { label: string; stale: boolean } {
@@ -109,9 +109,11 @@ function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, onMove, base,
       draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', p.id); dnd.start(p.id); }} onDragEnd={dnd.end}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); dnd.drop(p.id); }}>
       <button className={cx('h-6 w-6 shrink-0 rounded text-muted hover:bg-sunken pointer-coarse:min-w-11', !n.children.length && 'invisible')} onClick={toggle} aria-label={collapsed ? `Expand ${p.title}` : `Collapse ${p.title}`} aria-expanded={!collapsed}>{collapsed ? '▸' : '▾'}</button>
-      <Dot status={p.status} />
+      {/* The words beside the name say the status, so the dot is not read out as well. */}
+      <span aria-hidden="true" className="flex"><Dot status={p.status} /></span>
       <TypeBadge type={p.data.type} />
       <Link to={`${base}/n/${p.id}`} className="tap-link font-medium hover:text-accent">{p.title || 'Untitled'}</Link>
+      <StatusBadge status={p.status} />
       {p.data.version && <span className="rounded bg-sunken px-1.5 py-0.5 text-xs text-muted">v{p.data.version.replace(/^v/i, '')}</span>}
       {p.data.install_state && p.data.install_state !== 'Not set' && <span className="text-xs text-muted">{p.data.install_state}</span>}
       {(p.data.version || p.data.install_state) && age.stale && <span className="min-w-0 text-xs text-warn">{age.label}: version and install info may be out of date</span>}
@@ -496,7 +498,7 @@ export function SidebarTree({ pid, menuOpen = false }: { pid: string; menuOpen?:
       <li key={n.part.id}>
         <div className="flex items-center" style={{ paddingLeft: n.depth * 12 }}>
           <button className={cx('h-7 w-6 shrink-0 rounded text-xs text-muted hover:bg-sunken pointer-coarse:min-h-11 pointer-coarse:min-w-11', !n.children.length && 'invisible')} onClick={() => flip(n.part.id, !shut)} aria-label={shut ? `Expand ${n.part.title}` : `Collapse ${n.part.title}`} aria-expanded={!shut}>{shut ? '▸' : '▾'}</button>
-          <NavLink to={`/p/${pid}/n/${n.part.id}`} className={({ isActive }) => cx('flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-sm', isActive ? 'bg-accent-soft font-medium text-accent' : 'hover:bg-sunken')} title={`${n.part.data.type || 'Component'}: ${n.part.title}`}><Dot status={n.part.status} /><span className="min-w-0 break-words">{n.part.title}</span></NavLink>
+          <NavLink to={`/p/${pid}/n/${n.part.id}`} className={({ isActive }) => cx('flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-sm', isActive ? 'bg-accent-soft font-medium text-accent' : 'hover:bg-sunken')} title={`${n.part.data.type || 'Component'}: ${n.part.title}, ${n.part.status}`}><Dot status={n.part.status} /><span className="min-w-0 break-words">{n.part.title}</span></NavLink>
         </div>
         {!shut && n.children.length > 0 && <ul>{n.children.map(render)}</ul>}
       </li>
