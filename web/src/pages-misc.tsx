@@ -13,6 +13,7 @@ import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { ConnectClaude, TOKEN_LEVELS } from './connect-claude.tsx';
 import { modelName } from './model-names.ts';
+import { freshTokenName } from './token-names.ts';
 import { InstallCard, PhoneLinkOn } from './install-card.tsx';
 import { HistoryList } from './history-list.tsx';
 import { useLinkedItem } from './linked-item.ts';
@@ -117,7 +118,11 @@ const ADVANCED_SCOPES = ['admin', 'full'];
 
 function TokenSettings() {
   const t = useAsync(() => api.tokens(), []);
-  const [name, setName] = useState('Claude Code'); const [scope, setScope] = useState('drafts'); const [fresh, setFresh] = useState<{ id: string; token: string; name: string; scope: string; spent?: boolean } | null>(null); const [err, setErr] = useState('');
+  // Until the person types a name, the box shows one that no token in the list has; what they type is never replaced.
+  const [typed, setTyped] = useState<string | null>(null);
+  const name = typed ?? freshTokenName((t.data ?? []).map((x) => x.name));
+  const setName = setTyped;
+  const [scope, setScope] = useState('drafts'); const [fresh, setFresh] = useState<{ id: string; token: string; name: string; scope: string; spent?: boolean } | null>(null); const [err, setErr] = useState('');
   const [understood, setUnderstood] = useState(false);
   const strong = scope === 'admin' || scope === 'full';
   const [revoking, setRevoking] = useState<TokenInfo | null>(null);
@@ -132,7 +137,7 @@ function TokenSettings() {
   async function create() {
     if (creating.current) return;
     creating.current = true; setErr('');
-    try { const r = await api.createToken(name, scope); setFresh({ ...r, name: name.trim().slice(0, 60) }); setUnderstood(false); if (strong) setScope('drafts'); t.reload(); }
+    try { const r = await api.createToken(name, scope); setFresh({ ...r, name: name.trim().slice(0, 60) }); setUnderstood(false); setTyped(null); if (strong) setScope('drafts'); t.reload(); }
     catch (x) { setErr((x as Error).message); }
     finally { creating.current = false; }
   }
@@ -177,7 +182,10 @@ function TokenSettings() {
       {!t.data && <LoadState error={t.error === null ? null : `Could not load your access tokens. ${t.error} Check your connection, then press Try again.`} onRetry={t.reload} />}
       {revoking && (
         <Confirm danger title="Revoke this token?" confirmLabel="Revoke"
-          body={<p className="break-words">Anything using '{revoking.name}' stops working at once. To connect it again you will need a new token.</p>}
+          body={<>
+            <p className="break-words">Anything using '{revoking.name}' stops working at once. To connect it again you will need a new token.</p>
+            <p className="mt-2 break-words text-sm text-muted">Level: {TOKEN_LEVELS.find((l) => l.scope === revoking.scope)?.label ?? revoking.scope}. Created {fmtDate(revoking.created_at)}.</p>
+          </>}
           onConfirm={() => revoke(revoking)} onCancel={() => setRevoking(null)} />
       )}
     </Card>
