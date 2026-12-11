@@ -73,6 +73,7 @@ export function ConnectClaude({ tokenId, token, name, scope, onConnected, onRevo
         {sendsUnencrypted(location.protocol, location.hostname) && <p className="mb-2 text-warn">This page uses plain http, so your token travels unencrypted: use https if you reach your planner over the internet.</p>}
         {/* Above the command, and the command box is short, so a phone shows the button without scrolling past it. */}
         <CopyButton key={shell} className="mb-2 min-h-11" load={() => cmd}>Copy command</CopyButton>
+        <p className="mb-2">This command contains a secret key, so do not share it. If you did, press <strong>Revoke</strong> next to this token below, then create a new one.</p>
         {/* It scrolls, so it takes the keyboard: arrow keys then reach the rest of the command. */}
         <pre tabIndex={0} role="group" aria-label="The command to paste" className="max-h-32 select-all overflow-y-auto whitespace-pre-wrap break-all rounded bg-panel p-2 text-xs">{cmd}</pre>
       </>}
