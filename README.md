@@ -311,7 +311,7 @@ If you open an address that no page has, for example from an old or mistyped lin
 
 ## If your login runs out
 
-A login lasts 14 days unless your planner is set up otherwise (see `KAIJU_SESSION_DAYS` below). When it runs out while you are using the app, the login screen comes up and your plans are hidden until you log in again. Log in, and you are back where you were: anything you had typed but not saved is still there, so press **Save** (or **Create**, **Add comment**) as usual. Kaiju keeps that text only in the open tab, never on the device, so closing or reloading the tab before you log in throws it away. Pressing **Log out** yourself always clears everything from the page.
+A login lasts 14 days unless your planner is set up otherwise (see `KAIJU_SESSION_DAYS` below). When it runs out while you are using the app, the login screen comes up and your plans are hidden until you log in again. Log in, and you are back where you were: anything you had typed but not saved is still there, so press **Save** (or **Create**, **Add comment**) as usual. Kaiju keeps that text only in the open tab, never on the device, so closing or reloading the tab before you log in throws it away. Pressing **Log out** yourself always clears everything from the page, and the browser's **Back** button then shows only the login screen. (If you only visit another website and come back, Kaiju loads the page again.)
 
 A page that cannot load, such as **Features**, **Issues**, **Tasks**, **Roadmap**, **Dependencies**, **Screenshots**, **Decisions**, **Documentation**, **Technical Debt** or **Trash**, shows what happened and a **Try again** button instead of looking empty; if a project or feature has been deleted, the page says so and links to the **Trash**.
 

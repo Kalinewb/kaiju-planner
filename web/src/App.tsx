@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import type { Entity } from '../../shared/schema.ts';
 import { api, readAgain, setUnauthorizedHandler } from './api.ts';
@@ -17,10 +18,11 @@ import { PlacesBar } from './places-bar.tsx';
 import { AttentionContext } from './place-links.tsx';
 import { CommandPalette } from './palette.tsx';
 import { ScopeContext } from './scope.tsx';
+import { pageSaves, qaSaves } from './page-saves.ts';
 import { ToastHost, toast } from './toast.tsx';
 import { finishLogOut } from './log-out.ts';
 import { LeaveGuard } from './leave-guard.tsx';
-import { unsaved } from './unsaved.ts';
+import { unsaved, warnBeforeUnload } from './unsaved.ts';
 import { onAttentionChanged } from './attention-events.ts';
 import { headerTitle, searchShortcut } from './phone-header.ts';
 import { PHONE_QUERY, menuAttrs, menuTab } from './phone-menu.ts';
@@ -248,9 +250,12 @@ export function useTheme() {
   return { label, flip };
 }
 
+/** Set by App: takes the signed-in screens off the page at once and shows the login screen. */
+let showLogin = () => {};
 const logOut = () => unsaved.leave({ by: 'leaving the app' }, () => finishLogOut({
   logout: api.logout,
   discard: unsaved.discardAll,
+  forget: () => showLogin(),
   leave: () => { location.href = '/'; },
   fail: (message) => { toast(message, { tone: 'bad', ms: 10_000 }); },
 }));
@@ -474,6 +479,12 @@ export function App() {
   loggedOut.current = state === 'expired';
   useEffect(() => {
     setUnauthorizedHandler(() => setState(afterUnauthorized));
+    // After a log out nothing signed-in stays, so a late "please log in" cannot say that the login ran out.
+    showLogin = () => {
+      // The screens that warn about changes still being saved go with the rest, so the warning is set up again here.
+      warnBeforeUnload(window, pageSaves); warnBeforeUnload(window, qaSaves);
+      flushSync(() => setState('out'));
+    };
     // Set up before any screen is drawn, so it runs before every screen's own keys.
     const stop = keysOnlyForLogin(window, () => loggedOut.current);
     check();

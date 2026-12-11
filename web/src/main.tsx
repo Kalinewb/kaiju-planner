@@ -8,8 +8,10 @@ import { App } from './App.tsx';
 import { ErrorBoundary } from './error-screen.tsx';
 import { install } from './install-guide.ts';
 import { followDeviceBar, paintBar } from './bar-colour.ts';
+import { forgetWhenLeft } from './log-out.ts';
 
 install.listen(window);
+forgetWhenLeft(window); // Back must never show a page from before a log out
 paintBar(document, document.documentElement.dataset.theme); // the saved choice, applied by theme.js
 followDeviceBar(document, matchMedia('(prefers-color-scheme: dark)'));
 
