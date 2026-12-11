@@ -301,27 +301,35 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
           {items.length === 0 && <li className="p-4 text-sm text-muted">No checks yet. Add the first one below, or paste several lines at once.</li>}
           {items.map((it, i) => (
             <li key={it.id} className="px-3 py-2">
+              {/* The text comes first and takes the whole line when there is not room for it beside the buttons. */}
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex shrink-0 overflow-hidden rounded-lg border border-line" role="radiogroup" aria-label={`Result of ${it.text}`}>
-                  {QA_STATES.map((s) => <button key={s} role="radio" aria-checked={it.state === s} title={QA_LABEL[s]} aria-label={QA_LABEL[s]} tabIndex={it.state === s ? 0 : -1} onKeyDown={(e) => arrow(e, it.id, s)} onClick={() => set(it.id, { state: s })} className={cx('h-8 w-8 text-sm focus-visible:!-outline-offset-2 pointer-coarse:min-w-11', it.state === s ? TONE[s] + ' font-semibold' : 'text-muted hover:bg-sunken')}>{GLYPH[s]}</button>)}
+                {/* A box that grows with its text: the hidden copy behind it, wrapped the same way, gives it its height. */}
+                <div className="grid min-w-0 grow basis-72 grid-cols-1">
+                  <div aria-hidden="true" className="invisible col-start-1 row-start-1 whitespace-pre-wrap break-words border border-transparent px-2.5 py-[7px] pointer-coarse:text-[16px]">{it.text}</div>
+                  <textarea aria-label="Check" className="col-start-1 row-start-1 self-stretch !resize-none overflow-hidden !min-h-[38px] pointer-coarse:!min-h-11 !border-transparent !bg-transparent hover:!border-field focus-visible:!border-field pointer-coarse:!border-field" rows={1} value={it.text} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} onChange={(e) => set(it.id, { text: e.target.value.replace(/[\r\n]+/g, ' ') })} />
                 </div>
-                <input aria-label="Check" className="min-w-40 flex-1 !border-transparent !bg-transparent hover:!border-field focus-visible:!border-field pointer-coarse:!border-field" value={it.text} onChange={(e) => set(it.id, { text: e.target.value })} />
-                {it.state === 'fail' && <Button disabled={reports.has(`${qa.id}/${it.id}`)} onClick={() => reportIssue(it)}>{reports.has(`${qa.id}/${it.id}`) ? 'Creating issue…' : 'Report issue'}</Button>}
-                {/* With a mouse these sit in the row itself. On touch they wrap together onto one line. */}
-                <div className="contents pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:gap-2">
-                  <button className={cx('px-1 text-sm pointer-coarse:min-w-11', it.note ? 'text-accent' : 'text-muted')} aria-label="Note" title="Note" onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; })}>💬</button>
-                  {withHint(<button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button>)}
-                  {withHint(<button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === items.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>)}
-                  {withHint(<button className="px-1 text-muted hover:text-bad pointer-coarse:min-w-11" aria-label="Remove check" onClick={() => removeOne(it.id)}>×</button>)}
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                  {it.state === 'fail' && <Button disabled={reports.has(`${qa.id}/${it.id}`)} onClick={() => reportIssue(it)}>{reports.has(`${qa.id}/${it.id}`) ? 'Creating issue…' : 'Report issue'}</Button>}
+                  <div className="flex shrink-0 overflow-hidden rounded-lg border border-line" role="radiogroup" aria-label={`Result of ${it.text}`}>
+                    {QA_STATES.map((s) => <button key={s} role="radio" aria-checked={it.state === s} title={QA_LABEL[s]} aria-label={QA_LABEL[s]} tabIndex={it.state === s ? 0 : -1} onKeyDown={(e) => arrow(e, it.id, s)} onClick={() => set(it.id, { state: s })} className={cx('h-8 w-8 text-sm focus-visible:!-outline-offset-2 pointer-coarse:min-w-11', it.state === s ? TONE[s] + ' font-semibold' : 'text-muted hover:bg-sunken')}>{GLYPH[s]}</button>)}
+                  </div>
+                  {/* With a mouse these sit in the row itself. On touch they wrap together onto one line. */}
+                  <div className="contents pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:gap-2">
+                    <button className={cx('px-1 text-sm pointer-coarse:min-w-11', it.note ? 'text-accent' : 'text-muted')} aria-label="Note" title="Note" onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; })}>💬</button>
+                    {withHint(<button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button>)}
+                    {withHint(<button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === items.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>)}
+                    {withHint(<button className="px-1 text-muted hover:text-bad pointer-coarse:min-w-11" aria-label="Remove check" onClick={() => removeOne(it.id)}>×</button>)}
+                  </div>
                 </div>
               </div>
               {(open.has(it.id) || it.note) && <input aria-label="Note for this check" className="mt-1 text-sm" placeholder="What happened, what you saw…" value={it.note} onChange={(e) => set(it.id, { note: e.target.value })} />}
             </li>))}
         </ul>
-        <form className="flex gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); addLines(draft); }}>
-          <textarea aria-label="Add a check" rows={1} className="!min-h-[38px] pointer-coarse:!min-h-11 flex-1" placeholder="Add a check and press Enter (paste several lines to add several)…" value={draft} onChange={(e) => setDraft(e.target.value)}
+        <form className="flex flex-wrap gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); addLines(draft); }}>
+          <textarea aria-label="Add a check" rows={1} aria-describedby="qa-add-hint" className="!min-h-[38px] pointer-coarse:!min-h-11 min-w-0 flex-1" placeholder="Add a check…" value={draft} onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addLines(draft); } }} onPaste={(e) => { const txt = e.clipboardData.getData('text'); if (txt.includes('\n')) { e.preventDefault(); addLines(txt); } }} />
           <Button variant="primary" disabled={!draft.trim()}>Add</Button>
+          <p id="qa-add-hint" className="w-full text-xs text-muted">Press Enter to add. Paste several lines to add several checks.</p>
         </form>
       </Card>
 

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { compile } from 'tailwindcss';
 
 const web = join(import.meta.dirname, '..', 'web', 'src');
-const input = /<input aria-label="Check" className="([^"]*)"/.exec(readFileSync(join(web, 'qa.tsx'), 'utf8'));
+const input = /<textarea aria-label="Check" className="([^"]*)"/.exec(readFileSync(join(web, 'qa.tsx'), 'utf8'));
 assert.ok(input, 'the Check box was not found');
 const classes = input[1].split(' ');
 
