@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { KINDS, kindDef, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST, LINK_TYPES } from '../shared/schema.ts';
+import { KINDS, kindDef, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST, LINK_TYPES, needsApproval } from '../shared/schema.ts';
 import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements, remapPageLinks } from '../shared/uikit.ts';
 import { parseItems } from '../shared/qa.ts';
@@ -995,10 +995,9 @@ export class Store {
       if (!def.approvable) continue;
       if (e.kind === 'feature' && e.status === 'Rejected') continue;
       if (setAside(e)) continue;
-      const dirty = !!e.approved && Object.keys({ ...e.data, ...e.approved }).some((k) => (e.data[k] ?? '') !== (e.approved![k] ?? ''));
       // `edited`: saying No to it turns down only the edit (turnDownEdit); it is not rejected or deleted.
       // `updated_at` is the version listed, so approving can refuse text that changed since (approveMany).
-      if (!e.approved || dirty) drafts.push(attentionRow(e, e.approved ? 'Edited since it was approved' : 'Not approved yet', { has_text: !!e.title.trim(), edited: !!e.approved, updated_at: e.updated_at }));
+      if (needsApproval(e)) drafts.push(attentionRow(e, e.approved ? 'Edited since it was approved' : 'Not approved yet', { has_text: !!e.title.trim(), edited: !!e.approved, updated_at: e.updated_at }));
     }
     const dec = new Set(asked.map((d) => d.id));
     const shown = drafts.filter((d) => !(d.kind === 'decision' && dec.has(d.id)));

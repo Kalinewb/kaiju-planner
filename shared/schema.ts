@@ -347,5 +347,8 @@ export function hasUnapprovedChanges(e: Pick<Entity, 'data' | 'approved'>): bool
   return false;
 }
 
+/** Waiting for your OK: never approved, or edited since. Needs you lists it as a draft and the project card says so. */
+export const needsApproval = (e: Pick<Entity, 'data' | 'approved'>): boolean => !e.approved || hasUnapprovedChanges(e);
+
 export const lines = (v: string | undefined): string[] =>
   (v ?? '').split('\n').map((x) => x.trim().replace(/^[-*]\s+/, '')).filter(Boolean);

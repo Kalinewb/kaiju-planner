@@ -1,6 +1,7 @@
 // The Overview, in the first-screen script. The other project pages (pages-projects.tsx) load when first opened.
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
+import { needsApproval } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { Summary } from './api.ts';
@@ -23,6 +24,7 @@ export function ProjectCard({ p, s }: { p: Entity; s: Summary }) {
         <div className={cx('mt-3 grid gap-2', s.featuresAwaitingApproval > 0 ? 'grid-cols-4' : 'grid-cols-3')}>
           <Stat label="Features" value={s.features} />{s.featuresAwaitingApproval > 0 && <Stat label="Need your OK" value={s.featuresAwaitingApproval} />}<Stat label="Done" value={s.featuresCompleted} /><Stat label="Open issues" value={s.issuesOpen} />
         </div>
+        {needsApproval(p) && <p className="mt-2 text-xs text-warn">The project definition {s.featuresAwaitingApproval > 0 && 'also '}needs your OK</p>}
       </Card>
     </Link>
   );
