@@ -75,7 +75,7 @@ const help = (props: object) => createElement(InstallHelp, { step: 'none', secur
 const label = (address: string) => (n: any) => n.nodeName === 'SVG' && n.attributes['aria-label'] === `QR code for ${address}` && n.attributes.role === 'img';
 const COPY = /<button[^>]*class="[^"]*min-h-11[^"]*"[^>]*>(?:<span[^>]*>)*Copy address/;
 const CAMERA = /Point your phone’s camera at the code, log in, then install it as above\./;
-const WIFI = /Your phone must be on the same Wi-Fi as your planner\. Installing it as an app needs an https address\./;
+const WIFI = /Your phone can open this address only on the same Wi-Fi, and cannot install Kaiju from it, because it is not https\./;
 
 test('open on your phone: https shows the code, the address, Copy and what to do', async (t) => {
   const s = await show(t, help({}));
@@ -107,7 +107,7 @@ test('open on your phone: an address only this computer can open explains both w
     const html = markup(phone(over));
     assert.match(html, /Your phone cannot open this address, because it only works on this computer\./);
     assert.match(html, /Started with Docker\? Set up an HTTPS proxy on this computer, then open the https address on your phone\./);
-    assert.match(html, /Started with npm run local\? To use Kaiju on your phone, run it as a home server instead\./);
+    assert.match(html, /Started with npm run local\? Run Kaiju as a home server instead\./);
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)" target="_blank" rel="noopener noreferrer">/g)].map((m) => m[1]);
     assert.deepEqual(links, ['an-https-proxy-with-docker', 'install-on-proxmox'].map((a) => `https://github.com/Kalinewb/kaiju-planner#${a}`));
     assert.ok(!/<button|<svg|camera|another device/.test(html));
@@ -117,7 +117,7 @@ test('open on your phone: an address only this computer can open explains both w
 
 test('open on your phone: any other plain http address only says to use the https one', () => {
   const html = markup(phone({ protocol: 'http:' }));
-  assert.match(html, /On your phone<\/h3><p>Open your planner’s https address on your phone\.<\/p><\/div>/);
+  assert.match(html, /On your phone<\/h3><p>Your phone cannot install Kaiju from this address, because it is not https\.<\/p><p>Open your planner’s https address on your phone\.<\/p><\/div>/);
   assert.ok(!/<button|<svg|<a /.test(html));
 });
 

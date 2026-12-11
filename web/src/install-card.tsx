@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import { phoneCase, showCode } from '../../shared/phone-address.ts';
 import { CopyButton } from './copy-button.tsx';
@@ -22,6 +23,16 @@ function ReadmeLink({ anchor, children }: { anchor: string; children: string }) 
   return <p><a className="inline-flex min-h-11 items-center text-accent underline" href={`${README}#${anchor}`} target="_blank" rel="noopener noreferrer">{children}</a></p>;
 }
 
+/** The set-up details, closed until asked for, so the help is one sentence and one next step. */
+function SetUp({ children }: { children: ReactNode }) {
+  return (
+    <details className="rounded-lg border border-line px-3">
+      <summary className="cursor-pointer py-3 font-medium">How to set this up</summary>
+      <div className="space-y-2 pb-3">{children}</div>
+    </details>
+  );
+}
+
 function Address({ address }: { address: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -40,23 +51,30 @@ function OnYourPhone({ phone }: { phone: Phone }) {
   if (kind === 'this-computer') {
     body = <>
       <p>Your phone cannot open this address, because it only works on this computer.</p>
-      <p>Started with Docker? Set up an HTTPS proxy on this computer, then open the https address on your phone.</p>
-      <ReadmeLink anchor="an-https-proxy-with-docker">How to set up an HTTPS proxy with Docker</ReadmeLink>
-      <p>Started with npm run local? To use Kaiju on your phone, run it as a home server instead.</p>
-      <ReadmeLink anchor="install-on-proxmox">How to install on Proxmox</ReadmeLink>
+      <p>To use Kaiju on your phone, open your planner at an address your phone can reach.</p>
+      <SetUp>
+        <p>Started with Docker? Set up an HTTPS proxy on this computer, then open the https address on your phone.</p>
+        <ReadmeLink anchor="an-https-proxy-with-docker">How to set up an HTTPS proxy with Docker</ReadmeLink>
+        <p>Started with npm run local? Run Kaiju as a home server instead.</p>
+        <ReadmeLink anchor="install-on-proxmox">How to install on Proxmox</ReadmeLink>
+      </SetUp>
     </>;
   } else if (!showCode(phone)) {
     body = <>{address}<p>This is your planner’s address. Copy it to open Kaiju on another device.</p></>;
   } else if (kind === 'other-http') {
-    body = <p>Open your planner’s https address on your phone.</p>;
+    body = <><p>Your phone cannot install Kaiju from this address, because it is not https.</p><p>Open your planner’s https address on your phone.</p></>;
   } else {
     const failed = <>{address}<p>The code could not be shown. Type this address on your phone, or reload this page.</p></>;
     body = (
       <PhoneQr address={phone.address} failed={failed}>
         {address}
         {kind === 'https' ? <p>Point your phone’s camera at the code, log in, then install it as above.</p> : <>
-          <p>Your phone must be on the same Wi-Fi as your planner. Installing it as an app needs an https address.</p>
-          <ReadmeLink anchor="using-it-on-the-internet-https--nginx">Using it on the internet</ReadmeLink>
+          <p>Your phone can open this address only on the same Wi-Fi, and cannot install Kaiju from it, because it is not https.</p>
+          <p>To install Kaiju on your phone, open your planner at an https address.</p>
+          <SetUp>
+            <p>An https address needs an HTTPS proxy in front of your planner.</p>
+            <ReadmeLink anchor="using-it-on-the-internet-https--nginx">Using it on the internet</ReadmeLink>
+          </SetUp>
         </>}
       </PhoneQr>
     );
