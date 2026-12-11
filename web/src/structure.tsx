@@ -106,14 +106,15 @@ function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, onMove, base,
   const [over, setOver] = useState(false);
   const age = checkedAge(p.data.facts_verified_on);
   return (
-    <div className={cx('flex flex-wrap items-center gap-2 border-b border-line py-2 last:border-0', over && 'bg-accent-soft')} style={{ paddingLeft: n.depth * 22 }}
+    <div className={cx('flex min-w-0 flex-wrap items-center gap-2 border-b border-line py-2 last:border-0', over && 'bg-accent-soft')} style={{ paddingLeft: n.depth * 22 }}
       draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', p.id); dnd.start(p.id); }} onDragEnd={dnd.end}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); dnd.drop(p.id); }}>
       <button className={cx('h-6 w-6 shrink-0 rounded text-muted hover:bg-sunken pointer-coarse:min-w-11', !n.children.length && 'invisible')} onClick={toggle} aria-label={collapsed ? `Expand ${p.title}` : `Collapse ${p.title}`} aria-expanded={!collapsed}>{collapsed ? '▸' : '▾'}</button>
       {/* The words beside the name say the status, so the dot is not read out as well. */}
       <span aria-hidden="true" className="flex"><Dot status={p.status} /></span>
       <TypeBadge type={p.data.type} />
-      <Link to={`${base}/n/${p.id}`} className="tap-link font-medium hover:text-accent">{p.title || 'Untitled'}</Link>
+      {/* One very long word wraps inside the row: a flex item is as wide as its longest word unless it may shrink. */}
+      <Link to={`${base}/n/${p.id}`} className="tap-link min-w-0 break-words font-medium hover:text-accent">{p.title || 'Untitled'}</Link>
       <StatusBadge status={p.status} />
       {p.data.version && <span className="rounded bg-sunken px-1.5 py-0.5 text-xs text-muted">v{p.data.version.replace(/^v/i, '')}</span>}
       {p.data.install_state && p.data.install_state !== 'Not set' && <span className="text-xs text-muted">{p.data.install_state}</span>}
@@ -452,22 +453,23 @@ export function NodeOverview() {
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         {[['Features', st.features], ['Completed', st.featuresCompleted], ['Open tasks', st.tasksOpen], ['Progress', st.features ? `${st.progress}%` : NO_FEATURES]].map(([l, v]) => <Card key={l as string}><div className="text-xl font-semibold">{v}</div><div className="text-xs text-muted">{l}</div></Card>)}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Inside {node.title}</h2></div>
+      {/* min-w-0 on each card: a grid card is as wide as its longest word unless it may shrink. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="min-w-0">
+          <div className="mb-2 flex items-center justify-between gap-2"><h2 className="min-w-0 break-words font-semibold">Inside {node.title}</h2></div>
           {kids.length === 0 ? <p className="text-sm text-muted">Nothing inside yet.</p> : (
             <ul className="mb-3 divide-y divide-line">{kids.map((k) => { const s = nodeStats(parts, features, tasks, k.id, true); return (
-              <li key={k.id} className="flex flex-wrap items-center gap-2 py-2"><TypeBadge type={k.data.type} /><Link className="tap-link font-medium hover:text-accent" to={`${base}/n/${k.id}`}>{k.title}</Link>
+              <li key={k.id} className="flex min-w-0 flex-wrap items-center gap-2 py-2"><TypeBadge type={k.data.type} /><Link className="tap-link min-w-0 break-words font-medium hover:text-accent" to={`${base}/n/${k.id}`}>{k.title}</Link>
                 <span className="text-xs text-muted">{componentCounts(s.features, s.tasksOpen)}</span><div className="ml-auto flex items-center gap-2"><div className="w-20"><FeatureBar stats={s} /></div><RemoveChild part={k} onDone={reloadStructure} /></div></li>); })}</ul>)}
           <div className="flex flex-wrap gap-2">{quick.map((t) => <Button key={t} onClick={() => setDrawer({ initial: { parent_id: node.id, type: t } })}>+ {t}</Button>)}<Button variant="ghost" onClick={() => setDrawer({ initial: { parent_id: node.id } })}>+ Other</Button></div>
         </Card>
-        <Card>
-          <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">About</h2><Button onClick={() => setDrawer(node)}>✎ Edit details</Button></div>
-          {details.length === 0 ? <p className="text-sm text-muted">Not described yet.</p> : <dl className="space-y-2 text-sm">{details.map((f) => <div key={f.key}><dt className="text-xs font-medium uppercase text-muted">{f.label}</dt><dd className="whitespace-pre-wrap">{node.data[f.key]}</dd></div>)}</dl>}
+        <Card className="min-w-0">
+          <div className="mb-2 flex items-center justify-between gap-2"><h2 className="min-w-0 break-words font-semibold">About</h2><Button className="shrink-0" onClick={() => setDrawer(node)}>✎ Edit details</Button></div>
+          {details.length === 0 ? <p className="text-sm text-muted">Not described yet.</p> : <dl className="min-w-0 space-y-2 text-sm">{details.map((f) => <div key={f.key} className="min-w-0"><dt className="text-xs font-medium uppercase text-muted">{f.label}</dt><dd className="min-w-0 whitespace-pre-wrap break-words">{node.data[f.key]}</dd></div>)}</dl>}
         </Card>
-        <Card className="lg:col-span-2">
-          <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Features {inside ? 'in here and inside it' : 'in here'}</h2><Link className="tap-link text-sm text-accent" to={`${base}/n/${node.id}/features`}>See all</Link></div>
-          {feats.length === 0 ? <p className="text-sm text-muted">No features yet.</p> : <ul className="divide-y divide-line">{feats.map((f) => <li key={f.id} className="flex items-center justify-between gap-2 py-2"><Link className="tap-link hover:text-accent" to={`${base}/n/${node.id}/features/${f.id}`}>{f.title}</Link><StatusBadge status={f.status} /></li>)}</ul>}
+        <Card className="min-w-0 lg:col-span-2">
+          <div className="mb-2 flex items-center justify-between gap-2"><h2 className="min-w-0 break-words font-semibold">Features {inside ? 'in here and inside it' : 'in here'}</h2><Link className="tap-link text-sm text-accent" to={`${base}/n/${node.id}/features`}>See all</Link></div>
+          {feats.length === 0 ? <p className="text-sm text-muted">No features yet.</p> : <ul className="divide-y divide-line">{feats.map((f) => <li key={f.id} className="flex min-w-0 items-center justify-between gap-2 py-2"><Link className="tap-link min-w-0 break-words hover:text-accent" to={`${base}/n/${node.id}/features/${f.id}`}>{f.title}</Link><StatusBadge status={f.status} /></li>)}</ul>}
         </Card>
       </div>
       {drawer && <ComponentDrawer pid={project.id} parts={parts} target={drawer} onClose={() => setDrawer(null)} onDone={() => { setDrawer(null); reloadStructure(); }} />}
