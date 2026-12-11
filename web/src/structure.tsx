@@ -22,7 +22,7 @@ import { Tabs, tabId, tabPanelId } from './tabs.tsx';
 import { unsaved } from './unsaved.ts';
 import { pageName } from './page-title.ts';
 import { componentTabs } from './component-tabs.ts';
-import { componentCounts } from './plural.ts';
+import { componentCounts, featuresInsideNote } from './plural.ts';
 import type { TabKey } from './component-tabs.ts';
 
 function useStructureData(pid: string) {
@@ -442,6 +442,8 @@ export function NodeOverview() {
   const base = `/p/${project.id}`;
   const inside = readInside();
   const st = nodeStats(parts, features, tasks, node.id, inside);
+  // Without the box ticked, a component whose features are all in what is inside it would read as having lost them.
+  const inner = inside || st.features ? 0 : nodeStats(parts, features, tasks, node.id, true).features;
   const kids = parts.filter((p) => p.data.parent_id === node.id);
   const ids = new Set([node.id, ...(inside ? descendantIds(parts, node.id) : [])]);
   const feats = features.filter((f) => f.status !== 'Rejected' && ids.has(f.data.part_id)).slice(0, 6);
@@ -453,6 +455,7 @@ export function NodeOverview() {
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         {[['Features', st.features], ['Completed', st.featuresCompleted], ['Open tasks', st.tasksOpen], ['Progress', st.features ? `${st.progress}%` : NO_FEATURES]].map(([l, v]) => <Card key={l as string}><div className="text-xl font-semibold">{v}</div><div className="text-xs text-muted">{l}</div></Card>)}
       </div>
+      {inner > 0 && <p className="-mt-3 mb-5 min-w-0 break-words text-sm text-muted">{featuresInsideNote(node.title, inner)}</p>}
       {/* min-w-0 on each card: a grid card is as wide as its longest word unless it may shrink. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="min-w-0">
