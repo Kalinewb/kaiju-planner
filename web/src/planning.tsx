@@ -5,7 +5,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, FeatureBar, StatusBadge, cx, useAsync, useUnsaved, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
-import { fmtDay } from './dates.ts';
+import { phaseDates } from './dates.ts';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { QuickAdd } from './quickadd.tsx';
@@ -172,7 +172,7 @@ export function Roadmap() {
                   {p.data.part_id && !scope.nodeId && <p className="text-xs text-muted">Belongs to: {allParts.data?.find((x) => x.id === p.data.part_id)?.title ?? 'a component that was deleted'}</p>}
                   <p className="text-muted">{p.data.description}</p>
                   {p.data.goals && <p className="mt-1 whitespace-pre-wrap text-sm"><span className="text-muted">Goals:</span> {p.data.goals}</p>}
-                  {(p.data.start || p.data.end) && <p className="mt-1 text-sm text-muted">{p.data.start ? fmtDay(p.data.start) : '…'} → {p.data.end ? fmtDay(p.data.end) : '…'}</p>}</div>
+                  {phaseDates(p.data) && <p className="mt-1 text-sm text-muted">{phaseDates(p.data)}</p>}</div>
                 <div className="flex items-center gap-1">
                   <select aria-label={`Status of ${p.title}`} className="!w-auto" value={p.status} onChange={async (e) => { const to = e.target.value; try { await api.setStatus(p.id, to); offerStatusUndo(p, to); phases.reload(); } catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setAskPhase({ p, to: e.target.value }); else setErr((x as Error).message); } }}>{PHASE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
                   <Button variant="ghost" disabled={i === 0} onClick={() => swap(i, -1)} aria-label="Move up">↑</Button>
