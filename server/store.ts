@@ -449,7 +449,8 @@ export class Store {
     if (!e.title.trim()) throw new HttpError(409, 'Give it a name before approving.');
     const t = now();
     let status = e.status;
-    if (e.kind === 'feature' && !FEATURE_NEEDS_APPROVAL.includes(status)) status = 'Approved';
+    // A paused feature stays paused: approving says the text is right, not that the work should start again.
+    if (e.kind === 'feature' && status !== 'On hold' && !FEATURE_NEEDS_APPROVAL.includes(status)) status = 'Approved';
     if ((e.kind === 'decision' || e.kind === 'brief')) status = 'Approved';
     const by = this.actorName(actor);
     // The earlier version, the approval and its history line are saved together or not at all.

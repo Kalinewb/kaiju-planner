@@ -100,7 +100,7 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Wind
 
 - Nothing is invented. Empty fields say **"Not answered yet"**.
 - Five kinds of information are never mixed: *You wrote this*, *Approved*, *AI suggestion*, *Needs clarification*, *Not decided*.
-- A feature can only become Approved, Planned, In development, Testing or Completed after **you** approve it. Editing an approved feature keeps the approved version until you approve the change. Older approved versions are kept.
+- A feature can only become Approved, Planned, In development, Testing or Completed after **you** approve it. Editing an approved feature keeps the approved version until you approve the change. Older approved versions are kept. Approving a feature that is *On hold* approves its text but leaves it *On hold*; to resume it, choose another status in its **Status** picker.
 - Completing a task, feature or phase always asks for your confirmation.
 - Your original words for a feature are stored once and never rewritten.
 - The Claude Code brief uses **approved text only**. Everything else is listed as context, and gaps go under "Questions Before Implementation". A brief says plainly when it is not complete. Anything not approved is marked as context. To see a saved brief again, press **Open** next to it under *Saved briefs* on the feature's page: it shows the open questions it had when it was saved. A brief saved by an earlier version did not keep them, so it asks you to press **Regenerate** to check. With **Settings → Experimental → Brief as a page** switched on, the brief reads as a normal page with **Approve this brief** as the main button, and **Edit the text** shows the raw text so you can change it.
