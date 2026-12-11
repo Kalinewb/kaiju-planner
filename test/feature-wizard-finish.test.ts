@@ -53,9 +53,11 @@ async function open(t: TestContext, { future = false } = {}) {
   // From here on, requests reach the real server. `refuseApproval` makes it turn down the approve route.
   const net = { sent: [] as Sent[], refuseApproval: '' };
   let saved = ''; // the saved record's version, read as its approval is asked for and so before approval changes it
+  let shown = ''; // the version the screen holds when it saves, read before the save changes it
   globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
     if (url.endsWith('/approve')) saved = store.get(url.split('/')[3]).updated_at;
     const method = init.method ?? 'GET';
+    if (method === 'PATCH') shown = store.get(url.split('/')[3]).updated_at;
     if (method !== 'GET') net.sent.push({ method, url, body: init.body ? JSON.parse(String(init.body)) : undefined });
     if (url.endsWith('/approve') && net.refuseApproval) return new Response(JSON.stringify({ error: net.refuseApproval }), { status: 409 });
     return app.request(url, { ...init, headers: { ...(init.headers as Record<string, string>), ...from, cookie } });
@@ -108,7 +110,7 @@ async function open(t: TestContext, { future = false } = {}) {
     items: () => all().filter((n) => n.nodeName === 'LI').map((n) => n.textContent as string),
     at: () => router.state.location.pathname,
     /** The save that every ending makes first. */
-    save: (): Sent => ({ method: 'PATCH', url: `/api/entities/${feature().id}`, body: { data, flags: {} } }),
+    save: (): Sent => ({ method: 'PATCH', url: `/api/entities/${feature().id}`, body: { data, flags: {}, if_updated_at: shown } }),
     approval: (): Sent => ({ method: 'POST', url: `/api/entities/${feature().id}/approve`, body: { if_updated_at: saved } }),
     async choosePhase(value: string) {
       await until(() => all().some((n) => n.nodeName === 'OPTION' && n.textContent === 'First planting'), 'the roadmap phases');

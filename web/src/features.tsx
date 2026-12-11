@@ -4,13 +4,13 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FEATURE_STATUSES, ISSUE_OPEN, KINDS, LINK_TYPES, hasUnapprovedChanges } from '../../shared/schema.ts';
 import { featureMode } from '../../shared/readView.ts';
 import type { Entity } from '../../shared/schema.ts';
-import { api } from './api.ts';
+import { api, newerRecord } from './api.ts';
 import { parseBrief } from './brief-page.ts';
 import type { Item, Span } from './brief-page.ts';
 import { briefState, briefSummary, openSavedBrief } from './saved-brief.ts';
 import type { ShownBrief } from './saved-brief.ts';
 import { Button, Card, Confirm, DeletedElsewhere, Empty, PageHeader, StatusBadge, fmtDate, useAsync, useOnce, useUnsaved, cx, LinkButton, LoadState } from './ui.tsx';
-import { hasChanges, unsaved } from './unsaved.ts';
+import { hasChanges, rebase, unsaved } from './unsaved.ts';
 import { offerStatusUndo } from './undo.ts';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
@@ -350,6 +350,8 @@ export function FeatureWizard({ future }: { future?: boolean }) {
   const nameBox = useRef<HTMLInputElement>(null);
   const [busy, once] = useOnce();
   const [err, setErr] = useState(''); const [askReject, setAskReject] = useState(false);
+  // Set when the idea was changed somewhere else, until the next save works: what is newer, and what did not happen.
+  const [moved, setMoved] = useState<{ nothing: string; lines: [string, string][]; clash: boolean } | null>(null);
   // What the planner already has, so leaving only asks when something here is not saved.
   const [stored, setStored] = useState(() => ({ data, flags, part }));
   const form = useUnsaved(hasChanges(stored.data, data) || hasChanges(stored.flags, flags) || part !== stored.part || !!phase);
@@ -358,20 +360,52 @@ export function FeatureWizard({ future }: { future?: boolean }) {
   const F = KINDS.feature.fields;
   const label = (k: string) => F.find((f) => f.key === k)!.label;
 
+  /**
+   * The idea is not the version this screen last saved. Answers not saved yet stay; the others take the newer text, so
+   * the next press cannot put the old text back. The newer text is listed beside the buttons.
+   */
+  function showNewer(shown: Entity, newer: Entity, nothing: string) {
+    const d = rebase(shown.data, { ...shown.data, ...data, part_id: part }, newer.data);
+    const fl = rebase(shown.flags, flags, newer.flags);
+    const { part_id: newPart, ...answers } = d.values;
+    const { part_id: savedPart = '', ...savedData } = newer.data;
+    setData(answers); setPart(newPart); setFlags(fl.values); setEntity(newer);
+    setStored({ data: savedData, flags: newer.flags, part: savedPart });
+    const differs = (a: Record<string, string>, b: Record<string, string>) => F.filter((f) => (a[f.key] ?? '') !== (b[f.key] ?? ''));
+    const text = (k: string) => {
+      const v = newer.data[k] ?? '';
+      if (k !== 'part_id') return v || '(now empty)';
+      return v ? (parts.data ?? []).find((p) => p.id === v)?.title ?? 'a different component' : 'The whole project';
+    };
+    const lines: [string, string][] = differs(shown.data, newer.data).filter((f) => f.key !== 'original_input').map((f) => [f.label, text(f.key)]);
+    for (const f of differs(shown.flags, newer.flags)) lines.push([f.label, newer.flags[f.key] ? 'now marked as unclear' : 'no longer marked as unclear']);
+    if (shown.status !== newer.status) lines.push(['Status', newer.status]);
+    if (shown.approved_at !== newer.approved_at) lines.push(['Approval', 'it was approved somewhere else']);
+    setMoved({ nothing, lines, clash: d.clashed.length + fl.clashed.length > 0 });
+  }
+
   async function persist(): Promise<Entity | null> {
     setErr('');
     try {
       const payload = { ...data, part_id: part };
       const fl = Object.fromEntries(F.map((f) => [f.key, flags[f.key] ?? null]).filter(([k, v]) => v || entity?.flags[k as string]));
-      const e = entity ? await api.update(entity.id, { data: payload, flags: fl }) : await api.create({ kind: 'feature', project_id: project.id, data: payload, flags: Object.fromEntries(Object.entries(flags).filter(([, v]) => v)) });
-      setEntity(e); setStored({ data, flags, part }); return e;
-    } catch (x) { setErr((x as Error).message); return null; }
+      const e = entity ? await api.update(entity.id, { data: payload, flags: fl, if_updated_at: entity.updated_at }) : await api.create({ kind: 'feature', project_id: project.id, data: payload, flags: Object.fromEntries(Object.entries(flags).filter(([, v]) => v)) });
+      setEntity(e); setStored({ data, flags, part }); setMoved(null); return e;
+    } catch (x) {
+      const newer = newerRecord(x);
+      if (newer && entity) showNewer(entity, newer, 'nothing was saved, approved or rejected');
+      else setErr((x as Error).message);
+      return null;
+    }
   }
   const next = () => once(async () => { if ('fields' in s && s.fields.includes('name') && !data.name?.trim()) { setErr('Give it a short name first. You can change it later.'); nameBox.current?.focus(); return; } if (await persist()) setStep(step + 1); });
   const keep = () => once(async () => { const e = await persist(); if (e) leaveFor(`${scope.base}/features/${e.id}`); });
   const approve = () => once(async () => {
     const e = await persist(); if (!e) return;
-    try { const a = await api.approve(e.id, e.updated_at); if (phase) await api.addLink({ project_id: project.id, from_id: a.id, to_id: phase, type: 'phase_feature' }); leaveFor(`${scope.base}/features/${a.id}`); } catch (x) { setErr((x as Error).message); }
+    try { const a = await api.approve(e.id, e.updated_at); if (phase) await api.addLink({ project_id: project.id, from_id: a.id, to_id: phase, type: 'phase_feature' }); leaveFor(`${scope.base}/features/${a.id}`); } catch (x) {
+      const newer = newerRecord(x); // changed between the save above and the approval
+      if (newer) showNewer(e, newer, 'nothing was approved'); else setErr((x as Error).message);
+    }
   });
   const reject = () => once(async () => {
     setAskReject(false); // whatever happens next is said on the step behind the question
@@ -382,6 +416,16 @@ export function FeatureWizard({ future }: { future?: boolean }) {
   const answered = F.filter((f) => !f.hidden && (data[f.key] ?? '').trim());
   const asked = steps.flatMap((x) => ('fields' in x ? x.fields : []));
   const unclear = asked.filter((k) => !(data[k] ?? '').trim() || flags[k]);
+  const newerNotice = moved && (
+    <div role="alert" className="mb-3 break-words rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+      <p>This idea was changed somewhere else, so {moved.nothing}. What you typed and had not saved is still here.</p>
+      {moved.lines.length > 0 && (<>
+        <p className="mt-2 font-semibold">What is new:</p>
+        <ul className="list-disc pl-5">{moved.lines.map(([name, value], i) => <li key={i} className="whitespace-pre-wrap">{name}: {value}</li>)}</ul>
+      </>)}
+      <p className="mt-2">{moved.clash ? 'You changed some of the same answers. Pressing the button again puts yours in place of the newer text.' : 'Read it, then press the button again.'}</p>
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -407,6 +451,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
               <div className="mb-3"><label htmlFor="part" className="mb-1 block font-medium">Which component is it for? (optional)</label>
                 <select id="part" value={part} onChange={(e) => setPart(e.target.value)}><option value="">{NO_COMPONENT}</option>{(parts.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>)}
             {err && <div role="alert" className="mb-2 text-bad">{err}</div>}
+            {newerNotice}
             <div className="flex flex-wrap gap-2">
               {step > 0 && <Button type="button" disabled={busy} onClick={() => setStep(step - 1)}>Back</Button>}
               <Button type="button" variant="primary" onClick={next} disabled={busy}>{step === 0 || (data[s.fields[s.fields.length - 1]] ?? '').trim() ? 'Next' : 'Skip for now'}</Button>
@@ -437,6 +482,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
               <div className="mb-3"><label htmlFor="phase" className="mb-1 block font-medium">Add it to the roadmap? (only if you want to)</label>
                 <select id="phase" value={phase} onChange={(e) => setPhase(e.target.value)}><option value="">No. Keep it off the roadmap for now</option>{(phases.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>)}
             {err && <div role="alert" className="mb-2 text-bad">{err}</div>}
+            {newerNotice}
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" onClick={approve} disabled={busy}>Approve</Button>
               <Button onClick={() => setStep(0)}>Edit</Button>
