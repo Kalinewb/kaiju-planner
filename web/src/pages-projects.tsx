@@ -35,14 +35,17 @@ export function Projects() {
   const ov = useAsync(() => api.overview(), []);
   const nav = useNavigate();
   const [q, setQ] = useState('');
+  const box = useRef<HTMLInputElement>(null);
   const items = matchProjects(ov.data ?? [], q);
+  // A typed search keeps the box, so it never vanishes under the typing.
+  const search = (ov.data?.length ?? 0) >= SEARCH_FROM || q !== '';
   return (
     <>
       <PageHeader title="My projects" actions={<LinkButton to="/projects/new" variant="primary">New project</LinkButton>} />
-      <input aria-label="Search projects" placeholder="Search projects…" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 max-w-sm" />
+      {search && <input ref={box} aria-label="Search projects" placeholder="Search projects…" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 min-h-11 max-w-sm" />}
       {!ov.data ? <LoadState error={ov.error} onRetry={ov.reload} />
         : ov.data.length === 0 && !q ? <Empty><p className="mb-3">You have no projects yet. Start one for the thing you want to build.</p><Button variant="primary" className="min-h-11" onClick={() => nav('/projects/new')}>New project</Button></Empty>
-        : items.length === 0 ? <Empty>No projects found.</Empty>
+        : items.length === 0 ? <Empty><p className="mb-3 wrap-anywhere">No projects match “{q}”.</p><Button className="min-h-11" onClick={() => { setQ(''); box.current?.focus(); }}>Clear search</Button></Empty>
         : <div className="grid gap-4 md:grid-cols-2">{items.map(({ project, summary }) => <ProjectCard key={project.id} p={project} s={summary} />)}</div>}
     </>
   );
