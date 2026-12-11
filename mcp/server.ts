@@ -122,7 +122,7 @@ const TOOLS = [
     'Imports existing material as unapproved drafts. Use dry_run=true first. Give either "project" (new project fields) or "project_id". Items reference each other by NAME (feature.part, task.feature, link.from/to). Components ("parts") form a TREE: give each a "type" (Plugin, Subplugin, Addon, Integration or your own) and "parent" (name of the component it lives inside). Phases, decisions, docs and debt may have a "part" to scope them to a component. Field names come from kaiju_get_schema. List fields (requirements, acceptance, objectives) may be arrays of strings. Optional "status_hint" on features, tasks and parts records the real state as an unverified note. Also "issues", "pages" (UI designs: name, part, elements [{type, props}]) and "qa" (checklists: name, part, feature, items [strings]). Phases may list "features" (possible roadmap entries the owner confirms), tasks and docs may name a "phase". With a manager token or stronger each item may carry "status" and "status_note" (setting an issue to Verified or Won\'t fix needs an admin or full token). Max 500 items per call.',
     { dry_run: { type: 'boolean' }, project_id: { type: 'string' }, project: { type: 'object' }, parts: LIST, features: LIST, tasks: LIST, phases: LIST, decisions: LIST, docs: LIST, debt: LIST, issues: LIST, pages: LIST, qa: LIST,
       links: { type: 'array', items: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' }, type: { type: 'string', enum: ['depends_on', 'related'] }, reason: { type: 'string' } } } } }),
-  tool('kaiju_add_item', 'Adds ONE draft record (part, feature, task, phase, decision, doc, debt, issue, page) to a project. For a page the element types and their properties are in kaiju_get_schema, under "page_elements". For an issue use data {name, part_id, feature_id, type, severity, priority, priority_why, problem, fix, steps, expected, found_in}. An issue or debt item may have a "priority" (Not set, Low, Medium, High or Critical: how soon to deal with it, separate from an issue\'s severity) with one short line in "priority_why" saying why. Neither waits for the owner\'s approval. Prefer kaiju_bulk_import for several. ' + IGNORED_RULE, { project_id: { type: 'string' }, kind: { type: 'string', enum: ['part', 'feature', 'task', 'phase', 'decision', 'doc', 'debt', 'issue', 'page'] }, data: { type: 'object' } }, ['project_id', 'kind', 'data']),
+  tool('kaiju_add_item', 'Adds ONE draft record (part, feature, task, phase, decision, doc, debt, issue, page) to a project. For a page the element types and their properties are in kaiju_get_schema, under "page_elements". For an issue use data {name, part_id, feature_id, type, severity, priority, priority_why, problem, fix, steps, expected, found_in}. An issue or debt item may have a "priority" (Not set, Low, Medium, High or Critical: how soon to deal with it, separate from an issue\'s severity) with one short line in "priority_why" saying why. Neither waits for the owner\'s approval. To record an issue that is already fixed in one call, add "status" (for example "Fixed (needs retest)") and "status_note" (the evidence, at least 3 characters) inside the issue\'s data: the status is then set the way kaiju_set_status does it, so it needs a manager, admin or full token; with a weaker token the issue is still added and the answer says its status was not changed. Prefer kaiju_bulk_import for several. ' + IGNORED_RULE, { project_id: { type: 'string' }, kind: { type: 'string', enum: ['part', 'feature', 'task', 'phase', 'decision', 'doc', 'debt', 'issue', 'page'] }, data: { type: 'object' } }, ['project_id', 'kind', 'data']),
   tool('kaiju_update_item', 'Changes the fields of a record. With a drafts or manager token it only fills empty fields or fields Claude wrote earlier: approved items and text the owner wrote are refused. The planner does not refuse an admin or full token, so with one never overwrite text the owner wrote; a change to an approved item stays unapproved until it is approved. To set or change the priority of an issue or debt item send data {priority, priority_why}: give the reason with it, and never replace a reason the owner wrote. ' + IGNORED_RULE, { id: { type: 'string' }, data: { type: 'object' } }, ['id', 'data']),
   tool('kaiju_suggest_link', 'Suggests that two features are related or one needs the other. Saved as a POSSIBLE relationship for the owner to confirm.', { project_id: { type: 'string' }, from_id: { type: 'string' }, to_id: { type: 'string' }, type: { type: 'string', enum: ['depends_on', 'related'] }, reason: { type: 'string' } }, ['project_id', 'from_id', 'to_id', 'type', 'reason']),
   tool('kaiju_set_status', `Changes the status of a project, component, feature, task, phase, decision, debt item or issue (including Completed). Needs a manager, admin or full token. A short evidence-based "note" is required and is kept as a comment. ${STATUS_RULE}`, { id: { type: 'string' }, status: { type: 'string' }, note: { type: 'string', description: 'Why: the evidence for this status, at least 3 characters.' } }, ['id', 'status', 'note']),
@@ -654,6 +654,32 @@ async function changesSince(a: any) {
     changes,
   };
 }
+/**
+ * kaiju_add_item. For an issue, data may also carry "status" and "status_note" (as in kaiju_bulk_import): the issue is added
+ * as before, then its status is set through the ordinary status route, so the token's power is checked there and nowhere
+ * else. A status with no note, or one the planner does not know, is refused before anything is created. Without "status"
+ * the call is exactly what it was.
+ */
+async function addItem(a: any): Promise<unknown> {
+  const d = a.data;
+  const wantsStatus = a.kind === 'issue' && d && typeof d === 'object' && !Array.isArray(d) && d.status != null && d.status !== '';
+  if (!wantsStatus) return slim(await api('POST', '/api/entities', { kind: a.kind, project_id: a.project_id, data: a.data }));
+  const { status: asked, status_note: askedNote, ...rest } = d;
+  if (typeof asked !== 'string') throw new Error('Nothing was saved. "status" must be text, for example "Fixed (needs retest)". Send the call again with it written as text, or leave it out.');
+  if (typeof askedNote !== 'string' || askedNote.trim().length < 3) throw new Error(`Nothing was saved. A "status" needs a "status_note" of at least 3 characters saying why, for example what you checked or the commit that fixed it. Add "status_note" inside "data" and send the call again, or leave "status" out to add the issue as it is.`);
+  const defs = await api('GET', '/api/kinds');
+  const allowed: string[] = defs?.issue?.statuses ?? [];
+  const status = allowed.find((x) => norm(x) === norm(asked));
+  if (!status) throw new Error(`Nothing was saved. "${asked.trim().slice(0, 60)}" is not a status an issue can have. Use one of: ${allowed.join(', ')}. Then send the call again.`);
+  const created = await api('POST', '/api/entities', { kind: a.kind, project_id: a.project_id, data: rest });
+  try {
+    const done = await api('POST', `/api/entities/${encodeURIComponent(created.id)}/status`, { status, note: askedNote.trim() });
+    return slim({ ...done, ...(created.ignored_fields ? { ignored_fields: created.ignored_fields } : {}) });
+  } catch (e) {
+    const why = String((e as Error)?.message ?? e).replace(/\s+/g, ' ').trim().slice(0, 300) || 'the planner did not say why';
+    return { ...slim(created), message: `The issue was added, but its status was not changed: it is still "${created.status}". The planner said: ${why} To set the status, ask the owner or use kaiju_set_status with a token that may change statuses; do not add the issue again.` };
+  }
+}
 /** kaiju_record_progress: one comment and/or status per entry, through the same routes as the single tools, in order. */
 async function recordProgress(a: any): Promise<string> {
   const list = a?.entries;
@@ -752,7 +778,7 @@ async function call(name: string, a: any): Promise<unknown> {
     case 'kaiju_list_items': return listItems(a);
     case 'kaiju_get_item': return getItem(a);
     case 'kaiju_bulk_import': return api('POST', '/api/bulk', a);
-    case 'kaiju_add_item': return slim(await api('POST', '/api/entities', { kind: a.kind, project_id: a.project_id, data: a.data }));
+    case 'kaiju_add_item': return addItem(a);
     case 'kaiju_update_item': return slim(await api('PATCH', `/api/entities/${encodeURIComponent(a.id)}`, { data: a.data }));
     case 'kaiju_suggest_link': return api('POST', '/api/links', { project_id: a.project_id, from_id: a.from_id, to_id: a.to_id, type: a.type, note: a.reason, source: 'ai' });
     case 'kaiju_set_status': return slim(await api('POST', `/api/entities/${encodeURIComponent(a.id)}/status`, { status: a.status, note: a.note }));
