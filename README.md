@@ -439,6 +439,8 @@ Switch on **What changed** in **Settings → Experimental**. It is off until you
 
 Press **Show the whole text** to read everything as it is now. **✓ Approve** and **✕ No** work as before. Something never approved is shown as before, because there is nothing to compare it with.
 
+The same comparison is on an approved item's own page. Under *You have changes that are not approved yet*, press **Show what changed**, on the edit form or on the read-first page (**Read first**). It compares what is saved with what you approved, and **Hide what changed** closes it. If you have typed something in the form and not saved it, a line says that this text is not shown: save first to see it. There is no button for something never approved.
+
 ### Keep as mine
 
 Switch on **Keep as mine** in **Settings → Experimental**. It is off until you switch it on.

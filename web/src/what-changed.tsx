@@ -1,7 +1,10 @@
 // "What changed since you approved it" (experimental, what_changed). It only reads: approving works as before.
-import { Component, useState } from 'react';
+import { Component, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { KINDS } from '../../shared/schema.ts';
+import { detailValue } from '../../shared/needsPage.ts';
+import { pathTo } from '../../shared/tree.ts';
+import type { Entity } from '../../shared/schema.ts';
 import { approvedChanges } from '../../shared/word-diff.ts';
 import type { Change } from '../../shared/word-diff.ts';
 import { Button } from './ui.tsx';
@@ -30,6 +33,44 @@ class Safely extends Component<{ whole: ReactNode; children: ReactNode }, { fail
 
 export function WhatChanged(props: Props) {
   return <Safely whole={props.whole}><Comparison {...props} /></Safely>;
+}
+
+export const TYPING_NOT_SHOWN = 'Text you typed since the last save is not shown here.';
+
+/** How a choice or a link reads, from the records a screen already has. */
+export function describeFrom(records: Entity[], partsLoaded: boolean): Props['describe'] {
+  const parts = records.filter((r) => r.kind === 'part');
+  const where = (id: string) => pathTo(parts, id).map((x) => x.title).join(' › ');
+  return (key, value) => records.find((r) => r.kind !== 'part' && r.id === value)?.title || detailValue(key, value, where, partsLoaded);
+}
+
+/** A button on a record's own page (its form, or the read view) that opens the comparison in place, and closes it. */
+export function ChangesToggle({ children, entity, describe, typing = false }: {
+  /** The words on the button while the comparison is closed. */
+  children: ReactNode;
+  /** The saved record, which is what is compared. */
+  entity: Entity;
+  describe: Props['describe'];
+  /** The form holds text that is not saved yet, so it is not in the comparison. */
+  typing?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const whole = (
+    <dl className="mt-2 space-y-1 break-words rounded-lg bg-sunken p-3 text-sm">
+      {(KINDS[entity.kind]?.fields ?? []).filter((f) => !f.hidden && f.key !== 'origin' && entity.data[f.key]).map((f) => (
+        <div key={f.key}><dt className="inline text-muted">{f.label}: </dt><dd className="inline whitespace-pre-wrap">{describe(f.key, entity.data[f.key])}</dd></div>))}
+    </dl>);
+  return (
+    <div className="mt-2 min-w-0">
+      <Button type="button" className="min-h-11" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen((v) => !v)}>{open ? 'Hide what changed' : children}</Button>
+      {open && (
+        <div id={id}>
+          {typing && <p className="mt-2 text-sm text-warn">{TYPING_NOT_SHOWN}</p>}
+          <WhatChanged key={entity.updated_at} kind={entity.kind} approved={entity.approved!} data={entity.data} describe={describe} whole={whole} />
+        </div>)}
+    </div>
+  );
 }
 
 function Comparison({ kind, approved, data, describe, whole }: Props) {

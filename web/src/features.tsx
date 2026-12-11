@@ -274,7 +274,7 @@ export function FeatureDetail() {
         {heading}
         {deleted && <DeletedElsewhere what="feature" />}
         <div className="max-w-3xl space-y-4">
-          <ReadView entity={e} openIssues={openIssues.length} onChanged={() => f.reload()} />
+          <ReadView entity={e} openIssues={openIssues.length} onChanged={() => f.reload()} compare={exp.data?.what_changed === true} parts={parts.data ?? undefined} />
           {tasksCard}
           <Card><h2 className="mb-2 font-semibold">Open issues</h2>
             {issuesState ?? (openIssues.length

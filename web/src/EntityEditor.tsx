@@ -12,6 +12,7 @@ import { toast } from './toast.tsx';
 import { saveMessage } from './save-feedback.ts';
 import { TurnedDownEdits } from './turned-down.tsx';
 import { emptyRefLabel } from './no-component.ts';
+import { ChangesToggle, describeFrom } from './what-changed.tsx';
 
 interface Props {
   entity?: Entity;           // existing record; omit to create
@@ -163,9 +164,12 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
   const byClaude = (key: string) => category(key) === 'ai' && !!(data[key] ?? '').trim();
   const claudeNote = useId();
 
-  // "Keep as mine" (experimental): the switch is only read when there is text by Claude to offer it for.
+  // The experimental switches are only read when there is something here they could change: text by Claude to offer
+  // "Keep as mine" for, or saved edits to compare with the approved version.
   const hasClaudeText = !!entity && fields.some((f) => byClaude(f.key));
-  const exp = useAsync(() => (hasClaudeText ? api.experimental() : Promise.resolve(null)), [hasClaudeText]);
+  const savedEdits = !!entity && hasUnapprovedChanges(entity);
+  const wantsSwitches = hasClaudeText || savedEdits;
+  const exp = useAsync(() => (wantsSwitches ? api.experimental() : Promise.resolve(null)), [wantsSwitches]);
   const [keepErr, setKeepErr] = useState<{ key: string; message: string } | null>(null);
   // Not offered for text changed on screen: saving that makes it yours anyway, and the saved text is not what you see.
   const canKeep = (key: string) => !!entity && exp.data?.keep_mine === true && byClaude(key) && data[key] === stored.data[key];
@@ -245,6 +249,10 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
         <div className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
           You have changes that are not approved yet. The approved version ({fmtDate(entity.approved_at)}) is unchanged until you approve these edits.
         </div>
+      )}
+      {savedEdits && exp.data?.what_changed === true && (
+        <ChangesToggle entity={entity!} describe={describeFrom(Object.values(options).flat(), !!options.part?.length)}
+          typing={hasChanges(stored.data, data, defaults)}>Show what changed</ChangesToggle>
       )}
       {/* Saving sends no status, so what is typed here can stay and be saved later without undoing this. */}
       {entity && def.statuses && <StatusControl entity={entity} onChanged={setRestatused} />}

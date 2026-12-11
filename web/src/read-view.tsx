@@ -11,6 +11,7 @@ import { saveMessage } from './save-feedback.ts';
 import { toast } from './toast.tsx';
 import { Button, Card, fmtDate, LoadState, useAsync } from './ui.tsx';
 import { TurnedDownEdits } from './turned-down.tsx';
+import { ChangesToggle, describeFrom } from './what-changed.tsx';
 
 /** The first field the owner marked as unclear or not decided, in the order the form shows them. */
 export function firstFlagged(entity: Pick<Entity, 'flags'>): { key: string; label: string; count: number } | null {
@@ -33,7 +34,13 @@ export function useFocusFlagged(active: boolean) {
 /** Plain text as written: line breaks kept, long words wrapped, nothing cut off and no inner scroll box. */
 const TEXT = 'whitespace-pre-wrap break-words';
 
-export function ReadView({ entity, openIssues, onChanged }: { entity: Entity; openIssues: number; onChanged: (e: Entity) => void }) {
+export function ReadView({ entity, openIssues, onChanged, compare = false, parts }: {
+  entity: Entity; openIssues: number; onChanged: (e: Entity) => void;
+  /** The "What changed" switch (experimental) is on. */
+  compare?: boolean;
+  /** The components, once they have arrived, to name the one a feature belongs to. */
+  parts?: Entity[];
+}) {
   const lineId = `status-line-${useId()}`;
   const { pathname } = useLocation();
   // While the question is open, this is the version that was on screen when Approve was pressed.
@@ -59,6 +66,7 @@ export function ReadView({ entity, openIssues, onChanged }: { entity: Entity; op
       </div>
       {!entity.approved && <p className="mt-3 text-sm text-warn">Not approved yet. Press Approve when the text below is right.</p>}
       {entity.approved && unapproved && <p className="mt-3 text-sm text-warn">You have changes that are not approved yet. The approved version ({fmtDate(entity.approved_at)}) stays until you approve these edits.</p>}
+      {compare && entity.approved && unapproved && <ChangesToggle entity={entity} describe={describeFrom(parts ?? [], !!parts)}>Show what changed</ChangesToggle>}
       {err && <div role="alert" className="mt-3 break-words text-bad">{err}</div>}
       {flagged && (
         <p className="mt-3 text-sm">
