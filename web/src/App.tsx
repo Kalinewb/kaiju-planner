@@ -117,7 +117,7 @@ export function Login({ onDone, ranOut }: { onDone: () => void; ranOut?: { typed
           <>
             <div><label htmlFor="pw" className="mb-1 block font-medium">Password</label><input id="pw" type="password" autoFocus aria-describedby={ranOut ? 'ran-out' : undefined} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
             {err && <div role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
-            <Button variant="primary" className="w-full" disabled={busy || !pw}>Log in</Button>
+            <Button variant="primary" className="w-full" disabled={busy || !pw}>{busy ? 'Logging in…' : 'Log in'}</Button>
           </>
         )}
         {st.data?.passwordSet !== false && (

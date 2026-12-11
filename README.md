@@ -7,7 +7,7 @@ It is not a to-do list. It covers the path from an idea to features, tasks, a ro
 ## Getting started
 
 1. **Start Kaiju** if it is not running yet. Pick one of the three ways: [on your own computer](#run-it-on-your-own-computer), [with Docker](#run-it-with-docker) or [on a Proxmox server](#install-on-proxmox).
-2. **Open the address** Kaiju shows you, set your password if it asks, and press **Log in**.
+2. **Open the address** Kaiju shows you, set your password if it asks, and press **Log in**. The button reads **Logging in…** while the password is checked.
    Until you have a project, the **Overview** shows your first steps.
 3. **Make your first project:** open **My projects**, press **New project** and answer what you can. It asks 7 questions and only the name is required. **Project definition** then counts the same 7; the 4 under **Optional questions** can wait.
 4. **Add your ideas, issues and tasks** with **Quick add**, the button at the top of every project page.
