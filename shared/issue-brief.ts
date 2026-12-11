@@ -41,9 +41,12 @@ export function buildIssueBrief(inp: IssueBriefInput): string {
     const part = inp.parts.find((p) => p.id === i.data.part_id);
     const feat = inp.features.find((f) => f.id === i.data.feature_id);
     const trail = part ? pathTo(inp.parts, part.id).map((p) => p.title).join(' > ') : '';
+    const why = clean(i.data.priority_why).replace(/\s+/g, ' ');
+    const whyBy = i.prov.priority_why === 'ai' ? 'Claude' : 'the owner';
     out.push(`## ${i.title || 'Untitled'}\n`);
     out.push([
-      `- **Status:** ${i.status}`, `- **Severity:** ${i.data.severity || 'Not set'}`, `- **Kind:** ${i.data.type || 'Bug'}`,
+      `- **Status:** ${i.status}`, `- **Severity:** ${i.data.severity || 'Not set'}`,
+      `- **Priority:** ${i.data.priority || 'Not set'}`, why && `- **Why this priority (from ${whyBy}):** ${why}`, `- **Kind:** ${i.data.type || 'Bug'}`,
       trail && `- **Where:** ${trail}${feat ? ` > feature "${feat.title}"` : ''}`,
       !trail && feat && `- **Where:** feature "${feat.title}"`,
       part?.data.version && `- **Component version:** ${part.data.version}${part.data.commit ? ` (${part.data.commit})` : ''}`,

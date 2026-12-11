@@ -190,6 +190,9 @@ export class Store {
       const v = input[f.key];
       if (v === undefined) continue;
       if (typeof v !== 'string') throw new HttpError(400, `Field "${f.label}" must be text`);
+      // A word that is not on the list would look like "Not set" in the form.
+      if ((kind === 'issue' || kind === 'debt') && f.key === 'priority' && v !== '' && !f.options!.includes(v))
+        throw new HttpError(400, `"${v.slice(0, 40)}" is not a priority, so nothing was saved. Use one of: ${f.options!.join(', ')}.`);
       out[f.key] = v;
     }
     return out;

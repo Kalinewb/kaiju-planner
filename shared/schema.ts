@@ -63,6 +63,11 @@ const t = (key: string, label: string, help?: string): Field => ({ key, label, h
 const l = (key: string, label: string, help?: string): Field => ({ key, label, help, type: 'long' });
 const s = (key: string, label: string, options: string[], help?: string): Field => ({ key, label, help, type: 'select', options });
 const r = (key: string, label: string, refKind: string, help?: string): Field => ({ key, label, help, type: 'ref', refKind });
+/** How soon an issue or debt item should be dealt with, and why. It is kept apart from an issue's severity. */
+const priorityFields = (help: string): Field[] => [
+  s('priority', 'Priority', PRIORITIES, help),
+  t('priority_why', 'Why this priority?', 'One short line. You can leave it empty.'),
+];
 
 export const KINDS: Record<string, KindDef> = {
   project: {
@@ -192,6 +197,7 @@ export const KINDS: Record<string, KindDef> = {
       t('name', 'Title'),
       l('description', 'What is the issue?'),
       l('why_matters', 'Why might it matter later?'),
+      ...priorityFields('How soon you want this dealt with.'),
       r('part_id', 'Component it belongs to', 'part'),
       r('feature_id', 'Related feature', 'feature'),
     ],
@@ -206,6 +212,7 @@ export const KINDS: Record<string, KindDef> = {
       r('feature_id', 'Which feature? (optional)', 'feature'),
       s('type', 'What kind of problem?', ISSUE_TYPES),
       s('severity', 'How bad is it?', SEVERITIES),
+      ...priorityFields('How soon you want it dealt with. Changing this does not change how bad it is.'),
       l('problem', 'What is wrong?', 'Describe what you saw.'),
       l('fix', 'Suggested fix', 'Your idea, or leave empty and ask Claude for one. Claude\'s suggestions are marked.'),
       l('steps', 'How to see it', 'Steps to reproduce, one per line.'),
