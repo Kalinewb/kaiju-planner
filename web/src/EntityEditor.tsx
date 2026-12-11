@@ -280,7 +280,9 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <Button variant="primary" type="submit" disabled={busy || nameMissing} aria-describedby={nameMissing ? nameHint : undefined}>{entity ? 'Save' : 'Create'}</Button>
-        {def.approvable && entity && <Button type="button" disabled={busy || (!!entity.approved && !unapproved && !dirty)} onClick={() => unsaved.keepComment(commentTyped, 'approve', () => setAskApprove(true))}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>}
+        {def.approvable && entity && (entity.approved && !unapproved && !dirty
+          ? <span className="inline-flex min-h-11 items-center text-sm text-ok"><span aria-hidden="true">✓&nbsp;</span>Approved {fmtDate(entity.approved_at)}</span>
+          : <Button type="button" disabled={busy} onClick={() => unsaved.keepComment(commentTyped, 'approve', () => setAskApprove(true))}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>)}
         {extraActions}
         {entity && <Button type="button" variant="danger" className="ml-auto" onClick={() => setAskDelete({ references: [] })}>Delete</Button>}
         {nameMissing && <p id={nameHint} className={cx('w-full text-sm', nameErased ? 'text-bad' : 'text-muted')}>{askFor}. Everything else can be left empty.</p>}
