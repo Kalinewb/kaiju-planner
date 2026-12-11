@@ -11,7 +11,7 @@ import { useScope } from './scope.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { toast } from './toast.tsx';
 import { saveMessage } from './save-feedback.ts';
-import { offerPhaseOrderUndo, offerStatusUndo, offerUndo } from './undo.ts';
+import { offerOrderUndo, offerStatusUndo, offerUndo } from './undo.ts';
 import { useLinkedItem } from './linked-item.ts';
 import { OPENS } from './item-url.ts';
 import { taskPart } from '../../shared/tree.ts';
@@ -127,7 +127,7 @@ export function Roadmap() {
     const a = ids.indexOf(list[i].id), b = ids.indexOf(list[i + d].id); [ids[a], ids[b]] = [ids[b], ids[a]];
     setErr('');
     try { await api.reorder(ids); } catch (x) { setErr(`Could not move the phase "${list[i].title}". ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}`); phases.reload(); return; }
-    offerPhaseOrderUndo(project.id, list[i].title, before, ids);
+    offerOrderUndo(project.id, 'phase', list[i].title, before, ids);
     phases.reload();
   }
   // After a failure the list is read again: the change may have reached the planner although its answer did not reach us.

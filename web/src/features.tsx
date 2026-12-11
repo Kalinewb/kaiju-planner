@@ -12,6 +12,7 @@ import type { ShownBrief } from './saved-brief.ts';
 import { Button, Card, Confirm, DeletedElsewhere, Empty, PageHeader, StatusBadge, fmtDate, useAsync, useOnce, useUnsaved, cx, LinkButton, LoadState } from './ui.tsx';
 import { hasChanges, rebase, unsaved } from './unsaved.ts';
 import { offerStatusUndo } from './undo.ts';
+import { buildNumbers } from './places.ts';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
@@ -30,12 +31,14 @@ export function unclearSummary(n: number): string {
 }
 
 export function FeaturesPage() {
-  const { project } = useProject();
+  const { project, expState } = useProject();
   const scope = useScope();
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const [q, setQ] = useState(''); const [st, setSt] = useState(''); const [part, setPart] = useState('');
   if (!feats.data || !parts.data) return <LoadState error={feats.error ?? parts.error} onRetry={() => { for (const x of [feats, parts]) x.reload(); }} />;
+  // Counted over the whole project, so a filtered list shows the same numbers as Progress.
+  const numbers = typeof expState === 'object' && expState.build_order === true ? buildNumbers(feats.data) : null;
   const items = feats.data.filter((f) => (!scope.ids || scope.ids.has(f.data.part_id)) && (!st || f.status === st) && (!part || f.data.part_id === part) && (!q || (f.title + f.data.description).toLowerCase().includes(q.toLowerCase())));
   return (
     <>
@@ -54,7 +57,7 @@ export function FeaturesPage() {
           {items.map((f) => (
             <Link key={f.id} to={`${scope.base}/features/${f.id}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 last:border-0 hover:bg-sunken">
               <div className="min-w-0 break-words"><div className="font-medium">{f.title || 'Untitled'}</div>
-                <div className="text-xs text-muted">{parts.data!.find((p) => p.id === f.data.part_id)?.title ?? NO_COMPONENT} · Priority: {f.data.priority || 'Not set'}</div></div>
+                <div className="text-xs text-muted">{parts.data!.find((p) => p.id === f.data.part_id)?.title ?? NO_COMPONENT}{numbers?.has(f.id) ? ` · Build order: ${numbers.get(f.id)}` : ''} · Priority: {f.data.priority || 'Not set'}</div></div>
               <div className="flex items-center gap-2">{hasUnapprovedChanges(f) && <span className="text-xs text-warn">edits not approved</span>}<StatusBadge status={f.status} /></div>
             </Link>))}
         </div>)}

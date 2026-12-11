@@ -43,8 +43,10 @@ export function offerPlaceUndo(item: { id: string; title: string }, from: string
   offerStep(`place:${item.id}`, `Moved "${item.title || 'Untitled'}".`, placeUndo(api, item, from, to));
 }
 
-/** Call after a phase was moved up or down. `before` and `after` are the whole project's phases, in order. */
-export function offerPhaseOrderUndo(project: string, title: string, before: string[], after: string[]) {
-  const list = async () => (await api.list({ project, kind: 'phase' })).map((p) => p.id);
-  offerStep(`phases:${project}`, `Moved the phase "${title || 'Untitled'}".`, orderUndo({ list, reorder: api.reorder }, title, before, after));
+/** Call after a phase or a feature was moved up or down. `before` and `after` are all the project's records of that kind, in order. */
+export function offerOrderUndo(project: string, kind: 'phase' | 'feature', title: string, before: string[], after: string[]) {
+  const list = async () => (await api.list({ project, kind })).map((x) => x.id);
+  const name = title || 'Untitled';
+  const text = kind === 'phase' ? `Moved the phase "${name}".` : `Moved “${name}”.`;
+  offerStep(`${kind}s:${project}`, text, orderUndo({ list, reorder: api.reorder }, title, before, after));
 }

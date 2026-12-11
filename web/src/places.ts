@@ -92,7 +92,7 @@ export function needsRow(attn: Attention | null | undefined): { to: 'needs'; lab
 }
 
 /** The experimental switches as the project's pages see them: still loading, could not be read, or read. */
-export type ExpState = 'loading' | 'failed' | Pick<Experimental, 'four_places'> & Partial<Pick<Experimental, 'one_project_list' | 'chat' | 'quick_answers' | 'next_step' | 'print_plan'>>;
+export type ExpState = 'loading' | 'failed' | Pick<Experimental, 'four_places'> & Partial<Pick<Experimental, 'one_project_list' | 'chat' | 'quick_answers' | 'next_step' | 'print_plan' | 'build_order'>>;
 
 /** Where a project's first address goes: wait for the setting, the Dashboard, or Progress. */
 export function projectHome(exp: ExpState): 'wait' | 'dashboard' | 'progress' {
@@ -136,6 +136,27 @@ export function progressGroups(features: Entity[], tasks: Entity[]): ProgressGro
   const rows = new Map<string, ProgressRow[]>(PROGRESS_GROUPS.map((g) => [g.id, []]));
   for (const f of features) rows.get(groupOf.get(f.status) ?? 'ideas')!.push({ feature: f, working: groupOf.get(f.status) === 'doing' ? working.get(f.id) ?? [] : [] });
   return PROGRESS_GROUPS.filter((g) => rows.get(g.id)!.length).map((g) => ({ id: g.id, title: g.title, folded: g.folded === true, rows: rows.get(g.id)! }));
+}
+
+const NEXT_STATUSES = PROGRESS_GROUPS.find((g) => g.id === 'next')!.statuses;
+
+/** Build order: each Approved or Planned feature's number, 1 first, in list order. Give it all of a project's features. */
+export function buildNumbers(features: Entity[]): Map<string, number> {
+  return new Map(features.filter((f) => NEXT_STATUSES.includes(f.status)).map((f, i) => [f.id, i + 1]));
+}
+
+/**
+ * Build order: every feature id after moving one row of Next up (-1) or down (1). It trades places with its neighbour
+ * in Next and every other id stays where it was. A move that cannot be made returns `allIds` itself.
+ */
+export function moveInBuildOrder(allIds: string[], nextIds: string[], id: string, dir: -1 | 1): string[] {
+  const row = nextIds.indexOf(id), other = row < 0 ? undefined : nextIds[row + dir];
+  if (other === undefined) return allIds;
+  const a = allIds.indexOf(id), b = allIds.indexOf(other);
+  if (a < 0 || b < 0) return allIds;
+  const out = [...allIds];
+  [out[a], out[b]] = [other, id];
+  return out;
 }
 
 /** The rows a group shows: the first GROUP_LIMIT, or all of them once asked. */

@@ -1,42 +1,89 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { statusLine } from '../../shared/readView.ts';
 import { progressText } from '../../shared/progress.ts';
 import { api } from './api.ts';
 import { useProject } from './App.tsx';
-import { Card, Empty, FeatureBar, LoadState, PageHeader, Button, useAsync } from './ui.tsx';
+import { Card, Empty, FeatureBar, LoadState, PageHeader, Button, PageError, useAsync } from './ui.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { MoreLinks } from './place-links.tsx';
 import { NextStepCard } from './next-step-card.tsx';
-import { PLACE_LINKS, openIssuesByFeature, progressGroups, showAllLabel, visibleRows } from './places.ts';
-import type { ProgressGroup } from './places.ts';
+import { GROUP_LIMIT, PLACE_LINKS, buildNumbers, moveInBuildOrder, openIssuesByFeature, progressGroups, showAllLabel, visibleRows } from './places.ts';
+import type { ProgressGroup, ProgressRow } from './places.ts';
+import { offerOrderUndo } from './undo.ts';
+import type { Entity } from '../../shared/schema.ts';
 
-/** One group of features: a heading with its count, 20 rows, then a button for the rest. Done and Not going ahead start folded. */
-function GroupSection({ pid, group, parts, openIssues }: { pid: string; group: ProgressGroup; parts: Map<string, string>; openIssues: Map<string, number> }) {
+type Direction = -1 | 1;
+
+/** Build order: the numbers of the rows, what a press does, which button should have the keyboard, and why a move failed. */
+interface Ordering { numbers: Map<string, number>; move: (feature: Entity, dir: Direction) => void; focus: { id: string; dir: Direction } | null; error: string }
+
+/**
+ * One group of features: a heading with its count, 20 rows, then a button for the rest. Done and Not going ahead start
+ * folded. With `ordered` (Next, with Build order on) the rows are numbered and can be moved.
+ */
+function GroupSection({ pid, group, parts, openIssues, ordered }: { pid: string; group: ProgressGroup; parts: Map<string, string>; openIssues: Map<string, number>; ordered: Ordering | null }) {
   const [all, setAll] = useState(false);
   const more = showAllLabel(group);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const focus = ordered?.focus;
+  // Moving a row takes the keyboard off its button, so put it back; at the top or bottom, on the button that is left.
+  useLayoutEffect(() => {
+    if (focus) (buttons.current.get(`${focus.id} ${focus.dir}`) ?? buttons.current.get(`${focus.id} ${-focus.dir}`))?.focus();
+  }, [focus]);
+  const details = ({ feature: f, working }: ProgressRow) => {
+    const component = parts.get(f.data.part_id ?? '');
+    return (
+      <>
+        <Link className="tap-link break-words font-medium text-accent" to={`/p/${pid}/features/${f.id}`}>{f.title || 'Untitled'}</Link>
+        <p className="break-words text-sm text-muted">{component ? `${component} · ` : ''}{statusLine(f, openIssues.get(f.id) ?? 0)}</p>
+        {working.map((w, i) => <p key={i} className="break-words text-sm">Working on: {w}</p>)}
+      </>
+    );
+  };
+  const moveButton = (f: Entity, index: number, dir: Direction) => (
+    <Button type="button" className="min-h-11" aria-label={`Move “${f.title || 'Untitled'}” ${dir < 0 ? 'up' : 'down'}`}
+      ref={(el: HTMLButtonElement | null) => { const key = `${f.id} ${dir}`; if (el) buttons.current.set(key, el); else buttons.current.delete(key); }}
+      onClick={() => {
+        // A row moved below the first 20 must stay on screen.
+        if (index + dir >= GROUP_LIMIT) setAll(true);
+        ordered!.move(f, dir);
+      }}>{dir < 0 ? 'Move up' : 'Move down'}</Button>
+  );
+  const list = 'divide-y divide-line rounded-xl border border-line bg-panel';
   const body = (
     <>
-      <ul className="divide-y divide-line rounded-xl border border-line bg-panel">
-        {visibleRows(group, all).map(({ feature: f, working }) => {
-          const component = parts.get(f.data.part_id ?? '');
-          return (
-            <li key={f.id} className="px-4 py-2">
-              <Link className="tap-link break-words font-medium text-accent" to={`/p/${pid}/features/${f.id}`}>{f.title || 'Untitled'}</Link>
-              <p className="break-words text-sm text-muted">{component ? `${component} · ` : ''}{statusLine(f, openIssues.get(f.id) ?? 0)}</p>
-              {working.map((w, i) => <p key={i} className="break-words text-sm">Working on: {w}</p>)}
+      {ordered?.error && <PageError className="mb-2 break-words text-bad" text={ordered.error} />}
+      {ordered
+        ? <ol className={list}>
+          {visibleRows(group, all).map((row, i) => (
+            <li key={row.feature.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
+              <span className="min-w-6 font-semibold tabular-nums">{ordered.numbers.get(row.feature.id)}.</span>
+              <div className="min-w-0 flex-1 basis-48">{details(row)}</div>
+              <div className="ml-auto flex gap-2">
+                {i > 0 && moveButton(row.feature, i, -1)}
+                {i < group.rows.length - 1 && moveButton(row.feature, i, 1)}
+              </div>
             </li>
-          );
-        })}
-      </ul>
+          ))}
+        </ol>
+        : <ul className={list}>
+          {visibleRows(group, all).map((row) => <li key={row.feature.id} className="px-4 py-2">{details(row)}</li>)}
+        </ul>}
       {more && !all && <Button className="mt-2 min-h-11" onClick={() => setAll(true)}>{more}</Button>}
     </>
   );
-  const heading = <>{group.title} <span className="font-normal text-muted">({group.rows.length})</span></>;
+  const heading = <>{ordered ? 'Next, in the order to build them' : group.title} <span className="font-normal text-muted">({group.rows.length})</span></>;
   return group.folded
     ? <details className="mb-4"><summary className="min-h-11 cursor-pointer py-2.5 font-semibold"><h2 className="inline">{heading}</h2></summary><div className="mt-1">{body}</div></details>
     : <section className="mb-4"><h2 className="mb-1 flex min-h-11 items-center font-semibold">{heading}</h2>{body}</section>;
 }
+
+/** The records in the order of `ids`; one that is not in `ids` keeps to the end. */
+const inOrder = (records: Entity[], ids: string[]) => {
+  const at = new Map(ids.map((id, i) => [id, i]));
+  return [...records].sort((a, b) => (at.get(a.id) ?? ids.length) - (at.get(b.id) ?? ids.length));
+};
 
 /** What is being built, what is next and what is done, one plain line for each feature. */
 export function ProgressPage() {
@@ -46,9 +93,38 @@ export function ProgressPage() {
   const tasks = useAsync(() => api.list({ project: project.id, kind: 'task' }), [project.id]);
   const issues = useAsync(() => api.list({ project: project.id, kind: 'issue' }), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
+  // A move shows at once: its order stands in until the list it was made on has been read again.
+  const [moved, setMoved] = useState<{ on: Entity[]; ids: string[] } | null>(null);
+  const [focus, setFocus] = useState<Ordering['focus']>(null);
+  const [moveError, setMoveError] = useState('');
+  const sending = useRef(false);
   if (!sum.data || !feats.data || !tasks.data || !issues.data || !parts.data) return <LoadState error={sum.error ?? feats.error ?? tasks.error ?? issues.error ?? parts.error} onRetry={() => { for (const x of [sum, feats, tasks, issues, parts]) x.reload(); }} />;
   const s = sum.data;
-  const groups = progressGroups(feats.data, tasks.data);
+  const read = feats.data;
+  const features = moved?.on === read ? inOrder(read, moved.ids) : read;
+  const groups = progressGroups(features, tasks.data);
+  const buildOrder = typeof expState === 'object' && expState.build_order === true;
+  async function move(feature: Entity, dir: Direction) {
+    if (sending.current) return; // one move at a time, so that they reach the planner in order
+    const before = features.map((f) => f.id);
+    const next = groups.find((g) => g.id === 'next')?.rows.map((r) => r.feature.id) ?? [];
+    const after = moveInBuildOrder(before, next, feature.id, dir);
+    if (after === before) return;
+    sending.current = true;
+    setMoveError('');
+    setMoved({ on: read, ids: after });
+    setFocus({ id: feature.id, dir });
+    try {
+      await api.reorder(after);
+      offerOrderUndo(project.id, 'feature', feature.title, before, after);
+    } catch {
+      setMoved(null);
+      setFocus({ id: feature.id, dir });
+      setMoveError(`Could not move “${feature.title || 'Untitled'}”. Check your connection, then try again.`);
+      feats.reload(); // the move may have reached the planner although its answer did not reach us
+    } finally { sending.current = false; }
+  }
+  const ordering: Ordering | null = buildOrder ? { numbers: buildNumbers(features), move: (f, d) => void move(f, d), focus, error: moveError } : null;
   const partNames = new Map(parts.data.map((p) => [p.id, p.title]));
   const openIssues = openIssuesByFeature(issues.data);
   return (
@@ -60,7 +136,7 @@ export function ProgressPage() {
       </Card>
       {groups.length === 0
         ? <><Empty>Nothing planned yet. Add your first idea below.</Empty><QuickAdd className="mt-4" /></>
-        : groups.map((g) => <GroupSection key={g.id} pid={project.id} group={g} parts={partNames} openIssues={openIssues} />)}
+        : groups.map((g) => <GroupSection key={g.id} pid={project.id} group={g} parts={partNames} openIssues={openIssues} ordered={g.id === 'next' ? ordering : null} />)}
       {typeof expState === 'object' && expState.next_step && <NextStepCard pid={project.id} approved={!!project.approved} />}
       <h2 className="mb-1 mt-6 font-semibold">More about progress</h2>
       <MoreLinks pid={project.id} links={PLACE_LINKS.progress} />
