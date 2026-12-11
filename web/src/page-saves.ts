@@ -6,11 +6,12 @@
 // made on, and one that would write over a newer version is held until you save it as a copy.
 // A QA checklist is saved the same way, but its checks are joined with a newer list instead of being held (see
 // qa-merge.ts), and only a save of the checks is conditional: a name or notes are saved as typed.
-// A QA change that may not reach the planner before the page closes is also held on this device (see qa-kept.ts) and
-// sent the next time Kaiju opens. That late send never writes over a name or notes changed in the meantime.
+// When the page is left or hidden, every QA change the planner has not answered yet is also held on this device (see
+// qa-kept.ts) until it does, and sent the next time Kaiju opens if it never arrived. That late send never writes over a
+// name or notes changed in the meantime, and is dropped without a word if the planner already has it.
 import type { Entity } from '../../shared/schema.ts';
 import { mergeChecks } from '../../shared/qa-merge.ts';
-import { api, fitsKeepalive } from './api.ts';
+import { api } from './api.ts';
 import { qaKept } from './qa-kept.ts';
 import type { Kept, KeptEdit } from './qa-kept.ts';
 import { toast } from './toast.tsx';
@@ -73,7 +74,10 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
   const subs = new Map<() => void, string | undefined>(); // with the one record each shows, if only one
   let version = 0;
   const unsent = (p: PageSave) => Object.keys(p.edits).length > 0;
-  /** Brings the copy on this device up to date, and removes it once nothing is waiting. */
+  /**
+   * Brings the copy on this device up to date, and removes it once nothing is waiting. `base` is only ever a version the
+   * planner answered with or was read from it, never one on its way, so a late send is checked against what it really has.
+   */
   const hold = (id: string, p: PageSave) => {
     if (unsent(p) && p.base) { kept?.put(id, { base: p.base, edits: p.edits }); return; }
     kept?.drop(id); p.kept = false;
@@ -83,8 +87,6 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
     version++; subs.forEach((_shown, f) => f());
   };
   const forget = (id: string) => { if (pages.get(id)?.kept) kept?.drop(id); pages.delete(id); };
-  /** Whether everything waiting is already in a request the browser will finish on its own. */
-  const onItsWay = (p: PageSave) => !!p.flying && fitsKeepalive(JSON.stringify(p.flying)) && Object.entries(p.edits).every(([k, v]) => p.flying!.data[k] === v);
   const isGuarded = (p: PageSave, k: string) => !guarded || p.late || guarded.includes(k);
 
   const announce = (id: string, changedElsewhere: boolean) => { if (![...subs.values()].some((shown) => !shown || shown === id)) unseen(changedElsewhere); };
@@ -130,6 +132,12 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
         if (!unsent(p)) p.late = false;
       } catch (x) {
         const other = p.checked ? elsewhere(x) : undefined;
+        // A change left from an earlier visit may have reached the planner after all, just as the page closed. What it
+        // already has is not sent again; when that is everything, the change is done, and nothing is said.
+        if (other && other !== 'deleted' && p.late) {
+          for (const [k, v] of Object.entries(p.edits)) if ((other.data[k] ?? '') === v) delete p.edits[k];
+          if (!unsent(p)) { adopt(p, other, data); p.late = false; p.error = ''; p.tried = []; break; }
+        }
         if (other && (other === 'deleted' || clashes(p, other))) {
           p.other = other; p.error = '';
           announce(id, true);
@@ -303,13 +311,15 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
         if (!unsent(p) && !p.sending) pages.delete(id);
       }
     },
-    /** For when the page is left or hidden: holds on this device whatever may not reach the planner. */
+    /**
+     * For when the page is left or hidden: sends what is waiting, then holds on this device every change the planner has
+     * not answered yet, whatever its size and whether it is waiting, on its way, being tried again or failed. Each copy
+     * is brought up to date or removed as soon as the planner answers (see `changed`), so none stays once all is answered.
+     */
     keep() {
       for (const [id, p] of pages) {
-        // A change still inside the save delay goes now. A small one is then on its way, and the browser finishes
-        // sending it after the page closes, so nothing needs holding (and a copy held then would never be removed).
         flush(id);
-        if (!kept || !unsent(p) || !p.base || onItsWay(p)) continue;
+        if (!kept || !unsent(p) || !p.base) continue;
         p.kept = true;
         hold(id, p);
       }
@@ -346,7 +356,7 @@ export function restoreQa(saves: Pick<typeof qaSaves, 'restore'> = qaSaves, from
 }
 
 interface Leavable { addEventListener(type: string, f: () => void): void; removeEventListener(type: string, f: () => void): void }
-/** Holds unsent QA changes on this device when the page is closed, put away or hidden. Returns how to stop. */
+/** Sends, then holds on this device, the QA changes not yet answered when the page is closed, put away or hidden. Returns how to stop. */
 export function keepWhenLeft(tab: Leavable, doc: Leavable & { visibilityState?: string }, saves: Pick<typeof qaSaves, 'keep'> = qaSaves) {
   const keep = () => saves.keep();
   const hidden = () => { if (doc.visibilityState !== 'visible') keep(); };

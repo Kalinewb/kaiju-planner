@@ -27,8 +27,8 @@ export function LeaveGuard({ onAsk }: { onAsk?: () => void }) {
   // Design pages and QA checklists save by themselves; closing the tab before that has worked asks too.
   useEffect(() => warnBeforeUnload(window, pageSaves), []);
   useEffect(() => warnBeforeUnload(window, qaSaves), []);
-  // A phone or installed app can close without asking, and a large checklist is too big to finish sending then: it is
-  // held on this device and sent the next time Kaiju opens.
+  // A phone or installed app can close without asking, and a save sent as it closes may never arrive: every QA change
+  // not yet answered is held on this device until it is, and sent the next time Kaiju opens if it never arrived.
   useEffect(() => keepWhenLeft(window, document), []);
   useEffect(() => restoreQa(), []);
   // A question left open when the app goes away (a login that ran out) must not come back later.

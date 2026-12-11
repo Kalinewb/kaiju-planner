@@ -1,5 +1,7 @@
-// A QA checklist too large for the browser to finish sending as the page closes is held on this device, sent the next
-// time Kaiju opens, and then removed. Logging out removes it too.
+// When the page is left or hidden, every QA edit the planner has not answered is held on this device, whatever its size:
+// a large checklist is too big for the browser to finish sending as the page closes, and a small save may not arrive
+// either. The copy goes as soon as the planner answers; otherwise it is sent the next time Kaiju opens, and removed then.
+// If the planner already has it by then, it is dropped without a word. Logging out removes it too.
 import { beforeEach, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,16 +44,18 @@ const reopened = () => { for (const [k, v] of [...stored]) { stored.delete(k); s
 const wait = () => new Promise<void>((done) => setTimeout(done, 20));
 
 const checks = (n: number, state = 'todo') => Array.from({ length: n }, (_, i) => ({ id: `i${i}`, text: `Check ${i} `.padEnd(250, 'x'), state, note: '' }));
-const checklist = () => ({ id: 'q1', project_id: 'p1', kind: 'qa', title: 'Release', data: { name: 'Release', notes: '', items: JSON.stringify(checks(100)) }, updated_at: '2026-01-01T00:00:00.000Z' }) as any;
+const checklist = (n = 100) => ({ id: 'q1', project_id: 'p1', kind: 'qa', title: 'Release', data: { name: 'Release', notes: '', items: JSON.stringify(checks(n)) }, updated_at: '2026-01-01T00:00:00.000Z' }) as any;
+/** Small enough for the browser to finish sending as the page closes. */
+const SMALL = 5;
 const ticked = (id: number, items: string) => JSON.stringify(JSON.parse(items).map((i: any) => (i.id === `i${id}` ? { ...i, state: 'pass' } : i)));
 const state = (record: any, id: number) => JSON.parse(record.data.items)[id].state;
 
 /** A planner holding one checklist. While `closing`, no request is answered, as when the page goes before it arrives. */
-function planner(t: TestContext) {
+function planner(t: TestContext, n = 100) {
   const real = globalThis.fetch;
   let clock = 0;
   const server = {
-    record: checklist(), closing: false, sent: [] as { body: any; keepalive?: boolean }[], held: [] as (() => void)[],
+    record: checklist(n), closing: false, sent: [] as { body: any; keepalive?: boolean }[], held: [] as (() => void)[],
     change(data: Record<string, string>) {
       server.record = { ...server.record, data: { ...server.record.data, ...data }, updated_at: `2026-02-01T00:00:${String(++clock).padStart(2, '0')}.000Z` };
       return structuredClone(server.record);
@@ -150,13 +154,16 @@ test('QA large close: if it cannot be sent next time either, it stays held', asy
   assert.equal(stored.size, 0);
 });
 
-test('QA large close: nothing is held for a small edit the browser finishes sending itself', async (t) => {
-  const server = planner(t);
-  await closeWith(server, () => ({ notes: 'Short' }));
+test('QA large close: a small edit is held too until the planner answers, and sent next time if it never arrived', async (t) => {
+  const server = planner(t, SMALL);
+  await closeWith(server, (items) => ({ items: ticked(3, items), notes: 'Short' }));
+  assert.equal(stored.size, 1);
+  await openAgain();
+  assert.deepEqual([state(server.record, 3), server.record.data.notes], ['pass', 'Short']);
   assert.equal(stored.size, 0);
 });
 
-test('QA large close: leaving within the save delay sends the edit at once, and holds only one too large to finish', async (t) => {
+test('QA large close: leaving within the save delay sends the edit at once, and holds it, small or large, until answered', async (t) => {
   const server = planner(t);
   const { qaSaves } = await visit();
   qaSaves.seen('p1', [structuredClone(server.record)]);
@@ -165,9 +172,10 @@ test('QA large close: leaving within the save delay sends the edit at once, and 
   qaSaves.save('q1', { data: { notes: 'Short' } }, 500);
   qaSaves.keep();
   assert.deepEqual(server.sent, [{ body: { data: { notes: 'Short' } }, keepalive: true }]);
-  assert.equal(stored.size, 0);
+  assert.equal(stored.size, 1);
   server.held.splice(0).forEach((answer) => answer());
   await wait();
+  assert.equal(stored.size, 0);
   server.sent.length = 0;
 
   qaSaves.save('q1', { data: { items: ticked(3, server.record.data.items) } }, 500);
@@ -175,6 +183,69 @@ test('QA large close: leaving within the save delay sends the edit at once, and 
   assert.equal(server.sent.length, 1);
   assert.equal(server.sent[0].keepalive, false);
   assert.equal(stored.size, 1);
+  server.held.splice(0).forEach((answer) => answer());
+  await wait();
+  assert.equal(stored.size, 0);
+});
+
+test('QA large close: a small edit that failed offline stays held when the page is hidden, and is sent next time', async (t) => {
+  const server = planner(t, SMALL);
+  const { qaSaves } = await visit();
+  qaSaves.seen('p1', [structuredClone(server.record)]);
+  const up = globalThis.fetch;
+  globalThis.fetch = (async () => { throw new TypeError('offline'); }) as typeof fetch;
+  qaSaves.save('q1', { data: { items: ticked(3, server.record.data.items) } });
+  await wait();
+  assert.equal(qaSaves.state('q1'), 'error');
+  assert.equal(stored.size, 0); // nothing is stored while the page is in use
+  qaSaves.keep(); // tries again, and that fails too
+  assert.equal(stored.size, 1);
+  await wait();
+  assert.equal(qaSaves.state('q1'), 'error');
+  assert.equal(stored.size, 1);
+  globalThis.fetch = up;
+  reopened();
+  await openAgain();
+  assert.equal(state(server.record, 3), 'pass');
+  assert.equal(stored.size, 0);
+});
+
+test('QA large close: a small edit answered after the page was hidden leaves nothing stored, and its copy was made on the version the planner had', async (t) => {
+  const server = planner(t, SMALL);
+  const { qaSaves } = await visit();
+  const read = structuredClone(server.record);
+  qaSaves.seen('p1', [read]);
+  server.closing = true;
+  qaSaves.save('q1', { data: { items: ticked(3, read.data.items) } });
+  assert.equal(server.sent.length, 1); // already on its way when the page is hidden
+  qaSaves.keep();
+  assert.equal(server.sent.length, 1); // not sent twice
+  const [copy] = [...stored.values()].map((v) => JSON.parse(v));
+  assert.equal(copy.base.updated_at, read.updated_at);
+  assert.equal(JSON.parse(copy.edits.items)[3].state, 'pass');
+  server.closing = false;
+  server.held.splice(0).forEach((answer) => answer());
+  await wait();
+  assert.equal(state(server.record, 3), 'pass');
+  assert.equal(stored.size, 0);
+});
+
+test('QA large close: if the save sent as the page closed did arrive, the copy is dropped on the next open without sending it again or a message', async (t) => {
+  for (const n of [SMALL, 100]) {
+    stored.clear();
+    const server = planner(t, n);
+    const items = ticked(3, server.record.data.items);
+    await closeWith(server, () => ({ items, notes: 'Mine' }));
+    assert.equal(stored.size, 1);
+    // The planner got it just as the page closed, but the answer never came back.
+    server.change({ items, notes: 'Mine' });
+    const arrived = server.record.updated_at;
+    const saves = await openAgain();
+    assert.equal(server.record.updated_at, arrived); // nothing written again
+    assert.ok(server.sent.every(({ body }) => body.if_updated_at)); // only asked on the version it was made on
+    assert.deepEqual([saves.state('q1'), saves.error('q1'), saves.mustAsk()], ['idle', '', false]);
+    assert.equal(stored.size, 0);
+  }
 });
 
 test('QA large close: a page that was only hidden removes its copy when the save is answered', async (t) => {

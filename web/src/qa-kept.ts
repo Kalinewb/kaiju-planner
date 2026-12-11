@@ -1,5 +1,5 @@
-// A QA edit that could not be sent before the page was left (a large checklist is too big for the browser to finish
-// sending once the tab closes) is held on this device only until the planner has it. Logging out removes it.
+// A QA edit the planner had not answered when the page was left or hidden (a save sent as the page closes may never
+// arrive, a large one especially) is held on this device only until the planner answers. Logging out removes it.
 // No React here, so it is tested without a browser.
 import type { Entity } from '../../shared/schema.ts';
 
