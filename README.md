@@ -337,6 +337,8 @@ Open your planner in the browser, then open **Settings** and find **Install as a
 
 An installed Kaiju has its own icon. It still needs your planner for your projects: on an https address, without a connection the app opens and says it can't reach your planner; press **Try again** once you are connected. After an update, the app shows the new version the next time you open it. The browser's top bar follows the light or dark look you choose in the app.
 
+To get to your planner on a phone without typing its address, switch on [Open on your phone](#open-on-your-phone).
+
 ## The Claude assistant (optional)
 
 Turn it on in **Settings** with your own Anthropic API key (console.anthropic.com, billed by use, separate from a Claude subscription).
@@ -349,7 +351,7 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first. **Pages from code** is for people whose plugin already exists and who want its screens on the Design tab without redrawing them. **Paste a list** is for people who arrive with a list already written. **Daily safety copies** is for people whose planner is not backed up by anything else. **What changed** is for people who want to see exactly what was edited before approving it again.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first. **Pages from code** is for people whose plugin already exists and who want its screens on the Design tab without redrawing them. **Paste a list** is for people who arrive with a list already written. **Daily safety copies** is for people whose planner is not backed up by anything else. **What changed** is for people who want to see exactly what was edited before approving it again. **Open on your phone** is for people who want their planner on their phone without typing its address.
 
 ### Four places
 
@@ -441,6 +443,19 @@ Switch on **What changed** in **Settings → Experimental**. It is off until you
 Press **Show the whole text** to read everything as it is now. **✓ Approve** and **✕ No** work as before. Something never approved is shown as before, because there is nothing to compare it with.
 
 The same comparison is on an approved item's own page. Under *You have changes that are not approved yet*, press **Show what changed**, on the edit form or on the read-first page (**Read first**). It compares what is saved with what you approved, and **Hide what changed** closes it. If you have typed something in the form and not saved it, a line says that this text is not shown: save first to see it. There is no button for something never approved.
+
+### Open on your phone
+
+Switch on **Open on your phone** in **Settings → Experimental**. It is off until you switch it on. Then open **Settings** on your computer and find **Install as an app**: an **On your phone** part is under it. What it shows depends on the address in your browser:
+
+- **An `https://` address:** a code to scan, and the address with a **Copy address** button. Point your phone's camera at the code, log in, then [install it](#install-it-as-an-app).
+- **An `http://` address on your home network** (such as `http://192.168.1.20:3210`): the same code and address. Your phone must be on the same Wi-Fi as your planner, and installing it as an app needs an [https address](#using-it-on-the-internet-https--nginx).
+- **An address that only works on this computer** (`localhost` or `127.0.0.1`): no code, because your phone cannot open it. With Docker, set up [an HTTPS proxy](#an-https-proxy-with-docker) on that computer and open the https address. If you started it with `npm run local`, run it as a [home server](#install-on-proxmox) instead.
+- **Any other `http://` address:** no code. Open your planner's https address on your phone.
+
+When you look at Settings on a phone, or in the installed app, you see just the address with **Copy address**, to open Kaiju on another device. The code holds only the address, never your password or a token, and nothing is asked of your planner to make it. If the code cannot be shown, type the address on your phone or reload the page.
+
+The app draws the code itself: no outside service, no network use and no added dependency. That part is downloaded only when a code is shown, and is 1.8 kB compressed (1,770 bytes gzipped).
 
 ### Keep as mine
 

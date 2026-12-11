@@ -12,7 +12,7 @@ import { DecisionPanel, decisionMode } from './read-decision.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { ConnectClaude, TOKEN_LEVELS } from './connect-claude.tsx';
-import { InstallCard } from './install-card.tsx';
+import { InstallCard, PhoneLinkOn } from './install-card.tsx';
 import { HistoryList } from './history-list.tsx';
 import { useLinkedItem } from './linked-item.ts';
 import { importChosenFile, importFailed } from './import-message.ts';
@@ -387,6 +387,15 @@ export function WhatChangedSwitch({ on, busy, onChange }: { on: boolean; busy: b
   );
 }
 
+export function PhoneLinkSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>Open on your phone.</strong> Shows a code to scan in Install as an app, so you can open Kaiju on your phone without typing its address.</span>
+    </label>
+  );
+}
+
 export function PrintPlanSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
@@ -451,6 +460,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <PasteListSwitch on={st.data.paste_list} busy={busy} onChange={(paste_list) => saveSwitch({ paste_list }, 'Paste a list')} />}
       {st.data && !st.error && <DailyCopiesSwitch on={st.data.daily_copies} busy={busy} onChange={(daily_copies) => saveSwitch({ daily_copies }, 'Daily safety copies')} />}
       {st.data && !st.error && <WhatChangedSwitch on={st.data.what_changed} busy={busy} onChange={(what_changed) => saveSwitch({ what_changed }, 'What changed')} />}
+      {st.data && !st.error && <PhoneLinkSwitch on={st.data.phone_link} busy={busy} onChange={(phone_link) => saveSwitch({ phone_link }, 'Open on your phone')} />}
     </Card>
   );
 }
@@ -486,7 +496,7 @@ export function SettingsPage() {
             <Button variant="primary" disabled={!cur || !next}>Change password</Button>
           </form>
         </Card>
-        <InstallCard />
+        <PhoneLinkOn.Provider value={experimental.data?.phone_link === true}><InstallCard /></PhoneLinkOn.Provider>
         <AiSettings />
         <TokenSettings />
         <ThemeChoiceCard settings={experimental} />

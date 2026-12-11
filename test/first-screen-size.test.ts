@@ -81,3 +81,20 @@ test('first screen: sw.js lists every built script, so the offline shell still w
   const missing = jsFiles().map((f) => '/' + f.split('\\').join('/')).filter((f) => f !== '/sw.js' && !assets.includes(f));
   assert.deepEqual(missing, [], 'scripts the offline shell would lack');
 });
+
+/** The label of the code to scan in "Open on your phone": only the lazily loaded QR code writer has it. */
+const QR_MARKER = 'QR code for';
+const QR_BUDGET = 8_000;
+
+test('first screen: the QR code writer is not in the entry script', () => {
+  assert.ok(readFileSync(join(root, 'web/src/qr-encode.ts'), 'utf8').includes(QR_MARKER), 'the marker text is no longer in qr-encode.ts; choose another');
+  assert.ok(!read(entryName(read('index.html').toString('utf8'))).includes(QR_MARKER), 'the QR code writer is in the entry script');
+});
+
+test('first screen: the script holding the QR code writer is at most 8,000 bytes gzipped', () => {
+  const holding = jsFiles().filter((f) => read(f).includes(QR_MARKER));
+  assert.equal(holding.length, 1, `the marker should be in one script, not ${holding.join(', ') || 'none'}`);
+  assert.ok(read(holding[0]).includes('too long for a QR code'), 'the script with the label does not hold the writer');
+  const size = gzipSync(read(holding[0])).length;
+  assert.ok(size <= QR_BUDGET, `${holding[0]} is ${size} bytes gzipped, over ${QR_BUDGET}`);
+});

@@ -89,7 +89,7 @@ export interface Summary {
 export interface HistoryItem { id: string; project_id: string; entity_id: string; kind: string; action: string; summary: string; actor: string; via?: string | null; at: string }
 export interface Brief { markdown: string; complete: boolean; questions: string[] }
 
-export interface Experimental { team_page: boolean; chat: boolean; read_first: boolean; four_places: boolean; one_project_list: boolean; chat_receipts: boolean; quick_answers: boolean; team_live: boolean; team_spend: boolean; keep_mine: boolean; theme_choice: boolean; offline_notes: boolean; brief_page: boolean; next_step: boolean; away_summary: boolean; print_plan: boolean; build_order: boolean; pages_from_code: boolean; paste_list: boolean; daily_copies: boolean; what_changed: boolean }
+export interface Experimental { team_page: boolean; chat: boolean; read_first: boolean; four_places: boolean; one_project_list: boolean; chat_receipts: boolean; quick_answers: boolean; team_live: boolean; team_spend: boolean; keep_mine: boolean; theme_choice: boolean; offline_notes: boolean; brief_page: boolean; next_step: boolean; away_summary: boolean; print_plan: boolean; build_order: boolean; pages_from_code: boolean; paste_list: boolean; daily_copies: boolean; what_changed: boolean; phone_link: boolean }
 export interface AiStatus { hasKey: boolean; keyHint: string; enabled: boolean; model: string; models: string[] }
 export interface Proposal { kind: 'feature'; data: Record<string, string>; part_id: string; user_said: string; unclear_fields: string[]; open_questions: string[]; my_suggestions: string[] }
 export interface LinkSuggestion { from_id: string; to_id: string; type: string; reason: string }
