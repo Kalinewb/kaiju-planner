@@ -14,6 +14,7 @@ import { routeParts } from './page-title.ts';
 import { connection } from './connection.ts';
 import { addNote, deviceSwitchOn } from './held-notes.ts';
 import { NO_COMPONENT } from './no-component.ts';
+import type { PastedState } from './pasted-list.tsx';
 
 export type QuickKind = 'feature' | 'issue' | 'task';
 // An idea is a new feature that nobody has approved yet, so people see the word "Idea" for it.
@@ -84,6 +85,17 @@ function keepOnDevice({ title, kind, project, partId, partTitle }: Latest, clear
   toast(KEPT);
 }
 
+/** "Paste a list": its state. The rest is in pasted-list.tsx, fetched only while the setting is on. */
+function usePasting() {
+  const { expState } = useProject();
+  const on = typeof expState === 'object' && expState.paste_list;
+  const [code, setCode] = useState<typeof import('./pasted-list.tsx')>();
+  const [list, set] = useState<PastedState | null>(null);
+  // If the code cannot be fetched, pasting works as usual.
+  useEffect(() => { if (on) import('./pasted-list.tsx').then(setCode, () => {}); }, [on]);
+  return { open: !!list, close: () => set(null), at: on ? code?.pasting(list, set) : undefined };
+}
+
 /** One line to add an idea (a new feature), an issue or a task. Enter adds it. */
 export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, className }: { kinds?: QuickKind[]; partId?: string; className?: string }) {
   const { project } = useProject();
@@ -91,7 +103,8 @@ export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, classNa
   const nav = useNavigate();
   const [kind, setKind] = useState<QuickKind>(kinds[0]);
   const [title, setTitle] = useState(''); const [busy, setBusy] = useState(false);
-  useUnsaved(!!title.trim());
+  const paste = usePasting();
+  useUnsaved(!!title.trim() || paste.open);
   const part = partId ?? scope.nodeId ?? '';
   const note = useId();
   const latest = useRef<Latest>(null!);
@@ -111,11 +124,12 @@ export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, classNa
     } catch (x) { failure.current = showFailure(x, latest, () => setTitle('')); } finally { setBusy(false); }
   }
   return (
-    <form className={cx('flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel p-2', className)} onSubmit={(e) => { e.preventDefault(); add(); }} aria-label="Quick add">
+    <form className={cx('flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel p-2', className)} onSubmit={(e) => { e.preventDefault(); add(); }} onKeyDown={paste.at?.onKeyDown} aria-label="Quick add">
       {kinds.length > 1 && <KindPicker kinds={kinds} value={kind} onChange={setKind} />}
-      <input aria-label={`New ${LABEL[kind].toLowerCase()} title`} className="min-w-48 flex-1" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} />
+      <input aria-label={`New ${LABEL[kind].toLowerCase()} title`} className="min-w-48 flex-1" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} onPaste={paste.at?.onPaste} />
       <Button variant="primary" disabled={busy || !title.trim()}>+ Add {LABEL[kind].toLowerCase()}</Button>
       {kind === 'feature' && <p id={note} className="w-full px-1 text-sm text-muted">{IDEA_NOTE}</p>}
+      {paste.at?.panel({ kind, project, partId: part, base: scope.base || `/p/${project.id}`, onOneLine: setTitle })}
     </form>
   );
 }
@@ -150,7 +164,8 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
   // Closing it gives the keyboard back to the button that opened it, or to where that one was taken from (layers.ts).
   useEffect(() => (open ? holdFocus<HTMLElement>({ contains: () => false, focus: () => field.current?.focus() }, from.current) : undefined), [open]);
   // Closing the dialog keeps the title for next time; choosing "Discard changes" when a page is left empties and closes it.
-  useUnsaved(open && !!title.trim(), () => { setTitle(''); onClose(); });
+  const paste = usePasting();
+  useUnsaved(open && (!!title.trim() || paste.open), () => { setTitle(''); paste.close(); onClose(); });
   const P = parts.data ?? [];
   const options = P.map((p) => ({ id: p.id, label: pathTo(P, p.id).map((x) => x.title).join(' › ') })).sort((a, b) => a.label.localeCompare(b.label));
   const unlisted = !parts.data;
@@ -176,13 +191,14 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
     <div ref={dialog} className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh] outline-none enter-layer" onClick={onClose} role="dialog" aria-modal="true" aria-label="Quick add" tabIndex={-1}
       // Escape closes it wherever in the box the keyboard is, unless a question opened over it: that one takes the key.
       onKeyDown={(e) => { if (e.nativeEvent.isComposing || !isOnTop(dialog.current)) return; if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-      <form className="enter-question max-h-full w-full max-w-lg space-y-3 overflow-y-auto rounded-xl border border-line bg-panel p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); add(); }}>
+      <form className="enter-question max-h-full w-full max-w-lg space-y-3 overflow-y-auto rounded-xl border border-line bg-panel p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); add(); }} onKeyDown={paste.at?.onKeyDown}>
         <KindPicker kinds={['feature', 'issue', 'task']} value={kind} onChange={setKind} fill />
-        <input ref={field} autoFocus readOnly={busy} aria-label="Title" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input ref={field} autoFocus readOnly={busy} aria-label="Title" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} onPaste={paste.at?.onPaste} />
         {kind === 'feature' && <p id={note} className="text-sm text-muted">{IDEA_NOTE}</p>}
         {failed && <LoadState error={`Could not load the list of components. ${parts.error}`} onRetry={parts.reload}>{!part && <p className="mt-2 text-sm text-muted">You can still add this to the whole project.</p>}</LoadState>}
         {(!failed || part) && <div><label htmlFor="qa-part" className="mb-1 block text-sm text-muted">Where does it belong?</label>
           <select id="qa-part" value={chosen} onChange={(e) => setPart(e.target.value)}><option value="">{NO_COMPONENT}</option>{unlisted && part && <option value={part}>The component you chose</option>}{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>}
+        {paste.at?.panel({ kind, project, partId: chosen, partTitle: latest.current.partTitle, waiting: checking, base: `/p/${project.id}`, onOneLine: setTitle })}
         <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || checking || !title.trim()}>Add {LABEL[kind].toLowerCase()}</Button></div>
       </form>
     </div>

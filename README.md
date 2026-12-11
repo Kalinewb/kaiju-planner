@@ -180,7 +180,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
 
 ## Adding things fast, Test checklists and Screenshots
 
-- **Quick add:** one line adds an idea, an issue or a task, inline on lists or from the *Quick add* dialog in the top bar (on a phone: the **＋** button there, also in the menu). Tasks can go on any feature. When you open the dialog from a component's page, *Where does it belong?* already names that component, and you can pick another (a title you left unsaved keeps its earlier choice). After you add an issue, press **Open** in the message that appears to open that issue. With the keyboard, Tab to *Idea*, *Issue* or *Task* and use the arrow keys (or Home and End) to change what you add. In the dialog, the add button waits while it saves, so pressing twice adds one item. If the list of components cannot be loaded, a message says so and offers *Try again*; you can still add to the whole project.
+- **Quick add:** one line adds an idea, an issue or a task, inline on lists or from the *Quick add* dialog in the top bar (on a phone: the **＋** button there, also in the menu); with [Paste a list](#paste-a-list) switched on, a pasted list adds one per line. Tasks can go on any feature. When you open the dialog from a component's page, *Where does it belong?* already names that component, and you can pick another (a title you left unsaved keeps its earlier choice). After you add an issue, press **Open** in the message that appears to open that issue. With the keyboard, Tab to *Idea*, *Issue* or *Task* and use the arrow keys (or Home and End) to change what you add. In the dialog, the add button waits while it saves, so pressing twice adds one item. If the list of components cannot be loaded, a message says so and offers *Try again*; you can still add to the whole project.
 - **Jot down an idea:** choose **Idea** in *Quick add* (it is already chosen on the Features page), type a few words and press **+ Add idea** (**Add idea** in the dialog). It is saved as a new feature with the status *Idea*, so it is not counted as an open issue. Press **Open** in the message that appears to add more detail. Use **Issue** only when something is wrong.
 - **Describe it step by step:** if you would rather be asked questions, open **Features** (in a project or on a component) and press **Describe it step by step** beside the one-line box. It asks one thing at a time; at the end you approve the feature or keep it as an idea. If the idea is changed somewhere else while you answer, nothing is saved or approved over it: the page shows what is new, and what you had typed and not saved stays. Read it, then press the button again.
 - **Test checklists** (sidebar, and a tab on every component): checklists per component or feature. Open one and mark each check pass, fail or skip.
@@ -345,7 +345,7 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first. **Pages from code** is for people whose plugin already exists and who want its screens on the Design tab without redrawing them.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first. **Pages from code** is for people whose plugin already exists and who want its screens on the Design tab without redrawing them. **Paste a list** is for people who arrive with a list already written.
 
 ### Four places
 
@@ -403,6 +403,16 @@ Open the component's **Design** tab to see the new pages. If Claude Code does no
 - A page that already exists is never changed. To draw it again, rename or delete it first. A deleted page goes to the Trash like any other.
 - Use this for any plugin that uses the UI kit. **Capture the live notch** (planned, not available yet) is only for seeing the notch as it looks while it runs.
 - Switching the setting off stops Claude Code drawing new pages. The pages already drawn stay.
+
+### Paste a list
+
+Switch on **Paste a list** in **Settings → Experimental**. It is off until you switch it on. Then copy a list from your notes, a text file or a message and paste it into the *Quick add* box.
+
+1. A panel asks whether to add the lines as separate ideas, issues or tasks (whichever is chosen in *Quick add*). Bullets, numbers and `[ ]` boxes at the start of a line are taken off, and empty lines and repeated lines are dropped.
+2. Untick what you do not want.
+3. Press **Add … ideas** (or issues, or tasks). Each line is added on its own, to the same component a single one would go to.
+
+**Paste as one line** puts the whole list into the box as one line instead, and **Cancel** (or the Escape key) adds nothing. One paste takes up to 50 lines; if there are more, the panel says how many were left out, so you can paste those afterwards. If adding stops partway, what was added stays, and the rest stays in the panel with the reason, so you can try again. With **Write ideas without a connection** on and the planner out of reach, you can also press **Keep on this device**.
 
 ### Keep as mine
 
