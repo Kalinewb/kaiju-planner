@@ -10,7 +10,6 @@ import { Button, DeletedElsewhere, Empty, LinkButton, LoadState, Logo, cx, tabSt
 import { topLayer } from './layers.ts';
 import { Overview } from './overview.tsx';
 import { ChatPage, chatBadge } from './chat.tsx';
-import { ProgressPage } from './progress-page.tsx';
 import { placeLinks, projectHome } from './places.ts';
 import type { ExpState } from './places.ts';
 import { ProjectNav } from './project-nav.tsx';
@@ -41,6 +40,7 @@ const NewProject = lazyPage(() => import('./pages-projects.tsx'), 'NewProject');
 const ProjectDashboard = lazyPage(() => import('./pages-projects.tsx'), 'ProjectDashboard');
 const Definition = lazyPage(() => import('./pages-projects.tsx'), 'Definition');
 const ProjectPage = lazyPage(() => import('./project-page.tsx'), 'ProjectPage');
+const ProgressPage = lazyPage(() => import('./progress-page.tsx'), 'ProgressPage');
 const PlanPrintPage = lazyPage(() => import('./plan-print.tsx'), 'PlanPrintPage');
 const FeaturesPage = lazyPage(() => import('./features.tsx'), 'FeaturesPage');
 const FeatureDetail = lazyPage(() => import('./features.tsx'), 'FeatureDetail');
