@@ -114,7 +114,7 @@ function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, onMove, base,
       <Link to={`${base}/n/${p.id}`} className="tap-link font-medium hover:text-accent">{p.title || 'Untitled'}</Link>
       {p.data.version && <span className="rounded bg-sunken px-1.5 py-0.5 text-xs text-muted">v{p.data.version.replace(/^v/i, '')}</span>}
       {p.data.install_state && p.data.install_state !== 'Not set' && <span className="text-xs text-muted">{p.data.install_state}</span>}
-      {(p.data.version || p.data.install_state) && age.stale && <span className="text-xs text-warn" title="Version and install info may be out of date">{age.label}</span>}
+      {(p.data.version || p.data.install_state) && age.stale && <span className="min-w-0 text-xs text-warn">{age.label}: version and install info may be out of date</span>}
       {drafts > 0 && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs text-warn" title="Features not approved yet">{drafts} draft{drafts === 1 ? '' : 's'}</span>}
       <span className="text-xs text-muted">{stats.features} feature{stats.features === 1 ? '' : 's'} · {stats.tasksOpen} open task{stats.tasksOpen === 1 ? '' : 's'}</span>
       <div className="ml-auto flex items-center gap-2">
