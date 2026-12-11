@@ -333,7 +333,7 @@ export function NextStepSwitch({ on, busy, onChange }: { on: boolean; busy: bool
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
       <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Next step.</strong> Each project shows what to do next, with one button that takes you there.</span>
+      <span><strong>Next step.</strong> Each project shows what to do next, with one button that takes you there. It shows once you have approved the project's description.</span>
     </label>
   );
 }
