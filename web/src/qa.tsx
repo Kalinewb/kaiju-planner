@@ -44,6 +44,10 @@ function setSending(key: string, on: boolean) {
 }
 /** The keys of a checklist's run while it is being sent: one for each button that sends it. */
 const runKey = (qaId: string, reset: boolean) => `${qaId}/${reset ? 'new-run' : 'run'}`;
+/** The run of each checklist being sent, by checklist id. It settles once the screen of that checklist has been told. */
+const running = new Map<string, Promise<void>>();
+/** What the screen of a checklist does when a run of it is answered, by checklist id. `failed` says why it was not saved. */
+const runOver = new Map<string, (failed: string) => void>();
 
 /** The checks with “Issue created” added to one of them, or nothing if that check has been removed. */
 function withIssueNote(items: QaItem[], id: string): QaItem[] | undefined {
@@ -59,6 +63,8 @@ const onScreen = new Map<string, (checkId: string) => void>();
  * since the report was started. Writing over it with the list as it was then would undo those changes.
  */
 async function markReported(qaId: string, checkId: string) {
+  // The checks are not changed while a new run is being saved: the note waits until they are reset.
+  if (sending.has(runKey(qaId, true))) await running.get(qaId);
   if (!onScreen.has(qaId)) {
     await qaSaves.finish(qaId);
     let read: Entity | undefined; let unread: unknown;
@@ -82,6 +88,7 @@ const putBackOnScreen = new Map<string, (r: RemovedCheck) => void>();
 /** Undo for a removed check: into the newest version of its checklist, which may have changed or left the screen since. */
 async function putBack(qaId: string, removed: RemovedCheck) {
   try {
+    if (sending.has(runKey(qaId, true))) await running.get(qaId);
     const here = putBackOnScreen.get(qaId);
     if (here) { here(removed); toast('Check restored.'); return; }
     await qaSaves.finish(qaId);
@@ -137,6 +144,10 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
   const latest = useRef(items); latest.current = items; // what is on screen once a save has been answered
   const busy = useSyncExternalStore(watchSending, () => sending);
   const savingRun = busy.has(runKey(qa.id, false)), savingNewRun = busy.has(runKey(qa.id, true));
+  // Opened while an earlier screen's new run is still being saved: these are the results from before the reset, and a
+  // change to them would save them over it. So the checks are held until the run is answered.
+  const [waiting, setWaiting] = useState(() => sending.has(runKey(qa.id, true)));
+  const holding = useRef(waiting); // read by `change`, which can run before the screen is drawn again
   const runs: QaRun[] = parseRuns(qa.data.runs);
   useSyncExternalStore(useCallback((f: () => void) => qaSaves.subscribe(f, qa.id), [qa.id]), qaSaves.version);
   const saved = qaSaves.state(qa.id);
@@ -155,7 +166,7 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
     for (const [on, type] of events) on.addEventListener(type, send);
     return () => { for (const [on, type] of events) on.removeEventListener(type, send); send(); };
   }, [qa.id]);
-  const change = (next: QaItem[]) => { latest.current = next; setItems(next); save({ items: JSON.stringify(next) }); };
+  const change = (next: QaItem[]) => { if (holding.current) return; latest.current = next; setItems(next); save({ items: JSON.stringify(next) }); };
   const set = (id: string, patch: Partial<QaItem>) => change(items.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   // A check's results are one choice: Tab reaches the ticked one, and the arrow keys tick the one before or after it.
   const arrow = (e: KeyboardEvent<HTMLButtonElement>, id: string, from: QaState) => {
@@ -166,7 +177,7 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
     (e.currentTarget.parentElement?.children[to] as HTMLElement | undefined)?.focus();
     set(id, { state: QA_STATES[to] });
   };
-  const addLines = (text: string) => { const ls = text.split('\n').map((l) => l.trim()).filter(Boolean); if (ls.length) change([...items, ...ls.map(newItem)]); setDraft(''); };
+  const addLines = (text: string) => { if (holding.current) return; const ls = text.split('\n').map((l) => l.trim()).filter(Boolean); if (ls.length) change([...items, ...ls.map(newItem)]); setDraft(''); };
   const move = (i: number, d: number) => { const n = [...items]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; change(n); };
   const removeOne = (id: string) => {
     const r = removeCheck(items, id);
@@ -193,19 +204,38 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
   useLayoutEffect(() => {
     onScreen.set(qa.id, (checkId) => { const next = withIssueNote(latest.current, checkId); if (next) change(next); });
     putBackOnScreen.set(qa.id, (r) => change(restoreCheck(latest.current, r)));
-    return () => { onScreen.delete(qa.id); putBackOnScreen.delete(qa.id); };
+    runOver.set(qa.id, (message) => {
+      if (message) setFailed(message);
+      if (!holding.current) return;
+      holding.current = false; setWaiting(false);
+      const next = safeItems(qaSaves.current(qa).data.items);
+      latest.current = next; setItems(next);
+    });
+    return () => { onScreen.delete(qa.id); putBackOnScreen.delete(qa.id); runOver.delete(qa.id); };
   });
 
   // After a failure the checklist is read again: the change may have reached the planner although its answer did not reach us.
   // A checklist that is gone is not read again, as that would take it, and the message, off the screen.
-  const showFailure = (x: unknown, message: string) => { setFailed(message); if (!(x instanceof ApiError && x.status === 404)) onChanged(); };
+  const showFailure = (x: unknown, message: string) => { setFailed(message); if (!(x instanceof ApiError && x.status === 404)) onChanged(); return message; };
   // One run at a time: a second press, on either button, would keep the same results twice.
   async function finishRun(reset: boolean) {
     if (sending.has(runKey(qa.id, false)) || sending.has(runKey(qa.id, true))) return; // it can arrive before the buttons are drawn as disabled
     setSending(runKey(qa.id, reset), true);
-    try { await sendRun(reset); } finally { setSending(runKey(qa.id, reset), false); }
+    let over = () => {};
+    running.set(qa.id, new Promise<void>((done) => { over = done; }));
+    let failed = '';
+    try { failed = await sendRun(reset); } finally {
+      setSending(runKey(qa.id, reset), false);
+      running.delete(qa.id);
+      // The screen may have been left and opened again since: the one there now is told, or else the corner says it.
+      const tell = runOver.get(qa.id);
+      if (tell) tell(failed);
+      else if (failed) toast(`Checklist “${qa.title || 'Untitled'}”: ${failed}`, { tone: 'bad', ms: 15000 });
+      over();
+    }
   }
-  async function sendRun(reset: boolean) {
+  /** Saves a run. Says why if it could not, and nothing if it did. */
+  async function sendRun(reset: boolean): Promise<string> {
     setFailed('');
     const run: QaRun = { at: new Date().toISOString(), pass: t.pass, fail: t.fail, skip: t.skip, total: t.total };
     const next = reset ? items.map((i) => ({ ...i, state: 'todo' as QaState })) : items;
@@ -232,6 +262,7 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
     // A name or notes still waiting stay waiting and are sent with them.
     if (latest.current !== items || qaSaves.state(qa.id) === 'error') save({ items: JSON.stringify(after) });
     toast(reset ? 'Run saved. The checklist is reset for the next run.' : 'Run saved.'); onChanged();
+    return '';
   }
   // The list on screen shows the saved value, so after a failure it goes back by itself.
   async function choose(field: 'part_id' | 'feature_id', value: string) {
@@ -306,6 +337,8 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
       </Card>
 
       <Card className="!p-0">
+        {waiting && <p role="status" className="border-b border-line px-3 py-2 text-sm text-muted">A new run is being saved. You can change the checks again once it is saved.</p>}
+        <fieldset disabled={waiting} className={cx('min-w-0', waiting && 'opacity-60')}>
         <ul className="divide-y divide-line">
           {items.length === 0 && <li className="p-4 text-sm text-muted">No checks yet. Add the first one below, or paste several lines at once.</li>}
           {items.map((it, i) => (
@@ -334,10 +367,11 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
               {(open.has(it.id) || it.note) && <input aria-label="Note for this check" className="mt-1 text-sm" placeholder="What happened, what you saw…" value={it.note} onChange={(e) => set(it.id, { note: e.target.value })} />}
             </li>))}
         </ul>
+        </fieldset>
         <form className="flex flex-wrap gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); addLines(draft); }}>
           <textarea aria-label="Add a check" rows={1} aria-describedby="qa-add-hint" className="!min-h-[38px] pointer-coarse:!min-h-11 min-w-0 flex-1" placeholder="Add a check…" value={draft} onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addLines(draft); } }} onPaste={(e) => { const txt = e.clipboardData.getData('text'); if (txt.includes('\n')) { e.preventDefault(); addLines(txt); } }} />
-          <Button variant="primary" disabled={!draft.trim()}>Add</Button>
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addLines(draft); } }} onPaste={(e) => { const txt = e.clipboardData.getData('text'); if (!holding.current && txt.includes('\n')) { e.preventDefault(); addLines(txt); } }} />
+          <Button variant="primary" disabled={waiting || !draft.trim()}>Add</Button>
           <p id="qa-add-hint" className="w-full text-xs text-muted">Press Enter to add. Paste several lines to add several checks.</p>
         </form>
       </Card>
