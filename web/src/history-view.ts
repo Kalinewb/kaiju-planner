@@ -122,12 +122,15 @@ export function historyView(items: HistoryItem[], o: { entities?: Entity[]; filt
   return [...days.values()];
 }
 
+/** Claude Code's change: made with an access token, or recorded as Claude's. A suggestion you accepted is yours. */
+export const byHelper = (x: HistoryItem) => !!x.via || /^Claude(?! \(suggestion you)/.test(x.actor);
+
 /**
  * What Recent activity (Overview and Dashboard) shows: everything except a record that Claude or an access token only
  * created. Its completions, status changes, approvals and deletions stay, and so does all you did, including a
  * suggestion you accepted. The Change history page shows everything.
  */
-export const ownerActivity = (items: HistoryItem[]) => items.filter((x) => x.action !== 'created' || !(x.via || /^Claude(?! \(suggestion you)/.test(x.actor)));
+export const ownerActivity = (items: HistoryItem[]) => items.filter((x) => x.action !== 'created' || !byHelper(x));
 
 /** Recent activity with nothing left to show. */
 export const NO_ACTIVITY = 'Nothing to show yet. New records Claude added are in Change history.';
