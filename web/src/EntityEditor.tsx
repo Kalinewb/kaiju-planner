@@ -78,6 +78,8 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
   // `approving` is for saving as the first half of Approve: only over the version on screen, and with one message and
   // one `onSaved`, after both worked. So the panel stays open when either half is refused.
   async function save(approving = false): Promise<Entity | null> {
+    // Save is greyed out without a name; however the form is sent, nothing is written and nothing says it was.
+    if (nameMissing) return null;
     setBusy(true); setErr('');
     try {
       let e: Entity;
@@ -146,7 +148,11 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
   const nameMissing = !(data[def.titleField] ?? '').trim();
   const nameHint = useId();
   const nameLabel = def.fields.find((f) => f.key === def.titleField)!.label;
-  const askFor = nameLabel === 'Name' || nameLabel === 'Title' ? `Give it a ${nameLabel.toLowerCase()} first` : `Fill in ${nameLabel} first`;
+  // A saved record whose name was erased also says so at the name box, which can be far above the buttons.
+  const nameErased = !!entity && nameMissing;
+  const erasedWord = /name$/i.test(nameLabel) ? 'name' : nameLabel === 'Title' ? 'title' : '';
+  const askFor = nameErased && erasedWord ? `Give the ${def.label.toLowerCase()} a ${erasedWord}`
+    : nameLabel === 'Name' || nameLabel === 'Title' ? `Give it a ${nameLabel.toLowerCase()} first` : `Fill in ${nameLabel} first`;
 
   const essential = fields.filter((f) => !f.advanced || f.futureOnly);
   const advanced = fields.filter((f) => f.advanced && !f.futureOnly);
@@ -180,8 +186,9 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
     const empty = !(data[f.key] ?? '').trim();
     const id = `f-${f.key}`;
     const canFlag = f.type !== 'select' && f.type !== 'ref' && f.type !== 'date';
+    const needed = f.key === def.titleField && nameErased;
     // The Project definition page says an empty question reads 'Not answered yet'.
-    const mark = { placeholder: kind === 'project' ? 'Not answered yet' : undefined, className: cx(ai && 'ai-suggestion'), 'aria-describedby': ai ? `${id}-ai ${claudeNote}` : undefined };
+    const mark = { placeholder: kind === 'project' ? 'Not answered yet' : undefined, className: cx(ai && 'ai-suggestion'), 'aria-invalid': needed || undefined, 'aria-describedby': cx(needed && `${id}-need`, ai && `${id}-ai ${claudeNote}`) || undefined };
     return (
       <>
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -211,6 +218,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
             {f.suggestions && <datalist id={`${id}-list`}>{f.suggestions.map((o) => <option key={o} value={o} />)}</datalist>}
           </>
         )}
+        {needed && <p id={`${id}-need`} className="mt-1 text-sm text-bad">{askFor}.</p>}
         {canKeep(f.key) && (
           <div className="mt-1">
             <Button type="button" className="min-h-11" aria-label={`Keep as mine: ${f.label}`} disabled={busy} onClick={() => keepMine(f.key)}>Keep as mine</Button>
@@ -267,7 +275,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
         {def.approvable && entity && <Button type="button" disabled={busy || (!!entity.approved && !unapproved && !dirty)} onClick={() => unsaved.keepComment(commentTyped, 'approve', () => setAskApprove(true))}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>}
         {extraActions}
         {entity && <Button type="button" variant="danger" className="ml-auto" onClick={() => setAskDelete({ references: [] })}>Delete</Button>}
-        {nameMissing && <p id={nameHint} className="w-full text-sm text-muted">{askFor}. Everything else can be left empty.</p>}
+        {nameMissing && <p id={nameHint} className={cx('w-full text-sm', nameErased ? 'text-bad' : 'text-muted')}>{askFor}. Everything else can be left empty.</p>}
       </div>
       {/* A feature lists these with its approved versions (read-view.tsx). */}
       {entity && kind !== 'feature' && <TurnedDownEdits entity={entity} />}

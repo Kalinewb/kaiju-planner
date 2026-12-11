@@ -130,6 +130,20 @@ test('an empty short name is asked for, and nothing is sent', async (t) => {
   assert.deepEqual(v.net.sent, []);
 });
 
+test('a saved idea whose name is erased says why it cannot be saved', async (t) => {
+  const v = await open(t);
+  await v.type('name', 'Rain gauge');
+  await v.next();
+  await v.press('Back');
+  v.net.sent.length = 0;
+  assert.doesNotMatch(v.text(), /Give the feature a name/);
+  await v.type('name', '   ');
+  assert.match(v.text(), /Give the feature a name\./);
+  assert.equal(v.props(v.field('name'))['aria-describedby'], 'name-need');
+  assert.deepEqual(v.net.sent, []);
+  assert.equal(v.feature().title, 'Rain gauge');
+});
+
 test('Review shows the typed words, and which questions are unanswered or marked unsure', async (t) => {
   const v = await open(t);
   await v.type('name', 'Rain gauge');

@@ -419,6 +419,8 @@ export function FeatureWizard({ future }: { future?: boolean }) {
   const answered = F.filter((f) => !f.hidden && (data[f.key] ?? '').trim());
   const asked = steps.flatMap((x) => ('fields' in x ? x.fields : []));
   const unclear = asked.filter((k) => !(data[k] ?? '').trim() || flags[k]);
+  // The name of an idea already saved, then erased: "Save and finish later" is greyed out, so say why.
+  const nameErased = !!entity && !data.name?.trim();
   const newerNotice = moved && (
     <div role="alert" className="mb-3 break-words rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
       <p>This idea was changed somewhere else, so {moved.nothing}. What you typed and had not saved is still here.</p>
@@ -446,8 +448,9 @@ export function FeatureWizard({ future }: { future?: boolean }) {
               <div key={k} className="mb-3">
                 {s.fields.length > 1 && <label htmlFor={k} className="mb-1 block font-medium">{k === 'name' ? 'Short name' : 'Your description'}</label>}
                 {F.find((f) => f.key === k)!.type === 'text'
-                  ? <input id={k} ref={k === 'name' ? nameBox : undefined} autoFocus value={data[k] ?? ''} onChange={(e) => { if (k === 'name') setErr(''); setData({ ...data, [k]: e.target.value }); }} />
+                  ? <input id={k} ref={k === 'name' ? nameBox : undefined} autoFocus value={data[k] ?? ''} aria-invalid={(k === 'name' && nameErased) || undefined} aria-describedby={k === 'name' && nameErased ? 'name-need' : undefined} onChange={(e) => { if (k === 'name') setErr(''); setData({ ...data, [k]: e.target.value }); }} />
                   : <textarea id={k} value={data[k] ?? ''} onChange={(e) => setData({ ...data, [k]: e.target.value })} />}
+                {k === 'name' && nameErased && <p id="name-need" className="mt-1 text-sm text-bad">Give the feature a name.</p>}
                 {k !== 'name' && <label className="mt-1 flex items-center gap-1 text-xs text-muted"><input type="checkbox" className="!w-auto" checked={flags[k] === 'clarify'} onChange={(e) => setFlags({ ...flags, [k]: e.target.checked ? 'clarify' : '' })} /> I am not sure about this yet</label>}
               </div>))}
             {step === 0 && !future && (
@@ -458,7 +461,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
             <div className="flex flex-wrap gap-2">
               {step > 0 && <Button type="button" disabled={busy} onClick={() => setStep(step - 1)}>Back</Button>}
               <Button type="button" variant="primary" onClick={next} disabled={busy}>{step === 0 || (data[s.fields[s.fields.length - 1]] ?? '').trim() ? 'Next' : 'Skip for now'}</Button>
-              <Button type="button" variant="ghost" disabled={busy || !data.name?.trim()} onClick={keep}>Save and finish later</Button>
+              <Button type="button" variant="ghost" disabled={busy || !data.name?.trim()} aria-describedby={nameErased && s.fields.includes('name') ? 'name-need' : undefined} onClick={keep}>Save and finish later</Button>
             </div>
           </form>
         )}
