@@ -585,20 +585,8 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card><h2 className="mb-2 font-semibold">Export and import</h2>
-          <p className="mb-3 text-sm text-muted">Export saves your projects, with their screenshots, into a file you can keep. Import takes files up to {IMPORT_MAX_MB} MB and adds the projects from such a file <strong>as new projects</strong>. It never replaces or merges with what you already have, and a safety copy of your database is saved first.</p>
-          <ExportButtons>
-            <Button disabled={importing} onClick={() => file.current?.click()}>{importing ? 'Importing…' : 'Import a file…'}</Button>
-            <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={async (e) => {
-              const input = e.target; const f = input.files?.[0]; if (!f || importLock.current) return;
-              importLock.current = true; setImporting(true); setImp('');
-              try { setImp(await importChosenFile(f, (d) => api.importFile(d))); } catch (x) { setImp(importFailed(x)); }
-              finally { importLock.current = false; setImporting(false); input.value = ''; }
-            }} />
-            {imp && <p role="status" className="w-full text-sm [overflow-wrap:anywhere]">{imp}</p>}
-          </ExportButtons>
-          <p className="mt-3 text-xs text-muted">Exports are your own copies, for moving or safekeeping. Keep one somewhere safe, or use your server’s own backups if it has them.</p>
-        </Card>
+        <TokenSettings />
+        <PhoneLinkOn.Provider value={experimental.data?.phone_link === true}><InstallCard /></PhoneLinkOn.Provider>
         <Card><h2 className="mb-2 font-semibold">Change password</h2>
           <form className="space-y-2" onSubmit={async (e) => {
             e.preventDefault(); if (changeLock.current) return; // a second press while sending sends nothing
@@ -615,9 +603,21 @@ export function SettingsPage() {
             <Button variant="primary" disabled={changing || !cur || !next}>{changing ? 'Changing…' : 'Change password'}</Button>
           </form>
         </Card>
-        <PhoneLinkOn.Provider value={experimental.data?.phone_link === true}><InstallCard /></PhoneLinkOn.Provider>
+        <Card><h2 className="mb-2 font-semibold">Export and import</h2>
+          <p className="mb-3 text-sm text-muted">Export saves your projects, with their screenshots, into a file you can keep. Import takes files up to {IMPORT_MAX_MB} MB and adds the projects from such a file <strong>as new projects</strong>. It never replaces or merges with what you already have, and a safety copy of your database is saved first.</p>
+          <ExportButtons>
+            <Button disabled={importing} onClick={() => file.current?.click()}>{importing ? 'Importing…' : 'Import a file…'}</Button>
+            <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={async (e) => {
+              const input = e.target; const f = input.files?.[0]; if (!f || importLock.current) return;
+              importLock.current = true; setImporting(true); setImp('');
+              try { setImp(await importChosenFile(f, (d) => api.importFile(d))); } catch (x) { setImp(importFailed(x)); }
+              finally { importLock.current = false; setImporting(false); input.value = ''; }
+            }} />
+            {imp && <p role="status" className="w-full text-sm [overflow-wrap:anywhere]">{imp}</p>}
+          </ExportButtons>
+          <p className="mt-3 text-xs text-muted">Exports are your own copies, for moving or safekeeping. Keep one somewhere safe, or use your server’s own backups if it has them.</p>
+        </Card>
         <AiSettings />
-        <TokenSettings />
         <ThemeChoiceCard settings={experimental} />
         <ExperimentalSettings />
         <DailyCopiesCard settings={experimental} />
