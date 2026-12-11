@@ -258,10 +258,16 @@ export interface DesignPage { id?: string; name: string; elements: El[]; surface
 export const specPage = (page: { id: string; title: string; data: Record<string, string> }, elements: El[] | null, fields: Record<string, string> = page.data): DesignPage =>
   ({ id: page.id, name: page.title, elements: elements ?? [], unreadable: !elements, surface: fields.surface, width: fields.width, height: fields.height, samples: fields.samples });
 
+const MISSING_PAGE = 'the linked page no longer exists';
+
 /** The written spec for Claude Code. */
 export function buildDesignSpec(component: string, pages: DesignPage[]): { markdown: string; gaps: { element: string; where: string[] }[] } {
   const gaps = new Map<string, string[]>();
-  const pageName = (v: string) => pages.find((x) => x.id === v)?.name ?? pages.find((x) => x.name.toLowerCase() === v.toLowerCase())?.name ?? v;
+  // A link is a page id, or a name typed by hand. An id that matches no page here (the page was deleted, or was left
+  // behind when this page was copied to another component) must not be printed: say the page no longer exists.
+  const isId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+  const found = (v: string) => pages.find((x) => x.id === v)?.name ?? pages.find((x) => x.name.toLowerCase() === v.toLowerCase())?.name;
+  const pageName = (v: string) => found(v) ?? (isId(v) ? MISSING_PAGE : v);
   const out: string[] = [];
   out.push(`# UI design: ${component}\n`);
   out.push('> Draft design made in the Kaiju Planner UI builder. Build it from the omarchy-ui kit components named below. An element marked **NOT IN THE KIT** has no kit component yet: do not invent a look for it. Ask the owner, or add it to the kit first. Icons are Nerd Font glyphs (Material Design set), named with their codepoint. Design rule: in the notch the only back control is the invisible strip at the top middle (Esc is its alias), so pages draw no back button and keep that zone clear.\n');
@@ -283,7 +289,7 @@ export function buildDesignSpec(component: string, pages: DesignPage[]): { markd
         const v = p[prop.key];
         if (v === undefined || v === '' || prop.key === 'label' || prop.key === 'title' || prop.key === 'text') continue;
         if (prop.type === 'icon') { const ic = ICONS.find((i) => i.name === v); bits.push(ic ? `icon: ${v} (Nerd Font ${ic.nerd}, ${ic.code})` : `icon: ${v} (U+${(v.codePointAt(0) ?? 0).toString(16).toUpperCase()})`); }
-        else if (prop.type === 'page') bits.push(`when pressed, opens page "${pageName(v)}"`);
+        else if (prop.type === 'page') bits.push(found(v) === undefined && isId(v) ? `when pressed, should open a page, but ${MISSING_PAGE}, so it opens nothing until it is linked to a page again` : `when pressed, opens page "${pageName(v)}"`);
         else if (prop.key === 'opens') bits.push(`opens: ${splitOptions(v).map(pageName).join(' | ')}`);
         else if (prop.type === 'options') bits.push(`${prop.key === 'options' ? 'choices' : prop.key}: ${splitOptions(v).join(' | ')}`);
         else bits.push(`${prop.key}: ${v}`);
