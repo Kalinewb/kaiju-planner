@@ -92,9 +92,9 @@ export function IssuesPage() {
         <Card className="!p-0">
           <ul className="divide-y divide-line">{shown.map((r) => (
             <li key={r.issue.id}>
-              <button className="flex w-full flex-wrap items-center gap-2 px-4 py-3 text-left hover:bg-sunken" onClick={() => setDrawer(r)}>
+              <button className="flex w-full min-w-0 flex-wrap items-center gap-2 px-4 py-3 text-left hover:bg-sunken" onClick={() => setDrawer(r)}>
                 <SeverityBadge s={r.issue.data.severity} />
-                <span className="font-medium">{r.issue.title || 'Untitled'}</span>
+                <span className="min-w-0 break-words font-medium">{r.issue.title || 'Untitled'}</span>
                 <span className="text-xs text-muted">{r.issue.data.type || 'Bug'}{r.where ? ` · ${r.where}` : ''}</span>
                 <span className="ml-auto flex items-center gap-2">{r.comment_count > 0 && <span className="text-xs text-muted" title="Comments">💬 {r.comment_count}</span>}<StatusBadge status={r.issue.status} /></span>
               </button>
