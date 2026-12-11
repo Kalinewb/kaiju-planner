@@ -11,6 +11,7 @@ import { questionWaiting } from '../shared/chatView.ts';
 import { matchesSearch } from '../shared/search.ts';
 import { featureProgress } from '../shared/progress.ts';
 import type { ImportedPicture } from './pictures.ts';
+import { buildOrderIsOn } from './build-order.ts';
 
 export class HttpError extends Error {
   status: number;
@@ -425,6 +426,16 @@ export class Store {
       throw new HttpError(409, 'This was changed somewhere else after it was shown to you, so nothing was changed. Read the newer text, then try again.', { changed: true, entity: e });
   }
 
+  /**
+   * Build order: a feature that becomes Approved or Planned goes to the end of the list. One that already is either stays
+   * where it is. Call it inside the atomic block that writes the new status, with `e` as it was before.
+   */
+  private joinBuildOrderEnd(e: Entity, newStatus: string) {
+    const next = ['Approved', 'Planned'];
+    if (!buildOrderIsOn(this.db) || e.kind !== 'feature' || next.includes(e.status) || !next.includes(newStatus)) return;
+    this.db.prepare('UPDATE entities SET sort=(SELECT COALESCE(MAX(sort),0)+1 FROM entities WHERE project_id IS ? AND kind = ?) WHERE id=?').run(e.project_id, e.kind, e.id);
+  }
+
   setStatus(id: string, status: string, confirmed = false, actor = 'You', note = '', ifUpdatedAt?: unknown): Entity {
     const e = this.get(id);
     this.checkSeen(e, ifUpdatedAt);
@@ -437,6 +448,7 @@ export class Store {
     // The new status, its history line and the reason comment are saved together or not at all.
     this.atomic(() => {
       this.db.prepare('UPDATE entities SET status=?, updated_at=? WHERE id=?').run(status, now(), id);
+      this.joinBuildOrderEnd(e, status);
       this.log(e.project_id ?? id, id, e.kind, status === 'Completed' ? 'completed' : 'status', `${def.label} "${e.title}": ${e.status || '(none)'} → ${status}${note ? ` (reason: ${note})` : ''}`, actor);
       if (note) this.addComment(id, `Status ${e.status || '(none)'} → ${status}. Reason: ${note}`, actor);
     });
@@ -464,6 +476,7 @@ export class Store {
     this.atomic(() => {
       if (e.approved) this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(randomUUID(), id, e.approved_at, J(e.approved));
       this.db.prepare('UPDATE entities SET approved=?, approved_at=?, status=?, updated_at=? WHERE id=?').run(J(e.data), t, status, t, id);
+      this.joinBuildOrderEnd(e, status);
       this.log(e.project_id ?? id, id, e.kind, 'approved', `${by} approved ${def.label.toLowerCase()} "${e.title}"`, by, e.approved, e.data);
     });
     return this.get(id);
