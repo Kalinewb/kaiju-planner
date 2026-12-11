@@ -355,12 +355,12 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
                   <div className="flex shrink-0 overflow-hidden rounded-lg border border-line" role="radiogroup" aria-label={`Result of ${it.text}`}>
                     {QA_STATES.map((s) => <button key={s} role="radio" aria-checked={it.state === s} title={QA_LABEL[s]} aria-label={QA_LABEL[s]} tabIndex={it.state === s ? 0 : -1} onKeyDown={(e) => arrow(e, it.id, s)} onClick={() => set(it.id, { state: s })} className={cx('h-8 w-8 text-sm focus-visible:!-outline-offset-2 pointer-coarse:min-w-11', it.state === s ? TONE[s] + ' font-semibold' : 'text-muted hover:bg-sunken')}>{GLYPH[s]}</button>)}
                   </div>
-                  {/* With a mouse these sit in the row itself. On touch they wrap together onto one line. */}
+                  {/* With a mouse these sit in the row itself. On touch they wrap together onto one line, each at least 44 px square, and Remove sits a gap apart from the arrows so a finger aimed at ↓ does not delete the check. */}
                   <div className="contents pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:gap-2">
-                    <button className={cx('px-1 text-sm pointer-coarse:min-w-11', it.note ? 'text-accent' : 'text-muted')} aria-label="Note" title="Note" onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; })}>💬</button>
-                    {withHint(<button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button>)}
-                    {withHint(<button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-w-11" disabled={i === items.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>)}
-                    {withHint(<button className="px-1 text-muted hover:text-bad pointer-coarse:min-w-11" aria-label="Remove check" onClick={() => removeOne(it.id)}>×</button>)}
+                    <button className={cx('px-1 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11', it.note ? 'text-accent' : 'text-muted')} aria-label="Note" title="Note" onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; })}>💬</button>
+                    {withHint(<button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button>)}
+                    {withHint(<button className="px-1 text-muted disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11" disabled={i === items.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>)}
+                    {withHint(<button className="px-1 text-muted hover:text-bad pointer-coarse:ml-4 pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Remove check" onClick={() => removeOne(it.id)}>×</button>)}
                   </div>
                 </div>
               </div>
