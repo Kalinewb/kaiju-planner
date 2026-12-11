@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { KINDS, kindDef, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST, LINK_TYPES, needsApproval } from '../shared/schema.ts';
+import { KINDS, kindDef, approvableKindsText, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST, LINK_TYPES, needsApproval } from '../shared/schema.ts';
 import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements, remapPageLinks } from '../shared/uikit.ts';
 import { parseItems } from '../shared/qa.ts';
@@ -500,7 +500,7 @@ export class Store {
     if (ifUpdatedAt !== undefined && ifUpdatedAt !== e.updated_at)
       throw new HttpError(409, 'This was changed somewhere else after it was shown to you, so nothing was approved. Read the newer text, then press Approve again.', { changed: true, entity: e });
     const def = KINDS[e.kind];
-    if (!def.approvable) throw new HttpError(400, `${def.label}s cannot be approved`);
+    if (!def.approvable) throw new HttpError(400, `${def.label}s cannot be approved. ${def.label}s need no approval. Only ${approvableKindsText()} can be approved.`);
     if (!e.title.trim()) throw new HttpError(409, 'Give it a name before approving.');
     const t = now();
     let status = e.status;
@@ -1028,7 +1028,8 @@ export class Store {
         const pid = e.kind === 'project' ? e.id : e.project_id;
         if (pid !== project_id) { skipped.push({ id, title: e.title, reason: 'not in this project' }); continue; }
         if (Object.hasOwn(ifUpdatedAt, id) && ifUpdatedAt[id] !== e.updated_at) { skipped.push({ id, title: e.title, reason: 'was changed somewhere else after it was shown to you. Read the newer text, then press Approve again' }); continue; }
-        if (!KINDS[e.kind].approvable || e.kind === 'brief') { skipped.push({ id, title: e.title, reason: 'cannot be approved' }); continue; }
+        if (!KINDS[e.kind].approvable) { skipped.push({ id, title: e.title, reason: `cannot be approved. ${KINDS[e.kind].label}s need no approval. Only ${approvableKindsText(true)} can be approved` }); continue; }
+        if (e.kind === 'brief') { skipped.push({ id, title: e.title, reason: `cannot be approved together with others. Open the brief and approve it there. Approving several at once works for ${approvableKindsText(true)}` }); continue; }
         if (!e.title.trim()) { skipped.push({ id, title: e.title, reason: 'has no name' }); continue; }
         if (setAside(e)) { skipped.push({ id, title: e.title, reason: `is marked ${e.status}. If you want it after all, open the decision and approve it there` }); continue; }
         if (e.kind === 'decision' && !(e.data.chosen ?? '').trim()) { skipped.push({ id, title: e.title, reason: 'no chosen solution yet. Approve it by hand once you have decided' }); continue; }

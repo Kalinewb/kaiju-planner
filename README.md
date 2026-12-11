@@ -234,6 +234,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
     - Search and the filters look through all drafts. On a phone each takes the full width, and a long component name that is cut off shows in full when you open the list.
     - When there are no drafts, none of this is shown: no list, search or approve buttons.
     - A decision marked *Rejected* or *Superseded* is not listed, so approving several at once cannot bring it back. If you want it after all, open the decision and press **Approve** there.
+  - **Kinds that need no approval:** only projects, components, features, decisions and implementation briefs can be approved. If Claude Code (or anything else) asks to approve a task, issue, documentation page or another kind, the answer says that kind needs no approval and lists the kinds that do; in a bulk approval that item is skipped with the same words. An implementation brief is approved on its own page, not with *Approve selected*.
   - **Ticking:** nothing is ticked by default, and decisions without a chosen solution are never bulk-approved. Only you, or an *admin* or *full* token (not drafts or manager), can use **Approve selected**.
     - Tick drafts to approve or say no to several at once. While something is ticked, the bar with the buttons stays at the bottom of the screen; with nothing ticked it sits below the last group.
     - The tick box beside a type selects only the drafts shown.

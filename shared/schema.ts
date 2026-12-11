@@ -271,6 +271,17 @@ export const KINDS: Record<string, KindDef> = {
 };
 
 /**
+ * The kinds that can be approved, in plain words for a refusal: "projects, components, features and decisions".
+ * With `several`, briefs are left out: they are approved one at a time.
+ */
+export function approvableKindsText(several = false): string {
+  const names = Object.values(KINDS)
+    .filter((d) => d.approvable && !(several && d.kind === 'brief'))
+    .map((d) => `${d.label.toLowerCase()}s`);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('');
+}
+
+/**
  * The definition of a kind of record, or nothing if there is no such kind. Use this for a name that came from a request
  * or a file: KINDS[name] also finds built-ins every object has, such as "constructor".
  */
