@@ -382,14 +382,55 @@ function readQml(files: { name: string; text: string }[]): QmlRead {
 // ---------- end of the QML reader ----------
 
 class ApiFail extends Error { body: unknown; constructor(m: string, body: unknown) { super(m); this.body = body; } }
-const unreachable = () => new Error(`Could not reach the planner at ${BASE}. Check KAIJU_URL and that it is running.`);
+/** Every error code and name in a failed fetch's chain of causes, so the kind of failure can be told apart. */
+function failureCodes(err: unknown): { codes: Set<string>; text: string } {
+  const codes = new Set<string>(); let text = '';
+  const seen = new Set<unknown>();
+  const walk = (e: any, depth: number) => {
+    if (!e || typeof e !== 'object' || seen.has(e) || depth > 5) return;
+    seen.add(e);
+    if (typeof e.code === 'string') codes.add(e.code);
+    if (e.name === 'TimeoutError') codes.add('TIMEOUT');
+    if (typeof e.message === 'string') text += ` ${e.message}`;
+    walk(e.cause, depth + 1);
+    if (Array.isArray(e.errors)) for (const x of e.errors) walk(x, depth + 1);
+  };
+  walk(err, 0);
+  return { codes, text };
+}
+type Failure = 'address' | 'timeout' | 'cut' | 'other';
+/** What went wrong with a request that never completed. Only error codes and names are read, never the request. */
+function failureKind(err: unknown): Failure {
+  const { codes, text } = failureCodes(err);
+  const has = (...c: string[]) => c.some((x) => codes.has(x));
+  if (has('TIMEOUT', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT')) return 'timeout';
+  if (has('ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EAI_NODATA', 'EHOSTUNREACH', 'ENETUNREACH', 'ERR_INVALID_URL') || /Failed to parse URL|bad port|unknown scheme/.test(text)) return 'address';
+  if (has('UND_ERR_SOCKET', 'ECONNRESET', 'EPIPE', 'UND_ERR_ABORTED', 'UND_ERR_CLOSED') || /terminated/.test(text)) return 'cut';
+  return 'other';
+}
+/** The planner address for a message: without a password, a token or anything after the host, so none can be printed. */
+function shownBase(): string {
+  try { const u = new URL(BASE); return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, '')}`; } catch { return BASE.replace(/[?#].*$/, '').replace(/\/\/[^/@]*@/, '//'); }
+}
+const unreachable = () => new Error(`Could not reach the planner at ${shownBase()}. Check KAIJU_URL and that it is running.`);
+/** One plain error for a request that could not finish. A change that was being sent may still have arrived. */
+function failure(err: unknown, method: string): Error {
+  const at = shownBase();
+  const write = method === 'GET' ? '' : ' The change may already be saved, so look in the planner before sending it again.';
+  switch (failureKind(err)) {
+    case 'address': return new Error(`Could not reach the planner at ${at}: that address was refused or does not exist. Check that KAIJU_URL is spelled right and that the planner is running, then try again.`);
+    case 'timeout': return new Error(`The planner at ${at} did not answer in time. It may be busy or the connection slow. Wait a moment and try again.${write}`);
+    case 'cut': return new Error(`The planner at ${at} was reached, but its reply was cut off. The connection may have dropped. Try again in a moment.${write}`);
+    default: return unreachable();
+  }
+}
 async function api(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<any> {
   if (!BASE || !TOKEN) throw new Error('KAIJU_URL and KAIJU_TOKEN must be set for this MCP server.');
-  let res: Response;
+  let res: Response; let text: string;
   try {
     res = await fetch(BASE + path, { method, signal, headers: { authorization: `Bearer ${TOKEN}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch { throw unreachable(); }
-  const text = await res.text();
+    text = await res.text(); // a connection can also drop or stall partway through the answer
+  } catch (e) { throw failure(e, method); }
   let json: any = null; try { json = text ? JSON.parse(text) : null; } catch { /* not json */ }
   if (!res.ok) throw new ApiFail(json?.error ?? `Planner answered ${res.status}`, json);
   return json;
@@ -510,6 +551,12 @@ async function pagesFromCode(a: any) {
   };
 }
 
+/** An upload keeps its older sentence for a dropped connection (test/mcp-upload-unreachable.test.ts pins it); a wrong address or a timeout is told apart. */
+function uploadFailure(err: unknown): Error {
+  const kind = failureKind(err);
+  return kind === 'address' || kind === 'timeout' ? failure(err, 'POST') : unreachable();
+}
+
 async function upload(bytes: Buffer, name: string) {
   if (!BASE || !TOKEN) throw new Error('KAIJU_URL and KAIJU_TOKEN must be set for this MCP server.');
   let res: Response; let text: string;
@@ -518,7 +565,7 @@ async function upload(bytes: Buffer, name: string) {
   try {
     res = await fetch(BASE + '/api/files', { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'x-filename': filename }, body: new Uint8Array(bytes) });
     text = await res.text(); // a connection can also drop partway through the answer
-  } catch { throw unreachable(); }
+  } catch (e) { throw uploadFailure(e); }
   let j: any = {}; try { j = JSON.parse(text); } catch { /* not json */ }
   if (!res.ok) throw new ApiFail(j?.error ?? `Upload answered ${res.status}`, j);
   return j.id as string;

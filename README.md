@@ -574,6 +574,8 @@ On the computer that has Claude Code you need **Node.js 24 or newer** ([nodejs.o
 
 **If it stays on "Waiting":** read the message where you pasted the command; it says what failed and what to do. If the download failed or was not the connector (for example, a sign-in page in front of your planner answered instead), your earlier connection keeps working. On macOS or Linux the command also needs `curl`. Check that `claude` and `node --version` (24 or higher) work there and that the computer can open your planner's address, then create a new token and paste its command. You can revoke the old token in the same place.
 
+**If Claude says it could not finish a request to the planner:** the message says which of three things happened. "That address was refused or does not exist": check the address the connector was given and that the planner is running. "Did not answer in time": the planner or the connection is slow; wait a moment and try again. "Its reply was cut off": the connection dropped; try again. When the message says a change "may already be saved", look in the planner before sending it again. The messages never show your token.
+
 **After the planner is updated**, create a new token and paste its command again to get new Claude tools.
 
 **Use https over the internet.** Over plain http the token (and the downloaded program) travel unencrypted, so keep plain http to your home network.
