@@ -348,7 +348,7 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first. **Pages from code** is for people whose plugin already exists and who want its screens on the Design tab without redrawing them. **Paste a list** is for people who arrive with a list already written. **Daily safety copies** is for people whose planner is not backed up by anything else.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first. **Pages from code** is for people whose plugin already exists and who want its screens on the Design tab without redrawing them. **Paste a list** is for people who arrive with a list already written. **Daily safety copies** is for people whose planner is not backed up by anything else. **What changed** is for people who want to see exactly what was edited before approving it again.
 
 ### Four places
 
@@ -427,6 +427,17 @@ Switch on **Daily safety copies** in **Settings → Experimental**. It is off un
 - **Switching it off** stops new copies. The copies already made stay until you delete the `daily-copies` folder.
 
 **To bring a project back as it was:** in the **Safety copies** card, press **Bring a project back** under the day you want. It lists the projects in that day's copy. Press **Add as a new project** next to one, and answer the question: Kaiju adds the project as it was that day as a *new* project, named for example *My app (as on 9 Dec)*, beside your current one. Nothing is replaced: copy what you need from it, then delete the project you don't want (the Trash can undo that). The message that follows has **Open it**, which opens the new project. Screenshots come back with their pictures while your planner still has them; the message says how many came back without one. As with every import, a safety copy of everything is kept first (see **The safety copy before an import** under [Backups](#backups)). Going back to a whole copy, replacing everything, still needs whoever set up your planner, and loses what you wrote since unless you **Export** it first.
+
+### What changed
+
+Switch on **What changed** in **Settings → Experimental**. It is off until you switch it on. Then open **Needs you** and press the name of something you approved before that was edited since. **What changed since you approved it** comes first:
+
+- A line says how many fields changed, such as *2 fields changed, 5 unchanged*. Fields that did not change are left out.
+- Removed words are struck through and added words are underlined.
+- A choice, a date or a component reads *Was: … Now: …*, by name.
+- Very long text, and text where more than half the words changed, is shown as **Before** and **Now** instead.
+
+Press **Show the whole text** to read everything as it is now. **✓ Approve** and **✕ No** work as before. Something never approved is shown as before, because there is nothing to compare it with.
 
 ### Keep as mine
 

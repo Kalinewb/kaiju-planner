@@ -12,6 +12,7 @@ import { useProject } from './App.tsx';
 import { toast, aboveBar } from './toast.tsx';
 import { openUrl } from './item-url.ts';
 import { ChatWaitingLine } from './chat.tsx';
+import { WhatChanged } from './what-changed.tsx';
 
 const KIND_ORDER = ['project', 'part', 'feature', 'decision'];
 const KIND_LABEL: Record<string, string> = { project: 'Project definition', part: 'Components', feature: 'Features', decision: 'Decisions' };
@@ -114,15 +115,16 @@ function useBusyDrafts(list: unknown, listError: string | null) {
 }
 
 export function NeedsYou() {
-  const { project } = useProject();
+  const { project, expState } = useProject();
+  const compare = typeof expState === 'object' && expState.what_changed === true;
   const att = useAsync(() => api.attention(project.id), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const pathOf = (it: AttentionItem) => needsPath(project.id, it);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [limits, setLimits] = useState<Record<string, number>>({});
-  // What each opened draft said when it was last read, and the version that was.
-  const [details, setDetails] = useState<Record<string, { data: Record<string, string>; at: string }>>({});
+  // What each opened draft said when it was last read, what was approved then, and the version that was.
+  const [details, setDetails] = useState<Record<string, { data: Record<string, string>; approved: Record<string, string> | null; at: string }>>({});
   const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
   // The number of the newest read of each draft's details, so that an older answer arriving late changes nothing.
   const reads = useRef(new Map<string, number>());
@@ -161,7 +163,7 @@ export function NeedsYou() {
     setDetailErrors((s) => ({ ...s, [id]: '' }));
     try {
       const r = await api.get(id);
-      if (reads.current.get(id) === read) setDetails((d) => ({ ...d, [id]: { data: r.entity.data, at: r.entity.updated_at } }));
+      if (reads.current.get(id) === read) setDetails((d) => ({ ...d, [id]: { data: r.entity.data, approved: r.entity.approved, at: r.entity.updated_at } }));
     } catch (x) {
       if (reads.current.get(id) !== read) return;
       const gone = x instanceof ApiError && x.status === 404;
@@ -270,6 +272,14 @@ export function NeedsYou() {
     finish([d.id], done);
   }
 
+  /** Everything an opened draft says now. */
+  const wholeText = (d: AttentionItem) => (
+    <dl className={cx('mt-2 space-y-1 rounded-lg bg-sunken p-3 text-sm')}>
+      {Object.entries(details[d.id].data).filter(([k, v]) => v && k !== 'origin' && k !== 'name').map(([k, v]) => (
+        <div key={k}><dt className="inline text-muted">{KINDS[d.kind]?.fields.find((f) => f.key === k)?.label ?? k}: </dt><dd className="inline whitespace-pre-wrap">{detailValue(k, v, where, partsLoaded)}</dd></div>))}
+      {Object.values(details[d.id].data).every((v) => !v) && <div className="text-muted">No details yet.</div>}
+    </dl>);
+
   if (!att.data) return <LoadState error={att.error} onRetry={() => { att.reload(); parts.reload(); }} />;
   const a = att.data;
   const barParts = (
@@ -331,12 +341,9 @@ export function NeedsYou() {
                   </div>
                   {open.has(d.id) && (!details[d.id] || detailErrors[d.id]) && (
                     <div className="mt-2 text-sm"><LoadState error={detailErrors[d.id] || null} onRetry={() => loadDetails(d.id)} /></div>)}
-                  {open.has(d.id) && details[d.id] && (
-                    <dl className={cx('mt-2 space-y-1 rounded-lg bg-sunken p-3 text-sm')}>
-                      {Object.entries(details[d.id].data).filter(([k, v]) => v && k !== 'origin' && k !== 'name').map(([k, v]) => (
-                        <div key={k}><dt className="inline text-muted">{KINDS[d.kind]?.fields.find((f) => f.key === k)?.label ?? k}: </dt><dd className="inline whitespace-pre-wrap">{detailValue(k, v, where, partsLoaded)}</dd></div>))}
-                      {Object.values(details[d.id].data).every((v) => !v) && <div className="text-muted">No details yet.</div>}
-                    </dl>)}
+                  {open.has(d.id) && details[d.id] && (compare && d.edited && details[d.id].approved
+                    ? <WhatChanged key={details[d.id].at} kind={d.kind} approved={details[d.id].approved!} data={details[d.id].data} describe={(k, v) => detailValue(k, v, where, partsLoaded)} whole={wholeText(d)} />
+                    : wholeText(d))}
                 </li>))}</ul>
               {g.hidden > 0 && (
                 <div className="border-t border-line p-2">

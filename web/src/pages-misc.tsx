@@ -378,6 +378,15 @@ export function DailyCopiesSwitch({ on, busy, onChange }: { on: boolean; busy: b
   );
 }
 
+export function WhatChangedSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>What changed.</strong> Is for people who want to see exactly what was edited before approving it again.</span>
+    </label>
+  );
+}
+
 export function PrintPlanSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
@@ -441,6 +450,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <PagesFromCodeSwitch on={st.data.pages_from_code} busy={busy} onChange={(pages_from_code) => saveSwitch({ pages_from_code }, 'Pages from code')} />}
       {st.data && !st.error && <PasteListSwitch on={st.data.paste_list} busy={busy} onChange={(paste_list) => saveSwitch({ paste_list }, 'Paste a list')} />}
       {st.data && !st.error && <DailyCopiesSwitch on={st.data.daily_copies} busy={busy} onChange={(daily_copies) => saveSwitch({ daily_copies }, 'Daily safety copies')} />}
+      {st.data && !st.error && <WhatChangedSwitch on={st.data.what_changed} busy={busy} onChange={(what_changed) => saveSwitch({ what_changed }, 'What changed')} />}
     </Card>
   );
 }
