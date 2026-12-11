@@ -148,12 +148,13 @@ const TOOLS = [
 ];
 
 class ApiFail extends Error { body: unknown; constructor(m: string, body: unknown) { super(m); this.body = body; } }
+const unreachable = () => new Error(`Could not reach the planner at ${BASE}. Check KAIJU_URL and that it is running.`);
 async function api(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<any> {
   if (!BASE || !TOKEN) throw new Error('KAIJU_URL and KAIJU_TOKEN must be set for this MCP server.');
   let res: Response;
   try {
     res = await fetch(BASE + path, { method, signal, headers: { authorization: `Bearer ${TOKEN}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch { throw new Error(`Could not reach the planner at ${BASE}. Check KAIJU_URL and that it is running.`); }
+  } catch { throw unreachable(); }
   const text = await res.text();
   let json: any = null; try { json = text ? JSON.parse(text) : null; } catch { /* not json */ }
   if (!res.ok) throw new ApiFail(json?.error ?? `Planner answered ${res.status}`, json);
@@ -235,8 +236,12 @@ const skipReason = (e: unknown) => (e as Error).message;
 
 async function upload(bytes: Buffer, name: string) {
   if (!BASE || !TOKEN) throw new Error('KAIJU_URL and KAIJU_TOKEN must be set for this MCP server.');
-  const res = await fetch(BASE + '/api/files', { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'x-filename': name }, body: new Uint8Array(bytes) });
-  const j: any = await res.json().catch(() => ({}));
+  let res: Response; let text: string;
+  try {
+    res = await fetch(BASE + '/api/files', { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'x-filename': name }, body: new Uint8Array(bytes) });
+    text = await res.text(); // a connection can also drop partway through the answer
+  } catch { throw unreachable(); }
+  let j: any = {}; try { j = JSON.parse(text); } catch { /* not json */ }
   if (!res.ok) throw new ApiFail(j?.error ?? `Upload answered ${res.status}`, j);
   return j.id as string;
 }
