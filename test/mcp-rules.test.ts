@@ -44,6 +44,7 @@ const TOOLS: Record<string, string[]> = {
   kaiju_get_item: ['id'],
   kaiju_read_chat: ['project_id', 'since'],
   kaiju_mark_chat: ['message_id', 'state', 'note'],
+  kaiju_changes_since: ['project_id', 'since'],
   kaiju_pages_from_code: ['project_id', 'part', 'files', 'dry_run'],
 };
 const DELEGATION = /A STANDING DELEGATION from the owner also counts as the owner asking[^\n]*only when the owner gave it explicitly[^\n]*clearly covers those items[^\n]*Never infer one from this token's power level/;

@@ -94,6 +94,17 @@ function historyOffset(raw: string | undefined): number | undefined {
 }
 
 /**
+ * `?since=TIME` on a project's history route lists only the changes after that time, oldest first. A time that is
+ * not a date and time is a plain 400. Left out, nothing changes. Returned as the ISO text the history stores.
+ */
+function historySince(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  const ms = raw.length <= 64 && /^\d{4}-\d{2}-\d{2}/.test(raw) ? Date.parse(raw) : NaN;
+  if (Number.isNaN(ms)) throw new HttpError(400, 'The time after "since" is not a date and time. Write it like 2026-11-30T22:40:00Z, or leave "since" out to get the newest changes.');
+  return new Date(ms).toISOString();
+}
+
+/**
  * Writes that get no history line. A build loop sends loop-usage every few minutes and team-activity as often as every
  * 30 seconds, so lines for them would bury everything else. Suggesting relationships saves nothing, but it waits for Claude, and another request's write in that time would
  * count as its own (total_changes() covers the whole database connection).
@@ -485,7 +496,7 @@ export function createApp(o: AppOptions) {
   app.get('/api/overview', (c) => c.json(store.list({ kind: 'project' }).map((p) => ({ project: p, summary: store.summary(p.id, { chat: chatIsOn(store.db), changes: withChanges(c) }) }))));
   app.get('/api/projects/:id/summary', (c) => c.json(store.summary(c.req.param('id'), { chat: chatIsOn(store.db), changes: withChanges(c) })));
   app.get('/api/projects/:id/links', (c) => c.json(store.linksWithAuthor(c.req.param('id'))));
-  app.get('/api/projects/:id/history', (c) => c.json(store.history(c.req.param('id'), 200, historyOffset(c.req.query('offset')), withChanges(c))));
+  app.get('/api/projects/:id/history', (c) => c.json(store.history(c.req.param('id'), 200, historyOffset(c.req.query('offset')), withChanges(c), historySince(c.req.query('since')))));
   // As many as a project's history: team reports are folded into one line a day on screen and must not push your changes out.
   app.get('/api/history', (c) => c.json(store.history(null, 200, historyOffset(c.req.query('offset')), withChanges(c))));
 

@@ -156,15 +156,17 @@ export class Store {
    * The newest `limit` history entries. With an `offset`, the entries after the first `offset` of them, so a screen
    * can page back; entries that share a time then keep the order they were written in, so none is lost between pages.
    * With `changes` false the old and new copies of the record (`before`, `after`) are not even read.
+   * With `since` (an ISO time), only the entries written after it, the OLDEST first, so a reader can carry on from the last one.
    */
-  history(project_id: string | null, limit = 200, offset?: number, changes = true) {
-    // Without an offset the query is exactly the one every caller has always had.
-    const page = offset === undefined ? 'ORDER BY at DESC LIMIT ?' : 'ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?';
+  history(project_id: string | null, limit = 200, offset?: number, changes = true, since?: string) {
+    // Without an offset or `since` the query is exactly the one every caller has always had.
+    const order = since !== undefined ? 'ORDER BY at, rowid' : offset === undefined ? 'ORDER BY at DESC' : 'ORDER BY at DESC, rowid DESC';
+    const page = offset === undefined ? `${order} LIMIT ?` : `${order} LIMIT ? OFFSET ?`;
     const args = offset === undefined ? [limit] : [limit, offset];
     const columns = changes ? '*' : 'id, project_id, entity_id, kind, action, summary, actor, at, via';
-    const rows = project_id
-      ? this.db.prepare(`SELECT ${columns} FROM history WHERE project_id = ? ${page}`).all(project_id, ...args)
-      : this.db.prepare(`SELECT ${columns} FROM history ${page}`).all(...args);
+    const where = [...(project_id ? ['project_id = ?'] : []), ...(since !== undefined ? ['at > ?'] : [])];
+    const filter = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const rows = this.db.prepare(`SELECT ${columns} FROM history ${filter} ${page}`).all(...(project_id ? [project_id] : []), ...(since !== undefined ? [since] : []), ...args);
     if (!changes) return rows.map((r: Row) => ({ ...r }));
     return rows.map((r: Row) => ({ ...r, before: r.before ? JSON.parse(r.before) : null, after: r.after ? JSON.parse(r.after) : null }));
   }

@@ -146,6 +146,7 @@ const TOOLS = [
   tool('kaiju_assistant_settings', 'Reads the settings of the built-in Claude planning assistant, and with "enabled" or "model" changes them. Needs an admin or full token. The API key is never sent through here: the owner pastes it in Settings.', { enabled: { type: 'boolean' }, model: { type: 'string' } }),
   tool('kaiju_get_brief', 'Builds the implementation brief for a feature or task (approved information only, with "Questions Before Implementation"). Read-only. Use it as the instructions for coding work, and ask the owner about every open question.', { id: { type: 'string' } }, ['id']),
   tool('kaiju_read_chat', 'Reads a project\'s Chat as plain lines, oldest first: the owner\'s answers to your questions, their messages, the team\'s messages and the questions still waiting. Any token. Read-only. (When the owner has turned on Read and done marks, a read also records the time you last read the chat, and the owner\'s lines end with [message <id>] and whether you have marked them.) With "since" (a date and time, for example 2026-11-30T22:40:00Z) only what came after it. To ask the owner something, add a decision with kaiju_add_item (kind "decision", data {name, question, options}) and write the options one per line: at most 8 options, each under 120 characters, so the owner can answer with one tap. To send the owner a message, use kaiju_add_comment on the project id. Chat works only when the owner has turned it on (Settings, Experimental, "Chat").', { project_id: { type: 'string' }, since: { type: 'string', description: 'Optional. Only what came after this date and time.' } }, ['project_id']),
+  tool('kaiju_changes_since', 'Lists what changed in ONE project since a time, from its Change History, oldest first: for each change the item id, kind, name, what changed, who did it and when (UTC). Use it to catch up after a break or to see what the owner or another session changed. "since" is a date and time, for example 2026-11-30T22:40:00Z. At most 50 changes come back; when there are more, the answer says so and gives the "since" to carry on from. When nothing changed, the answer is one short sentence. Old and new copies of records are not included. Any token. Read-only.', { project_id: { type: 'string' }, since: { type: 'string', description: 'A date and time, for example 2026-11-30T22:40:00Z. Only changes after it are listed.' } }, ['project_id', 'since']),
   tool('kaiju_mark_chat', 'Marks one of the owner\'s Chat messages so they can see what you did with it. After reading one of the owner\'s messages and starting on it, mark it "working"; when finished, mark it "done" with one short sentence in "note". Use the id in [message <id>] on the line from kaiju_read_chat. Needs an admin or full token. Works only when the owner has turned on Read and done marks (Settings, Experimental) and Chat.', { message_id: { type: 'string' }, state: { type: 'string', enum: ['working', 'done'] }, note: { type: 'string', description: 'Optional. One short sentence, at most 500 characters.' } }, ['message_id', 'state']),
   tool('kaiju_pages_from_code', 'Draws a component\'s screens from its plugin\'s own code: reads LOCAL .qml files that use the omarchy-ui kit and adds one design page per file under the component, named "… (from code)", so the content never has to pass through the chat. The result is a starting point: wording worked out at run time becomes a {placeholder}. A page that already exists is never changed. Files over 300 KB are skipped. Use dry_run=true first: it reports what would be added and saves nothing. Works only when the owner has turned it on (Settings, Experimental, "Pages from code"). Needs a drafts token or stronger.', { project_id: { type: 'string' }, part: { type: 'string', description: 'Component name' }, files: { type: 'array', items: { type: 'string' }, description: 'Paths of .qml files on this computer.' }, dry_run: { type: 'boolean' } }, ['project_id', 'part', 'files']),
 ];
@@ -569,6 +570,40 @@ async function markChat(a: any): Promise<string> {
 }
 /** The oldest entry that is not a waiting question: the next older page starts there. */
 const oldest = (l: any[]): string => (l.find((e) => e.type !== 'card') ?? l[0])?.at ?? '';
+const CHANGES_SHOWN = 50;
+/** kaiju_changes_since: the project's Change History after a time, from the history route's `since` (oldest first, without old and new copies). */
+async function changesSince(a: any) {
+  const raw = String(a.since ?? '').trim();
+  const ms = /^\d{4}-\d{2}-\d{2}/.test(raw) && raw.length <= 64 ? Date.parse(raw) : NaN;
+  if (Number.isNaN(ms)) throw new Error('"since" must be a date and time, for example 2026-11-30T22:40:00Z. Nothing was read.');
+  const id = String(a.project_id ?? '').trim();
+  if (!id) throw new Error('Give the "project_id" of the project. kaiju_list_projects shows the ids.');
+  const since = new Date(ms).toISOString();
+  const rows: any[] = await api('GET', `/api/projects/${encodeURIComponent(id)}/history?changes=0&since=${encodeURIComponent(since)}`);
+  if (!rows.length) {
+    // An id that is not a project must not read as "nothing changed".
+    let kind: unknown;
+    try { kind = (await api('GET', `/api/entities/${encodeURIComponent(id)}`)).entity?.kind; }
+    catch (e) { if (!(e instanceof ApiFail && e.message === 'Not found')) throw e; }
+    if (kind !== 'project') throw new Error(`There is no project with the id "${id}". kaiju_list_projects shows the ids of the owner's projects.`);
+    return `Nothing changed in this project since ${when(since)} UTC.`;
+  }
+  let shown = rows.slice(0, CHANGES_SHOWN);
+  // "since" means strictly after a time: when the next change has the last shown change's time, step back so it is not skipped.
+  if (rows.length > CHANGES_SHOWN && rows[CHANGES_SHOWN].at === shown[shown.length - 1].at) {
+    const earlier = shown.filter((h) => h.at < shown[shown.length - 1].at);
+    if (earlier.length) shown = earlier;
+  }
+  const changes = shown.map((h) => ({
+    when: when(h.at), who: h.actor, item_id: h.entity_id, kind: h.kind, name: /"([^"]+)"/.exec(h.summary)?.[1] ?? null, action: h.action,
+    what: h.summary.length > 300 ? `${h.summary.slice(0, 297)}...` : h.summary,
+  }));
+  const more = rows.length > shown.length;
+  return {
+    since: when(since), shown: changes.length, ...(more ? { more: true, note: `More changes follow. To read them, ask again with since "${shown[shown.length - 1].at}".` } : {}),
+    changes,
+  };
+}
 /** kaiju_read_chat: the Chat feed as plain lines. With "since", earlier pages are read until that time is reached. */
 async function readChat(a: any): Promise<string> {
   const since = a.since == null || a.since === '' ? null : String(a.since);
@@ -736,6 +771,7 @@ async function call(name: string, a: any): Promise<unknown> {
     case 'kaiju_get_brief': return api('GET', `/api/entities/${encodeURIComponent(a.id)}/brief`);
     case 'kaiju_whoami': return api('GET', '/api/whoami');
     case 'kaiju_read_chat': return readChat(a);
+    case 'kaiju_changes_since': return changesSince(a);
     case 'kaiju_mark_chat': return markChat(a);
     case 'kaiju_needs_you': return api('GET', `/api/projects/${encodeURIComponent(a.project_id)}/attention`);
     case 'kaiju_approve': return slim(await api('POST', `/api/entities/${encodeURIComponent(a.id)}/approve`, {}));
