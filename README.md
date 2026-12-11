@@ -617,7 +617,7 @@ When it finishes, open `http://<container-ip>:3210`. The generated login passwor
 pct exec <CTID> -- cat /root/kaiju-planner.creds
 ```
 
-Change it in **Settings → Change password** after logging in: type your current password in the **Current password** box and the new one in the **New password** box (the line under it says how long it must be), then press **Change password**. The button reads **Changing…** until it is done. If the current password you type there is wrong five times, that login cannot change the password for a while (as on the login screen); the message says how many minutes to wait, and the right password starts the count afresh. Forgotten it? In the container console run `kaiju-set-password`, type a new password (nothing shows while you type) and press Enter. The login screen has the same help: press **Forgot your password?** under **Log in**.
+Change it in **Settings → Change password** after logging in: type your current password in the **Current password** box and the new one in the **New password** box (the line under it says how long it must be), type the new password again in the **Repeat new password** box so a typing mistake cannot lock you out, then press **Change password**. The button reads **Changing…** until it is done. If the current password you type there is wrong five times, that login cannot change the password for a while (as on the login screen); the message says how many minutes to wait, and the right password starts the count afresh. Forgotten it? In the container console run `kaiju-set-password`, type a new password (nothing shows while you type) and press Enter. The login screen has the same help: press **Forgot your password?** under **Log in**.
 
 ### Update
 

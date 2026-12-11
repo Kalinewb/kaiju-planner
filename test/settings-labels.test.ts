@@ -108,6 +108,7 @@ test('settings labels: while the change is sent the button reads "Changing…" a
   const p = await settings(t);
   await p.type(p.byId('current-password'), OLD);
   await p.type(p.byId('new-password'), NEW);
+  await p.type(p.byId('repeat-new-password'), NEW);
   assert.equal(p.passwordButton().textContent, 'Change password');
   assert.equal(p.props(p.passwordButton()).disabled, false);
   await p.submit(p.byId('current-password'));

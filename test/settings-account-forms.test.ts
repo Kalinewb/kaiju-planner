@@ -77,6 +77,7 @@ async function settings(t: TestContext) {
   const changePassword = async (current: string, next: string) => {
     await type(labelled('Current password'), current);
     await type(labelled('New password'), next);
+    await type(labelled('Repeat new password'), next);
     assert.equal(props(button('Change password')).disabled, false);
     await submit(labelled('Current password'));
   };

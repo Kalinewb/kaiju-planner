@@ -590,7 +590,7 @@ export function ExperimentalSettings() {
 }
 
 export function SettingsPage() {
-  const [cur, setCur] = useState(''); const [next, setNext] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const [cur, setCur] = useState(''); const [next, setNext] = useState(''); const [again, setAgain] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const [changing, setChanging] = useState(false); const changeLock = useRef(false);
   const [imp, setImp] = useState(''); const [importing, setImporting] = useState(false); const importLock = useRef(false); const file = useRef<HTMLInputElement>(null);
   const status = useAsync(() => api.authStatus(), []);
@@ -604,8 +604,10 @@ export function SettingsPage() {
         <Card><h2 className="mb-2 font-semibold">Change password</h2>
           <form className="space-y-2" onSubmit={async (e) => {
             e.preventDefault(); if (changeLock.current) return; // a second press while sending sends nothing
-            changeLock.current = true; setChanging(true); setMsg(''); setErr('');
-            try { await api.changePassword(cur, next); setMsg('Password changed. Other devices were logged out.'); setCur(''); setNext(''); } catch (x) { setErr((x as Error).message); }
+            setMsg(''); setErr('');
+            if (next !== again) { setErr('The two new passwords are not the same. Nothing was changed. Type them again.'); return; }
+            changeLock.current = true; setChanging(true);
+            try { await api.changePassword(cur, next); setMsg('Password changed. Other devices were logged out.'); setCur(''); setNext(''); setAgain(''); } catch (x) { setErr((x as Error).message); }
             finally { changeLock.current = false; setChanging(false); }
           }}>
             <label htmlFor="current-password" className="block font-medium">Current password</label>
@@ -613,8 +615,10 @@ export function SettingsPage() {
             <label htmlFor="new-password" className="block font-medium">New password</label>
             <input id="new-password" type="password" aria-label="New password" aria-describedby="new-password-hint" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
             <p id="new-password-hint" className="text-xs text-muted">At least {status.data?.minPassword ?? 12} characters</p>
+            <label htmlFor="repeat-new-password" className="block font-medium">Repeat new password</label>
+            <input id="repeat-new-password" type="password" aria-label="Repeat new password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
             {err && <div role="alert" className="text-bad">{err}</div>}{msg && <div role="status" className="text-ok">{msg}</div>}
-            <Button variant="primary" disabled={changing || !cur || !next}>{changing ? 'Changing…' : 'Change password'}</Button>
+            <Button variant="primary" disabled={changing || !cur || !next || !again}>{changing ? 'Changing…' : 'Change password'}</Button>
           </form>
         </Card>
         <Card><h2 className="mb-2 font-semibold">Export and import</h2>
