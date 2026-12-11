@@ -153,7 +153,8 @@ function TokenSettings() {
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Claude Code access (import and manage from your computer)</h2>
       <p className="mb-3 text-sm text-muted">Lets Claude Code on your computer read your projects and add drafts for you to approve: create a token here, then paste the one command it gives you on that computer.</p>
       <form className="mb-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); unsaved.leave({ by: 'replacing a form', form: unsavedCommand }, create); }}>
-        <input aria-label="Token name" className="max-w-xs" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Laptop" />
+        <label htmlFor="token-name" className="w-full font-medium">Token name</label>
+        <input id="token-name" aria-label="Token name" className="max-w-xs" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Laptop" />
         <select aria-label="What this token may do" className="max-w-sm" value={scope} onChange={(e) => { setScope(e.target.value); setUnderstood(false); }}>
           {TOKEN_LEVELS.filter((l) => !ADVANCED_SCOPES.includes(l.scope)).map((l) => <option key={l.scope} value={l.scope}>{l.label}</option>)}
           <optgroup label="Advanced (rarely needed)">
@@ -576,6 +577,7 @@ export function ExperimentalSettings() {
 
 export function SettingsPage() {
   const [cur, setCur] = useState(''); const [next, setNext] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const [changing, setChanging] = useState(false); const changeLock = useRef(false);
   const [imp, setImp] = useState(''); const [importing, setImporting] = useState(false); const importLock = useRef(false); const file = useRef<HTMLInputElement>(null);
   const status = useAsync(() => api.authStatus(), []);
   const experimental = useAsync(() => api.experimental(), []);
@@ -598,11 +600,19 @@ export function SettingsPage() {
           <p className="mt-3 text-xs text-muted">Exports are your own copies, for moving or safekeeping. Keep one somewhere safe, or use your server’s own backups if it has them.</p>
         </Card>
         <Card><h2 className="mb-2 font-semibold">Change password</h2>
-          <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); setMsg(''); setErr(''); try { await api.changePassword(cur, next); setMsg('Password changed. Other devices were logged out.'); setCur(''); setNext(''); } catch (x) { setErr((x as Error).message); } }}>
-            <input type="password" aria-label="Current password" placeholder="Current password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />
-            <input type="password" aria-label="New password" placeholder={`New password (at least ${status.data?.minPassword ?? 12} characters)`} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+          <form className="space-y-2" onSubmit={async (e) => {
+            e.preventDefault(); if (changeLock.current) return; // a second press while sending sends nothing
+            changeLock.current = true; setChanging(true); setMsg(''); setErr('');
+            try { await api.changePassword(cur, next); setMsg('Password changed. Other devices were logged out.'); setCur(''); setNext(''); } catch (x) { setErr((x as Error).message); }
+            finally { changeLock.current = false; setChanging(false); }
+          }}>
+            <label htmlFor="current-password" className="block font-medium">Current password</label>
+            <input id="current-password" type="password" aria-label="Current password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />
+            <label htmlFor="new-password" className="block font-medium">New password</label>
+            <input id="new-password" type="password" aria-label="New password" aria-describedby="new-password-hint" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+            <p id="new-password-hint" className="text-xs text-muted">At least {status.data?.minPassword ?? 12} characters</p>
             {err && <div role="alert" className="text-bad">{err}</div>}{msg && <div role="status" className="text-ok">{msg}</div>}
-            <Button variant="primary" disabled={!cur || !next}>Change password</Button>
+            <Button variant="primary" disabled={changing || !cur || !next}>{changing ? 'Changing…' : 'Change password'}</Button>
           </form>
         </Card>
         <PhoneLinkOn.Provider value={experimental.data?.phone_link === true}><InstallCard /></PhoneLinkOn.Provider>
