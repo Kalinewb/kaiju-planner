@@ -235,7 +235,7 @@ export const KINDS: Record<string, KindDef> = {
     ],
   },
   qa: {
-    kind: 'qa', label: 'QA checklist', plural: 'QA checklists', titleField: 'name', approvable: false,
+    kind: 'qa', label: 'Test checklist', plural: 'Test checklists', titleField: 'name', approvable: false,
     help: 'A checklist for testing something: tick each check as pass, fail or skip. One per feature, one per component, or whatever fits.',
     fields: [
       t('name', 'Checklist name'),

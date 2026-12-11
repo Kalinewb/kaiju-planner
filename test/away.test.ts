@@ -43,7 +43,7 @@ test('away: phrases come in a fixed order, with the right plurals', () => {
     line({ action: 'created', kind: 'feature' }), line({ action: 'created', kind: 'issue' }), line({ action: 'created', kind: 'issue' }), line(),
   ]), ['finished 1 task', 'reported 2 issues', 'added 1 feature']);
   assert.deepEqual(phrases([line({ action: 'commented', kind: 'feature' }), line({ action: 'commented' }), line({ action: 'edited', kind: 'qa' }), line({ action: 'status', kind: 'part' })]),
-    ['changed the status of 1 component', 'edited 1 QA checklist', 'left 2 comments']);
+    ['changed the status of 1 component', 'edited 1 test checklist', 'left 2 comments']);
   assert.deepEqual(phrases([line({ action: 'link', kind: 'link' }), line({ action: 'imported', kind: 'project' }), line({ action: 'comment removed', kind: null as unknown as string })]),
     ['made 3 other changes']);
 });

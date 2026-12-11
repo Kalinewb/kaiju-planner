@@ -67,7 +67,7 @@ const CHANGES: { key: string; must?: boolean; words: (n: number, kind: string) =
 ];
 const KIND_ORDER = Object.keys(KINDS);
 
-/** The word for what changed. "QA checklist" keeps its capitals. */
+/** The word for what changed: the kind's name, starting in lower case. A name that starts with capitals, like "UI", keeps them. */
 function kindWord(x: HistoryItem): string {
   // A restored comment is recorded with the kind of the record it was written on.
   if (x.action === 'restored' && x.summary.startsWith('Restored a comment ')) return 'comment';
