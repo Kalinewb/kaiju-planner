@@ -41,6 +41,7 @@ const NewProject = lazyPage(() => import('./pages-projects.tsx'), 'NewProject');
 const ProjectDashboard = lazyPage(() => import('./pages-projects.tsx'), 'ProjectDashboard');
 const Definition = lazyPage(() => import('./pages-projects.tsx'), 'Definition');
 const ProjectPage = lazyPage(() => import('./project-page.tsx'), 'ProjectPage');
+const PlanPrintPage = lazyPage(() => import('./plan-print.tsx'), 'PlanPrintPage');
 const FeaturesPage = lazyPage(() => import('./features.tsx'), 'FeaturesPage');
 const FeatureDetail = lazyPage(() => import('./features.tsx'), 'FeatureDetail');
 const FeatureWizard = lazyPage(() => import('./features.tsx'), 'FeatureWizard');
@@ -314,10 +315,10 @@ function Shell() {
   }));
   useEffect(() => { const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen((o) => !o); } }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, []);
   return (
-    <div className="flex min-h-full">
+    <div className="flex min-h-full print:block">
       {/* First Tab stop on every page: jumps over the sidebar. A plain focus() keeps the address and the router out of it. */}
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:flex focus:min-h-11 focus:items-center focus:rounded-lg focus:bg-accent focus:px-4 focus:font-semibold focus:text-accent-fg" onClick={(e) => { e.preventDefault(); const main = document.getElementById('main'); main?.focus(); main?.scrollIntoView?.(); }}>Skip to content</a>
-      <aside ref={sidebar} data-menu={open && phone ? '' : undefined} {...menuAttrs(open, phone)} className={cx('fixed inset-y-0 left-0 z-40 w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-panel p-3 md:sticky md:top-0 md:flex md:h-screen', open ? 'enter-menu flex' : 'hidden')}>
+      <a href="#main" className="sr-only print:hidden focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:flex focus:min-h-11 focus:items-center focus:rounded-lg focus:bg-accent focus:px-4 focus:font-semibold focus:text-accent-fg" onClick={(e) => { e.preventDefault(); const main = document.getElementById('main'); main?.focus(); main?.scrollIntoView?.(); }}>Skip to content</a>
+      <aside ref={sidebar} data-menu={open && phone ? '' : undefined} {...menuAttrs(open, phone)} className={cx('fixed inset-y-0 left-0 z-40 w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-panel p-3 md:sticky md:top-0 md:flex md:h-screen print:hidden', open ? 'enter-menu flex' : 'hidden')}>
         <div className="mb-4 flex items-center gap-2 px-1"><Logo /><span className="font-semibold">Kaiju Planner</span>
           <Button ref={closeButton} variant="ghost" className="ml-auto h-11 w-11 md:hidden" onClick={closeMenu} aria-label="Close menu"><span aria-hidden>✕</span></Button>
         </div>
@@ -362,13 +363,18 @@ function Shell() {
           <Button variant="ghost" className="min-h-11 !justify-start" onClick={logOut}>Log out</Button>
         </div>
       </aside>
-      {open && <div className="fixed inset-0 z-30 bg-black/40 enter-layer md:hidden" onClick={closeMenu} />}
-      <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
-      <ToastHost />
+      {open && <div className="fixed inset-0 z-30 bg-black/40 enter-layer md:hidden print:hidden" onClick={closeMenu} />}
+      {/* `contents` leaves the screen's layout as it was; print:hidden keeps these off paper. */}
+      <div className="contents print:hidden">
+        <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
+        <ToastHost />
+      </div>
       <div className="min-w-0 flex-1">
-        <OfflineBanner />
-        <HeldNotesBar />
-        <header className="flex items-center gap-2 whitespace-nowrap border-b border-line bg-panel px-2 py-1 sm:justify-between sm:px-4 sm:py-2">
+        <div className="contents print:hidden">
+          <OfflineBanner />
+          <HeldNotesBar />
+        </div>
+        <header className="flex items-center gap-2 whitespace-nowrap border-b border-line bg-panel px-2 py-1 sm:justify-between sm:px-4 sm:py-2 print:hidden">
           <Button ref={menuButton} variant="ghost" className="shrink-0 max-sm:h-11 max-sm:w-11 md:hidden" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}><span aria-hidden>☰</span><span className="max-sm:hidden">Menu</span></Button>
           {pid
             ? <Link to={`/p/${pid}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold sm:hidden"><span className="truncate" title={title}>{title}</span></Link>
@@ -384,7 +390,7 @@ function Shell() {
             <Button variant="ghost" onClick={theme.flip}>{theme.label}</Button>
             <Button variant="ghost" onClick={logOut}>Log out</Button></div>
         </header>
-        <main id="main" tabIndex={-1} className="mx-auto max-w-6xl p-4 pb-[calc(1rem+var(--places-bar,0px))] outline-none md:p-8">
+        <main id="main" tabIndex={-1} className="mx-auto max-w-6xl p-4 pb-[calc(1rem+var(--places-bar,0px))] outline-none md:p-8 print:max-w-none print:p-0">
           <AttentionContext.Provider value={attn.data}>
             <Outlet context={{ project: project.data?.entity, reload: project.reload, error: project.error, errorStatus: project.errorStatus, expState }} />
           </AttentionContext.Provider>
@@ -492,6 +498,7 @@ export function App() {
             <Route index element={<ProjectIndex />} />
             <Route path="progress" element={<ProgressPage />} />
             <Route path="project" element={<ProjectPage />} />
+            <Route path="plan" element={<PlanPrintPage />} />
             <Route path="dashboard" element={<ProjectDashboard />} />
             <Route path="definition" element={<Definition />} />
             <Route path="structure" element={<Structure />} />

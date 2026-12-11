@@ -1,14 +1,14 @@
 import { Link } from 'react-router-dom';
 import { api } from './api.ts';
 import { useProject } from './App.tsx';
-import { Card, LoadState, PageHeader, useAsync } from './ui.tsx';
+import { Card, LinkButton, LoadState, PageHeader, useAsync } from './ui.tsx';
 import { StructureCards } from './pages-projects.tsx';
 import { MoreLinks } from './place-links.tsx';
 import { PLACE_LINKS } from './places.ts';
 
 /** What the project is, its parts, and one list of everything else in it. */
 export function ProjectPage() {
-  const { project } = useProject();
+  const { project, expState } = useProject();
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const tasks = useAsync(() => api.list({ project: project.id, kind: 'task' }), [project.id]);
@@ -23,6 +23,7 @@ export function ProjectPage() {
           ? <p className="whitespace-pre-wrap break-words">{about}</p>
           : <p className="text-muted">No description yet. <Link className="tap-link text-accent" to={`/p/${project.id}/definition`}>Add one in Project definition</Link></p>}
       </Card>
+      {typeof expState === 'object' && expState.print_plan && <LinkButton className="mb-4 min-h-11" to={`/p/${project.id}/plan`}>Print or save as PDF</LinkButton>}
       <StructureCards pid={project.id} parts={parts.data} feats={feats.data} tasks={tasks.data} title="Its parts" emptyText="No parts yet. Open Structure to add the first one." />
       <h2 className="mb-1 mt-6 font-semibold">More in this project</h2>
       <MoreLinks pid={project.id} links={PLACE_LINKS.project} />

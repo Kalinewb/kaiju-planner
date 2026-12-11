@@ -204,7 +204,10 @@ export function ProjectDashboard() {
   return (
     <>
       <PageHeader title={project.title} help={project.data.vision || project.data.description || 'No description yet. Add one in Project definition.'}
-        actions={<StatusControl entity={project} label={false} onChanged={() => reload()} />} />
+        actions={<>
+          {typeof expState === 'object' && expState.print_plan && !expState.four_places && <LinkButton className="min-h-11" to={`/p/${project.id}/plan`}>Print or save as PDF</LinkButton>}
+          <StatusControl entity={project} label={false} onChanged={() => reload()} />
+        </>} />
       {!project.approved && <div className="mb-4 rounded-lg bg-warn-soft px-3 py-2 text-warn">The project definition has not been approved yet. <Link className="underline" to={`/p/${project.id}/definition`}>Review it</Link></div>}
       {project.approved && hasUnapprovedChanges(project) && <div className="mb-4 rounded-lg bg-warn-soft px-3 py-2 text-warn">The project definition has edits you have not approved. <Link className="underline" to={`/p/${project.id}/definition`}>Review them</Link></div>}
       <QuickAdd className="mb-4" />

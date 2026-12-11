@@ -368,6 +368,14 @@ Switch on **One project list** in **Settings → Experimental** and your project
 
 Switch on **Light or dark in Settings** in **Settings → Experimental**. It is off until you switch it on. Settings then shows a **Light or dark** card with three choices: **Same as this device**, **Always light** and **Always dark**. A choice takes effect at once and is saved on that phone or computer only. The Light/Dark button still works as before; to follow your device again after pressing it, choose **Same as this device**. Switching the setting off hides the card, and each device keeps what it had chosen.
 
+### Print your plan
+
+Switch on **Print your plan** in **Settings → Experimental**. It is off until you switch it on. Each project's **Project** page (and its **Dashboard**, while Four places is off) then has a **Print or save as PDF** link. It opens one page with the whole plan: what the project is, every feature in the same groups as Progress, and the roadmap phases. Anything Claude wrote that you have not approved says so.
+
+Press **Print or save as PDF** on that page and your device's own print window opens. Choose your printer, or **Save as PDF** to keep a copy or send it to someone. The menus and buttons are not printed.
+
+On an iPhone or iPad, if nothing opens, tap **Share**, then **Print**.
+
 ### Keep as mine
 
 Switch on **Keep as mine** in **Settings → Experimental**. It is off until you switch it on.

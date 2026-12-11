@@ -12,7 +12,7 @@ const APP_PAGES: Record<string, string> = { '': 'Overview', projects: 'My projec
 
 /** Pages of a project or of one component, by the part of the address after it. '' is a project's first page. */
 const PAGES: Record<string, string> = {
-  '': 'Dashboard', dashboard: 'Dashboard', progress: 'Progress', project: 'Project', chat: 'Chat', needs: 'Needs you', team: 'AI team', issues: 'Issues', looks: 'Screenshots', qa: 'Test checklists', design: 'Design',
+  '': 'Dashboard', dashboard: 'Dashboard', progress: 'Progress', project: 'Project', plan: 'Print your plan', chat: 'Chat', needs: 'Needs you', team: 'AI team', issues: 'Issues', looks: 'Screenshots', qa: 'Test checklists', design: 'Design',
   structure: 'Structure', parts: 'Structure', definition: 'Project definition',
   features: 'Features', 'features/new': 'New feature', 'features/future': 'Future feature',
   roadmap: 'Roadmap', tasks: 'Tasks', decisions: 'Decisions', docs: 'Documentation', debt: 'Technical debt',

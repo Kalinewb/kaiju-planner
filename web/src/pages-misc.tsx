@@ -317,6 +317,15 @@ export function AwaySwitch({ on, busy, onChange }: { on: boolean; busy: boolean;
   );
 }
 
+export function PrintPlanSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>Print your plan.</strong> Each project gets a page with the whole plan, to print or save as a PDF.</span>
+    </label>
+  );
+}
+
 const THEME_CHOICES: [ThemeChoice, string][] = [['auto', 'Same as this device'], ['light', 'Always light'], ['dark', 'Always dark']];
 
 function ThemeChoices() {
@@ -366,6 +375,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <BriefPageSwitch on={st.data.brief_page} busy={busy} onChange={(brief_page) => save({ brief_page }, 'Brief as a page')} />}
       {st.data && !st.error && <NextStepSwitch on={st.data.next_step} busy={busy} onChange={(next_step) => save({ next_step }, 'Next step')} />}
       {st.data && !st.error && <AwaySwitch on={st.data.away_summary} busy={busy} onChange={(away_summary) => save({ away_summary }, 'While you were away')} />}
+      {st.data && !st.error && <PrintPlanSwitch on={st.data.print_plan} busy={busy} onChange={(print_plan) => saveSwitch({ print_plan }, 'Print your plan')} />}
     </Card>
   );
 }

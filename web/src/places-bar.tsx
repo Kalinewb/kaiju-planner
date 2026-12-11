@@ -43,7 +43,7 @@ export function PlacesBar({ items, pathname }: { items: PlaceItem[]; pathname: s
   if (typing) return null;
   const current = activePlace(pathname);
   return (
-    <nav aria-label="Project places" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-panel px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] md:hidden">
+    <nav aria-label="Project places" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-panel px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] md:hidden print:hidden">
       <ul className="grid grid-cols-4 gap-1">
         {items.map((it) => {
           const here = isCurrentPlace(it, current);

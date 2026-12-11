@@ -31,6 +31,7 @@ test('places: every project route has exactly one place, and a component page is
     chat: 'chat',
     progress: 'progress', project: 'project', dashboard: 'progress',
   };
+  expected.plan = 'project'; // the printable plan, opened by a button on the Project page
   assert.ok(projectRoutes.length > 15, 'App.tsx routes were not found');
   for (const r of projectRoutes) {
     assert.ok(r.path in expected, `route ${r.path} has no place: add it to PLACE_LINKS and to this test`);
@@ -49,6 +50,10 @@ test('places: every page is linked from exactly one place', () => {
   const seen = lists.map((l) => l.to);
   assert.equal(new Set(seen).size, seen.length, 'a page is linked from two places');
   const own = new Set(['chat', 'progress', 'issues', 'project']);
+  // The printable plan's home is a button on the Project page, shown only with its switch on, not a list of links.
+  assert.ok(!seen.includes('plan'));
+  assert.match(src('project-page.tsx'), /expState\.print_plan && <LinkButton [^>]*to=\{`\/p\/\$\{project\.id\}\/plan`\}/);
+  own.add('plan');
   // (a) redirects are skipped, and their targets are covered.
   for (const r of projectRoutes.filter((x) => x.redirect)) {
     assert.equal(r.target, '../structure');

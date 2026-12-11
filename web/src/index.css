@@ -1,3 +1,9 @@
 /* How tall the bar of four places is while it shows (web/src/places-bar.tsx), for what is pinned to the bottom of a phone screen. 0 without the bar and from md up. */
 .has-places-bar { --places-bar: calc(3.5rem + env(safe-area-inset-bottom)); }
 @media (min-width: 48rem) { .has-places-bar { --places-bar: 0px; } }
+/* On paper, or in a saved PDF: black on white with no shadows, whichever theme the screen uses, and no row of the printed plan split between two pages. */
+@media print {
+  html, body, #root { height: auto; background: #fff !important; }
+  *, *::before, *::after { color: #000 !important; background-color: transparent !important; box-shadow: none !important; text-shadow: none !important; }
+  .plan-row { break-inside: avoid; }
+}
