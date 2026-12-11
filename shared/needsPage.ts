@@ -1,5 +1,6 @@
 // Which draft rows "Needs you" shows, and what is selected. One rule matters most: ticking a whole group
 // never selects a row you cannot see, and anything selected that is out of sight is counted and said.
+import { KINDS } from './schema.ts';
 
 /** Rows a draft group shows at first, and how many each "Show more" adds. */
 export const DRAFTS_PER_PAGE = 10;
@@ -53,6 +54,20 @@ export function detailValue(key: string, value: string, pathOf: (id: string) => 
   if (key === 'feature_id') return 'a linked feature';
   if (key === 'phase_id') return 'a roadmap phase';
   return 'another item';
+}
+
+/**
+ * The fields of a turned-down edit to read, each with its label. Empty and hidden fields are left out, and a field that
+ * points at another record is worded as in detailValue, except that a component not found yet is just "a component".
+ */
+export function turnedDownFields(kind: string, data: Record<string, string>, pathOf: (id: string) => string, loaded: boolean): { key: string; label: string; text: string }[] {
+  const fields = KINDS[kind]?.fields ?? [];
+  return Object.entries(data).flatMap(([key, value]) => {
+    const field = fields.find((f) => f.key === key);
+    if (key === 'origin' || field?.hidden || typeof value !== 'string' || !value.trim()) return [];
+    const unknownComponent = (key === 'part_id' || key === 'parent_id') && !loaded && !pathOf(value);
+    return [{ key, label: field?.label ?? key, text: unknownComponent ? 'a component' : detailValue(key, value, pathOf, loaded) }];
+  });
 }
 
 /** One thing to put back after saying no. */

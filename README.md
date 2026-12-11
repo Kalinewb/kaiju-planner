@@ -232,7 +232,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
   - **Undo:** after you say no, press **Undo** to bring it all back (a feature gets its earlier status again, also *Completed*). A short message confirms it.
   - **Edited since it was approved:** something you approved and then changed is marked this way. For it, **✕ No** turns down only the change.
     - The approved version comes back and its status stays the same (a feature in development stays in development). It is never marked Rejected or put in the Trash.
-    - The text you turned down is kept on its page under **Edits you turned down** (for a feature, with its approved versions), so you can copy it back later.
+    - The text you turned down is kept on its page under **Edits you turned down** (for a feature, with its approved versions), so you can copy it back later. It stays readable there: each field is shown with its name, and a component by its name too.
     - **Undo** puts the change back straight away, unless it was changed again since.
     - Only you, or an *admin* or *full* token, can turn down a change.
   - **If Undo cannot bring something back** (for example, the connection dropped), a message names it and says what to do:
