@@ -212,7 +212,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
           <textarea id={id} value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} {...mark} />
         ) : f.type === 'select' ? (
           <select id={id} value={data[f.key] ?? f.options![0]} onChange={(e) => set(f.key, e.target.value)} {...mark}>
-            {f.options!.map((o) => <option key={o}>{o}</option>)}
+            {f.options!.filter((o) => !f.retired?.includes(o) || data[f.key] === o).map((o) => <option key={o}>{o}</option>)}
           </select>
         ) : f.type === 'ref' ? (
           <select id={id} value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} {...mark}>

@@ -9,6 +9,7 @@ export interface Field {
   help?: string;
   type: FieldType;
   options?: string[];
+  retired?: string[]; // still accepted by the API and kept on old records, but no longer offered in forms for a new record
   refKind?: string; // for type 'ref': which kind of record this points to
   futureOnly?: boolean; // only shown for features created through "Future feature planning"
   hidden?: boolean; // stored, but not shown as an editable form field
@@ -52,6 +53,8 @@ export const ISSUE_CLOSED = ['Verified', "Won't fix", 'Duplicate'];
 /** Only the owner can sign these off. Claude may report, comment and say "fixed, please retest". */
 export const ISSUE_OWNER_ONLY = ['Verified', "Won't fix"];
 const ISSUE_TYPES = ['Bug', 'Visual / UX', 'Performance', 'Docs', 'Question', 'Idea'];
+/** An idea is a new feature, added with Quick add. Old issues of this type still load, list and save, and the API and MCP still accept it. */
+export const ISSUE_TYPES_RETIRED = ['Idea'];
 export const SEVERITIES = ['Not set', 'Low', 'Medium', 'High', 'Blocker'];
 const DEBT_STATUSES = ['Open', 'Planned', 'Resolved', 'Dismissed'];
 export const DOC_SECTIONS = [
@@ -210,7 +213,7 @@ export const KINDS: Record<string, KindDef> = {
       t('name', 'Short title', 'One line, for example "Save button does nothing on the Settings page".'),
       r('part_id', 'Which component?', 'part'),
       r('feature_id', 'Which feature? (optional)', 'feature'),
-      s('type', 'What kind of problem?', ISSUE_TYPES),
+      { ...s('type', 'What kind of problem?', ISSUE_TYPES, 'Have an idea for something new? Use Quick add and pick Idea. It is not an issue, so it is not counted as one.'), retired: ISSUE_TYPES_RETIRED },
       s('severity', 'How bad is it?', SEVERITIES),
       ...priorityFields('How soon you want it dealt with. Changing this does not change how bad it is.'),
       l('problem', 'What is wrong?', 'Describe what you saw.'),
