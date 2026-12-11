@@ -12,6 +12,7 @@ import { DecisionPanel, decisionMode } from './read-decision.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { ConnectClaude, TOKEN_LEVELS } from './connect-claude.tsx';
+import { modelName } from './model-names.ts';
 import { InstallCard, PhoneLinkOn } from './install-card.tsx';
 import { HistoryList } from './history-list.tsx';
 import { useLinkedItem } from './linked-item.ts';
@@ -111,6 +112,9 @@ const COMMAND_QUESTION = {
 /** The level list's names, as the sentences say them: "Admin" and "Full" stop at the colon. */
 const [DRAFTS_LEVEL, MANAGER_LEVEL, ADMIN_LEVEL, FULL_LEVEL] = TOKEN_LEVELS.map((l) => l.label.split(':')[0]);
 
+/** The levels kept under "Advanced" in the list: the ones that can approve or change settings. */
+const ADVANCED_SCOPES = ['admin', 'full'];
+
 function TokenSettings() {
   const t = useAsync(() => api.tokens(), []);
   const [name, setName] = useState('Claude Code'); const [scope, setScope] = useState('drafts'); const [fresh, setFresh] = useState<{ id: string; token: string; name: string; scope: string; spent?: boolean } | null>(null); const [err, setErr] = useState('');
@@ -142,14 +146,18 @@ function TokenSettings() {
   }
   return (
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Claude Code access (import and manage from your computer)</h2>
-      <p className="mb-3 text-sm text-muted">Lets Claude Code on your computer read your projects and <strong>add drafts</strong>, for example to import projects you already have. A token with the level “{DRAFTS_LEVEL}” cannot change statuses, comment or delete; one with “{MANAGER_LEVEL}” can. Only an {ADMIN_LEVEL} or {FULL_LEVEL} token can approve or change settings, and you should rarely need one. Everything it adds is unapproved and labelled as written by Claude. It never overwrites text you wrote. To connect, create a token: you get one command to paste on the computer with Claude Code.</p>
+      <p className="mb-3 text-sm text-muted">Lets Claude Code on your computer read your projects and add drafts for you to approve: create a token here, then paste the one command it gives you on that computer.</p>
       <form className="mb-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); unsaved.leave({ by: 'replacing a form', form: unsavedCommand }, create); }}>
         <input aria-label="Token name" className="max-w-xs" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Laptop" />
         <select aria-label="What this token may do" className="max-w-sm" value={scope} onChange={(e) => { setScope(e.target.value); setUnderstood(false); }}>
-          {TOKEN_LEVELS.map((l) => <option key={l.scope} value={l.scope}>{l.label}</option>)}
+          {TOKEN_LEVELS.filter((l) => !ADVANCED_SCOPES.includes(l.scope)).map((l) => <option key={l.scope} value={l.scope}>{l.label}</option>)}
+          <optgroup label="Advanced (rarely needed)">
+            {TOKEN_LEVELS.filter((l) => ADVANCED_SCOPES.includes(l.scope)).map((l) => <option key={l.scope} value={l.scope}>{l.label}</option>)}
+          </optgroup>
         </select>
         <Button variant="primary" disabled={!name.trim() || (strong && !understood)}>Create token</Button>
       </form>
+      <p className="mb-3 text-sm text-muted">The recommended level, “{DRAFTS_LEVEL}”, is already chosen. A token with the level “{DRAFTS_LEVEL}” cannot change statuses, comment or delete; one with “{MANAGER_LEVEL}” can. Only an {ADMIN_LEVEL} or {FULL_LEVEL} token can approve or change settings: they are under Advanced in the list, and you should rarely need one.</p>
       {scope === 'manager' && <p className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">With this power Claude can mark things completed, comment, and delete records (including approved ones, never whole projects) and restore them from the Trash. Every status change and deletion needs a stated reason and shows as Claude Code in the history. It still cannot approve, set an issue to Verified or Won't fix, or touch settings, passwords, keys or tokens.</p>}
       {strong && (
         <div role="note" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
@@ -200,8 +208,8 @@ function AiSettings() {
           <div className="space-y-2">
             <label className="flex items-center gap-2 font-medium"><input type="checkbox" className="!w-auto" checked={a.enabled} disabled={!a.hasKey} onChange={(e) => run({ enabled: e.target.checked }, e.target.checked ? 'Assistant switched on.' : 'Assistant switched off.')} /> Use the Claude assistant</label>
             <label htmlFor="aimodel" className="block font-medium">Model</label>
-            <select id="aimodel" value={a.model} onChange={(e) => run({ model: e.target.value }, 'Model saved.')}>{a.models.map((m) => <option key={m}>{m}</option>)}</select>
-            <p className="text-xs text-muted">The first is a good balance. Haiku is cheaper and quicker, Opus is the most capable and costs more.</p>
+            <select id="aimodel" value={a.model} onChange={(e) => run({ model: e.target.value }, 'Model saved.')}>{a.models.map((m) => <option key={m} value={m}>{modelName(m)}</option>)}</select>
+            <p className="text-xs text-muted">Sonnet is the usual choice. Haiku is cheaper and quicker; Opus is the most capable and costs more.</p>
           </div>
         </div>)}
       {err && <div role="alert" className="mt-2 text-bad">{err}</div>}{msg && <div role="status" className="mt-2 text-ok">{msg}</div>}

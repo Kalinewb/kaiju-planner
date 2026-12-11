@@ -348,11 +348,13 @@ To get to your planner on a phone without typing its address, switch on [Open on
 
 Turn it on in **Settings** with your own Anthropic API key (console.anthropic.com, billed by use, separate from a Claude subscription).
 
+The **Model** list shows plain names such as *Sonnet 5.5: good balance of quality and cost (recommended)*, *Haiku* (fastest and cheapest) and *Opus* (most capable, costs more). Leave it on Sonnet unless you have a reason to change it.
+
 - **Planning Assistant** (per project): talk an idea through. Claude asks one or two plain-language questions at a time and only proposes a feature once it has enough from you. A proposal shows what you said, what is still unclear, and Claude's own ideas **separately as suggestions**. **Clear conversation** removes only the chat and moves it to the **Trash** as one *Conversation*, with *Undo* right after; *Restore* on the Trash page brings it back too, in order beside anything you wrote since (if its project is in the Trash, restore the project first). If clearing fails, your messages stay and a message says what to do.
 - **Possible relationships** (Dependencies page): Claude suggests which features may be related, with its reasoning.
 - **Claude can only suggest.** Proposals are shown to you and save nothing. If you keep one it becomes a **draft** (status "Proposed", labelled *AI suggestion*, not your original words). Suggested relationships stay *possible* until you confirm them. Claude cannot approve, complete, decide, or delete anything. Changing the text of an AI-written field makes it yours; a field you save without changing stays Claude's. To make it yours without changing it, switch on [Keep as mine](#keep-as-mine).
 - **What is sent to Anthropic:** your messages and a summary of the current project (definition, parts, feature names and descriptions). Project text is passed as data, with instructions telling Claude to ignore any commands inside it.
-- **The key** lives in the app's database on your server, is never sent back to the browser, and is not part of exports. It *is* in the database file, so it is also in any backup of that database, such as a Proxmox backup of the container. Use a key with a spending limit and remove it in Settings if you stop using the assistant.
+- **The key** lives in the app's database on your server, is never sent back to the browser, and is not part of exports. It *is* in the database file, so it is also in any backup of that database, such as a backup copy of your whole server. Use a key with a spending limit and remove it in Settings if you stop using the assistant.
 
 ## Experimental settings
 
@@ -569,7 +571,7 @@ On the computer that has Claude Code you need **Node.js 24 or newer** ([nodejs.o
 
 **Use https over the internet.** Over plain http the token (and the downloaded program) travel unencrypted, so keep plain http to your home network.
 
-**Four power levels.** You choose one when you create a token. Existing tokens keep the level they had. Pick the weakest one that does the job.
+**Four power levels.** You choose one when you create a token. The recommended level, *Read and add drafts only*, is already chosen; *Admin* and *Full* are listed under **Advanced (rarely needed)** in the same list. Existing tokens keep the level they had. Pick the weakest one that does the job.
 
 | Power level | In plain words | It can | It cannot |
 | --- | --- | --- | --- |
