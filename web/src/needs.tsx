@@ -272,6 +272,11 @@ export function NeedsYou() {
 
   if (!att.data) return <LoadState error={att.error} onRetry={() => { att.reload(); parts.reload(); }} />;
   const a = att.data;
+  const barParts = (
+    <>
+      <span role="status" className="text-sm text-muted">{selected.items.length ? `${selected.items.length} selected${selected.hidden ? `, including ${selected.hidden} not shown in the list right now` : ''}.` : 'Tick drafts to approve or say no to several at once.'}</span>
+      <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={working.reject || !rejectable.items.length || rejectable.items.some((d) => busy.has(d.id))} onClick={() => setAskReject(versions(rejectable.items))}>{working.reject ? 'Saying no…' : 'Say no to selected'}</Button><Button variant="primary" disabled={working.approve || !selected.items.length || selected.items.some((d) => busy.has(d.id))} onClick={() => setAsk(versions(selected.items))}>{working.approve ? 'Approving…' : 'Approve selected'}</Button></div>
+    </>);
   return (
     <>
       <PageHeader title="Needs you" help={a.drafts.length > 0
@@ -339,10 +344,11 @@ export function NeedsYou() {
                 </div>)}
             </Card>))}
 
-          <div ref={aboveBar} className="sticky bottom-3 !bottom-[calc(0.75rem+var(--places-bar,0px))] mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
-            <span role="status" className="text-sm text-muted">{selected.items.length} selected{selected.hidden ? `, including ${selected.hidden} not shown in the list right now` : ''}.{selected.items.length ? '' : ' Nothing is ticked by default.'}</span>
-            <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={working.reject || !rejectable.items.length || rejectable.items.some((d) => busy.has(d.id))} onClick={() => setAskReject(versions(rejectable.items))}>{working.reject ? 'Saying no…' : 'Say no to selected'}</Button><Button variant="primary" disabled={working.approve || !selected.items.length || selected.items.some((d) => busy.has(d.id))} onClick={() => setAsk(versions(selected.items))}>{working.approve ? 'Approving…' : 'Approve selected'}</Button></div>
-          </div>
+          {/* Pinned only while something is ticked, so it does not cover a phone screen otherwise. */}
+          {selected.items.length ? (
+            <div ref={aboveBar} className="sticky bottom-3 !bottom-[calc(0.75rem+var(--places-bar,0px))] mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">{barParts}</div>
+          ) : (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3">{barParts}</div>)}
         </>)}
       <RetestList items={a.retest} to={pathOf} where={where} />
       {ask && <Confirm title={`Approve ${selected.items.length} item${selected.items.length === 1 ? '' : 's'}?`} confirmLabel={`Yes, approve ${selected.items.length}`}

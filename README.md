@@ -228,6 +228,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
     - When there are no drafts, none of this is shown: no list, search or approve buttons.
     - A decision marked *Rejected* or *Superseded* is not listed, so approving several at once cannot bring it back. If you want it after all, open the decision and press **Approve** there.
   - **Ticking:** nothing is ticked by default, and decisions without a chosen solution are never bulk-approved. Only you, or an *admin* or *full* token (not drafts or manager), can use **Approve selected**.
+    - Tick drafts to approve or say no to several at once. While something is ticked, the bar with the buttons stays at the bottom of the screen; with nothing ticked it sits below the last group.
     - The tick box beside a type selects only the drafts shown.
     - If something you ticked goes out of sight (for example after a search), the bar at the bottom and the question before approving say how many.
   - **Reading before you decide:** tap a draft’s name to read its details. On a phone each name gets a line of its own, with its status and buttons below.
