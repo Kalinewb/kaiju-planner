@@ -48,9 +48,9 @@ function ComponentDrawer({ pid, parts, target, onClose, onDone }: { pid: string;
   );
 }
 
-const DOT: Record<string, string> = { Completed: 'bg-ok', 'In development': 'bg-accent', Testing: 'bg-accent', 'On hold': 'bg-warn', Planned: 'bg-muted', 'Not started': 'bg-line' };
+const DOT: Record<string, string> = { Completed: 'bg-ok', 'In development': 'bg-accent', Testing: 'bg-accent', 'On hold': 'bg-warn', Planned: 'bg-muted', 'Not started': 'bg-idle' };
 export function Dot({ status }: { status: string }) {
-  return <span className={cx('inline-block h-2.5 w-2.5 shrink-0 rounded-full', DOT[status] ?? 'bg-line')} role="img" aria-label={status} title={status} />;
+  return <span className={cx('inline-block h-2.5 w-2.5 shrink-0 rounded-full', DOT[status] ?? 'bg-idle')} role="img" aria-label={status} title={status} />;
 }
 const STALE_DAYS = 30;
 function checkedAge(date: string | undefined): { label: string; stale: boolean } {
@@ -191,7 +191,7 @@ function TableView({ parts, features, tasks, base }: { parts: Entity[]; features
   );
 }
 
-const DOT_FILL: Record<string, string> = { Completed: 'var(--ok)', 'In development': 'var(--accent)', Testing: 'var(--accent)', 'On hold': 'var(--warn)', Planned: 'var(--muted)', 'Not started': 'var(--line)' };
+const DOT_FILL: Record<string, string> = { Completed: 'var(--ok)', 'In development': 'var(--accent)', Testing: 'var(--accent)', 'On hold': 'var(--warn)', Planned: 'var(--muted)', 'Not started': 'var(--idle)' };
 
 function MapView({ parts, features, links, base }: { parts: Entity[]; features: Entity[]; links: import('../../shared/schema.ts').Link[]; base: string }) {
   const nav = useNavigate();
@@ -253,7 +253,7 @@ function MapView({ parts, features, links, base }: { parts: Entity[]; features: 
                 onClick={() => nav(`${base}/n/${id}`)} onKeyDown={(e) => { if (e.key === 'Enter') nav(`${base}/n/${id}`); }}>
                 <title>{full}</title>
                 <rect width={BW} height={BH} rx="8" fill="var(--panel)" stroke="var(--line)" />
-                <rect width="5" height={BH} rx="2" fill={DOT_FILL[p.status] ?? 'var(--line)'} />
+                <rect width="5" height={BH} rx="2" fill={DOT_FILL[p.status] ?? 'var(--idle)'} />
                 <text x="14" y="15" fontSize="12.5" fontWeight="600" fill="var(--fg)">{p.title.length > 24 ? p.title.slice(0, 23) + '…' : p.title}</text>
                 <text x="14" y="29" fontSize="10.5" fill="var(--muted)">{(p.data.type || 'Component') + (p.data.version ? ` · v${p.data.version.replace(/^v/i, '')}` : '') + (drafts ? ` · ${drafts} draft${drafts === 1 ? '' : 's'}` : '')}</text>
               </g>);

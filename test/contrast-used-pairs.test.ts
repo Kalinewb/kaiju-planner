@@ -21,10 +21,7 @@ const themes = ([['light', ':root {'], ['dark', ':root[data-theme="dark"] {']] a
 const surfaces = ['bg', 'panel', 'sunken'];
 
 /** Dots that are allowed to be faint, by the name they are listed under. */
-const FAINT_DOTS = new Set([
-  // bg-line is about 1.25:1. K-349 puts this status's meaning in words, so the colour carries nothing on its own.
-  'Not started',
-]);
+const FAINT_DOTS = new Set<string>([]);
 
 interface Found { where: string; name: string; classes: string }
 
