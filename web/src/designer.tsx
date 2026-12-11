@@ -8,11 +8,13 @@ import { couldNot } from './could-not.ts';
 import { DEFAULT_WIDTH, loadSize, shownWidth, sizeFields } from './page-size.ts';
 import type { PageSize } from './page-size.ts';
 import { changedElsewhere, notSaved, pageSaves } from './page-saves.ts';
-import { Button, Confirm, Empty, cx, segmentClass, useAsync, LoadState, withHint } from './ui.tsx';
+import { Button, Confirm, Empty, cx, segmentClass, useAsync, useLayer, useTabInside, LoadState, withHint } from './ui.tsx';
 import { useLinkedItem } from './linked-item.ts';
 import { currentSelectPlatform, selectHint } from './select-hint.ts';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
+import { holdFocus } from './panel.ts';
+import { isOnTop } from './layers.ts';
 import { removeWithUndo } from './undo.ts';
 import { CopyButton } from './copy-button.tsx';
 import { dismiss, toast } from './toast.tsx';
@@ -233,6 +235,30 @@ function CopyToPage({ pages, current, onPick }: { pages: Entity[]; current?: str
   return <select aria-label="Copy to another page" className="!w-auto" value="" onChange={(e) => onPick(e.target.value)}><option value="">Copy to page…</option>{others.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select>;
 }
 
+/** "Draw from your code" (experimental, pages_from_code): the words to paste into Claude Code. */
+function DrawFromCode({ component, project, repo, opener, onClose }: { component: string; project: string; repo: string; opener: HTMLElement; onClose: () => void }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  useLayer(dialog, opener);
+  useTabInside(dialog);
+  // The keyboard goes into the panel now, and back to where it was on the way out.
+  useEffect(() => holdFocus<HTMLElement>({ contains: () => false, focus: () => dialog.current?.focus() }, opener), [opener]);
+  const text = `Use kaiju_pages_from_code to draw the screens of the component "${component}" in the project "${project}" from the .qml files of ${repo || 'its code folder'}. Run it with dry_run first and tell me what it will add.`;
+  return (
+    <div ref={dialog} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 text-left outline-none enter-layer" role="dialog" aria-modal="true" aria-label="Draw from your code" tabIndex={-1}
+      onKeyDown={(e) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing && isOnTop(dialog.current)) { e.stopPropagation(); onClose(); } }}>
+      <div className="enter-question max-h-full w-full max-w-md overflow-y-auto rounded-xl border border-line bg-panel p-5 text-sm text-fg shadow-xl">
+        <h2 className="text-lg font-semibold">Draw from your code</h2>
+        <p className="mt-2">Paste this into Claude Code on the computer that has the code.</p>
+        <p className="mt-3 select-all break-words rounded-lg bg-sunken p-3">{text}</p>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button type="button" className="min-h-11" onClick={onClose}>Close</Button>
+          <CopyButton variant="primary" className="min-h-11" load={() => text}>Copy</CopyButton>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- the page
 /** How often an open design page looks for changes made elsewhere. */
 const LOOK_EVERY_MS = 10_000;
@@ -240,7 +266,7 @@ const LOOK_EVERY_MS = 10_000;
 const READ_MS = 8000;
 
 export function DesignPage() {
-  const { project } = useProject();
+  const { project, expState } = useProject();
   const scope = useScope();
   const partId = scope.nodeId!;
   const reading = useRef(false);
@@ -292,6 +318,10 @@ export function DesignPage() {
   const setErr = (m: string) => { dismiss(failure.current); failure.current = m ? toast(m, { tone: 'bad' }) : 0; };
   useEffect(() => () => dismiss(failure.current), []);
   const [askDelete, setAskDelete] = useState(false);
+  // The control that opened "Draw from your code", while that panel is open.
+  const [drawFrom, setDrawFrom] = useState<HTMLElement | null>(null);
+  const pageButton = useRef<HTMLElement | null>(null);
+  useEffect(() => setDrawFrom(null), [partId]);
   const [menu, setMenu] = useState<null | 'add' | 'page' | 'gaps' | 'size'>(null); const [query, setQuery] = useState('');
   const [size, setSize] = useState<PageSize>({ w: null, h: '' });
   const [surface, setSurface] = useState('');
@@ -450,14 +480,19 @@ export function DesignPage() {
       <Button className="min-h-11" disabled={pageSaves.busy(h.id)} onClick={() => keepMine(h.id, h.deleted)}>Save mine as a copy</Button>
     </div>));
 
+  // The component's name goes into the text, so it is offered only once that is read.
+  const canDraw = typeof expState === 'object' && expState.pages_from_code === true && !!comp.data;
+  const drawPanel = drawFrom && comp.data && <DrawFromCode component={comp.data.entity.title} project={project.title} repo={comp.data.entity.data.repo?.trim() ?? ''} opener={drawFrom} onClose={() => setDrawFrom(null)} />;
+
   if (!all.data) return <LoadState error={all.error} onRetry={() => { for (const x of [all, comp, partsList, issues]) x.reload(); }} />;
   if (pages.length === 0) return (
-    <>{heldPages}<Empty><p className="mb-1 font-medium">Design the screens of {comp.data?.entity.title ?? 'this component'}</p>
+    <><>{heldPages}<Empty><p className="mb-1 font-medium">Design the screens of {comp.data?.entity.title ?? 'this component'}</p>
       <p className="mb-3 text-sm">Build each page from ready-made pieces such as buttons, switches and lists (together they are called the UI kit), then hand Claude Code a written description of it to build from. A page is one screen, for example "Main" or "Settings".</p>
-      <Button variant="primary" onClick={addPage}>Add the first page</Button></Empty></>);
+      <Button variant="primary" onClick={addPage}>Add the first page</Button>
+      {canDraw && <div className="mt-2"><Button variant="ghost" className="min-h-11" aria-haspopup="dialog" onClick={(e) => setDrawFrom(e.currentTarget)}>Draw from your code</Button></div>}</Empty></>{drawPanel}</>);
 
   return (
-    <div className="flex flex-col gap-3">
+    <><div className="flex flex-col gap-3">
       {/* toolbar: pages as tabs, then the things you do to a page */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex w-full min-w-0 items-center gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]" role="tablist" aria-label="Pages">
@@ -467,7 +502,7 @@ export function DesignPage() {
           <Button variant="ghost" onClick={addPage} aria-label="Add page">+ Page</Button>
         </div>
         <div className="relative">
-          <Button onClick={() => setMenu(menu === 'page' ? null : 'page')} aria-haspopup="menu" aria-expanded={menu === 'page'}>Page ▾</Button>
+          <Button onClick={(e) => { pageButton.current = e?.currentTarget ?? null; setMenu(menu === 'page' ? null : 'page'); }} aria-haspopup="menu" aria-expanded={menu === 'page'}>Page ▾</Button>
           <Popover open={menu === 'page'} onClose={() => setMenu(null)} className="right-0 top-full mt-1 w-60">
             <label htmlFor="page-name" className="mb-1 block text-xs text-muted">Rename this page (or double-click its tab)</label>
             <input id="page-name" key={page!.id} defaultValue={page!.title} onFocus={(e) => { e.currentTarget.value = nameBefore.current = page!.title; }} onBlur={(e) => rename(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
@@ -476,6 +511,7 @@ export function DesignPage() {
               <Button onClick={duplicatePage} disabled={unreadable}>Duplicate page</Button>
               <select aria-label="Copy this page to another component" disabled={unreadable} value="" onChange={(e) => copyPageTo(e.target.value)}><option value="">Copy page to component…</option>{(partsList.data ?? []).filter((x) => x.id !== partId).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select>
               <div className="grid grid-cols-2 gap-1"><Button onClick={() => movePage(-1)}>← Move left</Button><Button onClick={() => movePage(1)}>Move right →</Button></div>
+              {canDraw && <Button className="min-h-11" aria-haspopup="dialog" onClick={() => { setMenu(null); setDrawFrom(pageButton.current); }}>Draw from your code</Button>}
               <Button variant="danger" onClick={() => { setMenu(null); setAskDelete(true); }}>Delete page</Button>
             </div>
           </Popover>
@@ -572,7 +608,7 @@ export function DesignPage() {
         </div>
       </div>}
       {askDelete && page && <Confirm danger title={`Delete the page "${page.title}"?`} confirmLabel="Delete page" body="The page and everything on it go to the trash. You can undo it right after." onConfirm={deletePage} onCancel={() => setAskDelete(false)} />}
-    </div>
+    </div>{drawPanel}</>
   );
 }
 /** The elements of a saved page, or null when it cannot be read: that must never pass for an empty page. */

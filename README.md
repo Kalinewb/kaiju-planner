@@ -392,6 +392,8 @@ Switch on **Pages from code** in **Settings → Experimental**. It is off until 
 
 > Draw the screens of the component "Corners" in the project "OLED corners" from the .qml files of my plugin. Run it with dry_run first and tell me what it will add.
 
+Or open the component's **Design** tab and press **Draw from your code** (on a component with no pages, or in the **Page ▾** menu): it shows this request with your component and project filled in, ready to copy.
+
 Open the component's **Design** tab to see the new pages. If Claude Code does not offer to do this, create a new token in **Settings** and paste its command again.
 
 - It reads `.qml` files that use the omarchy-ui kit (rows, switches, steppers, buttons, notices, tips and so on), on the computer where Claude Code runs. Files over 300 KB and the kit's own files are skipped, and you are told why.
