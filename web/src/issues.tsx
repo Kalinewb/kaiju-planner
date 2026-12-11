@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ISSUE_CLOSED, ISSUE_OPEN, ISSUE_RETEST, KINDS, SEVERITIES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
@@ -11,6 +11,7 @@ import { useScope } from './scope.tsx';
 import { CopyButton } from './copy-button.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { openLinked, useReloadForLink } from './linked-item.ts';
+import { counted } from './plural.ts';
 
 const SEV_TONE: Record<string, string> = { Blocker: 'bg-bad-soft text-bad', High: 'bg-bad-soft text-bad', Medium: 'bg-warn-soft text-warn', Low: 'bg-sunken text-muted', 'Not set': 'bg-sunken text-muted' };
 function SeverityBadge({ s }: { s?: string }) {
@@ -40,6 +41,10 @@ const TABS: { key: 'open' | 'retest' | 'closed' | 'all'; label: string }[] = [
   { key: 'open', label: 'Open' }, { key: 'retest', label: 'Needs retest' }, { key: 'closed', label: 'Closed' }, { key: 'all', label: 'All' },
 ];
 
+// What an empty tab says about itself, and how it tells you what another tab holds.
+const EMPTY_TAB = { open: 'No open issues.', retest: 'No issues need a retest.', closed: 'No closed issues.' };
+const TAB_HOLDS = { open: ['is open', 'are open'], retest: ['needs a retest', 'need a retest'], closed: ['is closed', 'are closed'] };
+
 export function IssuesPage() {
   const { project } = useProject();
   const scope = useScope();
@@ -52,6 +57,7 @@ export function IssuesPage() {
   const [tab, setTab] = useState<'open' | 'retest' | 'closed' | 'all'>('open');
   const [sev, setSev] = useState(''); const [q, setQ] = useState('');
   const [drawer, setDrawer] = useState<null | IssueRow | 'new'>(null);
+  const chosenTab = useRef<HTMLButtonElement>(null);
   const all = rows.data ?? [];
   const opened = useNewest(drawer && drawer !== 'new' ? drawer.issue : undefined, all.map((r) => r.issue));
   // Gone only when neither list has it: the two are read together, but one can arrive before the other.
@@ -72,6 +78,11 @@ export function IssuesPage() {
     .sort((a, b) => SEVERITIES.length - SEVERITIES.indexOf(a.issue.data.severity || 'Not set') - (SEVERITIES.length - SEVERITIES.indexOf(b.issue.data.severity || 'Not set')));
   // The copy asks for the same issues as the list shows, so every filter above goes with it.
   const briefParams = { ...params, status: tab, ...(sev ? { severity: sev } : {}), ...(q ? { q } : {}) };
+  // The button goes away once pressed, so the keyboard moves on to the chosen tab.
+  const clearFilters = () => { setSev(''); setQ(''); chosenTab.current?.focus(); };
+  const elsewhere = (['open', 'retest', 'closed'] as const).filter((t) => t !== tab)
+    .map((t) => ({ n: all.filter((r) => inTab(r, t)).length, words: TAB_HOLDS[t] })).filter((x) => x.n > 0)
+    .map((x) => counted(x.n, x.words[0], x.words[1])).join(' and ');
   const done = () => { setDrawer(null); rows.reload(); every.reload(); };
   if (!rows.data || !parts.data || !feats.data) return <LoadState error={rows.error ?? parts.error ?? feats.error} onRetry={() => { for (const x of [rows, parts, feats]) x.reload(); }} />;
   return (
@@ -82,12 +93,18 @@ export function IssuesPage() {
       <QuickAdd kinds={['issue']} className="mb-3" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex gap-1 rounded-lg bg-sunken p-1" role="tablist" aria-label="State">
-          {TABS.map((t) => <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={cx('rounded-md px-3 py-1 text-sm', segmentClass(tab === t.key))}>{t.label} <span className={cx('text-xs', tab !== t.key && 'text-muted')}>{all.filter((r) => inTab(r, t.key)).length}</span></button>)}
+          {TABS.map((t) => <button key={t.key} ref={tab === t.key ? chosenTab : undefined} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={cx('rounded-md px-3 py-1 text-sm', segmentClass(tab === t.key))}>{t.label} <span className={cx('text-xs', tab !== t.key && 'text-muted')}>{all.filter((r) => inTab(r, t.key)).length}</span></button>)}
         </div>
-        <select aria-label="Severity" className="!w-auto" value={sev} onChange={(e) => setSev(e.target.value)}><option value="">Any severity</option>{SEVERITIES.map((s) => <option key={s}>{s}</option>)}</select>
+        <select aria-label="Severity" className="!w-auto" value={sev} onChange={(e) => setSev(e.target.value)}><option value="">Any severity</option>{SEVERITIES.map((s) => <option key={s} value={s}>{s === 'Not set' ? 'No severity' : s}</option>)}</select>
         <input aria-label="Search issues" placeholder="Search…" className="!w-48" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      {shown.length === 0 && <Empty>{all.length ? 'No issues in this view.' : 'No issues yet. Report one when you find something wrong.'}</Empty>}
+      {shown.length === 0 && (
+        <Empty>
+          {!all.length ? 'No issues yet. Report one when you find something wrong.'
+            : sev || q ? <><p>No issues match these filters.</p><Button className="mt-3 min-h-11" onClick={clearFilters}>Clear filters</Button></>
+              // The All tab holds every issue, so with no filter it is never the empty one.
+              : tab !== 'all' && <><p>{EMPTY_TAB[tab]}</p>{elsewhere && <p className="mt-1 text-sm">{elsewhere}.</p>}</>}
+        </Empty>)}
       {shown.length > 0 && (
         <Card className="!p-0">
           <ul className="divide-y divide-line">{shown.map((r) => (
