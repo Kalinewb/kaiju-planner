@@ -20,6 +20,7 @@ import { useProject } from './App.tsx';
 import { ScopeContext } from './scope.tsx';
 import { Tabs, tabId, tabPanelId } from './tabs.tsx';
 import { unsaved } from './unsaved.ts';
+import { pageName } from './page-title.ts';
 import { componentTabs } from './component-tabs.ts';
 import { componentCounts } from './plural.ts';
 import type { TabKey } from './component-tabs.ts';
@@ -374,10 +375,13 @@ export function NodeLayout() {
     <NavLink key={to} to={`${scope.base}${to}`} end={to === ''} className={({ isActive }) => cx('whitespace-nowrap border-b-2 px-3 py-2 text-sm', isActive ? 'border-accent font-medium text-accent' : 'border-transparent text-muted hover:text-fg')}>
       {label}{count !== undefined && <span className="ml-1 text-xs text-muted">{count}</span>}
     </NavLink>);
+  // Each tab goes by its page's own name. The component's first page has none of its own, so it is "Overview".
+  // Design and Test checklists are written out because tests read those two lines; component-tabs-screen checks they match.
+  const page = (to: Exclude<TabKey, ''>, count?: number) => tab(to, pageName(to.slice(1)), count);
   const byKey = (k: TabKey) => ({
-    '': () => tab('', 'Overview'), '/features': () => tab('/features', 'Features', nF), '/issues': () => tab('/issues', 'Issues', nI),
-    '/design': () => tab('/design', 'Design', d.designLoaded ? nD : undefined), '/qa': () => tab('/qa', 'Test checklists', d.qaLoaded ? nQ : undefined), '/roadmap': () => tab('/roadmap', 'Roadmap'),
-    '/tasks': () => tab('/tasks', 'Tasks', nT), '/decisions': () => tab('/decisions', 'Decisions'), '/docs': () => tab('/docs', 'Docs'), '/debt': () => tab('/debt', 'Debt'),
+    '': () => tab('', 'Overview'), '/features': () => page('/features', nF), '/issues': () => page('/issues', nI),
+    '/design': () => tab('/design', 'Design', d.designLoaded ? nD : undefined), '/qa': () => tab('/qa', 'Test checklists', d.qaLoaded ? nQ : undefined), '/roadmap': () => page('/roadmap'),
+    '/tasks': () => page('/tasks', nT), '/decisions': () => page('/decisions'), '/docs': () => page('/docs'), '/debt': () => page('/debt'),
   })[k]();
   return (
     <ScopeContext.Provider value={scope}>

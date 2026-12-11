@@ -30,6 +30,7 @@ Object.assign(globalThis, { document: page, window: { document: page, HTMLIFrame
 
 const { NodeLayout, NodeOverview } = await import('../web/src/structure.tsx');
 const { ScopeContext } = await import('../web/src/scope.tsx');
+const { pageName } = await import('../web/src/page-title.ts');
 
 /** A real server with one component, drawn at an address with the given experimental state. */
 async function show(t: TestContext, expState: unknown, path = '', withDesign = false) {
@@ -90,7 +91,7 @@ test('Four places on: More opens the pages behind it', async (t) => {
   const { box } = await show(t, on);
   await act(async () => { const b = more(box); (b as any)[Object.keys(b).find((k) => k.startsWith('__reactProps$'))!].onClick(); });
   assert.equal(more(box).attributes['aria-expanded'], 'true');
-  assert.deepEqual(names(box), ['Overview', 'Features', 'Issues', 'Design', 'Test checklists', 'Roadmap', 'Tasks', 'Decisions', 'Docs', 'Debt']);
+  assert.deepEqual(names(box), ['Overview', 'Features', 'Issues', 'Design', 'Test checklists', 'Roadmap', 'Tasks', 'Decisions', 'Documentation', 'Technical debt']);
 });
 
 test('experimental settings failed, loading or off: today\'s six tabs and a plain More', async (t) => {
@@ -117,4 +118,14 @@ test('More stays in view on a narrow screen: the tab row wraps, with experimenta
     await act(async () => { const b = more(box); (b as any)[Object.keys(b).find((k) => k.startsWith('__reactProps$'))!].onClick(); });
     wraps();
   }
+});
+
+test('every component tab is named as its page is', async (t) => {
+  const { box } = await show(t, { four_places: false });
+  await act(async () => { const b = more(box); (b as any)[Object.keys(b).find((k) => k.startsWith('__reactProps$'))!].onClick(); });
+  const tabs = links(box).map((n) => [(n.attributes.href ?? '').split('/')[5] ?? '', n.childNodes[0]?.textContent]);
+  assert.equal(tabs.length, 10);
+  // The first tab is the component itself, which has no page name of its own.
+  assert.deepEqual(tabs[0], ['', 'Overview']);
+  for (const [address, label] of tabs.slice(1)) assert.equal(label, pageName(address!), address);
 });
