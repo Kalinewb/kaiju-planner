@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { KINDS, DOC_SECTIONS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
@@ -209,204 +209,287 @@ function AiSettings() {
   );
 }
 
+/** Says what happened to the switch that was just pressed, right under that switch, so it is seen on a phone however far down the list it is. */
+type SwitchNote = { id: keyof Experimental; text: string; bad: boolean } | null;
+// Only the Experimental card provides this; a switch drawn on its own has nowhere to put a message.
+const SwitchNoteOf = createContext<{ note: SwitchNote } | null>(null);
+function SwitchMessage({ id }: { id: keyof Experimental }) {
+  const here = useContext(SwitchNoteOf);
+  if (!here) return null;
+  const mine = here.note?.id === id ? here.note : null;
+  // The status region is on the page before it has words, so a screen reader announces them when they arrive. An alert is announced as it appears.
+  return (
+    <>
+      <div role="status" className="break-words pb-1 pl-8 text-ok empty:hidden">{mine && !mine.bad ? mine.text : ''}</div>
+      {mine?.bad && <div role="alert" className="break-words pb-1 pl-8 text-bad">{mine.text}</div>}
+    </>
+  );
+}
+
 export function TeamPageSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>AI team page.</strong> For people who run an AI build loop on a project: adds an “AI team” page to each project, showing what each AI helper is doing and how much the loop has used. Turning it off deletes the last update it received.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>AI team page.</strong> For people who run an AI build loop on a project: adds an “AI team” page to each project, showing what each AI helper is doing and how much the loop has used. Turning it off deletes the last update it received.</span>
+      </label>
+      <SwitchMessage id="team_page" />
+    </>
   );
 }
 
 export function TeamLiveSwitch({ on, teamPage, busy, onChange }: { on: boolean; teamPage: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className={`flex min-h-11 items-start gap-3 py-2.5 ${teamPage ? 'cursor-pointer' : ''}`}>
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer disabled:cursor-default" checked={teamPage && on} disabled={busy || !teamPage} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>AI team right now:</strong> the AI team page updates every 30 seconds and shows what each helper is doing at this moment. Needs the AI team page turned on too.
-        {!teamPage && <span className="block text-sm text-muted">Turn on the AI team page first.</span>}</span>
-    </label>
+    <>
+      <label className={`flex min-h-11 items-start gap-3 py-2.5 ${teamPage ? 'cursor-pointer' : ''}`}>
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer disabled:cursor-default" checked={teamPage && on} disabled={busy || !teamPage} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>AI team right now:</strong> the AI team page updates every 30 seconds and shows what each helper is doing at this moment. Needs the AI team page turned on too.
+          {!teamPage && <span className="block text-sm text-muted">Turn on the AI team page first.</span>}</span>
+      </label>
+      <SwitchMessage id="team_live" />
+    </>
   );
 }
 
 export function ChatSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Chat.</strong> Adds a Chat page, first in each project’s menu: your AI team’s questions become cards you answer with one tap, and you can send Claude Code a message. Turning it off deletes nothing.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Chat.</strong> Adds a Chat page, first in each project’s menu: your AI team’s questions become cards you answer with one tap, and you can send Claude Code a message. Turning it off deletes nothing.</span>
+      </label>
+      <SwitchMessage id="chat" />
+    </>
   );
 }
 
 export function ReadFirstSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Read first.</strong> Opens a feature as a short page you can read, with an Edit button for the form. Turning it off brings back the form as the first view.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Read first.</strong> Opens a feature as a short page you can read, with an Edit button for the form. Turning it off brings back the form as the first view.</span>
+      </label>
+      <SwitchMessage id="read_first" />
+    </>
   );
 }
 
 export function FourPlacesSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Four places.</strong> Show each project as four places (Chat, Progress, Issues and Project) with a bottom bar on phones. Everything else stays one tap away.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Four places.</strong> Show each project as four places (Chat, Progress, Issues and Project) with a bottom bar on phones. Everything else stays one tap away.</span>
+      </label>
+      <SwitchMessage id="four_places" />
+    </>
   );
 }
 
 export function TeamSpendSwitch({ on, teamPage, busy, onChange }: { on: boolean; teamPage: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className={`flex min-h-11 items-start gap-3 py-2.5 ${teamPage ? 'cursor-pointer' : ''}`}>
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer disabled:cursor-default" checked={teamPage && on} disabled={busy || !teamPage} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>AI team spend by day:</strong> shows what each AI helper spent on each of the last 7 days, on the AI team page. Needs the AI team page turned on too.
-        {!teamPage && <span className="block text-sm text-muted">Turn on the AI team page first.</span>}</span>
-    </label>
+    <>
+      <label className={`flex min-h-11 items-start gap-3 py-2.5 ${teamPage ? 'cursor-pointer' : ''}`}>
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer disabled:cursor-default" checked={teamPage && on} disabled={busy || !teamPage} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>AI team spend by day:</strong> shows what each AI helper spent on each of the last 7 days, on the AI team page. Needs the AI team page turned on too.
+          {!teamPage && <span className="block text-sm text-muted">Turn on the AI team page first.</span>}</span>
+      </label>
+      <SwitchMessage id="team_spend" />
+    </>
   );
 }
 
 export function ChatReceiptsSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Read and done marks in Chat:</strong> see when Claude Code has read your reply and when it has acted on it. Works only while Chat is on.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Read and done marks in Chat:</strong> see when Claude Code has read your reply and when it has acted on it. Works only while Chat is on.</span>
+      </label>
+      <SwitchMessage id="chat_receipts" />
+    </>
   );
 }
 
 export function KeepMineSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Keep as mine.</strong> Adds a “Keep as mine” button under each field Claude wrote in an edit form, so the text counts as yours without typing it again.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Keep as mine.</strong> Adds a “Keep as mine” button under each field Claude wrote in an edit form, so the text counts as yours without typing it again.</span>
+      </label>
+      <SwitchMessage id="keep_mine" />
+    </>
   );
 }
 
 export function OneProjectListSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>One project list.</strong> Show your projects only on the Overview, with search, and take My projects out of the menu.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>One project list.</strong> Show your projects only on the Overview, with search, and take My projects out of the menu.</span>
+      </label>
+      <SwitchMessage id="one_project_list" />
+    </>
   );
 }
 
 export function QuickAnswersSwitch({ on, chat, busy, onChange }: { on: boolean; chat: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className={`flex min-h-11 items-start gap-3 py-2.5 ${chat ? 'cursor-pointer' : ''}`}>
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer disabled:cursor-default" checked={chat && on} disabled={busy || !chat} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Ask Claude Code from a question:</strong> adds Suggest an answer and Explain it more simply to each waiting question in Chat. Each button sends Claude Code a ready-made request, and Claude Code answers in Chat the next time it reads it. Needs Chat turned on too.
-        {!chat && <span className="block text-sm text-muted">Turn on Chat first.</span>}</span>
-    </label>
+    <>
+      <label className={`flex min-h-11 items-start gap-3 py-2.5 ${chat ? 'cursor-pointer' : ''}`}>
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer disabled:cursor-default" checked={chat && on} disabled={busy || !chat} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Ask Claude Code from a question:</strong> adds Suggest an answer and Explain it more simply to each waiting question in Chat. Each button sends Claude Code a ready-made request, and Claude Code answers in Chat the next time it reads it. Needs Chat turned on too.
+          {!chat && <span className="block text-sm text-muted">Turn on Chat first.</span>}</span>
+      </label>
+      <SwitchMessage id="quick_answers" />
+    </>
   );
 }
 
 export function LightOrDarkSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Light or dark in Settings:</strong> lets each phone or computer choose Same as this device, Always light or Always dark. The choice stays on that device.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Light or dark in Settings:</strong> lets each phone or computer choose Same as this device, Always light or Always dark. The choice stays on that device.</span>
+      </label>
+      <SwitchMessage id="theme_choice" />
+    </>
   );
 }
 
 export function OfflineNotesSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Write ideas without a connection.</strong> When your planner can't be reached, write ideas down on this device and add them to a project later. To write them while Kaiju can't open at all, install it as an app from an https address.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Write ideas without a connection.</strong> When your planner can't be reached, write ideas down on this device and add them to a project later. To write them while Kaiju can't open at all, install it as an app from an https address.</span>
+      </label>
+      <SwitchMessage id="offline_notes" />
+    </>
   );
 }
 
 export function BriefPageSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Brief as a page.</strong> Shows the instructions for Claude Code as a readable page, with Approve as the main button. Editing the text is one press away. What Claude Code receives does not change.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Brief as a page.</strong> Shows the instructions for Claude Code as a readable page, with Approve as the main button. Editing the text is one press away. What Claude Code receives does not change.</span>
+      </label>
+      <SwitchMessage id="brief_page" />
+    </>
   );
 }
 
 export function NextStepSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Next step.</strong> Each project shows what to do next, with one button that takes you there. It shows once you have approved the project's description.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Next step.</strong> Each project shows what to do next, with one button that takes you there. It shows once you have approved the project's description.</span>
+      </label>
+      <SwitchMessage id="next_step" />
+    </>
   );
 }
 
 export function AwaySwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>While you were away.</strong> Shows on the Overview what Claude Code changed since you last looked, on this device.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>While you were away.</strong> Shows on the Overview what Claude Code changed since you last looked, on this device.</span>
+      </label>
+      <SwitchMessage id="away_summary" />
+    </>
   );
 }
 
 export function BuildOrderSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Build order.</strong> Lets you choose on the Progress page which approved or planned feature gets built first.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Build order.</strong> Lets you choose on the Progress page which approved or planned feature gets built first.</span>
+      </label>
+      <SwitchMessage id="build_order" />
+    </>
   );
 }
 
 export function PagesFromCodeSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Pages from code.</strong> Claude Code can draw a component’s screens from your plugin’s code, as new pages on its Design tab. It never changes a page that is already there.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Pages from code.</strong> Claude Code can draw a component’s screens from your plugin’s code, as new pages on its Design tab. It never changes a page that is already there.</span>
+      </label>
+      <SwitchMessage id="pages_from_code" />
+    </>
   );
 }
 
 export function PasteListSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Paste a list.</strong> Paste several lines into Quick add and each line becomes its own idea, issue or task. You choose which ones first.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Paste a list.</strong> Paste several lines into Quick add and each line becomes its own idea, issue or task. You choose which ones first.</span>
+      </label>
+      <SwitchMessage id="paste_list" />
+    </>
   );
 }
 
 export function DailyCopiesSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Daily safety copies.</strong> Kaiju keeps the last 7 copies of your projects, made about once a day on your planner, so you can bring a project back as it was. Pictures are not in these copies.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Daily safety copies.</strong> Kaiju keeps the last 7 copies of your projects, made about once a day on your planner, so you can bring a project back as it was. Pictures are not in these copies.</span>
+      </label>
+      <SwitchMessage id="daily_copies" />
+    </>
   );
 }
 
 export function WhatChangedSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>What changed.</strong> Is for people who want to see exactly what was edited before approving it again.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>What changed.</strong> Is for people who want to see exactly what was edited before approving it again.</span>
+      </label>
+      <SwitchMessage id="what_changed" />
+    </>
   );
 }
 
 export function PhoneLinkSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Open on your phone.</strong> Shows a code to scan in Install as an app, so you can open Kaiju on your phone without typing its address.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Open on your phone.</strong> Shows a code to scan in Install as an app, so you can open Kaiju on your phone without typing its address.</span>
+      </label>
+      <SwitchMessage id="phone_link" />
+    </>
   );
 }
 
 export function PrintPlanSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
-      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Print your plan.</strong> Each project gets a page with the whole plan, to print or save as a PDF.</span>
-    </label>
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Print your plan.</strong> Each project gets a page with the whole plan, to print or save as a PDF.</span>
+      </label>
+      <SwitchMessage id="print_plan" />
+    </>
   );
 }
 
@@ -437,20 +520,19 @@ export function ThemeChoiceCard({ settings }: { settings: { data: Experimental |
 
 export function ExperimentalSettings() {
   const st = useAsync(() => api.experimental(), []);
-  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false); const [note, setNote] = useState<SwitchNote>(null);
   async function save(change: { team_page: boolean } | { chat: boolean } | { read_first: boolean } | { four_places: boolean } | { chat_receipts: boolean } | { team_live: boolean } | { team_spend: boolean } | { theme_choice: boolean } | { brief_page: boolean } | { next_step: boolean } | { away_summary: boolean }, name: string) {
-    const on = Object.values(change)[0];
-    setBusy(true); setErr(''); setMsg('');
-    try { await api.setExperimental(change); setMsg(`${name} switched ${on ? 'on' : 'off'}.${on && 'build_order' in change ? ' Move features on the Progress page, in Next.' : ''}`); }
-    catch (x) { setErr(`Could not save the change. ${(x as Error).message} Check the switch, then press it again if needed.`); }
+    const on = Object.values(change)[0]; const id = Object.keys(change)[0] as keyof Experimental;
+    setBusy(true); setNote(null);
+    try { await api.setExperimental(change); setNote({ id, bad: false, text: `${name} switched ${on ? 'on' : 'off'}.${on && 'build_order' in change ? ' Move features on the Progress page, in Next.' : ''}` }); }
+    catch (x) { setNote({ id, bad: true, text: `Could not save the change. ${(x as Error).message} Check the switch, then press it again if needed.` }); }
     finally { st.reload(); setBusy(false); }
   }
   const saveSwitch = save as (change: Partial<Experimental>, name: string) => Promise<void>; // the same save, for any one switch
   return (
-    <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Experimental</h2>
+    <SwitchNoteOf.Provider value={{ note }}><Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Experimental</h2>
       <p className="mb-3 text-sm text-muted">Features that are still being tried out. They are off until you switch them on.</p>
       {st.data && !st.error ? <div className="space-y-2"><TeamPageSwitch on={st.data.team_page} busy={busy} onChange={(team_page) => save({ team_page }, 'AI team page')} /><TeamLiveSwitch on={st.data.team_live} teamPage={st.data.team_page} busy={busy} onChange={(team_live) => save({ team_live }, 'AI team right now')} /><ChatSwitch on={st.data.chat} busy={busy} onChange={(chat) => save({ chat }, 'Chat')} /><ChatReceiptsSwitch on={st.data.chat_receipts} busy={busy} onChange={(chat_receipts) => save({ chat_receipts }, 'Read and done marks')} /><ReadFirstSwitch on={st.data.read_first} busy={busy} onChange={(read_first) => save({ read_first }, 'Read first')} /><FourPlacesSwitch on={st.data.four_places} busy={busy} onChange={(four_places) => save({ four_places }, 'Four places')} /><TeamSpendSwitch on={st.data.team_spend} teamPage={st.data.team_page} busy={busy} onChange={(team_spend) => save({ team_spend }, 'AI team spend by day')} /></div> : <LoadState error={st.error} onRetry={st.reload} />}
-      {err && <div role="alert" className="mt-2 break-words text-bad">{err}</div>}{msg && <div role="status" className="mt-2 text-ok">{msg}</div>}
       {st.data && !st.error && <div className="mt-2"><KeepMineSwitch on={st.data.keep_mine} busy={busy} onChange={(keep_mine) => saveSwitch({ keep_mine }, 'Keep as mine')} /></div>}
       {st.data && !st.error && <OneProjectListSwitch on={st.data.one_project_list} busy={busy} onChange={(one_project_list) => saveSwitch({ one_project_list }, 'One project list')} />}
       {st.data && !st.error && <QuickAnswersSwitch on={st.data.quick_answers} chat={st.data.chat} busy={busy} onChange={(quick_answers) => saveSwitch({ quick_answers }, 'Ask Claude Code from a question')} />}
@@ -466,7 +548,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <DailyCopiesSwitch on={st.data.daily_copies} busy={busy} onChange={(daily_copies) => saveSwitch({ daily_copies }, 'Daily safety copies')} />}
       {st.data && !st.error && <WhatChangedSwitch on={st.data.what_changed} busy={busy} onChange={(what_changed) => saveSwitch({ what_changed }, 'What changed')} />}
       {st.data && !st.error && <PhoneLinkSwitch on={st.data.phone_link} busy={busy} onChange={(phone_link) => saveSwitch({ phone_link }, 'Open on your phone')} />}
-    </Card>
+    </Card></SwitchNoteOf.Provider>
   );
 }
 
