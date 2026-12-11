@@ -231,10 +231,14 @@ export function FeatureDetail() {
   const myTasks = (tasks.data ?? []).filter((t) => t.data.feature_id === e.id);
   const inPhases = (links.data ?? []).filter((l) => l.type === 'phase_feature' && l.from_id === e.id).map((l) => (phases.data ?? []).find((p) => p.id === l.to_id)).filter(Boolean) as Entity[];
   const addTask = () => addOnce(async () => {
-    if (!newTask.trim()) return;
+    const name = newTask.trim();
+    if (!name) return;
     setTaskErr('');
     try { await api.create({ kind: 'task', project_id: project.id, data: { name: newTask, feature_id: e.id, part_id: e.data.part_id ?? '' } }); setNewTask(''); tasks.reload(); }
-    catch (x) { setTaskErr((x as Error).message); }
+    catch (x) {
+      const why = (x as Error).message.replace(/([^.!?])$/, '$1.'); // some of the planner's reasons have no full stop
+      setTaskErr(`Could not add the task “${name}”. ${why} The name is still in the box, so you can press Add again.`);
+    }
   });
   const tasksCard = (
     <Card><h2 className="mb-2 font-semibold">Tasks</h2>
@@ -244,7 +248,7 @@ export function FeatureDetail() {
           <form className="flex gap-2" onSubmit={(ev) => { ev.preventDefault(); addTask(); }}>
             <input aria-label="New task name" placeholder="New task…" value={newTask} onChange={(ev) => setNewTask(ev.target.value)} /><Button disabled={adding}>Add</Button>
           </form>
-          {taskErr && <div role="alert" className="mt-2 text-sm text-bad">{taskErr}</div>}
+          {taskErr && <div role="alert" className="mt-2 text-sm text-bad wrap-anywhere">{taskErr}</div>}
         </>)}
     </Card>);
   // The read page lists only the confirmed relationships; the form page also lists the possible ones.

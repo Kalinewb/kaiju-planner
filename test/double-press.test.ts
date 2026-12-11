@@ -202,7 +202,7 @@ test('task box: a double press adds one task, and a failure is said under the bo
   v.net.refuse = '/entities';
   await v.enter('New task name');
   const card = v.form('New task name').parentNode;
-  assert.deepEqual(v.alerts().map((n) => [n.textContent, n.parentNode === card]), [['The planner is busy. Try again.', true]]);
+  assert.deepEqual(v.alerts().map((n) => [n.textContent, n.parentNode === card]), [['Could not add the task “Pick colours”. The planner is busy. Try again. The name is still in the box, so you can press Add again.', true]]);
   assert.ok(card.textContent.startsWith('Tasks'));
   v.net.refuse = ''; v.net.sent.length = 0; v.net.held = true;
   await v.enter('New task name', 2);
