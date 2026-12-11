@@ -1057,7 +1057,8 @@ export class Store {
     const pic = (d: any) => (typeof d?.file === 'string' && pics.has(d.file) ? { ...d, file: pics.get(d.file) } : d);
     /**
      * A copy of a record's data (now, approved, an earlier version or a history entry) that points at what this import
-     * made: chosen records (unknown ones become empty), the pages a page's buttons open, and a screenshot's picture.
+     * made: chosen records (unknown ones become empty), the pages a page's buttons open, a screenshot's picture, and the
+     * record a saved brief was made for.
      */
     const remap = (kind: unknown, d: any) => {
       const def = typeof kind === 'string' ? kindDef(kind) : undefined;
@@ -1066,6 +1067,8 @@ export class Store {
       for (const f of def.fields) if (f.type === 'ref' && out[f.key]) out[f.key] = map.get(out[f.key]) ?? '';
       // "When pressed, open page" links sit inside a page's elements, so they need the new ids too.
       if (kind === 'page' && typeof out.elements === 'string') out.elements = remapPageLinks(out.elements, map);
+      // A saved brief names its feature or task in a text field. A source the file does not hold keeps its stored value.
+      if (kind === 'brief') out.source_id = map.get(out.source_id) ?? out.source_id;
       return kind === 'shot' ? pic(out) : out;
     };
     const written: string[] = [];
