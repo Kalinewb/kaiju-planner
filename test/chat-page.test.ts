@@ -75,8 +75,8 @@ test('chat off: the page says it is turned off and links to Settings', () => {
   assert.match(html, /href="\/settings"[^>]*>Open Settings</);
 });
 
-test('chat: the intro tells it apart from the Planning Assistant', () => {
-  assert.match(CHAT_INTRO, /^Messages between you and Claude Code\..*Planning Assistant\.$/);
+test('chat: the intro tells it apart from the Planning assistant', () => {
+  assert.match(CHAT_INTRO, /^Messages between you and Claude Code\..*Planning assistant\.$/);
 });
 
 test('chat: the waiting line, the menu number', () => {

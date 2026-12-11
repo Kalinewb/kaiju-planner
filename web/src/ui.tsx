@@ -78,15 +78,24 @@ export function PageError({ text, className }: { text: string; className: string
  * name is that heading (see NodeLayout), so the page title is a second-level heading instead. It is not
  * an <h2> tag, because other screens count the <h2> tags on a page as its sections.
  */
+const ASSISTANT_NAME = 'Planning assistant';
+/** Inside a project, the name of the Planning assistant in a page's line of help is a link to it. */
+export function linkAssistant(help: string, projectBase: string): ReactNode {
+  const at = help.indexOf(ASSISTANT_NAME);
+  if (!projectBase || at < 0) return help;
+  return <>{help.slice(0, at)}<Link className="text-accent underline" to={`${projectBase}/assistant`}>{ASSISTANT_NAME}</Link>{help.slice(at + ASSISTANT_NAME.length)}</>;
+}
+
 export function PageHeader({ title, help, actions }: { title: string; help?: string; actions?: ReactNode }) {
-  const inComponent = useScope().nodeId !== null;
+  const scope = useScope();
+  const inComponent = scope.nodeId !== null;
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         {inComponent
           ? <div role="heading" aria-level={2} className="break-words text-xl font-semibold tracking-tight">{title}</div>
           : <h1 className="break-words text-xl font-semibold tracking-tight">{title}</h1>}
-        {help && <p className="mt-1 max-w-2xl text-muted">{help}</p>}
+        {help && <p className="mt-1 max-w-2xl text-muted">{linkAssistant(help, scope.projectBase)}</p>}
       </div>
       <div className="flex flex-wrap gap-2">{actions}</div>
     </div>

@@ -14,7 +14,7 @@ import { MoreLinks, useAttention } from './place-links.tsx';
 import { PLACE_LINKS, needsRow } from './places.ts';
 import { timeAgo, timeOf } from '../../shared/teamSummary.ts';
 
-export const CHAT_INTRO = 'Messages between you and Claude Code. Claude reads them the next time it checks in. To brainstorm with the built-in assistant, use Planning Assistant.';
+export const CHAT_INTRO = 'Messages between you and Claude Code. Claude reads them the next time it checks in. To brainstorm with the built-in assistant, use Planning assistant.';
 export const NOT_SENT = 'Not sent. Check your connection, then press Send again.';
 const REFRESH_MS = 60_000;
 
