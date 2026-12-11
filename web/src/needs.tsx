@@ -273,12 +273,16 @@ export function NeedsYou() {
   }
 
   /** Everything an opened draft says now. */
-  const wholeText = (d: AttentionItem) => (
-    <dl className={cx('mt-2 space-y-1 rounded-lg bg-sunken p-3 text-sm')}>
-      {Object.entries(details[d.id].data).filter(([k, v]) => v && k !== 'origin' && k !== 'name').map(([k, v]) => (
-        <div key={k}><dt className="inline text-muted">{KINDS[d.kind]?.fields.find((f) => f.key === k)?.label ?? k}: </dt><dd className="inline whitespace-pre-wrap">{detailValue(k, v, where, partsLoaded)}</dd></div>))}
-      {Object.values(details[d.id].data).every((v) => !v) && <div className="text-muted">No details yet.</div>}
-    </dl>);
+  const wholeText = (d: AttentionItem) => {
+    // The same fields are listed and counted, so a draft with only a name says "No details yet." instead of a blank strip.
+    const shown = Object.entries(details[d.id].data).filter(([k, v]) => v && k !== 'origin' && k !== 'name');
+    return (
+      <dl className={cx('mt-2 space-y-1 rounded-lg bg-sunken p-3 text-sm')}>
+        {shown.map(([k, v]) => (
+          <div key={k}><dt className="inline text-muted">{KINDS[d.kind]?.fields.find((f) => f.key === k)?.label ?? k}: </dt><dd className="inline whitespace-pre-wrap">{detailValue(k, v, where, partsLoaded)}</dd></div>))}
+        {!shown.length && <div className="text-muted">No details yet.</div>}
+      </dl>);
+  };
 
   if (!att.data) return <LoadState error={att.error} onRetry={() => { att.reload(); parts.reload(); }} />;
   const a = att.data;
