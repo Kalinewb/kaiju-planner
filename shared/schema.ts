@@ -207,7 +207,7 @@ export const KINDS: Record<string, KindDef> = {
     help: 'Something wrong, found while testing or using the project: what is wrong, how to see it, and a suggested fix. Claude can read these when you ask.',
     statuses: ISSUE_STATUSES,
     fields: [
-      t('name', 'Short title', 'One line, for example "Eject leaves monitors off".'),
+      t('name', 'Short title', 'One line, for example "Save button does nothing on the Settings page".'),
       r('part_id', 'Which component?', 'part'),
       r('feature_id', 'Which feature? (optional)', 'feature'),
       s('type', 'What kind of problem?', ISSUE_TYPES),

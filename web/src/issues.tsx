@@ -92,11 +92,11 @@ export function IssuesPage() {
       {linked && !found && <div role="alert" className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">That issue is not here any more. It may be in the <Link className="inline-flex min-h-11 items-center underline" to="/trash">Trash</Link>.</div>}
       <QuickAdd kinds={['issue']} className="mb-3" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex gap-1 rounded-lg bg-sunken p-1" role="tablist" aria-label="State">
-          {TABS.map((t) => <button key={t.key} ref={tab === t.key ? chosenTab : undefined} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={cx('rounded-md px-3 py-1 text-sm', segmentClass(tab === t.key))}>{t.label} <span className={cx('text-xs', tab !== t.key && 'text-muted')}>{all.filter((r) => inTab(r, t.key)).length}</span></button>)}
+        <div className="flex w-full flex-wrap gap-1 rounded-lg bg-sunken p-1 sm:w-auto" role="tablist" aria-label="State">
+          {TABS.map((t) => <button key={t.key} ref={tab === t.key ? chosenTab : undefined} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={cx('flex-auto rounded-md px-3 py-1 text-sm sm:flex-none', segmentClass(tab === t.key))}>{t.label} <span className={cx('text-xs', tab !== t.key && 'text-muted')}>{all.filter((r) => inTab(r, t.key)).length}</span></button>)}
         </div>
-        <select aria-label="Severity" className="!w-auto" value={sev} onChange={(e) => setSev(e.target.value)}><option value="">Any severity</option>{SEVERITIES.map((s) => <option key={s} value={s}>{s === 'Not set' ? 'No severity' : s}</option>)}</select>
-        <input aria-label="Search issues" placeholder="Search…" className="!w-48" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select aria-label="Severity" className="max-w-full sm:!w-auto" value={sev} onChange={(e) => setSev(e.target.value)}><option value="">Any severity</option>{SEVERITIES.map((s) => <option key={s} value={s}>{s === 'Not set' ? 'No severity' : s}</option>)}</select>
+        <input aria-label="Search issues" placeholder="Search…" className="sm:!w-48" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {shown.length === 0 && (
         <Empty>
@@ -111,7 +111,7 @@ export function IssuesPage() {
             <li key={r.issue.id}>
               <button className="flex w-full min-w-0 flex-wrap items-center gap-2 px-4 py-3 text-left hover:bg-sunken" onClick={() => setDrawer(r)}>
                 <SeverityBadge s={r.issue.data.severity} />
-                <span className="min-w-0 break-words font-medium">{r.issue.title || 'Untitled'}</span>
+                <span className="order-first min-w-0 basis-full break-words font-medium sm:order-none sm:basis-auto">{r.issue.title || 'Untitled'}</span>
                 <span className="text-xs text-muted">{r.issue.data.type || 'Bug'}{r.where ? ` · ${r.where}` : ''}</span>
                 <span className="ml-auto flex items-center gap-2">{r.comment_count > 0 && <span className="text-xs text-muted" title="Comments">💬 {r.comment_count}</span>}<StatusBadge status={r.issue.status} /></span>
               </button>
