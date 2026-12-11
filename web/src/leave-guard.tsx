@@ -4,6 +4,7 @@ import { blocksPage, unsaved, warnBeforeUnload } from './unsaved.ts';
 import { keepWhenLeft, pageSaves, qaSaves, restoreQa } from './page-saves.ts';
 import type { Question } from './unsaved.ts';
 import { Confirm } from './ui.tsx';
+import { takeBack } from './layers.ts';
 
 function LeaveQuestion({ question }: { question: Question }) {
   const { title, body, stay, leave } = question.words;
@@ -14,11 +15,18 @@ function LeaveQuestion({ question }: { question: Question }) {
     onConfirm={question.leave} onCancel={question.stay} /></div>;
 }
 
-/** Rendered once. Holds back a move to another page or a closing tab while something is unsaved, and shows every question about unsaved text. */
+/**
+ * Rendered once. Holds back a move to another page or a closing tab while something is unsaved, and shows every question about
+ * unsaved text. With search, a side panel or a question open, the Back button closes that instead of changing the page.
+ */
 export function LeaveGuard({ onAsk }: { onAsk?: () => void }) {
   const blocker = useBlocker(blocksPage);
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
+    // A held Back press is dropped, not kept waiting, so the history is as it was before. Closing asks about unsaved text
+    // itself, as the Close button does. With no earlier page in Kaiju, the browser leaves the app and nothing is held.
+    const close = takeBack();
+    if (close) { blocker.reset(); close(); return; }
     onAsk?.();
     unsaved.ask(() => { unsaved.closeEdited(); blocker.proceed(); }, blocker.reset);
     // eslint-disable-next-line react-hooks/exhaustive-deps

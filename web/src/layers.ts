@@ -48,6 +48,30 @@ export function topLayer(): LayerElement | null {
   return open.at(-1)?.el ?? null;
 }
 
+// What the browser's Back button does for the dialogs it closes, and the one it was last pressed for.
+const backs = new WeakMap<LayerElement, () => void>();
+let held: (() => void) | null = null;
+
+/** Has Back close this dialog while it is on top. Returns how to stop. */
+export function backCloses(el: LayerElement, close: () => void): () => void {
+  backs.set(el, close);
+  return () => { backs.delete(el); };
+}
+
+/** For the router, on every move: whether it is a Back press that closes the dialog on top instead of changing the page. */
+export function holdBack(pressed: boolean): boolean {
+  const el = topLayer();
+  held = (pressed && el && backs.get(el)) || null;
+  return held !== null;
+}
+
+/** What closes that dialog, once: null when the move held back is not for a dialog. */
+export function takeBack(): (() => void) | null {
+  const close = held;
+  held = null;
+  return close;
+}
+
 /** Whether this dialog is the one on top, and so owns Tab and Escape. */
 export function isOnTop(el: unknown): boolean {
   return !!el && open.at(-1)?.el === el;

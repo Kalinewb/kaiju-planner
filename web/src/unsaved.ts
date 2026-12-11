@@ -1,5 +1,6 @@
 // Nothing typed is thrown away without asking. Forms say here whether they hold unsaved changes, and
 // whatever would take one off the screen asks first. No React here, so it is tested without a browser.
+import { holdBack } from './layers.ts';
 
 /** A side panel, as the forms inside it know it. */
 export interface Panel { close: () => void }
@@ -137,11 +138,14 @@ export function createUnsaved() {
 export const unsaved = createUnsaved();
 
 interface Place { pathname: string; search?: string }
-interface Move { currentLocation: Place; nextLocation: Place }
+interface Move { currentLocation: Place; nextLocation: Place; historyAction?: string }
 const editing = (p: Place) => new URLSearchParams(p.search ?? '').get('edit') === '1';
-/** For the router: whether a link, the Back button or any other move inside the app has to wait for an answer. */
-export const blocksPage = ({ currentLocation, nextLocation }: Move) =>
-  unsaved.mustAsk(currentLocation.pathname === nextLocation.pathname && editing(currentLocation) && !editing(nextLocation)
+/**
+ * For the router: whether a link, the Back button or any other move inside the app is held back. Back is, while it has a dialog
+ * to close instead; any move is, until an answer, when it would lose unsaved changes.
+ */
+export const blocksPage = ({ currentLocation, nextLocation, historyAction }: Move) =>
+  holdBack(historyAction === 'POP') || unsaved.mustAsk(currentLocation.pathname === nextLocation.pathname && editing(currentLocation) && !editing(nextLocation)
     ? { by: 'leaving edit mode' }
     : { by: 'opening a page', from: currentLocation.pathname, to: nextLocation.pathname });
 

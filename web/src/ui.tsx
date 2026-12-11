@@ -1,7 +1,7 @@
 import { cloneElement, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { mutations } from './api.ts';
-import { isOnTop, openLayer, topLayer } from './layers.ts';
+import { backCloses, isOnTop, openLayer, topLayer } from './layers.ts';
 import { closesPanel, holdFocus, keepTabInside } from './panel.ts';
 import { useScope } from './scope.tsx';
 import { unsaved } from './unsaved.ts';
@@ -183,6 +183,13 @@ export function useLayer(dialog: RefObject<HTMLElement | null>, before: HTMLElem
   useLayoutEffect(() => (open && dialog.current ? openLayer(dialog.current, before, raise?.current ?? dialog.current) : undefined), [dialog, before, open, raise]);
 }
 
+/** Has the browser's Back button close this dialog while it is on top, instead of changing the page under it (leave-guard.tsx). */
+export function useBackCloses(dialog: RefObject<HTMLElement | null>, close: () => void, open = true) {
+  // Under the login screen the dialogs are out of sight, so Back leaves them alone.
+  const hidden = useContext(OutOfSight);
+  useLayoutEffect(() => (open && !hidden && dialog.current ? backCloses(dialog.current, close) : undefined), [dialog, close, open, hidden]);
+}
+
 /** Tab stays inside this dialog while it is the one on top. */
 export function useTabInside(dialog: RefObject<HTMLElement | null>, open = true) {
   useEffect(() => {
@@ -206,6 +213,7 @@ export function Confirm({ title, body, confirmLabel, cancelLabel = 'Cancel', foc
   const [before] = useState(() => document.activeElement as HTMLElement | null);
   // Never "already inside": the starting button takes the keyboard again if this effect is run a second time.
   useLayer(dialog, before, true, raise);
+  useBackCloses(dialog, onCancel);
   useEffect(() => holdFocus<HTMLElement>({ contains: () => false, focus: () => answer.current?.focus() }, before), [before]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -290,6 +298,7 @@ export function Drawer({ title, onClose, actions, children }: { title: string; o
   const close = useCallback(() => unsaved.leave({ by: 'closing a panel', panel: id }, onClose), [id, onClose]);
   const [before] = useState(() => document.activeElement as HTMLElement | null);
   useLayer(shell, before);
+  useBackCloses(shell, close);
   useEffect(() => holdFocus<HTMLElement>(panel.current!, before), [before]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {

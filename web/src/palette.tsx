@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
-import { cx, useLayer, useTabInside } from './ui.tsx';
+import { cx, useBackCloses, useLayer, useTabInside } from './ui.tsx';
 import { isOnTop } from './layers.ts';
 import { holdFocus } from './panel.ts';
 import { itemUrl, openUrl } from './item-url.ts';
@@ -16,7 +16,9 @@ export function searchPath(e: Entity): string {
 
 /** Ctrl+K search across every project and record type. */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const nav = useNavigate();
+  const navigate = useNavigate(); const { pathname } = useLocation();
+  // A result on the page already open takes that page's place in the history, so Back never seems to do nothing.
+  const nav = (to: string) => navigate(to, { replace: to.split('?')[0] === pathname });
   const [q, setQ] = useState(''); const [rows, setRows] = useState<Entity[]>([]); const [sel, setSel] = useState(0);
   // The last search that finished. Until it matches what is typed, the search is still running.
   const [done, setDone] = useState<{ text: string; failed: boolean } | null>(null);
@@ -27,6 +29,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const listId = useId();
   // Search can open over a question or a side panel: it is then on top and owns Tab and Escape until it closes.
   useLayer(dialog, null, open);
+  useBackCloses(dialog, onClose, open);
   useTabInside(dialog, open);
   // When it closes the keyboard goes back to where it was, so the question under it can be answered from the keyboard.
   useEffect(() => (open ? holdFocus<HTMLElement>({ contains: () => false, focus: () => input.current?.focus() }, document.activeElement as HTMLElement | null) : undefined), [open]);
