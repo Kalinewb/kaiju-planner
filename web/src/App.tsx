@@ -36,6 +36,7 @@ import { KeepLinkedItem } from './linked-item.ts';
 import { addNote, clearForgotten, deviceSwitchOn, forgetNotes, forgottenCount, readNotes, restoreForgotten, syncDeviceSwitch } from './held-notes.ts';
 import { lazyPage } from './lazy-page.tsx';
 import { HeldNotesBar } from './held-notes-bar.tsx';
+import { TipsLine } from './tips-line.tsx';
 
 // Pages the first screen does not need are fetched when they open (see lazy-page.tsx).
 const Projects = lazyPage(() => import('./pages-projects.tsx'), 'Projects');
@@ -397,6 +398,7 @@ function Shell() {
             <Button variant="ghost" onClick={logOut}>Log out</Button></div>
         </header>
         <main id="main" tabIndex={-1} className="mx-auto max-w-6xl p-4 pb-[calc(1rem+var(--places-bar,0px))] outline-none md:p-8 print:max-w-none print:p-0">
+          {pid && project.data && <TipsLine pid={pid} />}
           <AttentionContext.Provider value={attn.data}>
             <Outlet context={{ project: project.data?.entity, reload: project.reload, error: project.error, errorStatus: project.errorStatus, expState }} />
           </AttentionContext.Provider>

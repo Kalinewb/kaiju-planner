@@ -14,6 +14,8 @@ It is not a to-do list. It covers the path from an idea to features, tasks, a ro
 5. **Open Needs you** in the project's menu to see what is waiting for your approval. Nothing counts until you approve it.
 6. **Optional:** [connect Claude Code](#claude-code-integration-import-and-manage-from-your-computer) so it can read your approved plan.
 
+The first time you open a project, a **Tips** line at the top names Search, the Tree, Table and Map views on Structure, and moving a component inside another. Press the **✕** to close it; your browser remembers that for this project, and if it cannot remember, the line comes back next time you open the planner. On a phone or tablet it does not mention keyboard keys.
+
 With **Next step** switched on in **Settings → Experimental**, each project shows what to do next, with one button that takes you there. It shows once you have approved the project's description; until then the project already asks you to review it.
 
 While you were away shows what Claude Code did since you last pressed Got it on this device; Recent activity shows the newest changes, whoever made them. To use it, switch on **While you were away** in **Settings → Experimental**; it is off until you do. It then appears at the top of the **Overview**, and starts counting from the first time you see it there.
