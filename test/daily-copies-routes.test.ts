@@ -312,3 +312,21 @@ test('daily copies restore: the day in a copy\'s name is said as day and short m
   assert.equal(copyDay('2026-12-09'), '9 Dec');
   assert.equal(copyDay('2027-01-31'), '31 Jan');
 });
+
+test('daily copies restore: a pictures folder that cannot be read says so, and brings nothing back', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const s = await setup(t);
+  const p = s.store.create({ kind: 'project', data: { name: 'My app' } });
+  const id = randomUUID();
+  s.db.prepare('INSERT INTO files (id,mime,size,name,created_at) VALUES (?,?,?,?,?)').run(id, 'image/png', PNG.length, 'a.png', new Date().toISOString());
+  s.store.create({ kind: 'shot', project_id: p.id, data: { name: 'Shot', file: id } });
+  await s.owner('POST', '/api/experimental', { daily_copies: true });
+  await s.settle();
+  // Where the picture should be is a folder, so reading it fails with something other than "not there".
+  mkdirSync(join(s.filesDir, id), { recursive: true });
+  const r = await s.owner('POST', `/api/daily-copies/${copyName(s)}/restore`, { project_id: p.id });
+  assert.equal(r.status, 500);
+  assert.deepEqual(r.json, { error: 'Your planner could not read its pictures, so nothing was brought back. Ask whoever set up your planner to check the "files" folder on the server, then try again.' });
+  assert.equal(s.store.list({ kind: 'project' }).length, 1);
+  assert.deepEqual(readingFiles(s.copies.dir), []);
+});

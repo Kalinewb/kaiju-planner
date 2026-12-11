@@ -734,7 +734,11 @@ export function createApp(o: AppOptions) {
       if (typeof project_id !== 'string' || !copy.list({ kind: 'project' }).some((p) => p.id === project_id)) throw new HttpError(404, PROJECT_NOT_IN_COPY);
       const data = copy.export(project_id);
       // The rows come from the copy; the pictures from this planner's files folder. One deleted for good since is left out.
-      const { files } = filesDir ? picturesWithMissing(db, filesDir, data.entities, data) : { files: [] };
+      let files: ReturnType<typeof picturesWithMissing>['files'] = [];
+      try { if (filesDir) ({ files } = picturesWithMissing(db, filesDir, data.entities, data)); } catch (e) {
+        console.error(e);
+        throw new HttpError(500, 'Your planner could not read its pictures, so nothing was brought back. Ask whoever set up your planner to check the "files" folder on the server, then try again.');
+      }
       return { ...data, files };
     });
     if (!file) throw new HttpError(404, COPY_GONE);
