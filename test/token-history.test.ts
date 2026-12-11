@@ -110,6 +110,8 @@ test('token history: no write route a token may call leaves a raw web address', 
   await write(drafts, 'POST /api/bulk', '/api/bulk', { project_id: s.pid, parts: [{ name: 'Preview only' }], dry_run: true });
   await write(mgr, 'POST /api/entities/:id/status', `/api/entities/${s.part}/status`, { status: 'In development', note: 'branch open' });
   const comment = (await one(mgr, 'POST /api/entities/:id/comments', `/api/entities/${s.part}/comments`, { body: 'hello' })).json.id;
+  assert.equal((await s.owner('POST', '/api/experimental', { comment_edit: true })).status, 200);
+  await one(mgr, 'PATCH /api/comments/:id', `/api/comments/${comment}`, { body: 'hello again' });
   const removed = (await write(mgr, 'DELETE /api/entities/:id', `/api/entities/${s.part}?reason=duplicate`)).json.trash_id;
   await write(mgr, 'POST /api/trash/:id/restore', `/api/trash/${removed}/restore`, {});
   await one(admin, 'DELETE /api/comments/:id', `/api/comments/${comment}`);

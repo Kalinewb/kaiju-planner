@@ -132,6 +132,7 @@ export function Bubble({ entry, receipts = false }: { entry: Extract<ChatEntry, 
         {entry.decision_title && <div className="text-xs text-muted [overflow-wrap:anywhere]">About: {entry.decision_title}</div>}
         <Said text={entry.body} />
         <When at={entry.at} />
+        {entry.edited_at && <span className="text-xs text-muted"> · edited {fmtDate(entry.edited_at)}. The earlier text is in the Change History.</span>}
       </div>
       {receipts && mine && <ReceiptLine entry={entry} />}
     </div>

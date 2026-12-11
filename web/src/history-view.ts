@@ -11,18 +11,20 @@ export const HISTORY_LIMIT = 200;
 /** Every action the server records, in the order the filter lists them. */
 const ACTIONS: Record<string, string> = {
   created: 'Created', edited: 'Edited', approved: 'Approved', status: 'Status changed', completed: 'Completed',
-  deleted: 'Deleted', restored: 'Restored', commented: 'Commented', 'comment removed': 'Comment removed',
+  deleted: 'Deleted', restored: 'Restored', commented: 'Commented', 'comment removed': 'Comment removed', 'comment edited': 'Comment corrected',
   link: 'Relationship changed', imported: 'Imported', token: 'Claude Code activity',
 };
+/** Offered in the filter only when there is something to find with them. */
+const ONLY_WHEN_PRESENT = ['token', 'comment edited'];
 const known = (action: string) => Object.hasOwn(ACTIONS, action);
 /** An action this version does not know (for example from an imported file) is never shown as its code. */
 export const actionWords = (action: string) => (known(action) ? ACTIONS[action] : 'Something else changed');
 const filterKey = (action: string) => (known(action) ? action : 'other');
 
-/** The filter's choices. The last two kinds are only offered when there is something to find with them. */
+/** The filter's choices. Claude Code activity, corrected comments and other changes are only offered when there is something to find with them. */
 export function filterChoices(items: HistoryItem[]): { value: string; label: string }[] {
   const present = new Set(items.map((x) => filterKey(x.action)));
-  const keys = [...Object.keys(ACTIONS).filter((k) => k !== 'token' || present.has(k)), ...(present.has('other') ? ['other'] : [])];
+  const keys = [...Object.keys(ACTIONS).filter((k) => !ONLY_WHEN_PRESENT.includes(k) || present.has(k)), ...(present.has('other') ? ['other'] : [])];
   return [{ value: '', label: 'Everything' }, ...keys.map((value) => ({ value, label: actionWords(value) }))];
 }
 

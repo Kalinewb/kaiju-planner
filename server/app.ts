@@ -14,7 +14,7 @@ import { bulkImport } from './bulk.ts';
 import { ignoredFields } from '../shared/fieldNames.ts';
 import type { IgnoredField } from '../shared/fieldNames.ts';
 import { MAX_PICTURE_BYTES, PICTURE_ID, pictureType, MISSING_PICTURES_HEADER, picturesWithMissing, readPictures, screenshotsWithoutPicture } from './pictures.ts';
-import { Store, HttpError, attribution, checkImportFile } from './store.ts';
+import { Store, HttpError, attribution, checkImportFile, COMMENT_NOT_FOUND } from './store.ts';
 import { buildBrief } from '../shared/brief.ts';
 import { KINDS, SEVERITIES, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
 import type { Entity } from '../shared/schema.ts';
@@ -29,7 +29,7 @@ import { COPIES_OWNER_ONLY } from './daily-copies.ts';
 import { asOn } from '../shared/copy-day.ts';
 import type { DailyCopies } from './daily-copies.ts';
 import type { DatabaseSync } from 'node:sqlite';
-import { experimentalSettings, saveExperimentalSettings, chatIsOn, keepMineIsOn } from './experimental.ts';
+import { experimentalSettings, saveExperimentalSettings, chatIsOn, keepMineIsOn, commentEditIsOn } from './experimental.ts';
 import { chatFeed, markChatSeen, answerQuestion, markChatMessage, CHAT_OWNER_ONLY, MARK_OWNER_ONLY, MARK_HISTORY } from './chat.ts';
 import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage, saveTeamActivity, latestTeamActivity } from './team.ts';
 import { TEAM_REPORT_MAX_BYTES, TEAM_REPORT_HISTORY } from '../shared/teamReport.ts';
@@ -52,6 +52,12 @@ export interface AppOptions {
   commit?: string;              // the code commit that is running, shown by /api/health
 }
 
+
+// Why a comment was not corrected (experimental "Let assistants correct their own comments"). Each says what to do instead.
+const COMMENT_EDIT_OFF = 'Correcting comments is turned off in this planner, so nothing was changed. The owner can turn it on in the app: Settings, Experimental, "Let assistants correct their own comments". Until then, add a new comment with the correction.';
+const COMMENT_EDIT_OWNER = 'Only an assistant can correct a comment, and only one it wrote itself, so nothing was changed. To change your own comment, delete it and add a new one.';
+const COMMENT_EDIT_NO_TOKEN = 'This comment cannot be corrected, so nothing was changed. It was written by the owner, or before the planner kept track of which access token wrote each comment. Add a new comment with the correction instead.';
+const COMMENT_EDIT_NOT_YOURS = 'This comment was written with a different access token, and a token can correct only the comments it wrote itself, so nothing was changed. Add a new comment with the correction instead.';
 
 const COOKIE = 'kaiju_session';
 const CONNECTOR_FILE = new URL('../mcp/server.ts', import.meta.url);
@@ -293,7 +299,7 @@ export function createApp(o: AppOptions) {
       c.set('scope', tok.scope); c.set('actor', 'Claude Code'); c.set('agent', true); c.set('tokenId', tok.id); c.set('tokenName', tok.name);
       // Everything this request writes to the history names the token. A write that the store does not log by
       // itself (settings, tokens, trash, uploads) still gets one plain entry, so the owner can see what an agent did.
-      const ctx = { actor: 'Claude Code', via: `${tok.name} (${tok.scope} token)`, logged: 0 };
+      const ctx = { actor: 'Claude Code', via: `${tok.name} (${tok.scope} token)`, logged: 0, tokenId: tok.id };
       const changes = () => (store.db.prepare('SELECT total_changes() AS n').get() as { n: number }).n;
       return attribution.run(ctx, async () => {
         const before = changes();
@@ -454,6 +460,20 @@ export function createApp(o: AppOptions) {
     return c.json(store.addComment(c.req.param('id'), b.body ?? '', c.get('actor')), 201);
   });
   app.delete('/api/comments/:id', (c) => c.json({ ok: true, trash_id: store.removeComment(c.req.param('id'), c.get('actor')) }));
+  // Correcting a comment (experimental, off by default). tokenMay lets manager, admin and full tokens reach this route;
+  // here, a token may correct only a comment that carries its own id. You (signed in), other tokens and comments with
+  // no token id (yours, and every comment from before ids were kept) are refused. The earlier text stays in the history.
+  app.patch('/api/comments/:id', async (c) => {
+    if (!commentEditIsOn(store.db)) throw new HttpError(403, COMMENT_EDIT_OFF, { code: 'off' });
+    if (!c.get('agent')) throw new HttpError(403, COMMENT_EDIT_OWNER);
+    const b = await jsonObject(c);
+    if (typeof b.body !== 'string') throw new HttpError(400, 'Send the corrected comment as text in "body". Nothing was changed.');
+    const r = store.commentWithToken(c.req.param('id'));
+    if (!r) throw new HttpError(404, COMMENT_NOT_FOUND);
+    if (!r.token_id) throw new HttpError(403, COMMENT_EDIT_NO_TOKEN);
+    if (r.token_id !== c.get('tokenId')) throw new HttpError(403, COMMENT_EDIT_NOT_YOURS);
+    return c.json(store.editComment(r.id, b.body));
+  });
   app.get('/api/projects/:id/comment-counts', (c) => c.json(store.commentCounts(c.req.param('id'))));
   // The body is optional: `if_updated_at` names the version the caller read, and a newer one is then not approved.
   app.post('/api/entities/:id/approve', async (c) => {

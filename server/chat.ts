@@ -24,7 +24,8 @@ type Card = ChatCard;
 /** With Read and done marks on, the owner's messages and answers also carry their comment id and their mark. */
 type Receipt = Partial<{ id: string } & ChatReceipt>;
 type Answered = Receipt & { type: 'answered'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'answered'; chosen: string; note: string; latest: boolean; at: string };
-type Message = Receipt & { type: 'comment'; author: string; body: string; at: string; decision_id?: string; decision_title?: string };
+/** `edited_at`: only on a message Claude Code corrected (experimental "Let assistants correct their own comments"). */
+type Message = Receipt & { type: 'comment'; author: string; body: string; at: string; edited_at?: string; decision_id?: string; decision_title?: string };
 export type ChatEntry = Card | Answered | Message;
 
 const seenKey = (pid: string) => `chat_seen:${pid}`;
@@ -71,7 +72,7 @@ export function chatFeed(store: Store, pid: string, before?: string, opts: { age
     waiting++;
     entries.push(card);
   }
-  const rows = store.db.prepare('SELECT id, entity_id, author, body, at FROM comments WHERE project_id = ? ORDER BY at, rowid').all(pid) as { id: string; entity_id: string; author: string; body: string; at: string }[];
+  const rows = store.db.prepare('SELECT id, entity_id, author, body, at, edited_at FROM comments WHERE project_id = ? ORDER BY at, rowid').all(pid) as { id: string; entity_id: string; author: string; body: string; at: string; edited_at: string | null }[];
   const lastAnswer = new Map<string, string>();
   for (const r of rows) if (r.author === 'You' && byId.has(r.entity_id) && CHOSE.test(r.body)) lastAnswer.set(r.entity_id, r.at + r.body);
   const seen = getS(store.db, seenKey(pid)) ?? '';
@@ -84,8 +85,9 @@ export function chatFeed(store: Store, pid: string, before?: string, opts: { age
       entries.push({ type: 'answered', ...view(d), state: 'answered', chosen: first.trim(), note: rest.join('\n').trim(), latest: lastAnswer.get(d.id) === r.at + r.body, at: r.at, ...receipt(r) });
       continue;
     }
-    entries.push({ type: 'comment', author: r.author, body: r.body, at: r.at, ...(d ? { decision_id: d.id, decision_title: d.title } : {}), ...(r.author === 'You' ? receipt(r) : {}) });
-    if (r.author !== 'You' && r.at > seen) unread++;
+    entries.push({ type: 'comment', author: r.author, body: r.body, at: r.at, ...(r.edited_at ? { edited_at: r.edited_at } : {}), ...(d ? { decision_id: d.id, decision_title: d.title } : {}), ...(r.author === 'You' ? receipt(r) : {}) });
+    // A message corrected after the owner last looked counts as unread again, so a changed question is noticed.
+    if (r.author !== 'You' && (r.at > seen || (r.edited_at ?? '') > seen)) unread++;
   }
   const byTime = (x: ChatEntry, y: ChatEntry) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0);
   // A question still waiting or suggested is on the first page whatever its age, and only there, so it is never

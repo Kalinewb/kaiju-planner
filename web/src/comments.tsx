@@ -37,7 +37,7 @@ export function Comments({ entityId, onTyped }: { entityId: string; onTyped?: (t
           <li key={c.id} className={cx('rounded-lg px-3 py-2 text-sm', c.author === 'You' ? 'bg-sunken' : 'bg-ai-soft')}>
             <div className="mb-0.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
               <span className="font-medium">{c.author}</span>
-              <span className="flex items-center gap-2">{fmtDate(c.at)} <Button type="button" variant="ghost" aria-label="Delete comment" onClick={() => setAsking(c)}>Delete</Button></span>
+              <span className="flex items-center gap-2">{fmtDate(c.at)}{c.edited_at && <span title={`Corrected ${fmtDate(c.edited_at)}. The earlier text is in the Change History.`}>· edited</span>} <Button type="button" variant="ghost" aria-label="Delete comment" onClick={() => setAsking(c)}>Delete</Button></span>
             </div>
             <p className="whitespace-pre-wrap">{c.body}</p>
           </li>))}

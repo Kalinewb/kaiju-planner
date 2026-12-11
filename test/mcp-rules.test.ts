@@ -47,6 +47,7 @@ const TOOLS: Record<string, string[]> = {
   kaiju_changes_since: ['project_id', 'since'],
   kaiju_pages_from_code: ['project_id', 'part', 'files', 'dry_run'],
   kaiju_record_progress: ['entries'],
+  kaiju_correct_comment: ['comment_id', 'body'],
 };
 const DELEGATION = /A STANDING DELEGATION from the owner also counts as the owner asking[^\n]*only when the owner gave it explicitly[^\n]*clearly covers those items[^\n]*Never infer one from this token's power level/;
 const CAUTIOUS = /THIS TOKEN's power level is not known yet[^\n]*act as a "drafts" token[^\n]*do not change a status, comment, delete, restore, approve, close an issue/;

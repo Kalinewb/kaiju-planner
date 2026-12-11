@@ -298,5 +298,10 @@ export function openDb(path: string, busyMs: number = BUSY_MS): DatabaseSync {
   // Older databases: history records which access token (name and power level) made a change.
   const hcols = db.prepare('PRAGMA table_info(history)').all() as { name: string }[];
   if (!hcols.some((c) => c.name === 'via')) db.exec('ALTER TABLE history ADD COLUMN via TEXT');
+  // Older databases: a comment records which access token wrote it (empty for yours and for older ones), so that
+  // token alone may correct it, and when it was last corrected.
+  const ccols = db.prepare('PRAGMA table_info(comments)').all() as { name: string }[];
+  if (!ccols.some((c) => c.name === 'token_id')) db.exec('ALTER TABLE comments ADD COLUMN token_id TEXT');
+  if (!ccols.some((c) => c.name === 'edited_at')) db.exec('ALTER TABLE comments ADD COLUMN edited_at TEXT');
   return db;
 }

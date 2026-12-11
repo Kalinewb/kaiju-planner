@@ -135,6 +135,8 @@ export function tokenMay(scope: string, method: string, path: string): boolean {
     || (method === 'POST' && (path === '/api/entities' || path === '/api/links' || path === '/api/bulk' || path === '/api/files'))
     || (method === 'PATCH' && /^\/api\/entities\/[^/]+$/.test(path))
     || (manager && method === 'POST' && /^\/api\/entities\/[^/]+\/(status|comments)$/.test(path))
+    // Correcting a comment: the route lets a token correct only a comment it wrote itself.
+    || (manager && method === 'PATCH' && /^\/api\/comments\/[^/]+$/.test(path))
     || (manager && method === 'DELETE' && /^\/api\/entities\/[^/]+$/.test(path))
     || (manager && method === 'POST' && /^\/api\/trash\/[^/]+\/restore$/.test(path));
 }

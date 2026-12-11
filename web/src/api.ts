@@ -89,14 +89,14 @@ export interface Summary {
 export interface HistoryItem { id: string; project_id: string; entity_id: string; kind: string; action: string; summary: string; actor: string; via?: string | null; at: string }
 export interface Brief { markdown: string; complete: boolean; questions: string[] }
 
-export interface Experimental { team_page: boolean; chat: boolean; read_first: boolean; four_places: boolean; one_project_list: boolean; chat_receipts: boolean; quick_answers: boolean; team_live: boolean; team_spend: boolean; keep_mine: boolean; theme_choice: boolean; offline_notes: boolean; brief_page: boolean; next_step: boolean; away_summary: boolean; print_plan: boolean; build_order: boolean; pages_from_code: boolean; paste_list: boolean; daily_copies: boolean; what_changed: boolean; phone_link: boolean }
+export interface Experimental { team_page: boolean; chat: boolean; read_first: boolean; four_places: boolean; one_project_list: boolean; chat_receipts: boolean; quick_answers: boolean; team_live: boolean; team_spend: boolean; keep_mine: boolean; theme_choice: boolean; offline_notes: boolean; brief_page: boolean; next_step: boolean; away_summary: boolean; print_plan: boolean; build_order: boolean; pages_from_code: boolean; paste_list: boolean; daily_copies: boolean; what_changed: boolean; phone_link: boolean; comment_edit: boolean }
 export interface AiStatus { hasKey: boolean; keyHint: string; enabled: boolean; model: string; models: string[] }
 export interface Proposal { kind: 'feature'; data: Record<string, string>; part_id: string; user_said: string; unclear_fields: string[]; open_questions: string[]; my_suggestions: string[] }
 export interface LinkSuggestion { from_id: string; to_id: string; type: string; reason: string }
 
 export interface TrashRow { id: string; entity_id: string; kind: string; title: string; project_id: string | null; deleted_at: string; deleted_by: string; reason: string }
 export interface TokenInfo { id: string; name: string; scope: string; created_at: string; last_used: string | null }
-export interface CommentRow { id: string; entity_id: string; author: string; body: string; at: string }
+export interface CommentRow { id: string; entity_id: string; author: string; body: string; at: string; /** Only on a comment Claude Code corrected. */ edited_at?: string }
 
 /** `edited`: a draft row that was approved before and edited since. Saying No to it turns down only the edit. */
 export interface AttentionItem { id: string; kind: string; title: string; status: string; why: string; part_id: string; edited?: boolean; updated_at?: string }
@@ -117,7 +117,7 @@ export type Receipt = { id?: string; mark?: ChatMark; mark_at?: string; mark_not
 export type ChatEntry =
   | { type: 'card'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'waiting' | 'suggested'; chosen: string; at: string }
   | { type: 'answered'; decision_id: string; title: string; question: string; options: string[]; buttons: boolean; state: 'answered'; chosen: string; note: string; latest: boolean; at: string } & Receipt
-  | { type: 'comment'; author: string; body: string; at: string; decision_id?: string; decision_title?: string } & Receipt;
+  | { type: 'comment'; author: string; body: string; at: string; /** Only on a message Claude Code corrected. */ edited_at?: string; decision_id?: string; decision_title?: string } & Receipt;
 export interface ChatPageData { entries: ChatEntry[]; has_more: boolean; waiting: number; unread: number;
   /** Only with Read and done marks on. `read_at` is when Claude Code last read this chat, null when it has not. */
   receipts?: boolean; read_at?: string | null;

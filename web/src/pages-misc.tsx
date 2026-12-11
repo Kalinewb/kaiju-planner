@@ -505,6 +505,18 @@ export function PhoneLinkSwitch({ on, busy, onChange }: { on: boolean; busy: boo
   );
 }
 
+export function CommentEditSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Let assistants correct their own comments.</strong> Claude Code can fix a comment it wrote itself. The comment shows “edited”, and the earlier text stays in the Change History. Your comments are never changed.</span>
+      </label>
+      <SwitchMessage id="comment_edit" />
+    </>
+  );
+}
+
 export function PrintPlanSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <>
@@ -572,6 +584,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <DailyCopiesSwitch on={st.data.daily_copies} busy={busy} onChange={(daily_copies) => saveSwitch({ daily_copies }, 'Daily safety copies')} />}
       {st.data && !st.error && <WhatChangedSwitch on={st.data.what_changed} busy={busy} onChange={(what_changed) => saveSwitch({ what_changed }, 'What changed')} />}
       {st.data && !st.error && <PhoneLinkSwitch on={st.data.phone_link} busy={busy} onChange={(phone_link) => saveSwitch({ phone_link }, 'Open on your phone')} />}
+      {st.data && !st.error && <CommentEditSwitch on={st.data.comment_edit} busy={busy} onChange={(comment_edit) => saveSwitch({ comment_edit }, 'Let assistants correct their own comments')} />}
     </Card></SwitchNoteOf.Provider>
   );
 }

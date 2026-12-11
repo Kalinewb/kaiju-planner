@@ -363,7 +363,7 @@ The **Model** list shows plain names such as *Sonnet 5.5: good balance of qualit
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. When you press a switch, a message such as “Chat switched on.” appears right under that switch (and is read out by screen readers), so you see it without scrolling; if it could not be saved, the message says so and the switch stays as it was. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first. **Pages from code** is for people whose plugin already exists and who want its screens on the Design tab without redrawing them. **Paste a list** is for people who arrive with a list already written. **Daily safety copies** is for people whose planner is not backed up by anything else. **What changed** is for people who want to see exactly what was edited before approving it again. **Open on your phone** is for people who want their planner on their phone without typing its address.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. When you press a switch, a message such as “Chat switched on.” appears right under that switch (and is read out by screen readers), so you see it without scrolling; if it could not be saved, the message says so and the switch stays as it was. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first. **Pages from code** is for people whose plugin already exists and who want its screens on the Design tab without redrawing them. **Paste a list** is for people who arrive with a list already written. **Daily safety copies** is for people whose planner is not backed up by anything else. **What changed** is for people who want to see exactly what was edited before approving it again. **Open on your phone** is for people who want their planner on their phone without typing its address. **Let assistants correct their own comments** is for people whose Claude Code sometimes gets a detail wrong in a comment.
 
 ### Four places
 
@@ -468,6 +468,16 @@ Switch on **Open on your phone** in **Settings → Experimental**. It is off unt
 When you look at Settings on a phone, or in the installed app, you see just the address with **Copy address**, to open Kaiju on another device. The code holds only the address, never your password or a token, and nothing is asked of your planner to make it. If the code cannot be shown, type the address on your phone or reload the page.
 
 The app draws the code itself: no outside service, no network use and no added dependency. That part is downloaded only when a code is shown, and is 1.8 kB compressed (1,770 bytes gzipped).
+
+### Let assistants correct their own comments
+
+Switch on **Let assistants correct their own comments** in **Settings → Experimental**. It is off until you switch it on. Then Claude Code can fix a comment it wrote itself, for example a wrong version number, instead of adding a second comment that says "sorry, I meant…".
+
+- The comment shows **· edited** next to its date, in the comments under the record and in **Chat**, and the **Change History** has a **Comment corrected** line with the earlier text, so nothing Claude wrote is lost. In Chat, a corrected message counts as new again until you open Chat, so you notice when a question changed.
+- Claude Code can only correct a comment written with the same access token. It can never change your comments, another token's comments, or comments written before this version of Kaiju (it did not yet keep track of which token wrote a comment). For those, Claude adds a new comment instead.
+- The token needs the manager level or stronger, the same as for commenting. You cannot correct comments in the app yourself: delete yours and write a new one.
+
+Switch it off and Claude Code is told the setting is off; the comments it already corrected stay as they are.
 
 ### Keep as mine
 

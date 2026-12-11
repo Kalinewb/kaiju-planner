@@ -74,11 +74,15 @@ export const PICTURES_NOT_SAVED = 'Your planner could not save the pictures from
  * Who is behind the current request when it came in with an access token. Set once by the app's auth middleware;
  * every history entry written while it is set carries the token's name and power level ("via"), and an entry that
  * would say "You" says who really did it. That way no route can forget to attribute a token's change.
+ * `tokenId` is recorded on every comment the token adds, so that only that token may correct it later.
  */
-export interface Attribution { actor: string; via: string; logged: number }
+export interface Attribution { actor: string; via: string; logged: number; tokenId?: string }
 export const attribution = new AsyncLocalStorage<Attribution>();
 
 const J = (v: unknown) => JSON.stringify(v);
+
+/** For a comment that is not there (any more). */
+export const COMMENT_NOT_FOUND = 'That comment was not found. It may have been removed. Read the comments again to find it.';
 
 /** How the history entry of a turned-down edit begins. turnedDown() finds those entries by it. */
 export const TURNED_DOWN = 'Turned down the edit to';
@@ -100,6 +104,13 @@ function toEntity(r: Row): Entity {
     approved: r.approved ? JSON.parse(r.approved) : null, approved_at: r.approved_at,
     created_at: r.created_at, updated_at: r.updated_at,
   };
+}
+/** A comment as saved. `token_id` is the access token that wrote it, or null for the owner's and for older ones. */
+interface CommentRow { id: string; entity_id: string; project_id: string; author: string; body: string; at: string; token_id: string | null; edited_at: string | null }
+/** A comment as the API shows it: never the token id, and `edited_at` only once it has been corrected. */
+export type ShownComment = Omit<CommentRow, 'token_id' | 'edited_at'> & { edited_at?: string };
+function shownComment({ token_id: _, edited_at, ...c }: CommentRow): ShownComment {
+  return edited_at ? { ...c, edited_at } : c;
 }
 function toLink(r: Row): Link {
   return { ...(r as any), confirmed: !!r.confirmed };
@@ -716,7 +727,7 @@ export class Store {
         this.db.prepare('INSERT INTO entities (id,project_id,kind,status,title,data,prov,flags,approved,approved_at,sort,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
           .run(r.id, r.project_id, r.kind, r.status, r.title, J(data), r.prov, r.flags, r.approved, r.approved_at, r.sort, r.created_at, now());
       }
-      for (const c of payload.comments) this.db.prepare('INSERT INTO comments (id,entity_id,project_id,author,body,at) VALUES (?,?,?,?,?,?)').run(c.id, c.entity_id, c.project_id, c.author, c.body, c.at);
+      for (const c of payload.comments) this.putCommentBack(c);
       for (const v of payload.revisions) this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(v.id, v.entity_id, v.approved_at, v.data);
       for (const l of payload.links) {
         const missing = [l.from_id, l.to_id].find((x) => !exists(x));
@@ -763,7 +774,7 @@ export class Store {
     }
     this.db.exec('BEGIN');
     try {
-      if (comment) this.db.prepare('INSERT INTO comments (id,entity_id,project_id,author,body,at) VALUES (?,?,?,?,?,?)').run(row.id, row.entity_id, row.project_id, row.author, row.body, row.at);
+      if (comment) this.putCommentBack(row);
       else this.db.prepare('INSERT INTO links (id,project_id,from_id,to_id,type,confirmed,source,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(row.id, row.project_id, row.from_id, row.to_id, row.type, row.confirmed, row.source, row.note, row.created_at);
       this.db.prepare('UPDATE trash SET restored_at = ? WHERE id = ?').run(now(), t.id);
       this.db.exec('COMMIT');
@@ -818,19 +829,55 @@ export class Store {
   }
 
   // ---------- comments ----------
-  addComment(entity_id: string, body: string, author = 'You') {
-    const e = this.get(entity_id);
+  /** A comment's text as it is saved: trimmed, not empty, at most 4000 characters. */
+  private commentText(body: string): string {
     const text = body.trim();
     if (!text) throw new HttpError(400, 'Write something first.');
     if (text.length > 4000) throw new HttpError(400, 'Comments can be at most 4000 characters.');
+    return text;
+  }
+  /** Writes a comment back as it was (from the trash), with the token that wrote it and when it was corrected. */
+  private putCommentBack(c: Row) {
+    this.db.prepare('INSERT INTO comments (id,entity_id,project_id,author,body,at,token_id,edited_at) VALUES (?,?,?,?,?,?,?,?)')
+      .run(c.id, c.entity_id, c.project_id, c.author, c.body, c.at, c.token_id ?? null, c.edited_at ?? null);
+  }
+  /** Adds a comment. When an access token makes the request, its id is kept on the comment (never shown). */
+  addComment(entity_id: string, body: string, author = 'You') {
+    const e = this.get(entity_id);
+    const text = this.commentText(body);
     const pid = e.kind === 'project' ? e.id : e.project_id!;
     const id = randomUUID(); const at = now();
-    this.db.prepare('INSERT INTO comments (id,entity_id,project_id,author,body,at) VALUES (?,?,?,?,?,?)').run(id, entity_id, pid, author, text, at);
+    this.db.prepare('INSERT INTO comments (id,entity_id,project_id,author,body,at,token_id) VALUES (?,?,?,?,?,?,?)').run(id, entity_id, pid, author, text, at, attribution.getStore()?.tokenId ?? null);
     this.log(pid, entity_id, e.kind, 'commented', `${author} commented on ${KINDS[e.kind].label.toLowerCase()} "${e.title}"`, author);
     return { id, entity_id, project_id: pid, author, body: text, at };
   }
-  comments(entity_id: string) {
-    return this.db.prepare('SELECT * FROM comments WHERE entity_id = ? ORDER BY at, rowid').all(entity_id) as { id: string; entity_id: string; project_id: string; author: string; body: string; at: string }[];
+  /** The comments on a record, oldest first. `edited_at` is there only on a corrected comment; the token id never is. */
+  comments(entity_id: string): ShownComment[] {
+    return (this.db.prepare('SELECT * FROM comments WHERE entity_id = ? ORDER BY at, rowid').all(entity_id) as unknown as CommentRow[]).map(shownComment);
+  }
+  /** One comment as saved, with the id of the token that wrote it (null for yours and for older ones), or undefined. */
+  commentWithToken(id: string): CommentRow | undefined {
+    const r = this.db.prepare('SELECT * FROM comments WHERE id = ?').get(id);
+    return r ? { ...(r as unknown as CommentRow) } : undefined;
+  }
+  /**
+   * Replaces a comment's text and marks it as corrected. Whether the caller may do that is the route's decision.
+   * The earlier text stays in the Change History: in the entry's sentence and as its "before".
+   */
+  editComment(id: string, body: string) {
+    const r = this.commentWithToken(id);
+    if (!r) throw new HttpError(404, COMMENT_NOT_FOUND);
+    const text = this.commentText(body);
+    if (text === r.body) return shownComment(r); // nothing to correct, so nothing is recorded
+    const e = this.get(r.entity_id);
+    const edited_at = now();
+    return this.atomic(() => {
+      this.db.prepare('UPDATE comments SET body = ?, edited_at = ? WHERE id = ?').run(text, edited_at, id);
+      this.log(r.project_id, r.entity_id, e.kind, 'comment edited',
+        `${this.actorName()} corrected its comment on ${KINDS[e.kind].label.toLowerCase()} "${e.title}". Earlier text: "${r.body}"`,
+        'You', { comment_id: id, body: r.body }, { comment_id: id, body: text });
+      return shownComment({ ...r, body: text, edited_at });
+    });
   }
   /** Removes a comment after putting a copy of it in the trash. Returns the trash id. */
   removeComment(id: string, actor = 'You'): string {

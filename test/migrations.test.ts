@@ -22,7 +22,7 @@ import {
 import type { Row } from './schema-fixtures.ts';
 
 // sha256 of the schema a new install gets today.
-const SCHEMA_FINGERPRINT = 'a3108fe1f931cbecd1e990821232269a2b3ef0d307def764a87466afea1daf9e';
+const SCHEMA_FINGERPRINT = 'd0e6d74e62ecd02618aaac3d3eb47c6dd2ce89534d873f12acce32d3c56f8252';
 
 test('the current schema fingerprint is the one pinned here', (t) => {
   const db = openDb(':memory:');
@@ -52,6 +52,8 @@ for (const f of FIXTURES) {
     fresh.close();
     expected.history = before.history.map((r) => ({ ...r, via: null }));
     if (before.api_tokens) expected.api_tokens = before.api_tokens.map((r) => ({ ...r, scope: f.tokens.find((k) => k.id === r.id)!.scope }));
+    // Every older comment gains an empty token id (it can never be corrected) and no correction time.
+    if (before.comments) expected.comments = before.comments.map((r) => ({ ...r, token_id: null, edited_at: null }));
     const upgraded = rowsOf(db);
     assert.deepEqual(upgraded, expected);
     assert.equal(before.chat_marks, undefined, 'this schema is from before read and done marks');
@@ -146,13 +148,61 @@ test('bc0cebf: a database with read and done marks, before team activity, upgrad
   t.after(() => fresh.close());
   assert.deepEqual(schemaOf(open), schemaOf(fresh));
   const upgraded = rowsOf(open);
-  assert.deepEqual(upgraded, { ...before, team_activity: [] });
+  assert.deepEqual(upgraded, { ...before, team_activity: [], comments: before.comments.map((r) => ({ ...r, token_id: null, edited_at: null })) });
   assert.deepEqual(all(open, 'PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
 
   open.close();
   const bytes = readFileSync(path);
   open = openDb(path);
   assert.deepEqual(rowsOf(open), upgraded);
+  open.close(); open = undefined;
+  assert.ok(readFileSync(path).equals(bytes), 'the database file changed on the second open');
+});
+
+// 2713862 had everything up to team_activity, and its comments did not record which access token wrote them.
+// It has its own test for the same reason as bc0cebf.
+const TEAM_ACTIVITY = 'CREATE TABLE IF NOT EXISTS team_activity (project_id TEXT PRIMARY KEY, received_at TEXT NOT NULL, body TEXT NOT NULL);';
+const TEAM_ACTIVITY_ROWS = "INSERT INTO team_activity VALUES ('p1', '2026-01-17T10:00:00.000Z', '{\"generated_at\":\"2026-01-17T10:00:00Z\"}');";
+
+test('2713862: a database with team activity, before comments kept their token, upgrades without losing data', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'kaiju-migration-'));
+  let open: DatabaseSync | undefined;
+  t.after(() => { open?.close(); rmSync(dir, { recursive: true, force: true }); });
+  const path = join(dir, 'planner.db');
+  open = new DatabaseSync(path);
+  for (const sql of [CORE, AI_MESSAGES, API_TOKENS, COMMENTS, TRASH_AND_FILES, SETTINGS_AND_SESSIONS, TEAM_REPORTS, LOOP_USAGE, TEAM_ACTIVITY, CHAT_MARKS, ADD_SCOPE,
+    CORE_ROWS, AI_ROWS, SCOPED_TOKEN_ROWS, COMMENT_ROWS, TRASH_AND_FILE_ROWS, 'ALTER TABLE history ADD COLUMN via TEXT;', TEAM_REPORT_ROWS, LOOP_USAGE_ROWS, TEAM_ACTIVITY_ROWS, CHAT_MARK_ROWS]) open.exec(sql);
+  const before = rowsOf(open);
+  for (const [table, rows] of Object.entries(before)) assert.ok(rows.length, `the fixture needs a row in ${table}`);
+  assert.equal(before.comments[0].token_id, undefined, 'this schema is from before comments kept their token');
+  open.close();
+
+  open = openDb(path);
+  const fresh = openDb(':memory:');
+  t.after(() => fresh.close());
+  assert.deepEqual(schemaOf(open), schemaOf(fresh));
+  const upgraded = rowsOf(open);
+  assert.deepEqual(upgraded, { ...before, comments: before.comments.map((r) => ({ ...r, token_id: null, edited_at: null })) });
+  assert.deepEqual(all(open, 'PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);
+
+  // The old comment reads as before, is not marked as corrected, and a removed and restored one keeps its text.
+  const store = new Store(open);
+  assert.deepEqual(store.comments('f1'), [{ id: 'c1', entity_id: 'f1', project_id: 'p1', author: 'You', body: 'Search should forgive typos.', at: '2026-01-10T10:00:00.000Z' }]);
+  assert.equal(store.commentWithToken('c1')?.token_id, null);
+  const comments = store.comments('f1');
+  store.restore(store.removeComment('c1'));
+  assert.deepEqual(store.comments('f1'), comments);
+  assert.equal(store.restore('x1').title, 'Print a recipe');
+  assert.deepEqual(store.comments('f3').map((c) => c.body), ['Maybe later.']);
+  assert.equal(store.commentWithToken('c2')?.token_id, null);
+
+  open.close();
+  open = openDb(path);
+  const settled = rowsOf(open);
+  open.close();
+  const bytes = readFileSync(path);
+  open = openDb(path);
+  assert.deepEqual(rowsOf(open), settled);
   open.close(); open = undefined;
   assert.ok(readFileSync(path).equals(bytes), 'the database file changed on the second open');
 });

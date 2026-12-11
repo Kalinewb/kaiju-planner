@@ -36,6 +36,7 @@ const TABLE: [string, string, Scope][] = [
   ['GET', '/api/entities/:id/comments', D],
   ['POST', '/api/entities/:id/comments', M],
   ['DELETE', '/api/comments/:id', A],
+  ['PATCH', '/api/comments/:id', M],
   ['GET', '/api/projects/:id/comment-counts', D],
   ['POST', '/api/entities/:id/approve', A],
   ['POST', '/api/entities/:id/turn-down-edit', A],
