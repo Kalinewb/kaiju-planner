@@ -154,6 +154,38 @@ test('daily copies: a failed copy keeps the older ones, leaves no half-made file
   assert.equal(p.copies.lastError(), null);
 });
 
+test('daily copies: with 7 kept, the oldest go only once the new copy is complete', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const p = setup(t);
+  for (let day = 0; day < 7; day++) { await p.run(); p.clock.at += 24 * HOUR; }
+  const seven = readdirSync(p.dir).sort();
+  assert.equal(seven.length, 7);
+  const real = p.db.prepare.bind(p.db);
+  // A full disk: the copy fails, and not one of the 7 earlier copies may be gone.
+  const seenWhileCopying: string[][] = [];
+  const full = t.mock.method(p.db, 'prepare', (sql: string) => {
+    if (!sql.startsWith('VACUUM')) return real(sql);
+    return { run: (target: string) => { seenWhileCopying.push(readdirSync(p.dir).filter((n) => n.endsWith('.db')).sort()); writeFileSync(target, 'half'); throw new Error('database or disk is full'); } } as never;
+  });
+  await p.run();
+  full.mock.restore();
+  assert.deepEqual(seenWhileCopying, [seven]);
+  assert.deepEqual(readdirSync(p.dir).sort(), seven);
+  plain(p.copies.lastError());
+  // The disk has room again: while the copy is written all 7 are still there, and once it is complete the oldest goes.
+  seenWhileCopying.length = 0;
+  const watched = t.mock.method(p.db, 'prepare', (sql: string) => {
+    if (!sql.startsWith('VACUUM')) return real(sql);
+    const stmt = real(sql);
+    return { run: (target: string) => { seenWhileCopying.push(readdirSync(p.dir).filter((n) => n.endsWith('.db')).sort()); return stmt.run(target); } } as never;
+  });
+  assert.deepEqual(await p.run(), ['kaiju-2026-06-08.db']);
+  watched.mock.restore();
+  assert.deepEqual(seenWhileCopying, [seven]);
+  assert.deepEqual(readdirSync(p.dir).sort(), [...seven.slice(1), 'kaiju-2026-06-08.db']);
+  assert.equal(p.copies.lastError(), null);
+});
+
 test('daily copies: a file where the folder should be is a plain failure', async (t) => {
   t.mock.method(console, 'error', () => {});
   const p = setup(t);
