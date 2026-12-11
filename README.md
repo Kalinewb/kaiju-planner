@@ -213,6 +213,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
 
 ## Keeping it clear
 
+- **Which project you are in:** on narrow screens, such as a phone or a small tablet, the project’s name is at the top. Tap it to open the project’s Dashboard.
 - **The whole project:** in a component box or list, this means a record belongs to no single component.
 - **Switches look the same everywhere:** in every switch (such as *What to add*, the Issues tabs or *Tree / Table / Map*), the chosen option is shown in the accent colour in light and dark.
 - **Light or dark:** Kaiju starts with your device's look, and follows it if your device switches while Kaiju is open. Press **Light** or **Dark** to choose one yourself; Kaiju then keeps your choice on that device.

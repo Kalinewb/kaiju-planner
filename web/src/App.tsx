@@ -383,8 +383,8 @@ function Shell() {
         <header className="flex items-center gap-2 whitespace-nowrap border-b border-line bg-panel px-2 py-1 sm:justify-between sm:px-4 sm:py-2 print:hidden">
           <Button ref={menuButton} variant="ghost" className="shrink-0 max-sm:h-11 max-sm:w-11 md:hidden" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}><span aria-hidden>☰</span><span className="max-sm:hidden">Menu</span></Button>
           {pid
-            ? <Link to={`/p/${pid}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold sm:hidden"><span className="truncate" title={title}>{title}</span></Link>
-            : <span className="min-w-0 flex-1 truncate font-semibold sm:hidden" title={title}>{title}</span>}
+            ? <Link to={`/p/${pid}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold md:hidden"><span className="truncate" title={title}>{title}</span></Link>
+            : <span className="min-w-0 flex-1 truncate font-semibold md:hidden" title={title}>{title}</span>}
           {pid && <Button variant="primary" className="h-11 w-11 shrink-0 sm:hidden" onClick={quickAdd} aria-label="Quick add an idea, issue or task"><span aria-hidden>＋</span></Button>}
           {pid && <Button variant="primary" className="max-sm:hidden" onClick={quickAdd} aria-label="Quick add an idea, issue or task">＋ Quick add</Button>}
           <Button variant="ghost" className="shrink-0 max-sm:h-11 max-sm:w-11" onClick={() => setSearchOpen(true)} aria-label="Search everything">

@@ -56,7 +56,17 @@ test('phone header: one row that never wraps a label', () => {
   const open = line(header, '<header');
   has(open, 'flex', 'whitespace-nowrap');
   assert.doesNotMatch(open, /flex-wrap|flex-col/);
-  has(line(header, '<Link to='), 'sm:hidden', 'min-w-0', 'flex-1', 'min-h-11');
+  has(line(header, '<Link to='), 'md:hidden', 'min-w-0', 'flex-1', 'min-h-11');
+});
+
+test('phone header: the title shows below 768px, where the side menu is hidden, and never from md', () => {
+  const titles = header.split('\n').filter((l) => l.includes('title={title}'));
+  assert.equal(titles.length, 2, 'expected the title inside and outside a project');
+  for (const l of titles) {
+    has(l, 'md:hidden', 'min-w-0', 'flex-1');
+    // Nothing else may hide it on a narrower screen.
+    assert.doesNotMatch(l, /[" ](sm:|max-sm:|max-md:)?hidden[" ]/, l.trim());
+  }
 });
 
 test('phone header: menu and search are named 44px icon buttons whose words only show on wider screens', () => {
