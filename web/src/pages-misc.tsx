@@ -128,7 +128,7 @@ function TokenSettings() {
   async function create() {
     if (creating.current) return;
     creating.current = true; setErr('');
-    try { const r = await api.createToken(name, scope); setFresh({ ...r, name: name.trim().slice(0, 60) }); setUnderstood(false); t.reload(); }
+    try { const r = await api.createToken(name, scope); setFresh({ ...r, name: name.trim().slice(0, 60) }); setUnderstood(false); if (strong) setScope('drafts'); t.reload(); }
     catch (x) { setErr((x as Error).message); }
     finally { creating.current = false; }
   }

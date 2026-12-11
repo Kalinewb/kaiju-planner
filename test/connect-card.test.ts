@@ -119,7 +119,9 @@ for (const scope of ['admin', 'full']) {
     await card.tick();
     await card.press();
     assert.deepEqual(card.created(), [{ name: 'Laptop', scope }]);
-    // The next strong token needs its own tick.
+    // The level goes back to drafts, so the next strong token needs choosing again, and its own tick.
+    assert.equal(card.ticks().length, 0);
+    await card.choose(scope);
     assert.equal(card.ticked(), false);
     assert.equal(card.disabled(), true);
   });

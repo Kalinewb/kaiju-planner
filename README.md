@@ -576,7 +576,7 @@ On the computer that has Claude Code you need **Node.js 24 or newer** ([nodejs.o
 | **Admin** | Almost the same as you | Everything you can do in the app: approve one or *Approve selected*, *Verified* / *Won't fix*, confirm relationships, create briefs, settings and the AI key, import export files, delete whole projects, empty the trash | Change your password; create, see or revoke tokens |
 | **Full** | The same as you, including the keys | Everything, including changing your password and creating or revoking tokens | Revoke the token it is using (do that in Settings) |
 
-**Admin and full are powerful.** Only give them to a tool you trust completely, on a computer you control. The app asks you to confirm before it creates one. If a token is lost or something looks wrong: **Settings → Claude Code access → Revoke**. It asks first; once you confirm, the token stops working immediately and cannot be switched on again. If revoking does not work, the same place says why.
+**Admin and full are powerful.** Only give them to a tool you trust completely, on a computer you control. The app asks you to confirm before it creates one. Once it is created, the level choice goes back to drafts only and the warning goes away, so only the command to copy is left. If a token is lost or something looks wrong: **Settings → Claude Code access → Revoke**. It asks first; once you confirm, the token stops working immediately and cannot be switched on again. If revoking does not work, the same place says why.
 
 What Claude Code can do with each power level, and the details for setting it up by hand, are in [Claude Code in detail](docs/claude-code.md).
 
