@@ -16,6 +16,7 @@ import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { toast } from './toast.tsx';
 import { removeWithUndo } from './undo.ts';
+import { NO_COMPONENT } from './no-component.ts';
 
 const GLYPH: Record<QaState, string> = { todo: '○', pass: '✓', fail: '✕', skip: '–' };
 const TONE: Record<QaState, string> = { todo: 'text-muted', pass: 'bg-ok-soft text-ok', fail: 'bg-bad-soft text-bad', skip: 'bg-warn-soft text-warn' };
@@ -284,7 +285,7 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
           </div>)}
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           <div><label htmlFor="qa-comp" className="mb-1 block text-sm text-muted">Component</label>
-            <select id="qa-comp" value={qa.data.part_id ?? ''} onChange={(e) => choose('part_id', e.target.value)}><option value="">Whole project</option>{parts.map((p) => ({ id: p.id, label: pathTo(parts, p.id).map((x) => x.title).join(' › ') })).sort((a, b) => a.label.localeCompare(b.label)).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>
+            <select id="qa-comp" value={qa.data.part_id ?? ''} onChange={(e) => choose('part_id', e.target.value)}><option value="">{NO_COMPONENT}</option>{parts.map((p) => ({ id: p.id, label: pathTo(parts, p.id).map((x) => x.title).join(' › ') })).sort((a, b) => a.label.localeCompare(b.label)).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>
           <div><label htmlFor="qa-feat" className="mb-1 block text-sm text-muted">Feature (optional)</label>
             <select id="qa-feat" value={qa.data.feature_id ?? ''} onChange={(e) => choose('feature_id', e.target.value)}><option value="">None</option>{feats.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select></div>
         </div>
@@ -374,7 +375,7 @@ export function QaPage() {
   if (!sel && current) setSel(current.id);
   useSyncExternalStore(useCallback((f: () => void) => qaSaves.subscribe(f, current?.id), [current?.id]), qaSaves.version);
   useLinkedItem(all.data ? list : null, creating ? 'new' : current, (q) => { setSel(q.id); setCreating(false); }, all.reload);
-  // Without the components and features the choice boxes would be empty, and a saved choice would look like "Whole project" or "None".
+  // Without the components and features the choice boxes would be empty, and a saved choice would look like "The whole project" or "None".
   // So the page waits for all three lists; a failed read of any of them says which, and what to do.
   const loadAll = () => { all.reload(); parts.reload(); feats.reload(); };
   if (!all.data) return <LoadState error={all.error} onRetry={loadAll} />;
@@ -394,7 +395,7 @@ export function QaPage() {
           {shown.length > 0 && <ul className="space-y-2">
             {shown.map((q) => { const t = tally(safeItems(q.data.items)); const comp = P.find((p) => p.id === q.data.part_id)?.title; return (
               <li key={q.id}><button onClick={() => { if (q.id !== current?.id || creating) swap(() => { setSel(q.id); setCreating(false); }); }} className={cx('w-full rounded-xl border p-3 text-left', q.id === current?.id && !creating ? 'border-accent bg-accent-soft' : 'border-line bg-panel hover:border-accent')}>
-                <div className="font-medium">{q.title || 'Untitled'}</div><div className="text-xs text-muted">{comp ?? 'Whole project'}</div>
+                <div className="font-medium">{q.title || 'Untitled'}</div><div className="text-xs text-muted">{comp ?? NO_COMPONENT}</div>
                 {left.includes(q) && <div className="text-xs text-bad">Deleted somewhere else, not saved</div>}
                 <div className="mt-2"><Progress value={t.total ? Math.round(((t.pass + t.fail + t.skip) / t.total) * 100) : 0} /></div>
                 <div className="mt-1 text-xs text-muted"><span className="text-ok">✓ {t.pass}</span> · <span className="text-bad">✕ {t.fail}</span> · ○ {t.todo}</div>
@@ -441,7 +442,7 @@ function NewChecklist({ parts, feats, typing, onCreated, onCancel }: { parts: En
       <div className="space-y-3">
         <div><label htmlFor="qa-name" className="mb-1 block text-sm font-medium">Name</label><input id="qa-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Leave empty to name it after the feature or component" /></div>
         <div className="grid gap-3 md:grid-cols-2">
-          <div><label htmlFor="qn-comp" className="mb-1 block text-sm font-medium">Component</label><select id="qn-comp" value={part} onChange={(e) => setPart(e.target.value)}><option value="">Whole project</option>{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>
+          <div><label htmlFor="qn-comp" className="mb-1 block text-sm font-medium">Component</label><select id="qn-comp" value={part} onChange={(e) => setPart(e.target.value)}><option value="">{NO_COMPONENT}</option>{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>
           <div><label htmlFor="qn-feat" className="mb-1 block text-sm font-medium">Feature (optional)</label><select id="qn-feat" value={feature} onChange={(e) => setFeature(e.target.value)}><option value="">None</option>{feats.filter((f) => !part || f.data.part_id === part).map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select></div>
         </div>
         <fieldset><legend className="mb-1 text-sm font-medium">Start from</legend>

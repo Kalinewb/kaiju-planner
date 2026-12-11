@@ -109,6 +109,7 @@ for (const [list, kind, id] of [['components', 'part', 'qa-comp'], ['features', 
       assert.ok(ui.alert()?.includes('Try again'));
       assert.equal(ui.select(id), undefined, 'a choice box with nothing to choose from was shown');
       assert.ok(!ui.text().includes('Whole project'), 'the list shows a choice that was not saved');
+      assert.ok(!ui.text().includes('The whole project'), 'the list shows a choice that was not saved');
 
       // Trying again while it is still down says so again; once it is up, the saved choices are shown.
       await ui.press('Try again');

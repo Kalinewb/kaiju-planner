@@ -13,6 +13,7 @@ import { toast } from './toast.tsx';
 import { removeWithUndo } from './undo.ts';
 import { PagePreview } from './designer.tsx';
 import { useLinkedItem } from './linked-item.ts';
+import { NO_COMPONENT } from './no-component.ts';
 
 const SOURCES = KINDS.shot.fields.find((f) => f.key === 'source')!.options!;
 
@@ -120,7 +121,7 @@ function Lightbox({ shot, parts, onClose }: { shot: Entity; parts: Entity[]; onC
       <div className="flex min-h-24 min-w-0 flex-1 items-center justify-center p-2" onClick={(e) => e.stopPropagation()}>{shot.data.file && <img src={`/api/files/${shot.data.file}`} alt={shot.title} className="max-h-full max-w-full rounded-lg object-contain" />}</div>
       <div className="min-h-0 max-h-[55dvh] w-full shrink space-y-3 overflow-y-auto rounded-xl bg-panel p-4 md:max-h-full md:w-80 md:shrink-0" onClick={(e) => e.stopPropagation()}>
         <div><label htmlFor="sh-title" className="mb-1 block text-sm font-medium">Title</label><input ref={titleField} id="sh-title" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
-        <div><label htmlFor="sh-part" className="mb-1 block text-sm font-medium">Component</label><select id="sh-part" value={part} onChange={(e) => setPart(e.target.value)}><option value="">None</option>{parts.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>
+        <div><label htmlFor="sh-part" className="mb-1 block text-sm font-medium">Component</label><select id="sh-part" value={part} onChange={(e) => setPart(e.target.value)}><option value="">{NO_COMPONENT}</option>{parts.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>
         <div><label htmlFor="sh-src" className="mb-1 block text-sm font-medium">What is it?</label><select id="sh-src" value={source} onChange={(e) => setSource(e.target.value)}>{SOURCES.map((o) => <option key={o}>{o}</option>)}</select></div>
         <div><label htmlFor="sh-cap" className="mb-1 block text-sm font-medium">What to look at</label><textarea id="sh-cap" value={caption} onChange={(e) => setCaption(e.target.value)} /></div>
         <div className="text-xs text-muted">{shot.data.taken_on ? `Taken ${shot.data.taken_on}. ` : ''}Added {fmtDate(shot.created_at)}.</div>

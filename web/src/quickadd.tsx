@@ -13,6 +13,7 @@ import { nextTab } from './tabs.tsx';
 import { routeParts } from './page-title.ts';
 import { connection } from './connection.ts';
 import { addNote, deviceSwitchOn } from './held-notes.ts';
+import { NO_COMPONENT } from './no-component.ts';
 
 export type QuickKind = 'feature' | 'issue' | 'task';
 // An idea is a new feature that nobody has approved yet, so people see the word "Idea" for it.
@@ -181,7 +182,7 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
         {kind === 'feature' && <p id={note} className="text-sm text-muted">{IDEA_NOTE}</p>}
         {failed && <LoadState error={`Could not load the list of components. ${parts.error}`} onRetry={parts.reload}>{!part && <p className="mt-2 text-sm text-muted">You can still add this to the whole project.</p>}</LoadState>}
         {(!failed || part) && <div><label htmlFor="qa-part" className="mb-1 block text-sm text-muted">Where does it belong?</label>
-          <select id="qa-part" value={chosen} onChange={(e) => setPart(e.target.value)}><option value="">The whole project</option>{unlisted && part && <option value={part}>The component you chose</option>}{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>}
+          <select id="qa-part" value={chosen} onChange={(e) => setPart(e.target.value)}><option value="">{NO_COMPONENT}</option>{unlisted && part && <option value={part}>The component you chose</option>}{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>}
         <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || checking || !title.trim()}>Add {LABEL[kind].toLowerCase()}</Button></div>
       </form>
     </div>

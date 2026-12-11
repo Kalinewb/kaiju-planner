@@ -22,6 +22,7 @@ import { ApprovedVersions, FeatureHistory, ReadView, useFocusFlagged } from './r
 import { openUrl, OPENS } from './item-url.ts';
 import { counted } from './plural.ts';
 import { downloadFile, markdownFileName } from './export-file.ts';
+import { NO_COMPONENT } from './no-component.ts';
 
 /** The note above the approval button. */
 export function unclearSummary(n: number): string {
@@ -53,7 +54,7 @@ export function FeaturesPage() {
           {items.map((f) => (
             <Link key={f.id} to={`${scope.base}/features/${f.id}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 last:border-0 hover:bg-sunken">
               <div className="min-w-0 break-words"><div className="font-medium">{f.title || 'Untitled'}</div>
-                <div className="text-xs text-muted">{parts.data!.find((p) => p.id === f.data.part_id)?.title ?? 'No component set'} · Priority: {f.data.priority || 'Not set'}</div></div>
+                <div className="text-xs text-muted">{parts.data!.find((p) => p.id === f.data.part_id)?.title ?? NO_COMPONENT} · Priority: {f.data.priority || 'Not set'}</div></div>
               <div className="flex items-center gap-2">{hasUnapprovedChanges(f) && <span className="text-xs text-warn">edits not approved</span>}<StatusBadge status={f.status} /></div>
             </Link>))}
         </div>)}
@@ -404,7 +405,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
               </div>))}
             {step === 0 && !future && (
               <div className="mb-3"><label htmlFor="part" className="mb-1 block font-medium">Which component is it for? (optional)</label>
-                <select id="part" value={part} onChange={(e) => setPart(e.target.value)}><option value="">— not sure yet —</option>{(parts.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>)}
+                <select id="part" value={part} onChange={(e) => setPart(e.target.value)}><option value="">{NO_COMPONENT}</option>{(parts.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>)}
             {err && <div role="alert" className="mb-2 text-bad">{err}</div>}
             <div className="flex flex-wrap gap-2">
               {step > 0 && <Button type="button" disabled={busy} onClick={() => setStep(step - 1)}>Back</Button>}

@@ -16,6 +16,7 @@ import { useLinkedItem } from './linked-item.ts';
 import { OPENS } from './item-url.ts';
 import { taskPart } from '../../shared/tree.ts';
 import { phaseProgress } from '../../shared/progress.ts';
+import { NO_COMPONENT } from './no-component.ts';
 
 export function Kanban() {
   const { project } = useProject();
@@ -270,7 +271,7 @@ export function Dependencies() {
             <div className="mt-3 space-y-3 text-sm">
               <div><div className="font-medium">Known (confirmed)</div>{mine.filter((l) => l.confirmed).map((l) => <div key={l.id}>{sentence(l)}. A change here <em>may</em> affect {other(l)}. {l.made_by_claude && claudeNote}</div>)}{!mine.some((l) => l.confirmed) && <div className="text-muted">None recorded.</div>}</div>
               <div><div className="font-medium">Possible (not confirmed)</div>{mine.filter((l) => !l.confirmed).map((l) => <div key={l.id}>{sentence(l)}</div>)}{!mine.some((l) => !l.confirmed) && <div className="text-muted">None.</div>}</div>
-              <div><div className="font-medium">Component</div>{part ? <div>{part.title}{unrelated.length ? `. Other features in this component with no recorded link: ${unrelated.map((f) => f.title).join(', ')}. They may or may not be affected. That is worth a look.` : '.'}</div> : <div className="text-muted">No component set for this feature.</div>}</div>
+              <div><div className="font-medium">Component</div>{part ? <div>{part.title}{unrelated.length ? `. Other features in this component with no recorded link: ${unrelated.map((f) => f.title).join(', ')}. They may or may not be affected. That is worth a look.` : '.'}</div> : <div className="text-muted">{NO_COMPONENT}</div>}</div>
               <div><div className="font-medium">Tasks</div>{(tasks.data ?? []).filter((t) => t.data.feature_id === tf.id).map((t) => <div key={t.id}>{t.title} ({t.status})</div>)}{!(tasks.data ?? []).some((t) => t.data.feature_id === tf.id) && <div className="text-muted">None.</div>}</div>
               {(decisions.data ?? []).some((d) => d.status === 'Not decided' || d.status === 'Proposed') && <div><div className="font-medium">Open decisions in this project</div>{(decisions.data ?? []).filter((d) => d.status === 'Not decided' || d.status === 'Proposed').map((d) => <div key={d.id}>{d.title}</div>)}</div>}
               <div className="text-muted">Information needed to judge a change: what exactly would change, and whether the confirmed neighbours above rely on today's behaviour.</div>

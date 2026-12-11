@@ -11,6 +11,7 @@ import { removeWithUndo } from './undo.ts';
 import { toast } from './toast.tsx';
 import { saveMessage } from './save-feedback.ts';
 import { TurnedDownEdits } from './turned-down.tsx';
+import { emptyRefLabel } from './no-component.ts';
 
 interface Props {
   entity?: Entity;           // existing record; omit to create
@@ -196,7 +197,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
           </select>
         ) : f.type === 'ref' ? (
           <select id={id} value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} {...mark}>
-            <option value="">— none —</option>
+            <option value="">{emptyRefLabel(f.key)}</option>
             {refOptions(f).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
           </select>
         ) : f.type === 'date' ? (
