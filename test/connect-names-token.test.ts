@@ -12,6 +12,7 @@ import { Store } from '../server/store.ts';
 import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { FakeNode } from './fake-page.ts';
+import { unsaved } from '../web/src/unsaved.ts';
 
 registerHooks({
   load(url, context, nextLoad) {
@@ -76,6 +77,8 @@ async function settings(t: TestContext) {
       if (trust) await act(async () => props(trust).onChange({ target: { checked: true } }));
       let form = levels(); while (form.nodeName !== 'FORM') form = form.parentNode;
       await act(async () => props(form).onSubmit({ preventDefault() {} }));
+      // While an earlier command is not marked saved, the planner asks before making another token.
+      await act(async () => unsaved.pending()?.leave());
       await until('the new box', () => { const now = byId('connect-token-for')?.parentNode; return now && now !== before; });
     },
   };

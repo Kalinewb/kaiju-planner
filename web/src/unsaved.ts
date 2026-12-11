@@ -3,8 +3,9 @@
 
 /** A side panel, as the forms inside it know it. */
 export interface Panel { close: () => void }
-/** One form on screen. `panel` is the side panel it sits in, or null on a page. `discard` empties a form that stays on screen after a move. */
-export interface Form { panel: Panel | null; dirty: boolean; discard?: () => void }
+/** One form on screen. `panel` is the side panel it sits in, or null on a page. `discard` empties a form that stays on screen after a move.
+ *  `words` replaces the usual question, for a form whose loss is not just typed text (a command shown only once). */
+export interface Form { panel: Panel | null; dirty: boolean; discard?: () => void; words?: Words }
 
 export type Leaving =
   | { by: 'closing a panel'; panel: Panel }
@@ -16,13 +17,25 @@ export type Leaving =
 
 /** The leave-or-stay rule: ask only when leaving would lose unsaved changes. */
 export function mustAsk(forms: Iterable<Form>, leaving: Leaving): boolean {
+  return lost(forms, leaving).length > 0;
+}
+
+/** The forms whose unsaved changes this move would lose. */
+function lost(forms: Iterable<Form>, leaving: Leaving): Form[] {
   // The same page stays on screen, with everything typed on it.
-  if (leaving.by === 'opening a page' && leaving.from === leaving.to) return false;
-  return [...forms].some((f) => f.dirty && (
+  if (leaving.by === 'opening a page' && leaving.from === leaving.to) return [];
+  return [...forms].filter((f) => f.dirty && (
     leaving.by === 'closing a panel' ? f.panel === leaving.panel
       : leaving.by === 'replacing a form' ? f === leaving.form
         : leaving.by === 'opening another record' ? f.panel !== null
           : true));
+}
+
+/** The question for what would be lost: a form's own words if it has them, saying so when other typed text goes too. */
+function wordsFor(gone: Form[]): Words {
+  const own = gone.find((f) => f.words)?.words;
+  if (!own) return QUESTION;
+  return gone.every((f) => f.words === own) ? own : { ...own, body: `${own.body} Anything else you typed and have not saved is lost too.` };
 }
 
 type Values = Record<string, string | undefined>;
@@ -90,7 +103,7 @@ export function createUnsaved() {
   let question: Question | null = null;
   const show = (q: Question | null) => { question = q; subs.forEach((f) => f()); };
   /** Shows the question. Exactly one of the two runs, once it is answered. */
-  const ask = (leave: () => void, stay: () => void = () => {}, words = QUESTION) => show({
+  const ask = (leave: () => void, stay: () => void = () => {}, words = wordsFor([...forms].filter((f) => f.dirty))) => show({
     words,
     leave: () => { show(null); leave(); },
     stay: () => { show(null); stay(); },
@@ -100,7 +113,9 @@ export function createUnsaved() {
     mustAsk: (leaving: Leaving) => mustAsk(forms, leaving),
     ask,
     /** Runs `go` at once if nothing would be lost; otherwise only if the person chooses to discard. */
-    leave(leaving: Leaving, go: () => void) { if (mustAsk(forms, leaving)) ask(go); else go(); },
+    leave(leaving: Leaving, go: () => void) { const gone = lost(forms, leaving); if (gone.length) ask(go, undefined, wordsFor(gone)); else go(); },
+    /** Whether something typed is unsaved, leaving out forms with their own question (nothing was typed in those). */
+    typed: () => [...forms].some((f) => f.dirty && !f.words),
     /** Runs `go` (save, or ask to approve) at once, unless that would lose a typed comment: then only if the person says so. */
     keepComment(typed: boolean, action: 'save' | 'approve', go: () => void) { if (typed) ask(go, undefined, commentQuestion(action)); else go(); },
     /**

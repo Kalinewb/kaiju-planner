@@ -5,7 +5,7 @@ import { isOnTop, openLayer, topLayer } from './layers.ts';
 import { closesPanel, holdFocus, keepTabInside } from './panel.ts';
 import { useScope } from './scope.tsx';
 import { unsaved } from './unsaved.ts';
-import type { Form, Panel } from './unsaved.ts';
+import type { Form, Panel, Words } from './unsaved.ts';
 import type { ReactNode, ReactElement, ComponentProps, RefObject } from 'react';
 import { CATEGORY_LABEL } from '../../shared/schema.ts';
 import type { Category, Entity } from '../../shared/schema.ts';
@@ -272,10 +272,10 @@ const PanelContext = createContext<Panel | null>(null);
  * A form says here whether it holds unsaved changes, so that closing or leaving it asks first (unsaved.ts).
  * Set `dirty` on the returned form to false when its content is saved or deleted, before moving on.
  */
-export function useUnsaved(dirty: boolean, discard?: () => void): Form {
+export function useUnsaved(dirty: boolean, discard?: () => void, words?: Words): Form {
   const panel = useContext(PanelContext);
   const [form] = useState<Form>(() => ({ panel, dirty: false }));
-  useLayoutEffect(() => { form.dirty = dirty; form.discard = discard; });
+  useLayoutEffect(() => { form.dirty = dirty; form.discard = discard; form.words = words; });
   useLayoutEffect(() => unsaved.add(form), [form]);
   return form;
 }

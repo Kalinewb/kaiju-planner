@@ -19,9 +19,10 @@ export const TOKEN_LEVELS = [
   { scope: 'full', label: 'Full: everything, including password and tokens' },
 ];
 
-export function ConnectClaude({ tokenId, token, name, scope, onConnected, onDone }: { tokenId: string; token: string; name: string; scope: string; onConnected: () => void; onDone: () => void }) {
+export function ConnectClaude({ tokenId, token, name, scope, onConnected, onRevoked, onDone }: { tokenId: string; token: string; name: string; scope: string; onConnected: () => void; onRevoked?: () => void; onDone: () => void }) {
   const [shell, setShell] = useState<Shell>(() => guessShell(navigator.userAgent));
   const [connected, setConnected] = useState(false);
+  const [revoked, setRevoked] = useState(false);
   const [checkError, setCheckError] = useState('');
   const cmd = connectCommand(shell, location.origin, token);
   // A new box can start below the screen, under the long admin or full warning: bring its top into view
@@ -40,7 +41,8 @@ export function ConnectClaude({ tokenId, token, name, scope, onConnected, onDone
         const mine = (await api.tokens()).find((t) => t.id === tokenId);
         if (!live) return;
         setCheckError('');
-        if (mine?.last_used) { setConnected(true); onConnected(); return; }
+        if (!mine) { setRevoked(true); onRevoked?.(); return; } // revoked somewhere else
+        if (mine.last_used) { setConnected(true); onConnected(); return; }
       } catch (x) { if (live) setCheckError((x as Error).message); }
       if (live) timer = setTimeout(check, CHECK_EVERY_MS);
     };
@@ -66,10 +68,12 @@ export function ConnectClaude({ tokenId, token, name, scope, onConnected, onDone
       {/* It scrolls, so it takes the keyboard: arrow keys then reach the rest of the command. */}
       <pre tabIndex={0} role="group" aria-label="The command to paste" className="max-h-32 select-all overflow-y-auto whitespace-pre-wrap break-all rounded bg-panel p-2 text-xs">{cmd}</pre>
       <div className="mt-2 flex flex-wrap gap-2">
-        <Button className="min-h-11" variant="ghost" onClick={onDone}>{connected ? 'Done' : 'I have saved it'}</Button>
+        <Button className="min-h-11" variant="ghost" onClick={onDone}>{connected || revoked ? 'Done' : 'I have saved it'}</Button>
       </div>
       <div role="status" className="mt-3 rounded bg-panel p-2">
-        {connected
+        {revoked
+          ? <p className="text-bad"><strong>This token has been revoked</strong>, so the command above no longer works. Press “Done”, then “Create token” to get a new one.</p>
+          : connected
           ? <p className="text-ok"><strong>✓ Connected.</strong> Claude Code reached your planner with this token. Open Claude Code and ask it to “list my Kaiju projects”.</p>
           : <><p><strong>Waiting for Claude Code to connect…</strong></p>
               <p className="text-muted">Still waiting after a minute? Look for an error where you pasted the command, check that computer can open <span className="break-all">{location.origin}</span>, then start Claude Code and ask it to “list my Kaiju projects”.</p></>}

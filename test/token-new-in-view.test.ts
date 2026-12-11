@@ -8,6 +8,7 @@ import { registerHooks } from 'node:module';
 import { act, createElement } from 'react';
 import ts from 'typescript';
 import { FakeNode } from './fake-page.ts';
+import { unsaved } from '../web/src/unsaved.ts';
 
 registerHooks({
   load(url, context, nextLoad) {
@@ -72,6 +73,8 @@ async function settings(t: TestContext) {
       const trust = all().find((n) => n.nodeName === 'INPUT' && props(n).type === 'checkbox' && /trust/i.test(n.parentNode.textContent));
       if (trust) await act(async () => props(trust).onChange({ target: { checked: true } }));
       await act(async () => props(form()).onSubmit({ preventDefault() {} }));
+      // While an earlier command is not marked saved, the planner asks before making another token.
+      await act(async () => unsaved.pending()?.leave());
       await pass(100);
     },
   };

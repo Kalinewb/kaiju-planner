@@ -5,7 +5,8 @@ import { api, ApiError } from './api.ts';
 import type { Experimental, TokenInfo } from './api.ts';
 import { deleteForGood, trashLabel } from './purge-confirm.ts';
 import type { Question } from './purge-confirm.ts';
-import { Button, Card, Confirm, Drawer, Empty, LoadState, PageHeader, StatusBadge, fmtDate, useAsync, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, LoadState, PageHeader, StatusBadge, fmtDate, useAsync, useNewest, useUnsaved, wasDeleted, DeletedElsewhere } from './ui.tsx';
+import { unsaved } from './unsaved.ts';
 import { EntityEditor } from './EntityEditor.tsx';
 import { DecisionPanel, decisionMode } from './read-decision.tsx';
 import { useProject } from './App.tsx';
@@ -98,12 +99,33 @@ export function HistoryPage() {
   );
 }
 
+/** Asked before a command that was not marked as saved would be lost. */
+const COMMAND_QUESTION = {
+  title: 'Have you saved the command?',
+  body: 'The Claude Code command for your new token cannot be shown again. To keep it, choose “Keep the command”, copy it and paste it somewhere safe, then press “I have saved it”.',
+  stay: 'Keep the command',
+  leave: 'Continue and lose it',
+};
+
 function TokenSettings() {
   const t = useAsync(() => api.tokens(), []);
-  const [name, setName] = useState('Claude Code'); const [scope, setScope] = useState('drafts'); const [fresh, setFresh] = useState<{ id: string; token: string; name: string; scope: string } | null>(null); const [err, setErr] = useState('');
+  const [name, setName] = useState('Claude Code'); const [scope, setScope] = useState('drafts'); const [fresh, setFresh] = useState<{ id: string; token: string; name: string; scope: string; spent?: boolean } | null>(null); const [err, setErr] = useState('');
   const [understood, setUnderstood] = useState(false);
   const strong = scope === 'admin' || scope === 'full';
   const [revoking, setRevoking] = useState<TokenInfo | null>(null);
+  // Leaving Settings, closing the tab or making another token asks first while the command could still be lost.
+  // `spent`: Claude Code has connected with it, or its token is gone.
+  const unsavedCommand = useUnsaved(!!fresh && !fresh.spent, undefined, COMMAND_QUESTION);
+  const spent = () => { setFresh((f) => f && { ...f, spent: true }); t.reload(); };
+  // One request at a time: a second press would replace a command nobody has seen yet.
+  const creating = useRef(false);
+  async function create() {
+    if (creating.current) return;
+    creating.current = true; setErr('');
+    try { const r = await api.createToken(name, scope); setFresh({ ...r, name: name.trim().slice(0, 60) }); setUnderstood(false); t.reload(); }
+    catch (x) { setErr((x as Error).message); }
+    finally { creating.current = false; }
+  }
   // The message is above the list of tokens; bring it into view when the button pressed was far below it.
   const alert = useRef<HTMLDivElement>(null);
   useEffect(() => { if (err) alert.current?.scrollIntoView({ block: 'nearest' }); }, [err]);
@@ -115,7 +137,7 @@ function TokenSettings() {
   return (
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Claude Code access (import and manage from your computer)</h2>
       <p className="mb-3 text-sm text-muted">Lets Claude Code on your computer read your projects and <strong>add drafts</strong>, for example to import projects you already have. A drafts-only token cannot change statuses, comment or delete; a manager token can. Only an admin or full token can approve or change settings, and you should rarely need one. Everything it adds is unapproved and labelled as written by Claude. It never overwrites text you wrote. To connect, create a token: you get one command to paste on the computer with Claude Code.</p>
-      <form className="mb-3 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); setErr(''); try { const r = await api.createToken(name, scope); setFresh({ ...r, name: name.trim().slice(0, 60) }); setUnderstood(false); t.reload(); } catch (x) { setErr((x as Error).message); } }}>
+      <form className="mb-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); unsaved.leave({ by: 'replacing a form', form: unsavedCommand }, create); }}>
         <input aria-label="Token name" className="max-w-xs" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Laptop" />
         <select aria-label="What this token may do" className="max-w-sm" value={scope} onChange={(e) => { setScope(e.target.value); setUnderstood(false); }}>
           {TOKEN_LEVELS.map((l) => <option key={l.scope} value={l.scope}>{l.label}</option>)}
@@ -132,7 +154,7 @@ function TokenSettings() {
           <label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} /> I understand and I trust the tool I am giving this to</label>
         </div>)}
       {err && <div ref={alert} role="alert" className="mb-2 break-words text-bad">{err}</div>}
-      {fresh && <ConnectClaude key={fresh.id} tokenId={fresh.id} token={fresh.token} name={fresh.name} scope={fresh.scope} onConnected={t.reload} onDone={() => setFresh(null)} />}
+      {fresh && <ConnectClaude key={fresh.id} tokenId={fresh.id} token={fresh.token} name={fresh.name} scope={fresh.scope} onConnected={spent} onRevoked={spent} onDone={() => setFresh(null)} />}
       {t.data && t.data.length > 0 && (
         <ul className="divide-y divide-line text-sm">{t.data.map((x) => (
           <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><strong>{x.name}</strong> <span className={x.scope === 'admin' || x.scope === 'full' ? 'rounded bg-bad-soft px-1.5 text-xs text-bad' : x.scope === 'manager' ? 'rounded bg-warn-soft px-1.5 text-xs text-warn' : 'rounded bg-sunken px-1.5 text-xs text-muted'}>{x.scope === 'full' ? 'full: everything, including password and tokens' : x.scope === 'admin' ? 'admin: can approve, change settings and delete projects' : x.scope === 'manager' ? 'can change status, comment and delete' : 'drafts only'}</span> <span className="text-muted">created {fmtDate(x.created_at)} · {x.last_used ? `last used ${fmtDate(x.last_used)}` : 'never used'}</span></span>

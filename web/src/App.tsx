@@ -484,7 +484,7 @@ export function App() {
   if (state === 'out') return <Login onDone={() => setState('in')} />;
   // The login ran out during use: the screens stay, hidden, with what was typed (keep-under-login.tsx).
   const expired = state === 'expired';
-  const login = <Login ranOut={{ typed: unsaved.mustAsk({ by: 'leaving the app' }) }} onDone={() => { setState('in'); readAgain(); }} />;
+  const login = <Login ranOut={{ typed: unsaved.typed() }} onDone={() => { setState('in'); readAgain(); }} />;
   return (
     <KeepUnderLogin out={expired} login={login}>
       <Routes>
