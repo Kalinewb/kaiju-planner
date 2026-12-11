@@ -237,8 +237,10 @@ const skipReason = (e: unknown) => (e as Error).message;
 async function upload(bytes: Buffer, name: string) {
   if (!BASE || !TOKEN) throw new Error('KAIJU_URL and KAIJU_TOKEN must be set for this MCP server.');
   let res: Response; let text: string;
+  // A header cannot carry every character (macOS puts a narrow space in screenshot names), and fetch throws on those. Same rule as web/src/api.ts.
+  const filename = name.replace(/[^\x20-\x7e\xa0-\xff]/g, '_');
   try {
-    res = await fetch(BASE + '/api/files', { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'x-filename': name }, body: new Uint8Array(bytes) });
+    res = await fetch(BASE + '/api/files', { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'x-filename': filename }, body: new Uint8Array(bytes) });
     text = await res.text(); // a connection can also drop partway through the answer
   } catch { throw unreachable(); }
   let j: any = {}; try { j = JSON.parse(text); } catch { /* not json */ }
