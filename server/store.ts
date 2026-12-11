@@ -84,7 +84,8 @@ const J = (v: unknown) => JSON.stringify(v);
 export const TURNED_DOWN = 'Turned down the edit to';
 
 /**
- * What a trash entry holds. `chat` is only there for projects, and not for ones deleted before it was kept.
+ * What a trash entry holds. `chat` is there for projects (not for ones deleted before it was kept) and for a cleared
+ * Planning assistant conversation (kind "chat", whose entity_id is its project's id and which holds only `chat`).
  * A removed comment (kind "comment") holds just that comment, and a removed relationship (kind "link") just that link.
  * A record's `links` and `affected` can also hold connections that a restore could not make because this record was
  * still in the trash; they are made when it comes back.
@@ -614,7 +615,7 @@ export class Store {
    */
   private needRecord(id: string, what: string) {
     if (this.db.prepare('SELECT 1 FROM entities WHERE id = ?').get(id)) return;
-    const gone = this.db.prepare('SELECT kind, title FROM trash WHERE entity_id = ? AND restored_at IS NULL ORDER BY deleted_at DESC LIMIT 1').get(id) as Row | undefined;
+    const gone = this.db.prepare("SELECT kind, title FROM trash WHERE entity_id = ? AND kind NOT IN ('comment','link','chat') AND restored_at IS NULL ORDER BY deleted_at DESC LIMIT 1").get(id) as Row | undefined;
     if (gone) throw new HttpError(409, `The ${KINDS[gone.kind]?.label.toLowerCase() ?? 'record'} "${gone.title.trim() || 'Untitled'}" is in the trash. Restore it first, then this ${what}.`);
     throw new HttpError(409, `What this ${what} belonged to was deleted for good, so it cannot be restored. You can delete it from the trash.`);
   }
@@ -631,7 +632,7 @@ export class Store {
    * that record makes it. If the record was deleted for good there is nothing to wait for, and the connection is dropped.
    */
   private waitFor(id: string, keep: (payload: TrashPayload) => void) {
-    const t = this.db.prepare("SELECT id, payload FROM trash WHERE entity_id = ? AND kind NOT IN ('comment','link') AND restored_at IS NULL ORDER BY deleted_at DESC LIMIT 1").get(id) as { id: string; payload: string } | undefined;
+    const t = this.db.prepare("SELECT id, payload FROM trash WHERE entity_id = ? AND kind NOT IN ('comment','link','chat') AND restored_at IS NULL ORDER BY deleted_at DESC LIMIT 1").get(id) as { id: string; payload: string } | undefined;
     if (!t) return;
     const payload = JSON.parse(t.payload) as TrashPayload;
     keep(payload);
@@ -644,7 +645,7 @@ export class Store {
 
   /** Forgets older values waiting to be put back into these references, because a newer value is known. */
   private stopWaiting(project_id: string, id: string, keys: string[]) {
-    const rows = this.db.prepare("SELECT id, payload FROM trash WHERE project_id = ? AND kind NOT IN ('project','comment','link') AND restored_at IS NULL AND instr(payload, ?) > 0").all(project_id, id) as { id: string; payload: string }[];
+    const rows = this.db.prepare("SELECT id, payload FROM trash WHERE project_id = ? AND kind NOT IN ('project','comment','link','chat') AND restored_at IS NULL AND instr(payload, ?) > 0").all(project_id, id) as { id: string; payload: string }[];
     for (const t of rows) {
       const payload = JSON.parse(t.payload) as TrashPayload;
       const still = payload.affected.filter((a) => a.id !== id || !keys.includes(a.key));
@@ -662,6 +663,7 @@ export class Store {
     if (t.restored_at) throw new HttpError(409, 'That item was already restored.');
     const payload = JSON.parse(t.payload) as TrashPayload;
     if (t.kind === 'comment' || t.kind === 'link') return this.restoreOne(t, payload, actor);
+    if (t.kind === 'chat') return this.restoreChat(t, payload, actor);
     if (this.db.prepare('SELECT 1 FROM entities WHERE id = ?').get(t.entity_id)) throw new HttpError(409, 'Something with that id exists again. Nothing was changed.');
     if (t.kind !== 'project' && t.project_id && !this.db.prepare("SELECT 1 FROM entities WHERE id = ? AND kind = 'project'").get(t.project_id))
       throw new HttpError(409, 'Its project was deleted too. Restore the project first.');
@@ -737,6 +739,45 @@ export class Store {
     const back = this.get(comment ? row.entity_id : row.from_id);
     if (comment) this.log(row.project_id, back.id, back.kind, 'restored', `Restored a comment by ${row.author} on ${KINDS[back.kind].label.toLowerCase()} "${back.title}" from the trash`, actor);
     else this.log(row.project_id, row.id, 'link', 'restored', `Restored the relationship ${t.title} from the trash`, actor);
+    return back;
+  }
+
+  // ---------- Planning assistant conversation ----------
+  /**
+   * Clears a project's Planning assistant conversation by moving all its messages into one trash entry, in one
+   * transaction. Returns the trash id, or null when there was nothing to clear. The entry's title names no message:
+   * tokens that may not read the conversation can read the trash list.
+   */
+  clearChat(project_id: string, actor = 'You'): string | null {
+    const trashId = randomUUID();
+    let n = 0;
+    this.db.exec('BEGIN');
+    try {
+      const chat = this.db.prepare('SELECT * FROM ai_messages WHERE project_id = ? ORDER BY at, rowid').all(project_id) as Row[];
+      n = chat.length;
+      if (n) {
+        this.putInTrash(trashId, project_id, 'chat', `Planning assistant conversation, ${n} message${n === 1 ? '' : 's'}`, project_id, this.actorName(actor), '', { entities: [], comments: [], revisions: [], links: [], affected: [], chat });
+        this.db.prepare('DELETE FROM ai_messages WHERE project_id = ?').run(project_id);
+      }
+      this.db.exec('COMMIT');
+    } catch (err) { this.db.exec('ROLLBACK'); throw err; }
+    // Not written to the history here: a token's clearing gets its one plain line from app.ts, as before.
+    return n ? trashId : null;
+  }
+
+  /** Puts a cleared conversation back. Its messages keep their times, so they sit in order among any newer ones. */
+  private restoreChat(t: Row, payload: TrashPayload, actor: string): Entity {
+    this.needRecord(t.project_id, 'conversation');
+    const chat = payload.chat ?? [];
+    this.db.exec('BEGIN');
+    try {
+      const ins = this.db.prepare('INSERT OR IGNORE INTO ai_messages (id,project_id,role,content,at) VALUES (?,?,?,?,?)');
+      for (const m of chat) ins.run(m.id, t.project_id, m.role, m.content, m.at);
+      this.db.prepare('UPDATE trash SET restored_at = ? WHERE id = ?').run(now(), t.id);
+      this.db.exec('COMMIT');
+    } catch (err) { this.db.exec('ROLLBACK'); throw err; }
+    const back = this.get(t.project_id);
+    this.log(back.id, null, null, 'restored', `Restored the Planning assistant conversation (${chat.length} message${chat.length === 1 ? '' : 's'}) from the trash`, actor);
     return back;
   }
 

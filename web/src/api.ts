@@ -149,7 +149,8 @@ export const api = {
   chatSeen: (pid: string) => req<{ ok: true }>('POST', `/projects/${pid}/chat/seen`),
   answerQuestion: (id: string, body: { choice?: string; text?: string }) => req<unknown>('POST', `/entities/${id}/answer`, body),
   aiHistory: (pid: string) => req<{ id: string; role: 'user' | 'assistant'; content: string; at: string }[]>('GET', `/ai/chat/${pid}`),
-  aiClear: (pid: string) => req('DELETE', `/ai/chat/${pid}`),
+  /** trash_id is null when there was nothing to clear. */
+  aiClear: (pid: string) => req<{ ok: true; trash_id: string | null }>('DELETE', `/ai/chat/${pid}`),
   aiChat: (project_id: string, message: string) => req<{ reply: string; proposals: Proposal[]; user_id: string; reply_id: string }>('POST', '/ai/chat', { project_id, message }),
   aiSuggestLinks: (project_id: string) => req<{ suggestions: LinkSuggestion[]; note: string }>('POST', '/ai/suggest-links', { project_id }),
   aiAccept: (project_id: string, p: Proposal) => req<Entity>('POST', '/ai/accept-feature', { project_id, data: p.data, part_id: p.part_id, unclear_fields: p.unclear_fields }),

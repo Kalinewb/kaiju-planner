@@ -455,7 +455,7 @@ export function TrashPage() {
   if (!rows.data) return <LoadState error={rows.error} onRetry={() => { rows.reload(); ps.reload(); }} />;
   return (
     <>
-      <PageHeader title="Trash" help="Everything deleted lands here first: records with their comments, relationships and the links that pointed at them, and single comments and relationships you removed. Restore puts it back exactly where it was."
+      <PageHeader title="Trash" help="Everything deleted lands here first: records with their comments, relationships and the links that pointed at them, single comments and relationships you removed, and Planning assistant conversations you cleared. Restore puts it back exactly where it was."
         actions={rows.data.length > 0 && <Button variant="danger" onClick={() => forGood.ask('everything')}>Empty trash</Button>} />
       {asking && <Confirm danger title={asking.title} confirmLabel={asking.confirmLabel} body={<p className="[overflow-wrap:anywhere]">{asking.body}</p>} onConfirm={forGood.confirm} onCancel={forGood.cancel} />}
       {err && <div ref={alert} role="alert" className="mb-3 text-bad [overflow-wrap:anywhere]">{err}</div>}

@@ -188,7 +188,8 @@ function cleanProposal(input: any, parts: Entity[]): Proposal | null {
 export function chatHistory(db: DatabaseSync, project_id: string) {
   return db.prepare('SELECT id, role, content, at FROM ai_messages WHERE project_id=? ORDER BY at, rowid').all(project_id) as { id: string; role: 'user' | 'assistant'; content: string; at: string }[];
 }
-export function clearChat(db: DatabaseSync, project_id: string) { db.prepare('DELETE FROM ai_messages WHERE project_id=?').run(project_id); }
+/** Moves the conversation to the trash (see Store.clearChat). Returns the trash id, or null when it was empty. */
+export function clearChat(store: Store, project_id: string, actor = 'You') { return store.clearChat(project_id, actor); }
 
 export async function chat(db: DatabaseSync, store: Store, f: FetchLike, project_id: string, message: unknown) {
   if (typeof message !== 'string' || !message.trim()) throw new HttpError(400, 'Write a message first.');

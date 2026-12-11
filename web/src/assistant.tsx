@@ -6,6 +6,7 @@ import type { Proposal } from './api.ts';
 import { Button, Card, Confirm, PageHeader, useAsync, useUnsaved, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { dismiss as closeToast, toast } from './toast.tsx';
+import { offerUndo } from './undo.ts';
 
 /** `proposals` keeps its places: a dismissed one becomes null, so the cards after it keep what they know. */
 interface Msg { id: string; role: 'user' | 'assistant'; content: string; proposals?: (Proposal | null)[] }
@@ -56,8 +57,9 @@ function Conversation() {
   const hist = useAsync(() => api.aiHistory(project.id), [project.id]);
   // What was sent since this page opened. The planner saves it too, under the same ids.
   const [local, setLocal] = useState<Msg[]>([]);
-  // Cleared messages stay hidden even if reading the history again fails.
-  const [cleared, setCleared] = useState<ReadonlySet<string>>(new Set());
+  // Cleared messages stay hidden even if reading the history again fails: `from` is the history read before clearing.
+  // A history read after it is the truth, so messages that Undo or the Trash brought back show again.
+  const [cleared, setCleared] = useState<{ ids: ReadonlySet<string>; from: Msg[] | null }>({ ids: new Set(), from: null });
   const unsentCount = useRef(0);
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [askClear, setAskClear] = useState(false);
@@ -68,7 +70,10 @@ function Conversation() {
   const saved: Msg[] = hist.data ?? [];
   const held = new Map(local.map((m) => [m.id, m]));
   const savedIds = new Set(saved.map((m) => m.id));
-  const msgs = [...saved.map((m) => held.get(m.id) ?? m), ...local.filter((m) => !savedIds.has(m.id))].filter((m) => !cleared.has(m.id));
+  const stale = hist.data === cleared.from;
+  // The latest read, also one that arrived while the clearing was on its way.
+  const latest = useRef(hist.data); latest.current = hist.data;
+  const msgs = [...saved.filter((m) => !(stale && cleared.ids.has(m.id))).map((m) => held.get(m.id) ?? m), ...local.filter((m) => !savedIds.has(m.id) && !cleared.ids.has(m.id))];
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs.length, busy]);
 
   async function send() {
@@ -89,8 +94,10 @@ function Conversation() {
     clearing.current = true;
     closeToast(clearFailure.current); // the message about an earlier try
     try {
-      await api.aiClear(project.id);
-      setCleared((c) => new Set([...c, ...msgs.map((m) => m.id)])); hist.reload(); setAskClear(false);
+      const r = await api.aiClear(project.id);
+      const from = latest.current;
+      setCleared((c) => ({ ids: new Set([...c.ids, ...msgs.map((m) => m.id)]), from })); hist.reload(); setAskClear(false);
+      if (r.trash_id) offerUndo('Conversation moved to the Trash.', r.trash_id, 'Conversation restored.');
     } catch (x) {
       clearFailure.current = toast(`The conversation was not cleared. ${(x as Error).message} If it keeps happening, reload the page and try again.`, { tone: 'bad' });
     } finally { clearing.current = false; }
@@ -127,7 +134,7 @@ function Conversation() {
           </form>
           <p className="mt-1 text-xs text-muted">Ctrl+Enter sends.</p>
         </>)}
-      {askClear && <Confirm danger title="Clear this conversation?" confirmLabel="Clear" body="Only the chat is removed. Features you kept as drafts stay." onConfirm={clear} onCancel={() => setAskClear(false)} />}
+      {askClear && <Confirm danger title="Clear this conversation?" confirmLabel="Clear" body="The conversation goes to the Trash, where you can restore it. Features you kept as drafts stay." onConfirm={clear} onCancel={() => setAskClear(false)} />}
     </>
   );
 }

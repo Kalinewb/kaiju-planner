@@ -706,7 +706,8 @@ export function createApp(o: AppOptions) {
   app.get('/api/ai/status', (c) => c.json(aiStatus(store.db)));
   app.post('/api/ai/settings', async (c) => c.json(saveAiSettings(store.db, await jsonObject(c))));
   app.get('/api/ai/chat/:pid', (c) => c.json(chatHistory(store.db, c.req.param('pid'))));
-  app.delete('/api/ai/chat/:pid', (c) => { clearChat(store.db, c.req.param('pid')); return c.json({ ok: true }); });
+  // The conversation goes to the trash, so Undo can bring it back. trash_id is null when there was nothing to clear.
+  app.delete('/api/ai/chat/:pid', (c) => c.json({ ok: true, trash_id: clearChat(store, c.req.param('pid'), c.get('actor')) }));
   app.post('/api/ai/chat', async (c) => { const b = await jsonObject(c); return c.json(await chat(store.db, store, doFetch, b.project_id, b.message)); });
   app.post('/api/ai/suggest-links', async (c) => { const b = await jsonObject(c); return c.json(await suggestLinks(store.db, store, doFetch, b.project_id)); });
   app.post('/api/ai/accept-feature', async (c) => { const b = await jsonObject(c); return c.json(acceptProposal(store, b.project_id, b), 201); });

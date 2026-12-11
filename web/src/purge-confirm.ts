@@ -12,13 +12,14 @@ export interface Question { title: string; body: string; confirmLabel: string }
 const named = (item: { title: string }) => `"${item.title.trim() || 'Untitled'}"`;
 
 /** A single removed comment or relationship. Its trash title already names it, quotes included. */
-const ONE_ROW: Record<string, string> = { comment: 'Comment', link: 'Relationship' };
+const ONE_ROW: Record<string, string> = { comment: 'Comment', link: 'Relationship', chat: 'Conversation' };
 
 /** What kind of thing a trash entry is, in plain words. */
 export const trashLabel = (kind: string) => KINDS[kind]?.label ?? ONE_ROW[kind] ?? 'Item';
 
 export function question(what: ForGood): Question {
   if (what === 'everything') return { title: 'Empty the trash?', body: 'Everything in the trash will be deleted for good. It cannot be restored.', confirmLabel: 'Empty trash' };
+  if (what.kind === 'chat') return { title: 'Delete for good?', body: 'This Planning assistant conversation will be deleted for good. It cannot be restored. Your project and the features you kept stay.', confirmLabel: 'Delete for good' };
   const kind = trashLabel(what.kind).toLowerCase();
   const inside = what.kind === 'project' ? ' and everything in it' : '';
   const name = ONE_ROW[what.kind] && what.title.trim() ? what.title.trim() : named(what);
