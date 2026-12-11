@@ -86,10 +86,12 @@ async function show(t: TestContext, { dialog = false, on = true, deviceSwitch = 
     value: () => reactProps(input()).value as string,
     css: (n: any) => (reactProps(n).className ?? '') as string,
     props: reactProps,
-    /** Pastes `text` into the box; says whether the browser's own paste was stopped. */
-    async paste(text: string) {
+    /** Pastes `text` into the box, over the selection (at the end unless given); says whether the browser's own paste was stopped. */
+    async paste(text: string, selection?: [number, number]) {
       let stopped = false;
-      await act(async () => { reactProps(input()).onPaste?.({ preventDefault() { stopped = true; }, clipboardData: { getData: (type: string) => (type === 'text/plain' ? text : '') } }); });
+      const value = reactProps(input()).value as string;
+      const [selectionStart, selectionEnd] = selection ?? [value.length, value.length];
+      await act(async () => { reactProps(input()).onPaste?.({ currentTarget: { value, selectionStart, selectionEnd }, preventDefault() { stopped = true; }, clipboardData: { getData: (type: string) => (type === 'text/plain' ? text : '') } }); });
       return stopped;
     },
     async press(name: string, times = 1) {
@@ -220,6 +222,27 @@ for (const dialog of [false, true]) {
     assert.equal(view.value(), 'Login Search Export');
     assert.equal(view.panel(), undefined);
     assert.equal(view.sent.length, 0);
+  });
+
+  test(`paste in ${where}: Paste as one line keeps what was typed and replaces only the selection`, async (t) => {
+    const view = await show(t, { dialog });
+    await view.type('Half an idea: ');
+    await view.paste(LIST);
+    await view.press('Paste as one line');
+    assert.equal(view.value(), 'Half an idea: Login Search Export');
+    await view.type('Plan THIS soon');
+    await view.paste('One\nTwo', [5, 9]);
+    await view.press('Paste as one line');
+    assert.equal(view.value(), 'Plan One Two soon');
+  });
+
+  test(`paste in ${where}: words typed while the panel is open stay when pasting as one line`, async (t) => {
+    const view = await show(t, { dialog });
+    await view.type('Old words');
+    await view.paste('One\nTwo', [0, 9]);
+    await view.type('New words');
+    await view.press('Paste as one line');
+    assert.equal(view.value(), 'New words One Two');
   });
 }
 

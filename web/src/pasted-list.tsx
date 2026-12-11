@@ -14,6 +14,8 @@ import type { QuickKind } from './quickadd.tsx';
 export interface PastedState {
   rows: { id: number; text: string; on: boolean }[];
   more: number;
+  /** The box as it was when the list was pasted, and what was selected in it. */
+  at: { text: string; start: number; end: number };
   /** While adding: "Adding 3 of 7…". */
   progress?: string;
   /** Why adding stopped. `keep`: the rest can be kept on this device. */
@@ -33,7 +35,8 @@ function takePaste(e: ClipboardEvent, open: PastedState | null, set: SetPasted) 
   e.preventDefault();
   // A second list must not throw away what is still waiting in the first.
   if (open) { toast('Add or cancel the list below first, then paste again.'); return; }
-  set({ rows: lines.map((text, id) => ({ id, text, on: true })), more });
+  const { value, selectionStart, selectionEnd } = e.currentTarget as HTMLInputElement;
+  set({ rows: lines.map((text, id) => ({ id, text, on: true })), more, at: { text: value, start: selectionStart ?? value.length, end: selectionEnd ?? value.length } });
 }
 
 /** The lists being added, by their setter: kept outside the panel, which a closed dialog takes off the screen. */
@@ -56,14 +59,14 @@ interface PastedListProps {
   waiting?: boolean;
   /** Where "Open" goes, without the page: "/p/…". */
   base: string;
-  /** "Paste as one line": the lines, joined, for the box. */
-  onOneLine: (text: string) => void;
+  /** Writes the box, for "Paste as one line". */
+  setTitle: Dispatch<SetStateAction<string>>;
 }
 
-function PastedList({ list, set, kind, project, partId, partTitle, waiting, base, onOneLine }: PastedListProps) {
+function PastedList({ list, set, kind, project, partId, partTitle, waiting, base, setTitle }: PastedListProps) {
   const nav = useNavigate();
   const box = useRef<HTMLDivElement>(null);
-  const { rows, more, progress, problem } = list;
+  const { rows, more, at, progress, problem } = list;
   const ticked = rows.filter((r) => r.on);
   const busy = progress !== undefined;
   // The keyboard moves into the panel, so Tab goes through the lines, and goes back to the box when the panel closes.
@@ -112,6 +115,13 @@ function PastedList({ list, set, kind, project, partId, partTitle, waiting, base
     if (kept === ticked.length) set(null);
   }
 
+  /** The lines go where the browser would have pasted them. If the box was changed since, after what is in it. */
+  function oneLine() {
+    const joined = rows.map((r) => r.text).join(' ');
+    setTitle((title) => (title === at.text ? title.slice(0, at.start) + joined + title.slice(at.end) : [title, joined].filter(Boolean).join(' ')));
+    set(null);
+  }
+
   // Enter on a tick box must not send the Quick add form around the panel.
   const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Enter' && (e.target as Element).tagName === 'INPUT') e.preventDefault(); };
 
@@ -132,7 +142,7 @@ function PastedList({ list, set, kind, project, partId, partTitle, waiting, base
       <p role="status" aria-live="polite" className="sr-only">{progress}</p>
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={() => set(null)}>Cancel</Button>
-        <Button type="button" className="min-h-11" disabled={busy} onClick={() => { onOneLine(rows.map((r) => r.text).join(' ')); set(null); }}>Paste as one line</Button>
+        <Button type="button" className="min-h-11" disabled={busy} onClick={oneLine}>Paste as one line</Button>
         {problem?.keep && <Button type="button" className="min-h-11" disabled={busy || !ticked.length} onClick={keep}>Keep on this device</Button>}
         <Button type="button" variant="primary" className="min-h-11" disabled={busy || waiting || !ticked.length} onClick={add}>{progress ?? `Add ${many(kind, ticked.length)}`}</Button>
       </div>

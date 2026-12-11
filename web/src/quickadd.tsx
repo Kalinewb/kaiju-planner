@@ -129,7 +129,7 @@ export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, classNa
       <input aria-label={`New ${LABEL[kind].toLowerCase()} title`} className="min-w-48 flex-1" aria-describedby={kind === 'feature' ? note : undefined} placeholder={HINT[kind]} value={title} onChange={(e) => setTitle(e.target.value)} onPaste={paste.at?.onPaste} />
       <Button variant="primary" disabled={busy || !title.trim()}>+ Add {LABEL[kind].toLowerCase()}</Button>
       {kind === 'feature' && <p id={note} className="w-full px-1 text-sm text-muted">{IDEA_NOTE}</p>}
-      {paste.at?.panel({ kind, project, partId: part, base: scope.base || `/p/${project.id}`, onOneLine: setTitle })}
+      {paste.at?.panel({ kind, project, partId: part, base: scope.base || `/p/${project.id}`, setTitle })}
     </form>
   );
 }
@@ -198,7 +198,7 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
         {failed && <LoadState error={`Could not load the list of components. ${parts.error}`} onRetry={parts.reload}>{!part && <p className="mt-2 text-sm text-muted">You can still add this to the whole project.</p>}</LoadState>}
         {(!failed || part) && <div><label htmlFor="qa-part" className="mb-1 block text-sm text-muted">Where does it belong?</label>
           <select id="qa-part" value={chosen} onChange={(e) => setPart(e.target.value)}><option value="">{NO_COMPONENT}</option>{unlisted && part && <option value={part}>The component you chose</option>}{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>}
-        {paste.at?.panel({ kind, project, partId: chosen, partTitle: latest.current.partTitle, waiting: checking, base: `/p/${project.id}`, onOneLine: setTitle })}
+        {paste.at?.panel({ kind, project, partId: chosen, partTitle: latest.current.partTitle, waiting: checking, base: `/p/${project.id}`, setTitle })}
         <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || checking || !title.trim()}>Add {LABEL[kind].toLowerCase()}</Button></div>
       </form>
     </div>

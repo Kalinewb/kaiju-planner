@@ -412,7 +412,7 @@ Switch on **Paste a list** in **Settings → Experimental**. It is off until you
 2. Untick what you do not want.
 3. Press **Add … ideas** (or issues, or tasks). Each line is added on its own, to the same component a single one would go to.
 
-**Paste as one line** puts the whole list into the box as one line instead, and **Cancel** (or the Escape key) adds nothing. One paste takes up to 50 lines; if there are more, the panel says how many were left out, so you can paste those afterwards. If adding stops partway, what was added stays, and the rest stays in the panel with the reason, so you can try again. With **Write ideas without a connection** on and the planner out of reach, you can also press **Keep on this device**.
+**Paste as one line** instead puts the list into the box as one line, where your cursor was, and keeps what you had typed; and **Cancel** (or the Escape key) adds nothing. One paste takes up to 50 lines; if there are more, the panel says how many were left out, so you can paste those afterwards. If adding stops partway, what was added stays, and the rest stays in the panel with the reason, so you can try again. With **Write ideas without a connection** on and the planner out of reach, you can also press **Keep on this device**.
 
 ### Keep as mine
 
