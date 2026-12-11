@@ -116,7 +116,7 @@ test('when the planner refuses a comment, it says why, keeps the text and pressi
   await screen.type('Second thought');
   await screen.press();
   await screen.until('the message', () => screen.alerts().length > 0 && !screen.disabled());
-  assert.deepEqual(screen.alerts(), ['The planner is busy. Try again in a moment.']);
+  assert.deepEqual(screen.alerts(), ['Your comment was not added. Check your connection and try again.']);
   assert.equal(screen.box().value, 'Second thought');
   assert.equal(screen.summary(), 'Comments (1)');
 

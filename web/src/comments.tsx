@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api.ts';
 import type { CommentRow } from './api.ts';
+import { couldNot } from './could-not.ts';
 import { Button, Confirm, LoadState, cx, fmtDate, useAsync } from './ui.tsx';
 import { offerUndo } from './undo.ts';
 
@@ -18,7 +19,7 @@ export function Comments({ entityId, onTyped }: { entityId: string; onTyped?: (t
   async function add() {
     if (!text.trim()) return;
     setBusy(true); setErr('');
-    try { await api.addComment(entityId, text); setText(''); list.reload(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+    try { await api.addComment(entityId, text); setText(''); list.reload(); } catch (x) { setErr(couldNot('Your comment was not added.', x)); } finally { setBusy(false); }
   }
   async function remove(id: string) {
     setAsking(null); setErr(''); // close first, so a second tap cannot delete twice

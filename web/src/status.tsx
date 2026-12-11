@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { KINDS, FEATURE_NEEDS_APPROVAL } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
+import { couldNot } from './could-not.ts';
 import { Confirm, cx } from './ui.tsx';
 import { offerStatusUndo } from './undo.ts';
 
@@ -25,9 +26,9 @@ export function StatusControl({ entity, onChanged, className, label = true, desc
     setErr(''); setBusy(true);
     try { const changed = await api.setStatus(entity.id, to, confirmed); offerStatusUndo(entity, to); onChanged(changed); setAskDone(null); }
     catch (x) {
-      if (confirmed) { setAskDone(null); setErr(`Could not mark "${entity.title || 'this'}" as completed. Check your connection and try again.`); } // the question is answered; say what happened
+      if (confirmed) { setAskDone(null); setErr(couldNot(`Could not mark "${entity.title || 'this'}" as completed.`, x)); } // the question is answered; say what happened
       else if (x instanceof ApiError && x.body?.needsConfirmation) setAskDone(to);
-      else setErr((x as Error).message);
+      else setErr(couldNot(`The status of “${entity.title || 'this'}” was not changed.`, x));
     }
     finally { setBusy(false); }
   }
