@@ -3,7 +3,11 @@
 // No React here, so it is tested without a browser.
 import type { Entity } from '../../shared/schema.ts';
 
-export interface KeptEdit { base: Entity; edits: Record<string, string> }
+/**
+ * `sent` are values already sent without an answer: the planner may have them, so finding one there later is not a
+ * change made somewhere else (an untick after a tick that arrived, or notes typed on after a part that arrived).
+ */
+export interface KeptEdit { base: Entity; edits: Record<string, string>; sent?: Record<string, string>[] }
 export interface Kept {
   put(id: string, edit: KeptEdit): void;
   drop(id: string): void;

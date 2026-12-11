@@ -248,6 +248,70 @@ test('QA large close: if the save sent as the page closed did arrive, the copy i
   }
 });
 
+/**
+ * Makes `first` and sends it, then `then` while that save is still on its way, and closes the page. The planner gets
+ * `first`, but its answer never comes back.
+ */
+async function arrivesUnanswered(server: ReturnType<typeof planner>, first: (items: string) => Record<string, string>, then: (items: string) => Record<string, string>) {
+  const { qaSaves } = await visit();
+  const read = structuredClone(server.record);
+  qaSaves.seen('p1', [read]);
+  server.closing = true;
+  qaSaves.save('q1', { data: first(read.data.items) });
+  qaSaves.save('q1', { data: then(read.data.items) }, 500);
+  qaSaves.keep();
+  assert.equal(server.sent.length, 1); // the second waits for the first, which never answers
+  server.change(server.sent[0].body.data);
+  await wait();
+  server.closing = false;
+  server.sent.length = 0;
+  server.held.length = 0;
+  assert.equal(stored.size, 1);
+  reopened();
+}
+
+test('QA large close: undoing a tick whose save arrived unanswered as the page closed is kept, without a message', async (t) => {
+  const server = planner(t, SMALL);
+  await arrivesUnanswered(server, (items) => ({ items: ticked(3, items) }), (items) => ({ items }));
+  assert.equal(state(server.record, 3), 'pass'); // the tick reached the planner
+  const saves = await openAgain();
+  assert.equal(state(server.record, 3), 'todo'); // the untick was not lost to it
+  assert.deepEqual([saves.state('q1'), saves.error('q1'), saves.mustAsk()], ['saved', '', false]);
+  assert.equal(stored.size, 0);
+});
+
+test('QA large close: notes typed on after a part of them arrived unanswered are saved, not called changed elsewhere', async (t) => {
+  const server = planner(t, SMALL);
+  await arrivesUnanswered(server, () => ({ notes: 'abc' }), () => ({ notes: 'abcdef' }));
+  assert.equal(server.record.data.notes, 'abc');
+  const saves = await openAgain();
+  assert.equal(server.record.data.notes, 'abcdef');
+  assert.deepEqual([saves.state('q1'), saves.error('q1'), saves.mustAsk()], ['saved', '', false]);
+  assert.equal(stored.size, 0);
+});
+
+test('QA large close: notes changed elsewhere after the unanswered save still stop the late send', async (t) => {
+  const server = planner(t, SMALL);
+  await arrivesUnanswered(server, (items) => ({ items: ticked(3, items), notes: 'abc' }), (items) => ({ items, notes: 'abcdef' }));
+  server.change({ items: ticked(1, server.record.data.items), notes: 'Theirs' });
+  const saves = await openAgain();
+  assert.equal(server.record.data.notes, 'Theirs'); // nothing written over
+  assert.equal(saves.state('q1'), 'conflict');
+  assert.equal(stored.size, 1);
+});
+
+test('QA large close: a held copy with no list of sent values is still sent', async (t) => {
+  const server = planner(t, SMALL);
+  qaKept.put('q1', { base: checklist(SMALL), edits: { notes: 'Old copy' } });
+  const [key] = stored.keys();
+  const { sent: _sent, ...older } = JSON.parse(stored.get(key)!);
+  stored.set(key, JSON.stringify({ ...older, sent: 'not a list' }));
+  reopened();
+  await openAgain();
+  assert.equal(server.record.data.notes, 'Old copy');
+  assert.equal(stored.size, 0);
+});
+
 test('QA large close: a page that was only hidden removes its copy when the save is answered', async (t) => {
   const server = planner(t);
   const { qaSaves } = await visit();

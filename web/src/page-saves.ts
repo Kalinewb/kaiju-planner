@@ -32,7 +32,7 @@ interface PageSave {
   keeping: boolean;                 // a copy is being made of this version
   reloads: number;                  // goes up when the screen must read the page again
   merged: number;                   // goes up when a newer version was joined with a change waiting here
-  flying?: Body;                    // the request on its way
+  flying?: Body;                    // the request on its way, until it is answered
   kept: boolean;                    // held on this device too, until the planner has it
   late: boolean;                    // left over from an earlier visit, so no value is written over a newer one
 }
@@ -79,7 +79,10 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
    * planner answered with or was read from it, never one on its way, so a late send is checked against what it really has.
    */
   const hold = (id: string, p: PageSave) => {
-    if (unsent(p) && p.base) { kept?.put(id, { base: p.base, edits: p.edits }); return; }
+    // What was sent without an answer goes too: the planner may have it, and on the next open finding it there must
+    // read as this device's own earlier change, not one made elsewhere (see `differs`).
+    const sent = [...p.tried, ...(p.flying ? [p.flying.data] : [])];
+    if (unsent(p) && p.base) { kept?.put(id, { base: p.base, edits: p.edits, sent }); return; }
     kept?.drop(id); p.kept = false;
   };
   const changed = () => {
@@ -125,12 +128,14 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
         const conditional = p.checked && p.base && Object.keys(data).some((k) => isGuarded(p, k));
         p.flying = conditional ? { data, if_updated_at: p.base!.updated_at } : { data };
         const answer = await send(id, p.flying);
+        p.flying = undefined;
         // A save that was not conditional can answer with changes made elsewhere meanwhile: they are not on screen yet.
         if (guarded && p.base) adopt(p, answer, data); else p.base = answer;
         p.saved = true; p.error = ''; p.tried = [];
         for (const [k, v] of Object.entries(data)) if (p.edits[k] === v) delete p.edits[k];
         if (!unsent(p)) p.late = false;
       } catch (x) {
+        p.flying = undefined;
         const other = p.checked ? elsewhere(x) : undefined;
         // A change left from an earlier visit may have reached the planner after all, just as the page closed. What it
         // already has is not sent again; when that is everything, the change is done, and nothing is said.
@@ -325,10 +330,10 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
       }
     },
     /** Sends a change an earlier visit could not. Says no if a change to this record is already waiting here. */
-    restore(id: string, { base, edits }: KeptEdit) {
+    restore(id: string, { base, edits, sent = [] }: KeptEdit) {
       const there = pages.get(id);
       if (there && unsent(there)) return false;
-      pages.set(id, { ...fresh(), checked: true, late: true, kept: !!kept, base, edits: { ...edits } });
+      pages.set(id, { ...fresh(), checked: true, late: true, kept: !!kept, base, edits: { ...edits }, tried: sent.map((d) => ({ ...d })) });
       flush(id);
       return true;
     },
@@ -349,9 +354,9 @@ export const qaSaves = createPageSaves(quietly, (changedElsewhere) => { toast(ch
 
 /** Sends the QA changes earlier visits left on this device. Each copy goes once the planner, or this tab's own copy, has it. */
 export function restoreQa(saves: Pick<typeof qaSaves, 'restore'> = qaSaves, from = qaKept) {
-  for (const { key, id, base, edits } of from.others()) {
+  for (const { key, id, base, edits, sent } of from.others()) {
     // The new copy is written before the old one goes. If it could not be written, the old one stays.
-    if (saves.restore(id, { base, edits }) && from.has(id)) from.remove(key);
+    if (saves.restore(id, { base, edits, sent: Array.isArray(sent) ? sent.filter((d) => d && typeof d === 'object') : [] }) && from.has(id)) from.remove(key);
   }
 }
 
