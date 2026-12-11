@@ -108,6 +108,9 @@ const COMMAND_QUESTION = {
   leave: 'Continue and lose it',
 };
 
+/** The level list's names, as the sentences say them: "Admin" and "Full" stop at the colon. */
+const [DRAFTS_LEVEL, MANAGER_LEVEL, ADMIN_LEVEL, FULL_LEVEL] = TOKEN_LEVELS.map((l) => l.label.split(':')[0]);
+
 function TokenSettings() {
   const t = useAsync(() => api.tokens(), []);
   const [name, setName] = useState('Claude Code'); const [scope, setScope] = useState('drafts'); const [fresh, setFresh] = useState<{ id: string; token: string; name: string; scope: string; spent?: boolean } | null>(null); const [err, setErr] = useState('');
@@ -139,7 +142,7 @@ function TokenSettings() {
   }
   return (
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Claude Code access (import and manage from your computer)</h2>
-      <p className="mb-3 text-sm text-muted">Lets Claude Code on your computer read your projects and <strong>add drafts</strong>, for example to import projects you already have. A drafts-only token cannot change statuses, comment or delete; a manager token can. Only an admin or full token can approve or change settings, and you should rarely need one. Everything it adds is unapproved and labelled as written by Claude. It never overwrites text you wrote. To connect, create a token: you get one command to paste on the computer with Claude Code.</p>
+      <p className="mb-3 text-sm text-muted">Lets Claude Code on your computer read your projects and <strong>add drafts</strong>, for example to import projects you already have. A token with the level “{DRAFTS_LEVEL}” cannot change statuses, comment or delete; one with “{MANAGER_LEVEL}” can. Only an {ADMIN_LEVEL} or {FULL_LEVEL} token can approve or change settings, and you should rarely need one. Everything it adds is unapproved and labelled as written by Claude. It never overwrites text you wrote. To connect, create a token: you get one command to paste on the computer with Claude Code.</p>
       <form className="mb-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); unsaved.leave({ by: 'replacing a form', form: unsavedCommand }, create); }}>
         <input aria-label="Token name" className="max-w-xs" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Laptop" />
         <select aria-label="What this token may do" className="max-w-sm" value={scope} onChange={(e) => { setScope(e.target.value); setUnderstood(false); }}>
@@ -150,9 +153,9 @@ function TokenSettings() {
       {scope === 'manager' && <p className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">With this power Claude can mark things completed, comment, and delete records (including approved ones, never whole projects) and restore them from the Trash. Every status change and deletion needs a stated reason and shows as Claude Code in the history. It still cannot approve, set an issue to Verified or Won't fix, or touch settings, passwords, keys or tokens.</p>}
       {strong && (
         <div role="note" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
-          <p className="mb-1"><strong>{scope === 'full' ? 'A full token is the same as giving someone your password.' : 'An admin token can do almost everything you can.'}</strong></p>
+          <p className="mb-1"><strong>{scope === 'full' ? `A ${FULL_LEVEL} token is the same as giving someone your password.` : `An ${ADMIN_LEVEL} token can do almost everything you can.`}</strong></p>
           <p className="mb-1">Whoever has it can approve anything, mark issues Verified or Won't fix, confirm relationships, create briefs, change settings and the AI key, import files, delete whole projects and empty the Trash (which cannot be undone){scope === 'full' ? <>, <strong>and</strong> change your password and create or revoke tokens</> : <>. It cannot change your password or create, see or revoke tokens</>}.</p>
-          <p className="mb-1">Only give it to a tool you trust completely, on a computer you control. For importing and day-to-day updates, a drafts or manager token is enough.</p>
+          <p className="mb-1">Only give it to a tool you trust completely, on a computer you control. For importing and day-to-day updates, a token with the level “{DRAFTS_LEVEL}” or “{MANAGER_LEVEL}” is enough.</p>
           <p className="mb-2">Everything it does is shown in the Change history with this token's name. If something looks wrong, come back here and press <strong>Revoke</strong> next to it: it stops working at once. Changing your password does <strong>not</strong> switch tokens off, so if you change it because something leaked, revoke the tokens here too.</p>
           <label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} /> I understand and I trust the tool I am giving this to</label>
         </div>)}
@@ -160,7 +163,7 @@ function TokenSettings() {
       {fresh && <ConnectClaude key={fresh.id} tokenId={fresh.id} token={fresh.token} name={fresh.name} scope={fresh.scope} onConnected={spent} onRevoked={spent} onSaved={saved} onDone={() => setFresh(null)} />}
       {t.data && t.data.length > 0 && (
         <ul className="divide-y divide-line text-sm">{t.data.map((x) => (
-          <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><strong>{x.name}</strong> <span className={x.scope === 'admin' || x.scope === 'full' ? 'rounded bg-bad-soft px-1.5 text-xs text-bad' : x.scope === 'manager' ? 'rounded bg-warn-soft px-1.5 text-xs text-warn' : 'rounded bg-sunken px-1.5 text-xs text-muted'}>{x.scope === 'full' ? 'full: everything, including password and tokens' : x.scope === 'admin' ? 'admin: can approve, change settings and delete projects' : x.scope === 'manager' ? 'can change status, comment and delete' : 'drafts only'}</span> <span className="text-muted">created {fmtDate(x.created_at)} · {x.last_used ? `last used ${fmtDate(x.last_used)}` : 'never used'}</span></span>
+          <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><strong>{x.name}</strong> <span className={x.scope === 'admin' || x.scope === 'full' ? 'rounded bg-bad-soft px-1.5 text-xs text-bad' : x.scope === 'manager' ? 'rounded bg-warn-soft px-1.5 text-xs text-warn' : 'rounded bg-sunken px-1.5 text-xs text-muted'}>{TOKEN_LEVELS.find((l) => l.scope === x.scope)?.label}</span> <span className="text-muted">created {fmtDate(x.created_at)} · {x.last_used ? `last used ${fmtDate(x.last_used)}` : 'never used'}</span></span>
             <Button variant="danger" onClick={() => setRevoking(x)}>Revoke</Button></li>))}</ul>)}
       {t.data?.length === 0 && !fresh && <p className="text-sm text-muted">No tokens yet.</p>}
       {!t.data && <LoadState error={t.error === null ? null : `Could not load your access tokens. ${t.error} Check your connection, then press Try again.`} onRetry={t.reload} />}
