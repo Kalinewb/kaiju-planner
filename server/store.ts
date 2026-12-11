@@ -224,6 +224,20 @@ export class Store {
     try { parseElements(data.elements); } catch (e) { throw new HttpError(400, (e as Error).message); }
   }
 
+  /** The component of an issue's feature, or '' when there is no feature or it has no component that is still here. */
+  private componentOfFeature(project_id: string | null, feature_id: string | undefined): string {
+    if (!feature_id) return '';
+    const row = this.db.prepare(`SELECT p.id FROM entities f JOIN entities p ON p.id = json_extract(f.data, '$.part_id')
+      WHERE f.id = ? AND f.kind = 'feature' AND f.project_id IS ? AND p.kind = 'part' AND p.project_id IS f.project_id`).get(feature_id, project_id) as { id: string } | undefined;
+    return row?.id ?? '';
+  }
+
+  /** Whether the component this record had is in the Trash, so restoring it would give it back. */
+  private componentWaiting(project_id: string, id: string): boolean {
+    const rows = this.db.prepare("SELECT payload FROM trash WHERE project_id = ? AND kind = 'part' AND restored_at IS NULL AND instr(payload, ?) > 0").all(project_id, id) as { payload: string }[];
+    return rows.some((t) => (JSON.parse(t.payload) as TrashPayload).affected.some((a) => a.id === id && a.key === 'part_id'));
+  }
+
   /** The component this record lives in, if any. */
   private parentOf(id: string): string | undefined {
     const row = this.db.prepare('SELECT data FROM entities WHERE id = ?').get(id) as { data: string } | undefined;
@@ -306,6 +320,12 @@ export class Store {
       throw new HttpError(400, 'The status must be written as text, such as "Open". Nothing was created.');
     const status = input.status ?? def.statuses?.[0] ?? '';
     this.checkStatusAllowed(def.kind, status, false);
+    const prov = { ...input.prov };
+    // An issue given only a feature goes under that feature's component. Whoever wrote the feature wrote the component.
+    if (input.kind === 'issue' && !data.part_id) {
+      const part = this.componentOfFeature(project_id, data.feature_id);
+      if (part) { data.part_id = part; if (prov.feature_id) prov.part_id = prov.feature_id; }
+    }
     const id = randomUUID();
     const t = now();
     const title = data[def.titleField] ?? '';
@@ -313,7 +333,7 @@ export class Store {
     // Keep the very first wording the user typed, separately from later edits
     if (input.kind === 'feature' && data.original_input === undefined && data.description) data.original_input = data.description;
     this.db.prepare('INSERT INTO entities (id,project_id,kind,status,title,data,prov,flags,approved,approved_at,sort,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,NULL,NULL,?,?,?)')
-      .run(id, project_id, input.kind, status, title, J(data), J(input.prov ?? {}), J(input.flags ?? {}), sort, t, t);
+      .run(id, project_id, input.kind, status, title, J(data), J(prov), J(input.flags ?? {}), sort, t, t);
     const e = this.get(id);
     this.log(project_id ?? id, id, input.kind, 'created', `Created ${def.label.toLowerCase()} "${title || 'Untitled'}"`, input.actor ?? 'You', undefined, e.data);
     return e;
@@ -342,6 +362,16 @@ export class Store {
       if (said) prov[k] = said;
       else if ((before[k] ?? '') !== data[k]) prov[k] = 'user';
     }
+    // As on create. An edit of something else leaves the component empty while the one it had can still be restored.
+    const edited = Object.keys(incoming);
+    if (e.kind === 'issue' && !data.part_id) {
+      const part = this.componentOfFeature(e.project_id, data.feature_id);
+      if (part && (data.feature_id !== before.feature_id || !this.componentWaiting(e.project_id!, id))) {
+        data.part_id = part;
+        if (prov.feature_id) prov.part_id = prov.feature_id; else delete prov.part_id;
+        if (!edited.includes('part_id')) edited.push('part_id');
+      }
+    }
     const flags = { ...e.flags };
     for (const [k, v] of Object.entries(patch.flags ?? {})) { if (v) flags[k] = v; else delete flags[k]; }
     const title = data[def.titleField] ?? '';
@@ -354,7 +384,7 @@ export class Store {
       const rechosen = def.fields.filter((f) => f.type === 'ref' && (before[f.key] ?? '') !== (data[f.key] ?? '')).map((f) => f.key);
       if (rechosen.length) this.stopWaiting(e.project_id!, id, rechosen);
       // Autosaving a design would flood the history, so the elements of a page are not logged one save at a time.
-      const changed = Object.keys(incoming).filter((k) => (before[k] ?? '') !== (data[k] ?? '') && !(e.kind === 'page' && (k === 'elements' || k === 'width' || k === 'height' || k === 'surface' || k === 'samples')) && !(e.kind === 'qa' && (k === 'items' || k === 'runs')));
+      const changed = edited.filter((k) => (before[k] ?? '') !== (data[k] ?? '') && !(e.kind === 'page' && (k === 'elements' || k === 'width' || k === 'height' || k === 'surface' || k === 'samples')) && !(e.kind === 'qa' && (k === 'items' || k === 'runs')));
       if (changed.length) {
         const labels = changed.map((k) => def.fields.find((f) => f.key === k)?.label ?? k).join(', ');
         const note = e.approved ? ' (approved version kept until you approve the change)' : '';
