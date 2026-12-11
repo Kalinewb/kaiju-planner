@@ -26,6 +26,9 @@ registerHooks({
 
 // The shared page, plus what this screen also asks of it.
 Object.assign(FakeNode.prototype, { scrollIntoView() {}, contains(this: FakeNode, n: FakeNode) { return n === this || this.all().includes(n); }, querySelector: () => null, querySelectorAll: () => [] });
+// Which elements the screen has scrolled into sight.
+const scrolled: unknown[] = [];
+Object.assign(FakeNode.prototype, { scrollIntoView(this: FakeNode) { scrolled.push(this); } });
 const doc: any = new FakeNode(9, '#document', null);
 doc.createElement = doc.createElementNS = (a: string, b?: string) => new FakeNode(1, (typeof b === 'string' ? b : a).toUpperCase(), doc);
 doc.createTextNode = (text: string) => { const n = new FakeNode(3, '#text', doc); n.nodeValue = text; return n; };
@@ -104,6 +107,8 @@ async function board(t: TestContext) {
     net, hose, butt, beans, watering, planting, text, until, shown, expected, choose, dialog,
     status: (task: { id: string }) => store.get(task.id)!.status,
     alerts: () => all().filter((n) => n.attributes.role === 'alert').map((n) => n.textContent as string),
+    /** Whether every message on screen has been scrolled into sight. */
+    alertsInSight: () => all().filter((n) => n.attributes.role === 'alert').every((n) => scrolled.includes(n)),
     in: (status: string, name: string) => cards(column(status)).some((c) => title(c) === name),
     /** Picks up a card and lets go of it over a column. */
     async drop(name: string, status: string) {
@@ -191,4 +196,39 @@ test('Filter by feature shows only that feature, and All features brings the res
   await b.choose('Filter by feature', '');
   await b.until('every card', () => b.in(start, 'Fix the hose'));
   assert.deepEqual(b.shown(), b.expected({ [start]: ALL }));
+});
+
+test("the board's grid never makes a column narrower than the column's own minimum, so columns cannot overlap", () => {
+  const source = ts.createSourceFile('planning.tsx', readFileSync(new URL('../web/src/planning.tsx', import.meta.url), 'utf8'), ts.ScriptTarget.ES2023, true, ts.ScriptKind.TSX);
+  const find = (n: ts.Node, match: (n: ts.Node) => boolean): ts.Node | undefined => match(n) ? n : ts.forEachChild(n, (c) => find(c, match));
+  const attribute = (e: ts.JsxElement, name: string) => e.openingElement.attributes.properties.find((a): a is ts.JsxAttribute => ts.isJsxAttribute(a) && a.name.getText() === name);
+  const classes = (e: ts.JsxElement) => (attribute(e, 'className')!.initializer as ts.StringLiteral).text;
+  const kanban = find(source, (n) => ts.isFunctionDeclaration(n) && n.name?.text === 'Kanban')!;
+  const column = find(kanban, (n) => ts.isJsxElement(n) && !!attribute(n, 'onDrop')) as ts.JsxElement;
+  let grid: ts.Node = column.parent;
+  while (!ts.isJsxElement(grid)) grid = grid.parent;
+
+  assert.doesNotMatch(classes(grid), /grid-cols-\d/, 'a fixed number of columns lets them shrink below their minimum');
+  const track = classes(grid).match(/(?:^| )grid-cols-\[repeat\(auto-fill,minmax\(([\d.]+)rem,1fr\)\)\]/);
+  assert.ok(track, `the grid wraps its columns: ${classes(grid)}`);
+  // min-w-N is N quarters of a rem.
+  for (const [, n] of classes(column).matchAll(/min-w-(\d+)/g)) assert.ok(Number(track[1]) >= Number(n) / 4);
+});
+
+test('a failed move is scrolled into sight, also after saying Yes to completing', async (t) => {
+  const b = await board(t);
+  const start = b.status(b.hose);
+  b.net.offline = true;
+  await b.choose('Move Fix the hose', 'In progress');
+  await b.until('a message', () => b.alerts().length > 0);
+  assert.ok(b.alertsInSight(), 'the message is scrolled into sight');
+
+  b.net.offline = false;
+  await b.choose('Move Fix the hose', 'Completed');
+  await b.until('the question', () => !!b.dialog());
+  b.net.offline = true;
+  await b.press('Yes, completed');
+  await b.until('a message and no question', () => b.alerts().length > 0 && !b.dialog());
+  assert.ok(b.alertsInSight(), 'the message is scrolled into sight');
+  assert.equal(b.status(b.hose), start);
 });
