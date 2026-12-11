@@ -192,6 +192,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
   - **Remove a check** with **×**. A message says *Check removed.* and **Undo** brings it back in the same place, with its result and note.
   - **Saving:** changes to a checklist save by themselves ("Saved ✓"), also when you open another page straight away.
   - **If a change cannot be saved,** a message names the checklist. Keep the tab open and press **Try again**. Your browser also asks before you close the tab.
+  - **Save a run:** press **Save this run**, or **Save and start a new run** to also clear the results. The button reads *Saving…* until the planner answers, and both buttons are off until then, so a second press cannot keep the same run twice.
   - **If saving a run, or choosing a component or feature, fails,** a message under the buttons says so and what to do next. A run that could not be saved does not reset your checks.
   - **If your components or features cannot be loaded** when you open the page, it says which and shows **Try again** instead of the checklists. A checklist is never shown with a component or feature it does not have.
   - **Changes made elsewhere** (Claude Code, another tab): an open checklist looks for them every few seconds and when you come back to the tab.

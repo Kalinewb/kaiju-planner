@@ -32,16 +32,18 @@ function safeItems(json: string | undefined): QaItem[] {
   }
 }
 
-// Reports still being made, kept outside the screen: switching checklists or pages must not allow a second one.
-let reporting: ReadonlySet<string> = new Set();
-const reportingSubs = new Set<() => void>();
-const watchReporting = (f: () => void) => { reportingSubs.add(f); return () => { reportingSubs.delete(f); }; };
-function setReporting(key: string, on: boolean) {
-  const next = new Set(reporting);
+// Reports and runs still being sent, kept outside the screen: switching checklists or pages must not allow a second one.
+let sending: ReadonlySet<string> = new Set();
+const sendingSubs = new Set<() => void>();
+const watchSending = (f: () => void) => { sendingSubs.add(f); return () => { sendingSubs.delete(f); }; };
+function setSending(key: string, on: boolean) {
+  const next = new Set(sending);
   if (on) next.add(key); else next.delete(key);
-  reporting = next;
-  reportingSubs.forEach((f) => f());
+  sending = next;
+  sendingSubs.forEach((f) => f());
 }
+/** The keys of a checklist's run while it is being sent: one for each button that sends it. */
+const runKey = (qaId: string, reset: boolean) => `${qaId}/${reset ? 'new-run' : 'run'}`;
 
 /** The checks with “Issue created” added to one of them, or nothing if that check has been removed. */
 function withIssueNote(items: QaItem[], id: string): QaItem[] | undefined {
@@ -133,7 +135,8 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
   const [failed, setFailed] = useState(''); // what a button could not do, and what to do about it
   useTyping(typing, draft);
   const latest = useRef(items); latest.current = items; // what is on screen once a save has been answered
-  const reports = useSyncExternalStore(watchReporting, () => reporting);
+  const busy = useSyncExternalStore(watchSending, () => sending);
+  const savingRun = busy.has(runKey(qa.id, false)), savingNewRun = busy.has(runKey(qa.id, true));
   const runs: QaRun[] = parseRuns(qa.data.runs);
   useSyncExternalStore(useCallback((f: () => void) => qaSaves.subscribe(f, qa.id), [qa.id]), qaSaves.version);
   const saved = qaSaves.state(qa.id);
@@ -196,7 +199,13 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
   // After a failure the checklist is read again: the change may have reached the planner although its answer did not reach us.
   // A checklist that is gone is not read again, as that would take it, and the message, off the screen.
   const showFailure = (x: unknown, message: string) => { setFailed(message); if (!(x instanceof ApiError && x.status === 404)) onChanged(); };
+  // One run at a time: a second press, on either button, would keep the same results twice.
   async function finishRun(reset: boolean) {
+    if (sending.has(runKey(qa.id, false)) || sending.has(runKey(qa.id, true))) return; // it can arrive before the buttons are drawn as disabled
+    setSending(runKey(qa.id, reset), true);
+    try { await sendRun(reset); } finally { setSending(runKey(qa.id, reset), false); }
+  }
+  async function sendRun(reset: boolean) {
     setFailed('');
     const run: QaRun = { at: new Date().toISOString(), pass: t.pass, fail: t.fail, skip: t.skip, total: t.total };
     const next = reset ? items.map((i) => ({ ...i, state: 'todo' as QaState })) : items;
@@ -254,15 +263,15 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
   }
   async function reportIssue(i: QaItem) {
     const key = `${qa.id}/${i.id}`;
-    if (reporting.has(key)) return; // a second press can arrive before the button is drawn as disabled
-    setReporting(key, true);
+    if (sending.has(key)) return; // a second press can arrive before the button is drawn as disabled
+    setSending(key, true);
     try {
       const e = await api.create({ kind: 'issue', project_id: project.id, data: { name: i.text.slice(0, 120), part_id: qa.data.part_id ?? '', feature_id: qa.data.feature_id ?? '', type: 'Bug', severity: 'Medium', problem: `Failed in the test checklist "${qa.title}": ${i.text}${i.note ? `\n\nNotes from the test: ${i.note}` : ''}`, found_in: `Test run ${new Date().toISOString().slice(0, 10)}` } });
       toast(`Created issue "${e.title}"`);
       try { await markReported(qa.id, i.id); }
       catch { toast(`The issue was created, but its check in “${qa.title}” could not be marked “Issue created”. Do not report it again: open the checklist and add that note to the check yourself.`, { tone: 'bad', ms: 15000 }); }
     } catch (x) { toast((x as Error).message, { tone: 'bad' }); }
-    finally { setReporting(key, false); }
+    finally { setSending(key, false); }
   }
 
   return (
@@ -292,7 +301,7 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
         <details className="mt-3"><summary className="cursor-pointer text-sm text-muted">Notes: how to set up the test{notes ? '' : ' (empty)'}</summary>
           <textarea aria-label="Notes" className="mt-2" value={notes} onChange={(e) => { setNotes(e.target.value); save({ notes: e.target.value }); }} /></details>
         <div className="mt-3"><Summary items={items} /></div>
-        <div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => finishRun(false)} disabled={!t.total}>Save this run</Button><Button onClick={() => setAskReset(true)} disabled={!t.total}>Save and start a new run</Button></div>
+        <div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => finishRun(false)} disabled={!t.total || savingRun || savingNewRun}>{savingRun ? 'Saving…' : 'Save this run'}</Button><Button onClick={() => setAskReset(true)} disabled={!t.total || savingRun || savingNewRun}>{savingNewRun ? 'Saving…' : 'Save and start a new run'}</Button></div>
         {failed && <PageError className="mt-3 text-bad" text={failed} />}
       </Card>
 
@@ -309,7 +318,7 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
                   <textarea aria-label="Check" className="col-start-1 row-start-1 self-stretch !resize-none overflow-hidden !min-h-[38px] pointer-coarse:!min-h-11 !border-transparent !bg-transparent hover:!border-field focus-visible:!border-field pointer-coarse:!border-field" rows={1} value={it.text} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} onChange={(e) => set(it.id, { text: e.target.value.replace(/[\r\n]+/g, ' ') })} />
                 </div>
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                  {it.state === 'fail' && <Button disabled={reports.has(`${qa.id}/${it.id}`)} onClick={() => reportIssue(it)}>{reports.has(`${qa.id}/${it.id}`) ? 'Creating issue…' : 'Report issue'}</Button>}
+                  {it.state === 'fail' && <Button disabled={busy.has(`${qa.id}/${it.id}`)} onClick={() => reportIssue(it)}>{busy.has(`${qa.id}/${it.id}`) ? 'Creating issue…' : 'Report issue'}</Button>}
                   <div className="flex shrink-0 overflow-hidden rounded-lg border border-line" role="radiogroup" aria-label={`Result of ${it.text}`}>
                     {QA_STATES.map((s) => <button key={s} role="radio" aria-checked={it.state === s} title={QA_LABEL[s]} aria-label={QA_LABEL[s]} tabIndex={it.state === s ? 0 : -1} onKeyDown={(e) => arrow(e, it.id, s)} onClick={() => set(it.id, { state: s })} className={cx('h-8 w-8 text-sm focus-visible:!-outline-offset-2 pointer-coarse:min-w-11', it.state === s ? TONE[s] + ' font-semibold' : 'text-muted hover:bg-sunken')}>{GLYPH[s]}</button>)}
                   </div>
