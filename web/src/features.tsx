@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FEATURE_STATUSES, ISSUE_OPEN, KINDS, LINK_TYPES, hasUnapprovedChanges } from '../../shared/schema.ts';
 import { featureMode } from '../../shared/readView.ts';
 import type { Entity } from '../../shared/schema.ts';
-import { api, ApiError } from './api.ts';
+import { api } from './api.ts';
 import { parseBrief } from './brief-page.ts';
 import type { Item, Span } from './brief-page.ts';
 import { briefState, briefSummary, openSavedBrief } from './saved-brief.ts';
@@ -186,7 +186,7 @@ export function FeatureDetail() {
   const issues = useAsync(() => reading ? api.list({ project: project.id, kind: 'issue' }) : Promise.resolve(null), [project.id, reading, f.data?.entity.updated_at]);
   const pages = useAsync(() => reading ? api.list({ project: project.id, kind: 'page' }) : Promise.resolve(null), [project.id, reading]);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [newTask, setNewTask] = useState(''); const [err, setErr] = useState(''); const [confirmDone, setConfirmDone] = useState(false);
+  const [newTask, setNewTask] = useState('');
   const [adding, addOnce] = useOnce();
   const [taskErr, setTaskErr] = useState('');
   const e = f.data?.entity;
@@ -226,11 +226,6 @@ export function FeatureDetail() {
   const issuesState = cardState('issues', [issues]);
   const myTasks = (tasks.data ?? []).filter((t) => t.data.feature_id === e.id);
   const inPhases = (links.data ?? []).filter((l) => l.type === 'phase_feature' && l.from_id === e.id).map((l) => (phases.data ?? []).find((p) => p.id === l.to_id)).filter(Boolean) as Entity[];
-  async function setStatus(s: string, confirmed = false) {
-    setErr('');
-    try { await api.setStatus(e!.id, s, confirmed); f.reload(); setConfirmDone(false); }
-    catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setConfirmDone(true); else setErr((x as Error).message); }
-  }
   const addTask = () => addOnce(async () => {
     if (!newTask.trim()) return;
     setTaskErr('');
@@ -266,7 +261,6 @@ export function FeatureDetail() {
       {reading && <LinkButton to={{ pathname: loc.pathname, search: '?edit=1' }} variant="primary">Edit</LinkButton>}
       {editingFirst && <LinkButton to={{ pathname: loc.pathname, search: '' }} variant="primary">Done</LinkButton>}
       <LinkButton to={`${scope.base}/features`} variant="ghost">← All features</LinkButton></>} />;
-  const confirmDoneDialog = confirmDone && <Confirm title="Mark as completed?" confirmLabel="Yes, it is completed" body="Nothing is marked completed automatically. Please confirm that this feature is really finished and tested." onConfirm={() => setStatus('Completed', true)} onCancel={() => setConfirmDone(false)} />;
 
   if (reading) {
     const openIssues = (issues.data ?? []).filter((i) => i.data.feature_id === e.id && ISSUE_OPEN.includes(i.status));
@@ -276,7 +270,6 @@ export function FeatureDetail() {
         {heading}
         {deleted && <DeletedElsewhere what="feature" />}
         <div className="max-w-3xl space-y-4">
-          {err && <div role="alert" className="text-bad">{err}</div>}
           <ReadView entity={e} openIssues={openIssues.length} onChanged={() => f.reload()} />
           {tasksCard}
           <Card><h2 className="mb-2 font-semibold">Open issues</h2>
@@ -291,7 +284,6 @@ export function FeatureDetail() {
             {historyOpen && <FeatureHistory entity={e} projectId={project.id} revisions={f.data!.revisions} />}
           </details>
         </div>
-        {confirmDoneDialog}
       </>
     );
   }
@@ -303,7 +295,6 @@ export function FeatureDetail() {
         <div className="space-y-4 lg:col-span-2">
           <Card>
             {!e.approved && <p className="mb-3 text-sm text-warn">Not approved yet. Press Approve below when the details are right.</p>}
-            {err && <div role="alert" className="mb-3 text-bad">{err}</div>}
             <EntityEditor key={e.id} entity={e} kind="feature" options={{ part: parts.data ?? [] }} onSaved={() => f.reload()} onDeleted={() => nav(`${scope.base}/features`)} />
           </Card>
           <BriefPanel target={e} projectId={project.id} />
@@ -318,7 +309,6 @@ export function FeatureDetail() {
           </Card>
         </div>
       </div>
-      {confirmDoneDialog}
     </>
   );
 }
