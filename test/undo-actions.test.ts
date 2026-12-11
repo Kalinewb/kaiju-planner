@@ -230,7 +230,7 @@ test('Roadmap: moving a phase and changing its status both offer Undo', async (t
   const p = await planner(t);
   const spring = p.add('phase', { name: 'Spring' }); const summer = p.add('phase', { name: 'Summer' });
   const view = await show(t, p, Roadmap);
-  await view.fire(view.buttons('Move down')[0], 'onClick', {});
+  await view.fire(view.buttons('Move Spring down')[0], 'onClick', {});
   assert.deepEqual(p.phases(), [summer.id, spring.id]);
   assert.deepEqual(view.said(), ['Moved the phase "Spring".']);
   await view.press('Undo');

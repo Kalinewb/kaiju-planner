@@ -96,7 +96,7 @@ async function show(t: TestContext, kind: 'phase' | 'page') {
       : find((n) => n.attributes['aria-label'] === 'Pages').all().filter((n) => n.attributes.role === 'tab').map((n) => n.textContent),
     /** Moves "Two" in front of "One". */
     async move() {
-      if (kind === 'phase') return press((n) => n.nodeName === 'BUTTON' && n.attributes['aria-label'] === 'Move up' && !props(n).disabled);
+      if (kind === 'phase') return press((n) => n.nodeName === 'BUTTON' && n.attributes['aria-label'] === 'Move Two up' && !props(n).disabled);
       await press((n) => n.attributes.role === 'tab' && n.textContent === 'Two');
       await press(button('Page ▾'));
       await press(button('← Move left'));

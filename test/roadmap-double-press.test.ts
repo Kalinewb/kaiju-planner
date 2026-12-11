@@ -142,7 +142,7 @@ const tap = (name: string) => (v: View) => v.tap(name);
 const cases: Case[] = [
   { screen: 'Roadmap', page: Roadmap, what: 'Confirm', control: 'Confirm', press: tap('Confirm') },
   { screen: 'Roadmap', page: Roadmap, what: '✕', control: 'Remove Login from phase', press: tap('Remove Login from phase') },
-  { screen: 'Roadmap', page: Roadmap, what: 'Move down', control: 'Move down', press: tap('Move down') },
+  { screen: 'Roadmap', page: Roadmap, what: 'Move down', control: 'Move First version down', press: tap('Move First version down') },
   { screen: 'Roadmap', page: Roadmap, what: 'the phase status', control: 'Status of First version', press: (v) => v.choose('Status of First version', 'In progress') },
   { screen: 'Roadmap', page: Roadmap, what: 'Yes, completed', control: 'Status of First version', ready: async (v) => { v.net.needsConfirmation = true; await v.choose('Status of First version', 'Completed'); v.net.sent.length = 0; }, press: tap('Yes, completed') },
   { screen: 'Dependencies', page: Dependencies, what: 'Confirm', control: 'Confirm', press: tap('Confirm') },

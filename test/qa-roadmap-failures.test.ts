@@ -92,7 +92,7 @@ async function show(t: TestContext, screen: 'qa' | 'roadmap', faults: Record<str
     },
     phases: () => all().filter((n) => n.nodeName === 'H2').map((n) => n.textContent.replace(/^\d+\. /, '')),
     async moveTwoUp() {
-      const b = all().find((n) => n.nodeName === 'BUTTON' && n.attributes['aria-label'] === 'Move up' && !props(n).disabled);
+      const b = all().find((n) => n.nodeName === 'BUTTON' && n.attributes['aria-label'] === 'Move Two up' && !props(n).disabled);
       assert.ok(b, 'no enabled "Move up" button');
       await act(async () => { props(b).onClick({ preventDefault() {}, stopPropagation() {} }); });
       await settle();

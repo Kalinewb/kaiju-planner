@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { LINK_TYPES, PHASE_STATUSES, TASK_STATUSES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
-import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, FeatureBar, StatusBadge, cx, useAsync, useUnsaved, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
+import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, FeatureBar, StatusBadge, cx, useAsync, useUnsaved, useNewest, wasDeleted, DeletedElsewhere, withHint } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { phaseDates } from './dates.ts';
 import { useProject } from './App.tsx';
@@ -213,6 +213,8 @@ export function Roadmap() {
           const pTasks = (tasks.data ?? []).filter((t) => t.data.phase_id === p.id && mine(t.data.part_id || (feats.data ?? []).find((f) => f.id === t.data.feature_id)?.data.part_id || ''));
           const pDocs = (docs.data ?? []).filter((d) => d.data.phase_id === p.id);
           const stats = phaseProgress(fs.map((x) => x.f!), pTasks);
+          // A phase with no name is told apart by the number on its card.
+          const moveName = p.title.trim() || `phase ${i + 1}`;
           return (
             <Card key={p.id}>
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -223,8 +225,8 @@ export function Roadmap() {
                   {phaseDates(p.data) && <p className="mt-1 text-sm text-muted">{phaseDates(p.data)}</p>}</div>
                 <div className="flex items-center gap-1">
                   <select aria-label={`Status of ${p.title}`} className="!w-auto" disabled={off(`status:${p.id}`, phases)} value={p.status} onChange={(e) => changeStatus(p, e.target.value)}>{PHASE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
-                  <Button variant="ghost" disabled={i === 0 || off('order', phases)} onClick={() => swap(i, -1)} aria-label="Move up">↑</Button>
-                  <Button variant="ghost" disabled={i === list.length - 1 || off('order', phases)} onClick={() => swap(i, 1)} aria-label="Move down">↓</Button>
+                  {withHint(<Button variant="ghost" className="pointer-coarse:min-w-11" disabled={i === 0 || off('order', phases)} onClick={() => swap(i, -1)} aria-label={`Move ${moveName} up`}>↑</Button>)}
+                  {withHint(<Button variant="ghost" className="pointer-coarse:min-w-11" disabled={i === list.length - 1 || off('order', phases)} onClick={() => swap(i, 1)} aria-label={`Move ${moveName} down`}>↓</Button>)}
                   <Button onClick={() => setEdit(p)}>Edit</Button>
                 </div>
               </div>

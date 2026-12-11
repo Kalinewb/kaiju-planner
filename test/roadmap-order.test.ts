@@ -77,7 +77,7 @@ async function show(t: TestContext, { store, project }: ReturnType<typeof setup>
     shown: () => box.all().filter((n) => n.nodeName === 'H2').map((n) => n.textContent),
     /** Presses “Move up” or “Move down” on the card in this place (0 = top). */
     async move(label: 'Move up' | 'Move down', place: number) {
-      const button = box.all().filter((n) => n.nodeName === 'BUTTON' && n.attributes['aria-label'] === label)[place];
+      const button = box.all().filter((n) => n.nodeName === 'BUTTON' && new RegExp(`^Move .+ ${label.slice(5)}$`).test(n.attributes['aria-label'] ?? ''))[place];
       assert.ok(button, `no “${label}” on card ${place}`);
       assert.ok(!props(button).disabled, `“${label}” on card ${place} is off`);
       await act(async () => { await props(button).onClick({}); });

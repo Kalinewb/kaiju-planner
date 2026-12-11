@@ -118,7 +118,7 @@ Projects and guided project definition · **Structure: a tree of components** (f
 
 The progress of a project or component is the number of its features marked *Completed* out of all its features that are not *Rejected* (for example "3 of 8 features done"); tasks and issues do not count, so the number of open issues is shown beside it for a project, and "No features yet" appears when there is nothing to count. A phase on the **Roadmap** follows the same rule for the features in it, and counts its tasks separately (for example "1 of 2 features done · 0 of 3 tasks done").
 
-On the **Roadmap**, tap a task or document listed in a phase to open it. A phase's planned start and end show as dates, with *…* for the one you left empty.
+On the **Roadmap**, **↑** and **↓** on a phase's card move that phase up or down; hover over an arrow (or use a screen reader) to hear which phase it moves. Tap a task or document listed in a phase to open it. A phase's planned start and end show as dates, with *…* for the one you left empty.
 
 The **Search…** box on **Decisions**, **Documentation** and **Technical debt** looks through titles and what you wrote. Type one or more words, in any order; capitals do not matter.
 
