@@ -134,12 +134,13 @@ function TokenSettings() {
   const saved = () => setFresh((f) => f && { ...f, token: '', spent: true });
   // One request at a time: a second press would replace a command nobody has seen yet.
   const creating = useRef(false);
+  const [sending, setSending] = useState(false); // the same fact, for the button to show
   async function create() {
     if (creating.current) return;
-    creating.current = true; setErr('');
+    creating.current = true; setSending(true); setErr('');
     try { const r = await api.createToken(name, scope); setFresh({ ...r, name: name.trim().slice(0, 60) }); setUnderstood(false); setTyped(null); if (strong) setScope('drafts'); t.reload(); }
     catch (x) { setErr((x as Error).message); }
-    finally { creating.current = false; }
+    finally { creating.current = false; setSending(false); }
   }
   // The message is above the list of tokens; bring it into view when the button pressed was far below it.
   const alert = useRef<HTMLDivElement>(null);
@@ -161,7 +162,7 @@ function TokenSettings() {
             {TOKEN_LEVELS.filter((l) => ADVANCED_SCOPES.includes(l.scope)).map((l) => <option key={l.scope} value={l.scope}>{l.label}</option>)}
           </optgroup>
         </select>
-        <Button variant="primary" disabled={!name.trim() || (strong && !understood)}>Create token</Button>
+        <Button variant="primary" disabled={sending || !name.trim() || (strong && !understood)}>{sending ? 'Creating token…' : 'Create token'}</Button>
       </form>
       <p className="mb-3 text-sm text-muted">The recommended level, “{DRAFTS_LEVEL}”, is already chosen. A token with the level “{DRAFTS_LEVEL}” cannot change statuses, comment or delete; one with “{MANAGER_LEVEL}” can. Only an {ADMIN_LEVEL} or {FULL_LEVEL} token can approve or change settings: they are under Advanced in the list, and you should rarely need one.</p>
       {scope === 'manager' && <p className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">With this power Claude can mark things completed, comment, and delete records (including approved ones, never whole projects) and restore them from the Trash. Every status change and deletion needs a stated reason and shows as Claude Code in the history. It still cannot approve, set an issue to Verified or Won't fix, or touch settings, passwords, keys or tokens.</p>}
