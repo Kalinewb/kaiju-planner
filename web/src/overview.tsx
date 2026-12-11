@@ -37,6 +37,9 @@ const FirstRun = lazyPage(() => import('./pages-projects.tsx'), 'FirstRun');
 /** Loaded apart from the first screen, like the first steps, so the entry script stays small. */
 const OverviewBody = lazyPage(() => import('./pages-projects.tsx'), 'OverviewBody');
 
+/** "While you were away" (experimental). It reads its own setting, and stays quiet while its script loads. */
+const AwayCard = lazyPage(() => import('./away-card.tsx'), 'AwayCard', null);
+
 export function Overview() {
   const ov = useAsync(() => api.overview(), []);
   const [q, setQ] = useState('');
@@ -49,6 +52,7 @@ export function Overview() {
   return (
     <>
       <PageHeader title="Overview" help="Where every project stands. Everything here comes from what you entered." actions={<LinkButton to="/projects/new" variant="primary">New project</LinkButton>} />
+      <AwayCard projects={ov.data.map((x) => ({ id: x.project.id, name: x.project.title, waiting: x.summary.featuresAwaitingApproval }))} />
       <OverviewBody items={ov.data} recent={<RecentActivity pid={null} want={10} />} oneList={oneList} q={q} setQ={setQ} />
     </>
   );
