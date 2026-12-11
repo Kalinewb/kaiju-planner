@@ -19,7 +19,7 @@ import { ReportIssueButton } from './issues.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { CopyButton } from './copy-button.tsx';
 import { ApprovedVersions, FeatureHistory, ReadView, useFocusFlagged } from './read-view.tsx';
-import { openUrl } from './item-url.ts';
+import { openUrl, OPENS } from './item-url.ts';
 import { counted } from './plural.ts';
 import { downloadFile, markdownFileName } from './export-file.ts';
 
@@ -236,7 +236,7 @@ export function FeatureDetail() {
     <Card><h2 className="mb-2 font-semibold">Tasks</h2>
       {!e.approved ? <p className="text-sm text-muted">Tasks can be added after you approve this feature.</p> : (
         <>
-          {tasksState ?? <ul className="mb-3 space-y-1">{myTasks.map((t) => <li key={t.id} className="flex items-center justify-between gap-2"><span className="min-w-0 wrap-anywhere">{t.title}</span><StatusBadge status={t.status} /></li>)}{!myTasks.length && <li className="text-sm text-muted">No tasks yet.</li>}</ul>}
+          {tasksState ?? <ul className="mb-3 space-y-1">{myTasks.map((t) => <li key={t.id} className="flex items-center justify-between gap-2"><Link className="tap-link min-w-0 flex-1 wrap-anywhere text-accent underline" to={`${scope.base}/tasks?${OPENS.task}=${t.id}`}>{t.title || 'Untitled task'}</Link><StatusBadge status={t.status} /></li>)}{!myTasks.length && <li className="text-sm text-muted">No tasks yet.</li>}</ul>}
           <form className="flex gap-2" onSubmit={(ev) => { ev.preventDefault(); addTask(); }}>
             <input aria-label="New task name" placeholder="New task…" value={newTask} onChange={(ev) => setNewTask(ev.target.value)} /><Button disabled={adding}>Add</Button>
           </form>
