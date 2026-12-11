@@ -17,6 +17,7 @@ import { HistoryList } from './history-list.tsx';
 import { useLinkedItem } from './linked-item.ts';
 import { importChosenFile, importFailed } from './import-message.ts';
 import { ExportButtons } from './export-buttons.tsx';
+import { DailyCopiesCard } from './daily-copies.tsx';
 import { IMPORT_MAX_MB } from '../../shared/importLimit.ts';
 import { matchesSearch } from '../../shared/search.ts';
 import { applyChoice, subscribeTheme, themeChoice } from './theme.ts';
@@ -368,6 +369,15 @@ export function PasteListSwitch({ on, busy, onChange }: { on: boolean; busy: boo
   );
 }
 
+export function DailyCopiesSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>Daily safety copies.</strong> Kaiju keeps a copy of your projects from each of the last 7 days on your planner, so you can bring one back as it was. Pictures are not in these copies.</span>
+    </label>
+  );
+}
+
 export function PrintPlanSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
@@ -430,6 +440,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <BuildOrderSwitch on={st.data.build_order} busy={busy} onChange={(build_order) => saveSwitch({ build_order }, 'Build order')} />}
       {st.data && !st.error && <PagesFromCodeSwitch on={st.data.pages_from_code} busy={busy} onChange={(pages_from_code) => saveSwitch({ pages_from_code }, 'Pages from code')} />}
       {st.data && !st.error && <PasteListSwitch on={st.data.paste_list} busy={busy} onChange={(paste_list) => saveSwitch({ paste_list }, 'Paste a list')} />}
+      {st.data && !st.error && <DailyCopiesSwitch on={st.data.daily_copies} busy={busy} onChange={(daily_copies) => saveSwitch({ daily_copies }, 'Daily safety copies')} />}
     </Card>
   );
 }
@@ -470,6 +481,7 @@ export function SettingsPage() {
         <TokenSettings />
         <ThemeChoiceCard settings={experimental} />
         <ExperimentalSettings />
+        <DailyCopiesCard settings={experimental} />
       </div>
     </>
   );

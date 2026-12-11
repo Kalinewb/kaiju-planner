@@ -25,6 +25,8 @@ import { parseItems } from '../shared/qa-items.ts';
 import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
+import { COPIES_OWNER_ONLY } from './daily-copies.ts';
+import type { DailyCopies } from './daily-copies.ts';
 import { experimentalSettings, saveExperimentalSettings, chatIsOn, keepMineIsOn } from './experimental.ts';
 import { chatFeed, markChatSeen, answerQuestion, markChatMessage, CHAT_OWNER_ONLY, MARK_OWNER_ONLY, MARK_HISTORY } from './chat.ts';
 import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage, saveTeamActivity, latestTeamActivity } from './team.ts';
@@ -43,6 +45,7 @@ export interface AppOptions {
   fetchImpl?: FetchLike;        // how the server talks to Claude (replaced in tests)
   filesDir?: string;            // where uploaded screenshots are kept
   safetyCopy?: () => string; // copies the database and uploads without overwriting, returns the database copy's path; throws to stop an import
+  dailyCopies?: DailyCopies;    // the copy made every day while its experimental switch is on
   version?: string;             // app version shown by /api/health
   commit?: string;              // the code commit that is running, shown by /api/health
 }
@@ -670,7 +673,20 @@ export function createApp(o: AppOptions) {
 
   // ---------- experimental settings (off until someone turns them on) ----------
   app.get('/api/experimental', (c) => c.json(experimentalSettings(store.db)));
-  app.post('/api/experimental', async (c) => c.json(saveExperimentalSettings(store.db, await jsonObject(c))));
+  app.post('/api/experimental', async (c) => {
+    const body = await jsonObject(c);
+    const saved = saveExperimentalSettings(store.db, body);
+    // Switched on: make the first copy now rather than at the next hour. The reply does not wait for it.
+    if (body.daily_copies === true) void o.dailyCopies?.run().catch(() => {});
+    return c.json(saved);
+  });
+
+  // ---------- daily safety copies (experimental): for the owner, signed in. They hold logins, so no token sees them ----------
+  app.get('/api/daily-copies', (c) => {
+    if (c.get('agent')) throw new HttpError(403, COPIES_OWNER_ONLY);
+    const copies = o.dailyCopies;
+    return c.json({ on: experimentalSettings(store.db).daily_copies, available: !!copies, copies: copies?.list() ?? [], last_error: copies?.lastError() ?? null });
+  });
 
   // ---------- chat with the AI team (experimental): a view over decisions and comments ----------
   app.get('/api/projects/:id/chat', (c) => c.json(chatFeed(store, c.req.param('id'), c.req.query('before'), { agent: c.get('agent'), who: c.req.query('who') === '1' })));

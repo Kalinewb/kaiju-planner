@@ -9,6 +9,7 @@ import { Store } from './store.ts';
 import { Auth, DEFAULT_SESSION_DAYS, sessionDaysNotice } from './auth.ts';
 import { createApp } from './app.ts';
 import { safetyCopy as copyBeforeImport } from './backup.ts';
+import { dailyCopies } from './daily-copies.ts';
 import { PASSWORD_HELP_TEXT } from '../shared/passwordHelp.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,7 +45,8 @@ const store = new Store(db);
 const auth = new Auth(db, Number(process.env.KAIJU_SESSION_DAYS ?? DEFAULT_SESSION_DAYS));
 const sessionNotice = sessionDaysNotice(process.env.KAIJU_SESSION_DAYS);
 if (sessionNotice) console.warn(sessionNotice);
-const app = createApp({ store, auth, trustedProxies: (process.env.KAIJU_TRUSTED_PROXIES ?? '').split(',').map((x) => x.trim().replace(/^::ffff:/, '')).filter(Boolean), webDir: join(root, 'dist', 'web'), filesDir, safetyCopy, version, commit: runningCommit() });
+const copies = dailyCopies({ db, dataDir });
+const app = createApp({ store, auth, trustedProxies: (process.env.KAIJU_TRUSTED_PROXIES ?? '').split(',').map((x) => x.trim().replace(/^::ffff:/, '')).filter(Boolean), webDir: join(root, 'dist', 'web'), filesDir, safetyCopy, dailyCopies: copies, version, commit: runningCommit() });
 
 const port = portFrom(process.env.PORT);
 const host = process.env.HOST ?? '0.0.0.0';
@@ -55,5 +57,8 @@ const server = serve({ fetch: app.fetch, port, hostname: host }, () => {
   process.off('uncaughtException', unexpected);
   console.log(`Kaiju Planner listening on http://${host}:${port}`);
   if (!auth.hasPassword()) console.warn(`No password is set yet. To choose one:\n${PASSWORD_HELP_TEXT}`);
+  // Does nothing while the Daily safety copies switch is off. unref: the timer never keeps the planner running.
+  void copies.run();
+  setInterval(() => void copies.run(), 60 * 60_000).unref();
 });
 server.once('error', cannotListen);

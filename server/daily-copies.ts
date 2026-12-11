@@ -1,0 +1,115 @@
+// Daily safety copies (experimental, daily_copies): a copy of the database from each of the last 7 days, in
+// `daily-copies/` inside the data folder. Pictures are not copied. A copy holds logins and any AI key, so it is never
+// served to anyone. Only files this module names itself are ever listed, read or deleted.
+import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { getS } from './settings.ts';
+import { EXPERIMENTAL_KEYS } from './experimental.ts';
+
+export const COPIES_OWNER_ONLY = 'Only you, signed in to the app, can see or use safety copies.';
+export const COPY_FAILED = 'Today\'s safety copy could not be made, so the copies from earlier days were kept. The disk may be full: ask whoever set up your planner to free some space.';
+
+const COPY_NAME = /^kaiju-\d{4}-\d{2}-\d{2}(-\d+)?\.db$/;
+/** A copy opened for reading, left behind when the planner stopped in the middle. */
+const READING_NAME = /^\.reading-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.db(-journal)?$/;
+/** A new copy once the last one is this old: under a day, so that the hourly check does not drift later every day. */
+const AGE_FOR_NEXT = 20 * 60 * 60_000;
+
+export interface DailyCopy { name: string; day: string; bytes: number; made: string }
+export interface DailyCopies {
+  dir: string;
+  /** Makes a copy if the switch is on and one is due. Never rejects: a failure is told by lastError(). */
+  run(): Promise<void>;
+  /** Newest first. */
+  list(): DailyCopy[];
+  lastError(): string | null;
+}
+
+// lstat, so that a link is never taken for a file, and counts as a taken name even when it points nowhere.
+const found = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+
+export function dailyCopies({ db, dataDir, now = Date.now, keep = 7 }: { db: DatabaseSync; dataDir: string; now?: () => number; keep?: number }): DailyCopies {
+  const dir = join(dataDir, 'daily-copies');
+  let running = false;
+  let started = false;
+  let lastError: string | null = null;
+
+  function names(): string[] {
+    try { return readdirSync(dir); } catch (e) {
+      // Not there yet, or something else is in its place: there are no copies to show.
+      if (['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) return [];
+      throw e;
+    }
+  }
+
+  function list(): DailyCopy[] {
+    return names().flatMap((name) => {
+      if (!COPY_NAME.test(name)) return [];
+      const file = found(join(dir, name));
+      return file?.isFile() ? [{ name, day: name.slice(6, 16), bytes: file.size, made: file.mtime.toISOString() }] : [];
+    }).sort((a, b) => b.made.localeCompare(a.made) || b.name.localeCompare(a.name, undefined, { numeric: true }));
+  }
+
+  /** Removes a file if it can; what cannot be removed is only logged. */
+  function remove(path: string) {
+    try { rmSync(path, { force: true }); } catch (e) { console.error(e); }
+  }
+
+  function removeLeftReadingFiles() {
+    try {
+      for (const name of names()) if (READING_NAME.test(name) && found(join(dir, name))?.isFile()) remove(join(dir, name));
+    } catch (e) { console.error(e); }
+  }
+
+  /** The local calendar day, with -2, -3 and so on when that name is taken, so nothing is ever overwritten. */
+  function freeName(): string {
+    const d = new Date(now());
+    const base = `kaiju-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    let name = `${base}.db`;
+    for (let i = 2; found(join(dir, name)) || found(join(dir, `${name}.incomplete`)); i++) name = `${base}-${i}.db`;
+    return name;
+  }
+
+  function copyIfDue() {
+    let partial: string | undefined;
+    try {
+      mkdirSync(dir, { recursive: true });
+      // Judged by when the files were written, never by their names. A time in the future (the server's clock went back)
+      // does not count as recent, so a changed clock cannot stop the copies.
+      if (list().some((c) => { const age = now() - Date.parse(c.made); return age >= 0 && age < AGE_FOR_NEXT; })) return;
+      const name = freeName();
+      partial = join(dir, `${name}.incomplete`);
+      db.prepare('VACUUM INTO ?').run(partial);
+      renameSync(partial, join(dir, name));
+      partial = undefined;
+      lastError = null;
+      // Only now that the new copy is complete. It is never among those removed, whatever the other files' times say.
+      for (const old of list().filter((c) => c.name !== name).slice(keep - 1)) remove(join(dir, old.name));
+    } catch (e) {
+      console.error(e);
+      // Only what this attempt made; it also gives its disk space back.
+      if (partial) { remove(partial); remove(`${partial}-journal`); }
+      lastError = COPY_FAILED;
+    }
+  }
+
+  async function run() {
+    if (!started) { started = true; removeLeftReadingFiles(); }
+    if (running) return;
+    running = true;
+    try {
+      if (getS(db, EXPERIMENTAL_KEYS.daily_copies) !== '1') return;
+      // Lets the request that switched it on be answered first.
+      await new Promise<void>((done) => setImmediate(done));
+      copyIfDue();
+    } catch (e) {
+      console.error(e);
+      lastError = COPY_FAILED;
+    } finally {
+      running = false;
+    }
+  }
+
+  return { dir, run, list, lastError: () => lastError };
+}
