@@ -7,7 +7,7 @@ import { api, ApiError } from './api.ts';
 import type { ChatEntry, ChatPageData, Receipt } from './api.ts';
 import { QuestionCard as AnswerCard } from './question-card.tsx';
 import type { AnswerFn, Question } from './question-card.tsx';
-import { toast } from './toast.tsx';
+import { aboveBar, toast } from './toast.tsx';
 import { Button, Card, LinkButton, LoadState, PageHeader, cx, fmtDate, useUnsaved } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { MoreLinks, useAttention } from './place-links.tsx';
@@ -241,12 +241,14 @@ export function ChatPage() {
   if (!view) return <><PageHeader title="Chat" help={CHAT_INTRO} />{needsLink}<LoadState error={error} onRetry={load} /></>;
   if (view.state === 'off') return <><PageHeader title="Chat" />{needsLink}<ChatOff /></>;
   return (
-    <>
+    // At least as tall as the room under the top bar, so the message box is at the bottom of a phone screen even in
+    // an empty chat. The messages above the box (toast.tsx) are placed by its height and rely on that.
+    <div className="flex min-h-[calc(100dvh-5rem-var(--places-bar,0px))] flex-col md:min-h-[calc(100dvh-8rem)] print:min-h-0">
       <PageHeader title="Chat" help={CHAT_INTRO} />
       {needsLink}
       {view.receipts && <LastRead at={view.read_at} />}
       {error && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">The latest messages could not be read. {error} They load again in a minute, or <button type="button" className="underline" onClick={load}>try again now</button>.</div>}
-      <div className="space-y-3" aria-live="polite">
+      <div className="grow space-y-3" aria-live="polite">
         {view.has_more && <div className="text-center"><Button className="min-h-11" disabled={older} onClick={showEarlier}>Show earlier messages</Button></div>}
         {view.entries.length === 0 && <Card><p className="text-muted">Nothing here yet. When Claude Code has a question, it shows up here. You can also write to it below.</p></Card>}
         {view.entries.map((e, i) => e.type === 'comment'
@@ -254,7 +256,7 @@ export function ChatPage() {
           : <QuestionCard key={`${e.decision_id}-${e.type}-${e.at}`} entry={e} pid={pid} busy={working === e.decision_id} receipts={view.receipts} quick={quick} onAsked={asked} onAnswer={answer} yours={view.yours} />)}
         <div ref={end} />
       </div>
-      <form className="sticky bottom-0 !bottom-[var(--places-bar,0px)] mt-4 border-t border-line bg-bg pb-2 pt-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <form className="sticky bottom-0 !bottom-[var(--places-bar,0px)] mt-4 border-t border-line bg-bg pb-2 pt-3" ref={aboveBar} onSubmit={(e) => { e.preventDefault(); send(); }}>
         <label className="mb-1 block text-sm font-medium" htmlFor="chat-message">Message to Claude Code</label>
         <textarea id="chat-message" className="min-h-20 w-full" value={text} onChange={(e) => { setText(e.target.value); setNotSent(null); }} />
         <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -262,6 +264,6 @@ export function ChatPage() {
           {notSent && <span role="alert" className="min-w-0 text-sm text-bad [overflow-wrap:anywhere]">{notSent}</span>}
         </div>
       </form>
-    </>
+    </div>
   );
 }

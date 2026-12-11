@@ -463,7 +463,7 @@ Switch on **Read first** in **Settings → Experimental** and a feature opens as
 
 ### Chat
 
-Switch **Chat** on and each project gets a **Chat** page, first in its menu, with a number for the questions waiting and the new messages. It is one conversation, newest at the bottom, and works on a phone.
+Switch **Chat** on and each project gets a **Chat** page, first in its menu, with a number for the questions waiting and the new messages. It is one conversation, newest at the bottom, and works on a phone. The message box stays at the bottom of a phone screen, and notes such as *Sent* or *Not sent* appear above it, so **Send** can always be pressed.
 
 - Each question from Claude Code is a card with one big button per option. Tap one and it is answered: the card says *You chose: …* with the time, and **Change my answer** lets you pick again. When Claude has already suggested an answer, **Agree** comes first. **Or write your answer…** sends your own words. **Open the full question** shows the whole decision. A question you wrote yourself says *Your question* instead (and *Your suggestion* for the answer you filled in). With Four places on, the number next to **Needs you** on this page counts only what Claude added, not your own records.
 - Messages from Claude Code are marked *Claude Code*, yours *You*. Write to Claude Code in the box at the bottom and press **Send**; it says *Sent*, or *Not sent* and why (for example, the message is too long, or your planner cannot be reached) and keeps your text. Claude reads it the next time it checks in. The page reloads when you open it, when you come back to it and once a minute.
