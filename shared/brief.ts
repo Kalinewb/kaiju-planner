@@ -48,8 +48,9 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   // Tasks are not approvable; their text is context, not requirements.
 
   const part = inp.parts.find((p) => p.id === (fa?.part_id ?? feature?.data.part_id ?? target.data.part_id));
+  // "depends_on" has a direction (from needs to), so the one waited for does not list the one waiting. "related" goes both ways.
   const linkedIds = (type: string, confirmed: boolean) =>
-    inp.links.filter((l) => l.type === type && l.confirmed === confirmed && feature && (l.from_id === feature.id || l.to_id === feature.id))
+    inp.links.filter((l) => l.type === type && l.confirmed === confirmed && feature && (l.from_id === feature.id || (type === 'related' && l.to_id === feature.id)))
       .map((l) => (l.from_id === feature!.id ? l.to_id : l.from_id));
   const decisionName = (id: string) => { const d = inp.decisions.find((x) => x.id === id); return d && `Decision: ${d.title}`; };
   const nameOf = (id: string) => inp.features.find((f) => f.id === id)?.title || inp.parts.find((p) => p.id === id)?.title || decisionName(id) || GONE;
