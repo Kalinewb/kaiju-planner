@@ -7,6 +7,7 @@ import { useProject } from './App.tsx';
 import { Card, Empty, FeatureBar, LoadState, PageHeader, Button, useAsync } from './ui.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { MoreLinks } from './place-links.tsx';
+import { NextStepCard } from './next-step-card.tsx';
 import { PLACE_LINKS, openIssuesByFeature, progressGroups, showAllLabel, visibleRows } from './places.ts';
 import type { ProgressGroup } from './places.ts';
 
@@ -39,7 +40,7 @@ function GroupSection({ pid, group, parts, openIssues }: { pid: string; group: P
 
 /** What is being built, what is next and what is done, one plain line for each feature. */
 export function ProgressPage() {
-  const { project } = useProject();
+  const { project, expState } = useProject();
   const sum = useAsync(() => api.summary(project.id), [project.id]);
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const tasks = useAsync(() => api.list({ project: project.id, kind: 'task' }), [project.id]);
@@ -60,6 +61,7 @@ export function ProgressPage() {
       {groups.length === 0
         ? <><Empty>Nothing planned yet. Add your first idea below.</Empty><QuickAdd className="mt-4" /></>
         : groups.map((g) => <GroupSection key={g.id} pid={project.id} group={g} parts={partNames} openIssues={openIssues} />)}
+      {typeof expState === 'object' && expState.next_step && <NextStepCard pid={project.id} approved={!!project.approved} />}
       <h2 className="mb-1 mt-6 font-semibold">More about progress</h2>
       <MoreLinks pid={project.id} links={PLACE_LINKS.progress} />
     </>

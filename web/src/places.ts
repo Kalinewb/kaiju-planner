@@ -89,7 +89,7 @@ export function needsRow(attn: Attention | null | undefined): { to: 'needs'; lab
 }
 
 /** The experimental switches as the project's pages see them: still loading, could not be read, or read. */
-export type ExpState = 'loading' | 'failed' | Pick<Experimental, 'four_places'> & Partial<Pick<Experimental, 'one_project_list' | 'chat' | 'quick_answers'>>;
+export type ExpState = 'loading' | 'failed' | Pick<Experimental, 'four_places'> & Partial<Pick<Experimental, 'one_project_list' | 'chat' | 'quick_answers' | 'next_step'>>;
 
 /** Where a project's first address goes: wait for the setting, the Dashboard, or Progress. */
 export function projectHome(exp: ExpState): 'wait' | 'dashboard' | 'progress' {

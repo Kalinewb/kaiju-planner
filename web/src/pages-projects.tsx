@@ -19,6 +19,7 @@ import { DecideRow, needsPath } from './needs.tsx';
 import { ChatWaitingLine } from './chat.tsx';
 import { componentCounts } from './plural.ts';
 import { localDay, milestones } from '../../shared/milestones.ts';
+import { NextStepCard } from './next-step-card.tsx';
 
 export { Overview } from './overview.tsx';
 
@@ -182,7 +183,7 @@ export function StructureCards({ pid, parts, feats, tasks, title = 'Structure', 
 }
 
 export function ProjectDashboard() {
-  const { project, reload } = useProject();
+  const { project, reload, expState } = useProject();
   const sum = useAsync(() => api.summary(project.id), [project.id]);
   const phases = useAsync(() => api.list({ project: project.id, kind: 'phase' }), [project.id]);
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
@@ -208,6 +209,7 @@ export function ProjectDashboard() {
         <p className="mb-1"><span className="font-medium">{progressText(s.featuresCompleted, s.features)}</span> · <Link className="text-accent" to={`/p/${project.id}/issues`}>{issuesOpen} open issue{issuesOpen === 1 ? '' : 's'}</Link></p>
         {s.features > 0 && <FeatureBar stats={s} />}
       </Card>
+      {typeof expState === 'object' && expState.next_step && <NextStepCard pid={project.id} approved={!!project.approved} />}
       <p className="mb-4 text-sm text-muted">{s.parts} component{s.parts === 1 ? '' : 's'} · {s.features} feature{s.features === 1 ? '' : 's'} ({s.featuresCompleted} completed, {s.featuresInDevelopment} in development, {s.featuresPlanned} approved or planned, {s.featuresIdeas === 1 ? '1 still an idea' : `${s.featuresIdeas} still ideas`}) · {s.tasksOpen} open task{s.tasksOpen === 1 ? '' : 's'}</p>
       <StructureCards pid={project.id} parts={parts.data} feats={feats.data ?? []} tasks={tasks.data ?? []} />
       <div className="grid gap-4 md:grid-cols-2">
@@ -234,7 +236,7 @@ export function ProjectDashboard() {
 }
 
 export function Definition() {
-  const { project, reload } = useProject();
+  const { project, reload, expState } = useProject();
   const nav = useNavigate();
   const asked = STEPS.flatMap((s) => s.keys);
   const filled = (key: string) => !!(project.data[key] ?? '').trim();
@@ -251,6 +253,7 @@ export function Definition() {
         </div>
         <p className="mt-1 text-sm text-muted">Review your answers below, then press Approve when they are right. Only approved information is passed to Claude Code as instructions.</p>
       </Card>
+      {typeof expState === 'object' && expState.next_step && <NextStepCard pid={project.id} approved={!!project.approved} />}
       <Card><EntityEditor key={project.id} entity={project} kind="project" onSaved={() => reload()} onDeleted={() => nav('/projects')} /></Card>
     </>
   );
