@@ -101,3 +101,20 @@ test('experimental settings failed, loading or off: today\'s six tabs and a plai
     assert.equal(more(box).attributes['aria-label'], undefined);
   }
 });
+
+test('More stays in view on a narrow screen: the tab row wraps, with experimental options off and on', async (t) => {
+  for (const [state, path] of [[{ four_places: false }, ''], [on, ''], [on, '/roadmap']] as const) {
+    const { box } = await show(t, state, path);
+    const wraps = () => {
+      const classes = (row(box).attributes.class ?? row(box).attributes.className ?? '').split(/\s+/);
+      assert.ok(classes.includes('flex-wrap'), 'the row wraps onto a second line');
+      assert.ok(!classes.some((c) => c.includes('overflow') || c.includes('nowrap')), 'nothing scrolls off the side');
+      // Wrapping only moves the row's own children, so More and every tab must be one.
+      assert.deepEqual(row(box).childNodes.filter((n) => n.nodeName === 'A' || n.nodeName === 'BUTTON'), [...row(box).all().filter((n) => n.nodeName === 'A' || n.nodeName === 'BUTTON')]);
+      assert.ok(more(box).textContent.startsWith('More'));
+    };
+    wraps();
+    await act(async () => { const b = more(box); (b as any)[Object.keys(b).find((k) => k.startsWith('__reactProps$'))!].onClick(); });
+    wraps();
+  }
+});

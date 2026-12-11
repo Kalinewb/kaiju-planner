@@ -397,7 +397,8 @@ export function NodeLayout() {
           <DeletedElsewhere what="component" />
           <GoneLinks base={base} className="-mt-2 mb-4" />
         </>)}
-      <nav aria-label="Pages in this component" className="mb-5 flex overflow-x-auto border-b border-line">
+      {/* The tabs wrap onto more lines on a narrow screen, so none of them, nor More, is ever off the side. */}
+      <nav aria-label="Pages in this component" className="mb-5 flex flex-wrap border-b border-line">
         {layout.row.map(byKey)}
         {/* The working records (mostly kept for Claude) sit behind More, so the everyday tabs stay few. */}
         <button className={cx('ml-auto whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm pointer-coarse:min-h-11', showMore ? 'text-fg' : 'text-muted hover:text-fg')} aria-expanded={showMore} aria-label={quiet && layout.hiddenCount > 0 ? `More (${layout.hiddenCount}), ${layout.hiddenCount} ${layout.hiddenCount === 1 ? 'page' : 'pages'} in this component not shown` : undefined} onClick={() => setMoreOpen((o) => { try { localStorage.setItem('kaiju-more-tabs', o ? '0' : '1'); } catch { /* ignore */ } return !o; })}>{quiet && layout.hiddenCount > 0 ? `More (${layout.hiddenCount})` : 'More'} {showMore ? '▴' : '▾'}</button>
