@@ -54,10 +54,11 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
           {g.name && <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">{g.name}</h2>}
           <div className="grid gap-3 md:grid-cols-2">
             {g.items.map((e) => {
+              // A web address has no spaces: the card must be able to shrink to the screen and break it anywhere.
               return (
-                <button key={e.id} onClick={() => setOpen(e)} className="rounded-xl border border-line bg-panel p-4 text-left hover:border-accent">
-                  <div className="flex items-start justify-between gap-2"><span className="font-semibold">{e.title || 'Untitled'}</span>{e.status && <StatusBadge status={e.status} />}</div>
-                  <p className="mt-1 line-clamp-2 text-muted">{e.data.description || e.data.purpose || e.data.question || e.data.body || ''}</p>
+                <button key={e.id} onClick={() => setOpen(e)} className="min-w-0 rounded-xl border border-line bg-panel p-4 text-left hover:border-accent">
+                  <div className="flex items-start justify-between gap-2"><span className="min-w-0 font-semibold wrap-anywhere">{e.title || 'Untitled'}</span>{e.status && <StatusBadge status={e.status} />}</div>
+                  <p className="mt-1 line-clamp-2 text-muted wrap-anywhere">{e.data.description || e.data.purpose || e.data.question || e.data.body || ''}</p>
                   {e.approved && <p className="mt-1 text-xs text-ok">Approved {fmtDate(e.approved_at)}</p>}
                 </button>);
             })}
