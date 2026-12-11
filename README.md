@@ -344,7 +344,7 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first. **Pages from code** is for people whose plugin already exists and who want its screens on the Design tab without redrawing them.
 
 ### Four places
 
@@ -385,6 +385,21 @@ Switch on **Build order** in **Settings → Experimental**. It is off until you 
 Open a project's **Progress** page. Approved and planned features are listed as **Next, in the order to build them**, each with a number. Press **Move up** or **Move down** to change the order; the message that follows offers **Undo**. While Four places is off, the **Dashboard** has a **Choose what to build next** button that takes you there.
 
 While it is on, a newly approved feature joins the end of the order, and so does a feature you send back to **Approved**. The order is kept in exports and when you turn the setting off. Roadmap phases group work by time; build order is the order inside **Next**.
+
+### Pages from code
+
+Switch on **Pages from code** in **Settings → Experimental**. It is off until you switch it on. Claude Code can then draw a component's screens from your plugin's code. Ask it, for example:
+
+> Draw the screens of the component "Corners" in the project "OLED corners" from the .qml files of my plugin. Run it with dry_run first and tell me what it will add.
+
+Open the component's **Design** tab to see the new pages. If Claude Code does not offer to do this, create a new token in **Settings** and paste its command again.
+
+- It reads `.qml` files that use the omarchy-ui kit (rows, switches, steppers, buttons, notices, tips and so on), on the computer where Claude Code runs. Files over 300 KB and the kit's own files are skipped, and you are told why.
+- Each file becomes one page named after it, such as **Corners panel (from code)**. The result is a starting point: things that are not kit pieces are left out and named, and a screen that is built while the plugin runs may come out flat or incomplete.
+- Wording the code works out while it runs shows as a `{placeholder}`. Fill it in under **Sample values** on the page.
+- A page that already exists is never changed. To draw it again, rename or delete it first. A deleted page goes to the Trash like any other.
+- Use this for any plugin that uses the UI kit. **Capture the live notch** (planned, not available yet) is only for seeing the notch as it looks while it runs.
+- Switching the setting off stops Claude Code drawing new pages. The pages already drawn stay.
 
 ### Keep as mine
 

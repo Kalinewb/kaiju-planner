@@ -120,3 +120,15 @@ test('settings screen: a switch that cannot be saved says so and stays as saved'
     p.net.saving = 'works';
   }
 });
+
+test('settings screen: the Pages from code switch turns only its own setting on and off', async (t) => {
+  const p = await settings(t);
+  await p.shows('Pages from code', false);
+  const before = await p.saved();
+  for (const on of [true, false]) {
+    await p.press('Pages from code', on);
+    await p.says(`Pages from code switched ${on ? 'on' : 'off'}.`);
+    await p.shows('Pages from code', on);
+    assert.deepEqual(await p.saved(), { ...before, pages_from_code: on });
+  }
+});

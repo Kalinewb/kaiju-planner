@@ -18,6 +18,8 @@ const IMPORT_BATCH_BYTES = 3_500_000; // the planner refuses more than 5 MB in o
 const IMPORT_BATCH_ITEMS = 400; // and more than 500 items
 const REPORT_MAX_BYTES = 1024 * 1024; // the same limit as the planner (shared/teamReport.ts)
 
+const PAGES_FROM_CODE_OFF = 'Turn on "Pages from code" in Settings → Experimental first. Nothing was read or added.';
+
 // The rules every token gets, word for word. rulesFor() adds what this token's power level can do; it never removes one.
 const RULES = `- KEEP THE PLANNER CURRENT. Whenever you finish or change something in a project this planner tracks (code, a plan, a fix, a test), update the planner in the same session: statuses, issues, tasks, roadmap, documents, QA results and screenshots, unless the owner told you not to. Never leave the planner behind the real state.
 - Everything you write becomes an UNAPPROVED DRAFT labelled as written by Claude. Deleting needs a reason, goes to the trash first and can be restored. Changing a status (including Completed), commenting and deleting work only if the owner gave this token the "manager" power (or stronger). Without it those tools are refused.
@@ -145,7 +147,236 @@ const TOOLS = [
   tool('kaiju_get_brief', 'Builds the implementation brief for a feature or task (approved information only, with "Questions Before Implementation"). Read-only. Use it as the instructions for coding work, and ask the owner about every open question.', { id: { type: 'string' } }, ['id']),
   tool('kaiju_read_chat', 'Reads a project\'s Chat as plain lines, oldest first: the owner\'s answers to your questions, their messages, the team\'s messages and the questions still waiting. Any token. Read-only. (When the owner has turned on Read and done marks, a read also records the time you last read the chat, and the owner\'s lines end with [message <id>] and whether you have marked them.) With "since" (a date and time, for example 2026-11-30T22:40:00Z) only what came after it. To ask the owner something, add a decision with kaiju_add_item (kind "decision", data {name, question, options}) and write the options one per line: at most 8 options, each under 120 characters, so the owner can answer with one tap. To send the owner a message, use kaiju_add_comment on the project id. Chat works only when the owner has turned it on (Settings, Experimental, "Chat").', { project_id: { type: 'string' }, since: { type: 'string', description: 'Optional. Only what came after this date and time.' } }, ['project_id']),
   tool('kaiju_mark_chat', 'Marks one of the owner\'s Chat messages so they can see what you did with it. After reading one of the owner\'s messages and starting on it, mark it "working"; when finished, mark it "done" with one short sentence in "note". Use the id in [message <id>] on the line from kaiju_read_chat. Needs an admin or full token. Works only when the owner has turned on Read and done marks (Settings, Experimental) and Chat.', { message_id: { type: 'string' }, state: { type: 'string', enum: ['working', 'done'] }, note: { type: 'string', description: 'Optional. One short sentence, at most 500 characters.' } }, ['message_id', 'state']),
+  tool('kaiju_pages_from_code', 'Draws a component\'s screens from its plugin\'s own code: reads LOCAL .qml files that use the omarchy-ui kit and adds one design page per file under the component, named "… (from code)", so the content never has to pass through the chat. The result is a starting point: wording worked out at run time becomes a {placeholder}. A page that already exists is never changed. Files over 300 KB are skipped. Use dry_run=true first: it reports what would be added and saves nothing. Works only when the owner has turned it on (Settings, Experimental, "Pages from code"). Needs a drafts token or stronger.', { project_id: { type: 'string' }, part: { type: 'string', description: 'Component name' }, files: { type: 'array', items: { type: 'string' }, description: 'Paths of .qml files on this computer.' }, dry_run: { type: 'boolean' } }, ['project_id', 'part', 'files']),
 ];
+
+// ---------- QML reader, for "Pages from code" ----------
+// Text in, design pages out. It lives here because the connector is one downloaded file; test/qml-pages.test.ts runs it through the tool.
+// A brace scanner, not a full QML parser: it keeps the omarchy-ui kit pieces and walks through everything else.
+interface QmlTok { t: 'id' | 'str' | 'num' | 'tpl' | 'p'; v: string; nl: boolean }
+interface QmlNode { type: string; props: Map<string, QmlTok[]>; children: QmlNode[] }
+interface QmlElement { id: string; type: string; props: Record<string, string> }
+interface QmlRead { pages: { name: string; elements: QmlElement[] }[]; skipped: { file: string; reason: string }[]; warnings: string[] }
+
+/** Kit component → element type and that element's properties with their defaults. A test checks it against ELEMENTS in shared/uikit.ts (this file cannot import it). */
+const QML_KITS: Record<string, [string, Record<string, string>]> = {
+  UBack: ['header', { title: 'Title', icon: '', style: 'title', subtitle: '', action: '', master: 'none', back: 'false', close: 'true' }],
+  USection: ['section', { title: 'Section', fold: 'no' }],
+  URow: ['row', { label: 'Label', detail: '', value: '', badge: '', chips: '', toggle: 'none', buttons: '', icon: '', clickable: 'false', current: 'false', opens: '' }],
+  USwitch: ['switch', { label: 'Label', icon: '', on: 'false' }],
+  USegmented: ['selector', { label: 'Label', options: 'One, Two, Three', selected: '1' }],
+  UStepper: ['stepper', { label: 'Label', from: '0', to: '10', step: '1', unit: '', value: '5', icon: '' }],
+  UPick: ['dropdown', { label: 'Label', options: 'First, Second, Third', selected: '1', inline: 'false', icon: '' }],
+  UField: ['field', { label: 'Label', placeholder: '', value: '', secret: 'false' }],
+  UButton: ['button', { label: 'Label', kind: 'quiet', align: 'left', iconOnly: 'false', icon: '', opens: '' }],
+  UTip: ['tip', { text: 'A helpful hint.', placement: 'float' }],
+  UNotice: ['notice', { text: 'Something to know.', tone: 'info', actionText: '', details: '' }],
+  UToast: ['toast', { text: 'Saved.', actionText: '' }],
+  UConfirmSheet: ['confirm', { text: 'Are you sure?', yes: 'Confirm', no: 'Cancel', danger: 'false', floating: 'true', opened_by: '' }],
+  UEmpty: ['empty', { text: 'Nothing here yet.', actionText: '' }],
+  URing: ['ring', { label: 'Label', value: '60', indeterminate: 'false' }],
+  ULevel: ['level', { label: 'Label', value: '70', icon: '' }],
+};
+const QML_CONTROLS = ['USwitch', 'UStepper', 'UPick', 'USegmented', 'UField'];
+/** Types that draw nothing of their own, so leaving them out needs no mention. */
+const QML_QUIET = /^(Item|Rectangle|Column|Row|Grid|Flow|ColumnLayout|RowLayout|GridLayout|FocusScope|Flickable|ScrollView|Repeater|ListView|GridView|Component|QtObject|Connections|Timer|Behavior|Binding|Process|Shortcut|MouseArea|FileView|ListElement|Gradient|GradientStop|Transition|State|PropertyChanges|UTheme|UKeys|UClose)$|(Animation|Animator|Handler|Model|Parser|Collector)$/;
+const QML_MAX_ELEMENTS = 200; // the planner's limit for one page
+
+/** Words, strings, numbers and punctuation. Comments are dropped, so braces in comments and strings never count. */
+function qmlTokens(src: string): QmlTok[] {
+  const out: QmlTok[] = [];
+  const word = /[A-Za-z_$][\w$]*/y, num = /0[xX][\da-fA-F]+|(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?/y;
+  let nl = false, i = 0;
+  const push = (t: QmlTok['t'], v: string) => { out.push({ t, v, nl }); nl = false; };
+  const match = (re: RegExp) => { re.lastIndex = i; return re.exec(src)?.[0]; };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '\n') { nl = true; i++; continue; }
+    if (/\s/.test(c)) { i++; continue; }
+    if (src.startsWith('//', i)) { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (src.startsWith('/*', i)) {
+      const end = src.indexOf('*/', i + 2); const next = end < 0 ? src.length : end + 2;
+      if (src.slice(i, next).includes('\n')) nl = true;
+      i = next; continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      let v = '', inner = '', depth = 0, filled = false;
+      for (i++; i < src.length && (depth > 0 || src[i] !== c); i++) {
+        const d = src[i];
+        if (depth > 0) { if (d === '{') depth++; if (d === '}') depth--; if (depth > 0) inner += d; continue; }
+        if (c === '`' && d === '$' && src[i + 1] === '{') { depth = 1; filled = true; inner += ' '; i++; continue; }
+        if (d !== '\\') { v += d; continue; }
+        const e = src[++i] ?? '';
+        const hex = e === 'u' ? /^(\{[\da-fA-F]{1,5}\}|[\da-fA-F]{4})/.exec(src.slice(i + 1, i + 8))?.[0] : undefined;
+        if (hex) { v += String.fromCodePoint(parseInt(hex.replace(/[{}]/g, ''), 16)); i += hex.length; }
+        else v += e === 'n' ? '\n' : e === 't' ? '\t' : e;
+      }
+      i++;
+      if (filled) push('tpl', inner); else push('str', v);
+      continue;
+    }
+    const prev = out[out.length - 1];
+    // A "/" where a value is expected starts a regular expression, which may hold braces and quotes.
+    if (c === '/' && (!prev || (prev.t === 'p' && !')]}'.includes(prev.v)) || prev.v === 'return')) {
+      const re = match(/\/(\\.|\[(\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y);
+      if (re) { push('p', 're'); i += re.length; continue; }
+    }
+    const w = match(word); if (w) { push('id', w); i += w.length; continue; }
+    const n = match(num); if (n) { push('num', n); i += n.length; continue; }
+    const two = src.slice(i, i + 2);
+    if (two === '++' || two === '--') { push('p', two); i += 2; continue; }
+    push('p', c); i++;
+  }
+  return out;
+}
+
+/** The file's objects as a tree, each with its bindings, plus the first literal "title" outside a section. */
+function qmlTree(tokens: QmlTok[]): { root: QmlNode; title?: string } {
+  let i = 0, title: string | undefined;
+  const is = (v: string, at = i) => tokens[at]?.t === 'p' && tokens[at].v === v;
+  const opens = (t?: QmlTok) => t?.t === 'p' && '{[('.includes(t.v);
+  const closes = (t?: QmlTok) => t?.t === 'p' && '}])'.includes(t.v);
+  const skipBalanced = () => { let depth = 0; do { if (opens(tokens[i])) depth++; else if (closes(tokens[i])) depth--; i++; } while (depth > 0 && i < tokens.length); };
+  /** "Type {" or "Some.Type {" starting here: where its brace is, and the type. */
+  const objectAt = (from: number): { brace: number; type: string } | null => {
+    let j = from;
+    if (tokens[j]?.t !== 'id') return null;
+    while (is('.', j + 1) && tokens[j + 2]?.t === 'id') j += 2;
+    return is('{', j + 1) && /^[A-Z]/.test(tokens[j].v) ? { brace: j + 1, type: tokens[j].v } : null;
+  };
+  const goesOn = (before: QmlTok, next: QmlTok) => (before.t === 'p' && before.v.length === 1 && '+-*/?:&|=,.!<>^%'.includes(before.v))
+    || (next.t === 'p' && next.v.length === 1 && '+-*/?:&|=.<>^%{'.includes(next.v)) || (next.t === 'id' && /^(else|in|instanceof)$/.test(next.v));
+  const object = (type: string, depth: number): QmlNode => {
+    if (depth > 100) throw new Error('nested too deeply');
+    const node: QmlNode = { type, props: new Map(), children: [] };
+    while (i < tokens.length) {
+      const first = tokens[i];
+      if (is('}')) { i++; break; }
+      if (first.t !== 'id') { if (opens(first)) skipBalanced(); else i++; continue; }
+      if (first.v === 'function') { // skip the name, the arguments and the body
+        while (i < tokens.length && !is('{')) { if (is('(')) skipBalanced(); else i++; }
+        skipBalanced(); continue;
+      }
+      if (first.v === 'enum') { i += 2; skipBalanced(); continue; }
+      if (first.v === 'signal') { i += 2; if (is('(')) skipBalanced(); continue; }
+      const words = [first.v];
+      for (i++; i < tokens.length && !tokens[i].nl && (tokens[i].t === 'id' || is('.') || is('<') || is('>')); i++) words.push(tokens[i].v);
+      if (is('{')) { // an object, or a group such as "anchors { }"
+        const name = words.includes('on') ? words[0] : words[words.length - 1];
+        if (/^[A-Z]/.test(name)) { i++; node.children.push(object(name, depth + 1)); } else skipBalanced();
+        continue;
+      }
+      if (!is(':')) continue;
+      i++;
+      const declared = /^(property|readonly|required|default|component)$/.test(words[0]);
+      const one = objectAt(i);
+      if (one) { i = one.brace + 1; node.children.push(object(one.type, depth + 1)); continue; }
+      if (is('[') && objectAt(i + 1)) { // a list of objects
+        for (i++; i < tokens.length && !is(']');) {
+          const next = objectAt(i);
+          if (next) { i = next.brace + 1; node.children.push(object(next.type, depth + 1)); }
+          else if (opens(tokens[i])) skipBalanced(); else i++;
+        }
+        i++; continue;
+      }
+      const start = i;
+      for (let level = 0; i < tokens.length; i++) {
+        if (level === 0 && (is(';') || is('}') || (i > start && tokens[i].nl && !goesOn(tokens[i - 1], tokens[i])))) break;
+        if (opens(tokens[i])) level++; else if (closes(tokens[i])) level--;
+      }
+      const value = tokens.slice(start, i);
+      const name = words[words.length - 1];
+      if (name === 'title' && type !== 'USection' && value.length === 1 && value[0].t === 'str') title ??= value[0].v;
+      if (!declared) node.props.set(words.join(''), value);
+    }
+    return node;
+  };
+  return { root: object('', 0), title };
+}
+
+/** A literal stays as it is. Anything worked out at run time becomes {its last name}, to fill in under Sample values. */
+function qmlValue(value: QmlTok[]): string | undefined {
+  let v = value;
+  if (v[0]?.v === 'qsTr' && v[1]?.v === '(' && v[2]?.t === 'str' && v[3]?.v === ')' && v.length === 4) v = [v[2]];
+  const literal = (t?: QmlTok) => !!t && (t.t === 'str' || t.t === 'num' || (t.t === 'id' && (t.v === 'true' || t.v === 'false')));
+  if (v.length === 1 && literal(v[0])) return v[0].v;
+  if (v.length === 2 && v[0].v === '-' && v[1].t === 'num') return `-${v[1].v}`;
+  if (v.length > 2 && v.every((t, n) => (n % 2 ? t.t === 'p' && t.v === '+' : t.t === 'str'))) return v.filter((t) => t.t === 'str').map((t) => t.v).join('');
+  if (v[0]?.v === '[' && v[v.length - 1].v === ']') { // a written-out list of choices
+    const inside = v.slice(1, -1);
+    if (inside.length && inside.every((t, n) => (n % 2 ? t.v === ',' : literal(t)))) return inside.filter((_, n) => !(n % 2)).map((t) => t.v).join(', ');
+  }
+  for (let n = v.length - 1; n >= 0; n--) {
+    const t = v[n];
+    const name = t.t === 'tpl' ? t.v.match(/[A-Za-z_]\w*/g)?.pop() : t.t === 'id' && !/^(true|false|null|undefined)$/.test(t.v) ? t.v : undefined;
+    if (name) return `{${name}}`;
+  }
+  return undefined;
+}
+
+function qmlElement(node: QmlNode): QmlElement {
+  const [type, keys] = QML_KITS[node.type];
+  const props: Record<string, string> = {};
+  for (const [name, value] of node.props) {
+    const key = node.type === 'UButton' && name === 'text' ? 'label' : name;
+    if (!Object.hasOwn(keys, key)) continue;
+    const text = qmlValue(value);
+    if (text !== undefined) props[key] = text.slice(0, 500);
+  }
+  return { id: '', type, props }; // only what the code sets; readQml adds the id and the defaults
+}
+
+/** Adds this object's kit pieces to "out" in source order, and the names of what was left out to "left". */
+function qmlWalk(node: QmlNode, out: QmlElement[], left: Set<string>) {
+  const control = node.type === 'URow' ? node.children.find((c) => QML_CONTROLS.includes(c.type)) : undefined;
+  if (control) { // the kit puts a control in a row: one element, with the row's label
+    const element = qmlElement(control);
+    const label = qmlElement(node).props.label;
+    if (label !== undefined) element.props.label = label;
+    out.push(element);
+  } else if (Object.hasOwn(QML_KITS, node.type)) out.push(qmlElement(node));
+  else if (node.type && !node.children.length && !QML_QUIET.test(node.type)) left.add(node.type);
+  for (const child of node.children) {
+    if (child === control) for (const inner of child.children) qmlWalk(inner, out, left);
+    else qmlWalk(child, out, left);
+  }
+}
+
+/** Every element type's properties with their defaults. */
+const QML_DEFAULTS = Object.fromEntries(Object.values(QML_KITS));
+
+/** "ui/CornersPanel.qml" → "Corners panel". */
+function qmlWords(file: string): string {
+  const base = file.split(/[\\/]/).pop()!.replace(/\.qml$/i, '');
+  const words = base.split(/[-_.\s]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/).filter(Boolean)
+    .map((w) => (w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase())).join(' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function readQml(files: { name: string; text: string }[]): QmlRead {
+  const result: QmlRead = { pages: [], skipped: [], warnings: [] };
+  for (const { name: file, text } of files) {
+    const skip = (reason: string) => { result.skipped.push({ file, reason }); };
+    if (/(^|[\\/])ui[\\/](.*[\\/])?U[A-Z][^\\/]*\.qml$/.test(file)) { skip('part of the UI kit itself'); continue; }
+    const elements: QmlElement[] = []; const left = new Set<string>(); let title: string | undefined;
+    try {
+      const tree = qmlTree(qmlTokens(text));
+      title = tree.title;
+      qmlWalk(tree.root, elements, left);
+    } catch { skip('This file could not be read as QML. Check that it is complete.'); continue; }
+    if (!elements.length) { skip('no UI kit pieces found'); continue; }
+    const words = qmlWords(file); const page = `${words} (from code)`;
+    for (const e of elements) if (e.type === 'header' && e.props.title === undefined) e.props.title = (title ?? words).slice(0, 500);
+    if (elements.length > QML_MAX_ELEMENTS) result.warnings.push(`${page}: ${elements.length} pieces found. A page holds ${QML_MAX_ELEMENTS}, so only the first ${QML_MAX_ELEMENTS} were kept.`);
+    if (left.size) result.warnings.push(`${page}: left out because they are not UI kit pieces: ${[...left].slice(0, 10).join(', ')}${left.size > 10 ? ' and more' : ''}.`);
+    result.pages.push({
+      name: page,
+      elements: elements.slice(0, QML_MAX_ELEMENTS).map((e) => ({ id: Math.random().toString(36).slice(2, 9), type: e.type, props: { ...QML_DEFAULTS[e.type], ...e.props } })),
+    });
+  }
+  return result;
+}
+// ---------- end of the QML reader ----------
 
 class ApiFail extends Error { body: unknown; constructor(m: string, body: unknown) { super(m); this.body = body; } }
 const unreachable = () => new Error(`Could not reach the planner at ${BASE}. Check KAIJU_URL and that it is running.`);
@@ -233,6 +464,48 @@ function readLocal<T>(read: () => T): T {
 }
 /** The reason shown for a skipped file. A refusal from the planner (the upload) is already plain and passes through. */
 const skipReason = (e: unknown) => (e as Error).message;
+
+/** "dry_run" of a tool that reads files. Refused here, before any file is read: the planner never sees these arguments, so it cannot refuse them itself. */
+function previewFlag(a: any): boolean {
+  const misspelled = ['dryRun', 'dry-run'].find((k) => Object.hasOwn(a, k));
+  if (misspelled) throw new Error(`Nothing was saved: "${misspelled}" is not understood. Write it as "dry_run": send true to preview, or false (or leave it out) to import.`);
+  const preview: unknown = a.dry_run ?? false;
+  if (typeof preview !== 'boolean') throw new Error('Nothing was saved: "dry_run" must be true or false, without quotes. Send true to preview, or false (or leave it out) to import.');
+  return preview;
+}
+
+/** kaiju_pages_from_code: reads the files only when the setting is on, and adds the pages in one bulk import. */
+async function pagesFromCode(a: any) {
+  if ((await api('GET', '/api/experimental'))?.pages_from_code !== true) return PAGES_FROM_CODE_OFF;
+  const preview = previewFlag(a);
+  const part = String(a.part ?? '').trim();
+  if (!part) throw new Error('Nothing was read or added. Give "part": the name of the component these screens belong to.');
+  if (!Array.isArray(a.files) || !a.files.length) throw new Error('Nothing was read or added. Give "files": a list of paths of .qml files.');
+  const files: { name: string; text: string }[] = []; const skipped: { file: string; reason: string }[] = [];
+  for (const f of a.files) {
+    const path = resolve(String(f));
+    try {
+      if (extname(path).toLowerCase() !== '.qml') throw new Skip('This file was not read: only .qml files are read. Give a .qml file.');
+      statFile(path, 300_000, 'The file is over 300 KB, so it was not read. Split it into smaller files.');
+      files.push({ name: path, text: readLocal(() => readFileSync(path, 'utf8')) });
+    } catch (e) { skipped.push({ file: path, reason: skipReason(e) }); }
+  }
+  const read = readQml(files);
+  const r = read.pages.length
+    ? await api('POST', '/api/bulk', { project_id: a.project_id, dry_run: preview, pages: read.pages.map((p) => ({ name: p.name, part, elements: p.elements })) })
+    : { created: [], skipped: [], warnings: [] };
+  const added: string[] = r.created.map((c: any) => c.title);
+  const message = preview ? 'This was a preview: nothing was saved. To add the pages, run the same call without dry_run.'
+    : added.length ? 'Open the component\'s Design tab to see them.' : 'Nothing was added. The reasons are under "skipped".';
+  const existing = r.skipped.some((s: any) => String(s.reason).startsWith('already exists'));
+  return {
+    ...(preview ? { dry_run: true } : {}),
+    added,
+    skipped: [...skipped, ...read.skipped, ...r.skipped.map((s: any) => ({ page: s.title, reason: s.reason }))],
+    warnings: [...read.warnings, ...r.warnings],
+    message: existing ? `${message} To draw an existing page again, rename or delete it first.` : message,
+  };
+}
 
 async function upload(bytes: Buffer, name: string) {
   if (!BASE || !TOKEN) throw new Error('KAIJU_URL and KAIJU_TOKEN must be set for this MCP server.');
@@ -372,11 +645,7 @@ async function call(name: string, a: any): Promise<unknown> {
     case 'kaiju_list_trash': return api('GET', `/api/trash${a.project_id ? `?project=${encodeURIComponent(a.project_id)}` : ''}`);
     case 'kaiju_restore': return slim(await api('POST', `/api/trash/${encodeURIComponent(a.trash_id)}/restore`, {}));
     case 'kaiju_import_documents': {
-      // Refused here, before any file is read: the planner never sees these arguments, so it cannot refuse them itself.
-      const misspelled = ['dryRun', 'dry-run'].find((k) => Object.hasOwn(a, k));
-      if (misspelled) throw new Error(`Nothing was saved: "${misspelled}" is not understood. Write it as "dry_run": send true to preview, or false (or leave it out) to import.`);
-      const preview: unknown = a.dry_run ?? false;
-      if (typeof preview !== 'boolean') throw new Error('Nothing was saved: "dry_run" must be true or false, without quotes. Send true to preview, or false (or leave it out) to import.');
+      const preview = previewFlag(a);
       const docs: any[] = []; const paths: string[] = []; const skipped: { path: string; reason: string }[] = [];
       for (const f of a.files ?? []) {
         const path = resolve(String(f.path)); const ext = extname(path).toLowerCase();
@@ -426,6 +695,7 @@ async function call(name: string, a: any): Promise<unknown> {
       if (preview) { r.dry_run = true; r.message = 'This was a preview: nothing was saved. To import, run the same call without dry_run.'; }
       return r;
     }
+    case 'kaiju_pages_from_code': return pagesFromCode(a);
     case 'kaiju_upload_screenshots': {
       const parts: any[] = await api('GET', `/api/entities?project=${encodeURIComponent(a.project_id)}&kind=part`);
       const added: string[] = []; const skipped: { path: string; reason: string }[] = [];

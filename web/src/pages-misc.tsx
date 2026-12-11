@@ -326,6 +326,15 @@ export function BuildOrderSwitch({ on, busy, onChange }: { on: boolean; busy: bo
   );
 }
 
+export function PagesFromCodeSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>Pages from code.</strong> Claude Code can draw a component’s screens from your plugin’s code, as new pages on its Design tab. It never changes a page that is already there.</span>
+    </label>
+  );
+}
+
 export function PrintPlanSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
@@ -386,6 +395,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <AwaySwitch on={st.data.away_summary} busy={busy} onChange={(away_summary) => save({ away_summary }, 'While you were away')} />}
       {st.data && !st.error && <PrintPlanSwitch on={st.data.print_plan} busy={busy} onChange={(print_plan) => saveSwitch({ print_plan }, 'Print your plan')} />}
       {st.data && !st.error && <BuildOrderSwitch on={st.data.build_order} busy={busy} onChange={(build_order) => saveSwitch({ build_order }, 'Build order')} />}
+      {st.data && !st.error && <PagesFromCodeSwitch on={st.data.pages_from_code} busy={busy} onChange={(pages_from_code) => saveSwitch({ pages_from_code }, 'Pages from code')} />}
     </Card>
   );
 }
