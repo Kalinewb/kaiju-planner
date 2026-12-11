@@ -73,6 +73,8 @@ const TABLE: [string, string, Scope][] = [
   ['GET', '/api/experimental', D],
   ['POST', '/api/experimental', A],
   ['GET', '/api/daily-copies', D], // its handler refuses every token (daily-copies-routes.test.ts)
+  ['GET', '/api/daily-copies/:name/projects', D], // its handler refuses every token (daily-copies-routes.test.ts)
+  ['POST', '/api/daily-copies/:name/restore', A], // its handler refuses every token (daily-copies-routes.test.ts)
   ['GET', '/api/projects/:id/chat', D],
   ['POST', '/api/projects/:id/chat/seen', A],
   ['POST', '/api/entities/:id/answer', A],

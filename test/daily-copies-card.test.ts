@@ -4,7 +4,8 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import ts from 'typescript';
 import { draw } from './fake-page.ts';
 import type { FakeNode } from './fake-page.ts';
@@ -19,6 +20,8 @@ registerHooks({
 });
 const file: string = '../web/src/daily-copies.tsx';
 const { DailyCopiesCard } = await import(file);
+const toastFile: string = '../web/src/toast.tsx';
+const { ToastHost } = await import(toastFile);
 
 const card = (t: TestContext, info: object, on = true) => draw(t, createElement(DailyCopiesCard, { settings: { data: { daily_copies: on }, error: null } }), () => info);
 const NONE = { on: true, available: true, copies: [], last_error: null };
@@ -60,4 +63,92 @@ test('daily copies card: only pages-misc.tsx imports it, so the first screen doe
   const src = new URL('../web/src/', import.meta.url);
   const importers = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && /['"]\.\/daily-copies\.tsx['"]/.test(readFileSync(new URL(f, src), 'utf8')));
   assert.deepEqual(importers, ['pages-misc.tsx']);
+});
+
+test('daily copies card: says that bringing a project back replaces nothing', async (t) => {
+  const box = await card(t, { ...NONE, copies: [copy(new Date(2020, 0, 2, 9, 0), 100)] });
+  assert.match(box.textContent, /Bringing a project back adds it beside your current one\. Nothing is replaced: copy what you need, then delete the one you don't want\./);
+});
+
+/** Settings with the card, its messages and a project page, answering as a planner with one copy that holds "My app". */
+async function restoring(t: TestContext, now: string | null) {
+  const asked: string[] = [];
+  const answer = (url: string) => {
+    asked.push(url);
+    if (url === '/api/daily-copies') return { ...NONE, copies: [copy(new Date(2020, 0, 2, 9, 0), 100)] };
+    if (url.endsWith('/projects')) return [{ id: 'p1', title: 'My app', features: 3, now }];
+    if (url.endsWith('/restore')) return { imported: 5, pictures: 0, without_picture: 0, projects: ['new-id'], project_id: 'new-id', skipped: 0, safetyCopy: null };
+    throw new Error(`not expected: ${url}`);
+  };
+  function ProjectPage() { return createElement('p', null, `Project page ${useParams().pid}`); }
+  const box = await draw(t, createElement(MemoryRouter, { initialEntries: ['/settings'] }, createElement(Routes, null,
+    createElement(Route, { path: '/settings', element: createElement(Fragment, null,
+      createElement(DailyCopiesCard, { settings: { data: { daily_copies: true }, error: null } }), createElement(ToastHost)) }),
+    createElement(Route, { path: '/p/:pid', element: createElement(ProjectPage) }))), answer);
+  const props = (n: any) => n[Object.keys(n).find((k) => k.startsWith('__reactProps'))!];
+  const press = async (text: string) => {
+    const button = box.all().find((n) => n.nodeName === 'BUTTON' && n.textContent === text);
+    assert.ok(button, `no button "${text}" on screen: ${box.textContent}`);
+    assert.ok(!('disabled' in button.attributes), `the button "${text}" is greyed out`);
+    await act(async () => { await props(button).onClick(); });
+    await act(async () => new Promise<void>((done) => setTimeout(done, 0)));
+  };
+  return { box, asked, press };
+}
+
+test('daily copies card: a project comes back only after a question that names both projects', async (t) => {
+  const { box, asked, press } = await restoring(t, 'My app');
+  await press('Bring a project back');
+  assert.match(box.textContent, /My app · 3 features/);
+  assert.ok(asked.includes('/api/daily-copies/kaiju-2026-06-01.db/projects'), asked.join());
+  await press('Add as a new project');
+  const question = box.all().find((n) => n.attributes.role === 'dialog');
+  assert.ok(question, box.textContent);
+  assert.equal(question.attributes['aria-label'], 'Add as a new project?');
+  assert.match(question.textContent, /This adds "My app \(as on 1 Jun\)" as a new project\. Your current "My app" is not changed\./);
+  assert.ok(!asked.some((u) => u.endsWith('/restore')), 'nothing is sent before the answer');
+  await press('Cancel');
+  assert.equal(box.all().find((n) => n.attributes.role === 'dialog'), undefined);
+  assert.ok(!asked.some((u) => u.endsWith('/restore')), 'Cancel sends nothing');
+});
+
+test('daily copies card: a project that is gone today is named once, and nothing else is said to change', async (t) => {
+  const { box, press } = await restoring(t, null);
+  await press('Bring a project back');
+  await press('Add as a new project');
+  const question = box.all().find((n) => n.attributes.role === 'dialog')!;
+  assert.match(question.textContent, /This adds "My app \(as on 1 Jun\)" as a new project\. Nothing else is changed\./);
+  assert.doesNotMatch(question.textContent, /Your current/);
+});
+
+test('daily copies card: after adding it, the message says so and "Open it" goes to the new project', async (t) => {
+  const { box, asked, press } = await restoring(t, 'My app');
+  await press('Bring a project back');
+  await press('Add as a new project');
+  await press('Add it');
+  assert.deepEqual(asked.filter((u) => u.endsWith('/restore')), ['/api/daily-copies/kaiju-2026-06-01.db/restore']);
+  const message = box.all().find((n) => n.attributes.role === 'status' && /Added/.test(n.textContent));
+  assert.ok(message, box.textContent);
+  assert.match(message.textContent, /Added "My app \(as on 1 Jun\)" as a new project, with 5 records\. Safety copy kept on the server\./);
+  await press('Open it');
+  assert.match(box.textContent, /^Project page new-id$/);
+});
+
+test('daily copies card: a project that cannot be brought back says why and what to do next', async () => {
+  const { bringBackFailed } = await import('../web/src/import-message.ts');
+  const { ApiError } = await import('../web/src/api.ts');
+  assert.equal(bringBackFailed(new ApiError(404, { error: 'This safety copy is no longer there. Reload the page to see the copies you have.' })),
+    'Could not bring the project back. This safety copy is no longer there. Reload the page to see the copies you have.');
+  assert.equal(bringBackFailed(new ApiError(409, { error: 'Turn on Daily safety copies first.' })), 'Could not bring the project back. Turn on Daily safety copies first.');
+  assert.equal(bringBackFailed(new ApiError(500, { error: 'Something broke' })), 'Could not bring the project back. Something broke. Reload the page, then try again.');
+  assert.equal(bringBackFailed(new TypeError('')), 'Could not bring the project back. Reload the page, then try again.');
+});
+
+test('daily copies switch: promises the last 7 copies, not 7 days, as the card and README say', () => {
+  const misc = readFileSync(new URL('../web/src/pages-misc.tsx', import.meta.url), 'utf8');
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert.match(misc, /Kaiju keeps the last 7 copies of your projects, made about once a day on your planner, so you can bring a project back as it was\./);
+  assert.doesNotMatch(misc, /each of the last 7 days on your planner/);
+  assert.match(readme, /keeps the newest 7\. A new copy is made once the last one is 20 hours old/);
+  assert.match(readme, /press \*\*Bring a project back\*\* under the day you want/);
 });

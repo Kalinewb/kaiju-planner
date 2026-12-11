@@ -35,6 +35,19 @@ export function importDone(r: Imported): string {
   return `Imported ${r.imported} ${r.imported === 1 ? 'record' : 'records'}${pictures} as ${r.projects.length === 1 ? '1 new project' : `${r.projects.length} new projects`}. Safety copy kept on the server.${pictureAgain(r.without_picture ?? 0)}`;
 }
 
+/** What Settings says when a project came back from a daily safety copy: the same report as an import, with its new name. */
+export function broughtBack(name: string, r: Imported): string {
+  const pictures = r.pictures ? ` and ${r.pictures} ${r.pictures === 1 ? 'picture' : 'pictures'}` : '';
+  return `Added "${name}" as a new project, with ${r.imported} ${r.imported === 1 ? 'record' : 'records'}${pictures}. Safety copy kept on the server.${pictureAgain(r.without_picture ?? 0)}`;
+}
+
+/** What Settings says when a project could not be brought back: the planner's reason, and what to do next. */
+export function bringBackFailed(error: unknown): string {
+  const said = error instanceof Error && error.message ? (/[.!?]$/.test(error.message) ? error.message : `${error.message}.`) : '';
+  // The planner's own reasons already say what to do (reload, try again, turn it on, ask whoever set it up).
+  return `Could not bring the project back. ${said && /try again|reload|turn on|ask whoever|another day/i.test(said) ? said : `${said} Reload the page, then try again.`.trim()}`;
+}
+
 /** What Settings says when the chosen file is over the import limit. Nothing was read or sent. */
 export function importTooLarge(bytes: number): string {
   return `${FAILED} The file is ${megabytes(bytes)}, and the planner imports files up to ${IMPORT_MAX_MB} MB, so nothing was imported. On the planner the file came from, open 'Export one project' to save each project in its own file, then import those files one at a time.`;

@@ -1,9 +1,11 @@
 // Daily safety copies (experimental, daily_copies): a copy of the database from each of the last 7 days, in
 // `daily-copies/` inside the data folder. Pictures are not copied. A copy holds logins and any AI key, so it is never
 // served to anyone. Only files this module names itself are ever listed, read or deleted.
-import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { constants, copyFileSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { openDb } from './db.ts';
 import { getS } from './settings.ts';
 import { EXPERIMENTAL_KEYS } from './experimental.ts';
 
@@ -24,6 +26,11 @@ export interface DailyCopies {
   /** Newest first. */
   list(): DailyCopy[];
   lastError(): string | null;
+  /**
+   * Opens a copy for reading and gives it to `read`; undefined when `name` is not one list() gives. The copy itself is
+   * never opened: a reading file made from it is, then closed and removed, also when `read` throws.
+   */
+  read<T>(name: string, read: (db: DatabaseSync) => T): T | undefined;
 }
 
 // lstat, so that a link is never taken for a file, and counts as a taken name even when it points nowhere.
@@ -111,5 +118,26 @@ export function dailyCopies({ db, dataDir, now = Date.now, keep = 7 }: { db: Dat
     }
   }
 
-  return { dir, run, list, lastError: () => lastError };
+  function read<T>(name: string, use: (db: DatabaseSync) => T): T | undefined {
+    // Only a name list() gives, compared whole, so no path is ever built from what a request says.
+    if (!list().some((c) => c.name === name)) return undefined;
+    // openDb brings an older schema up to date, which writes, so it opens a copy of the copy. EXCL: never one that is there.
+    const reading = join(dir, `.reading-${randomUUID()}.db`);
+    let db: DatabaseSync | undefined;
+    let mine = true;
+    try {
+      try { copyFileSync(join(dir, name), reading, constants.COPYFILE_EXCL); } catch (e) {
+        // A file already there is not ours to remove; a half-written one is.
+        if ((e as NodeJS.ErrnoException).code === 'EEXIST') mine = false;
+        throw e;
+      }
+      db = openDb(reading);
+      return use(db);
+    } finally {
+      try { db?.close(); } catch (e) { console.error(e); }
+      if (mine) { remove(reading); remove(`${reading}-journal`); }
+    }
+  }
+
+  return { dir, run, list, lastError: () => lastError, read };
 }

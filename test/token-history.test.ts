@@ -142,8 +142,15 @@ test('token history: no write route a token may call leaves a raw web address', 
 
   for (const h of s.store.history(null, 500) as any[]) plain(h.summary);
 
-  // A route added later must be tried above too. Login and logout take no token; chat/seen and answer refuse every token.
-  const noToken = ['POST /api/auth/login', 'POST /api/auth/logout', 'POST /api/projects/:id/chat/seen', 'POST /api/entities/:id/answer'];
+  // Bringing a project back from a daily safety copy refuses every token, so it writes no history for one.
+  for (const tok of [admin, full]) {
+    const r = await s.added(tok, 'POST', '/api/daily-copies/kaiju-2026-01-01.db/restore', { project_id: s.pid });
+    assert.equal(r.status, 403);
+    assert.deepEqual(r.entries, []);
+  }
+
+  // A route added later must be tried above too. Login and logout take no token; chat/seen, answer and the safety-copy restore refuse every token.
+  const noToken = ['POST /api/auth/login', 'POST /api/auth/logout', 'POST /api/projects/:id/chat/seen', 'POST /api/entities/:id/answer', 'POST /api/daily-copies/:name/restore'];
   const routes = s.app.routes.filter((r) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method)).map((r) => `${r.method} ${r.path}`);
   assert.deepEqual([...new Set(routes)].filter((r) => !tried.has(r) && !noToken.includes(r)), []);
 });

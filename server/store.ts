@@ -1074,8 +1074,10 @@ export class Store {
    * the screenshot history names (not for a token, which copies neither). Pictures nothing imported names are skipped.
    * Earlier versions and history entries point at the new records and pages, the same as the records do. All or nothing:
    * if anything fails, the records are rolled back and the pictures written so far are removed.
+   * "opts.suffix" is added to each project's name, so the new one is told apart from the one it came from; by default
+   * " (imported YYYY-MM-DD)".
    */
-  import(file: any, by?: { actor: string; via: string }, pictures?: { dir: string; list: Map<string, ImportedPicture> }) {
+  import(file: any, by?: { actor: string; via: string }, pictures?: { dir: string; list: Map<string, ImportedPicture> }, opts?: { suffix?: string }) {
     checkImportFile(file);
     const { projectIds, keep } = importRows(file.entities);
     for (const e of keep) { if (e.data !== undefined) e.data = fieldText(e.data); if (e.approved !== undefined) e.approved = fieldText(e.approved); }
@@ -1084,7 +1086,7 @@ export class Store {
     const m = (id: unknown) => (typeof id === 'string' ? map.get(id) : undefined); // only ids created by this import
     const mp = (id: unknown) => (typeof id === 'string' && projectIds.has(id) ? map.get(id) : undefined);
     let skipped = file.entities.length - keep.length;
-    const suffix = ` (imported ${new Date().toISOString().slice(0, 10)})`;
+    const suffix = opts?.suffix ?? ` (imported ${new Date().toISOString().slice(0, 10)})`;
     const kinds = new Map<string, string>(keep.map((e: any) => [e.id, e.kind]));
     const shots = new Set<string>(keep.filter((e: any) => e.kind === 'shot').map((e: any) => e.id));
     // Where the file names a picture this import keeps: the screenshots, and (not for a token, which copies neither)

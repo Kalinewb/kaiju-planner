@@ -373,7 +373,7 @@ export function DailyCopiesSwitch({ on, busy, onChange }: { on: boolean; busy: b
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
       <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-      <span><strong>Daily safety copies.</strong> Kaiju keeps a copy of your projects from each of the last 7 days on your planner, so you can bring one back as it was. Pictures are not in these copies.</span>
+      <span><strong>Daily safety copies.</strong> Kaiju keeps the last 7 copies of your projects, made about once a day on your planner, so you can bring a project back as it was. Pictures are not in these copies.</span>
     </label>
   );
 }

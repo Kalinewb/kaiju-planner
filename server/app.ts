@@ -26,7 +26,9 @@ import { CONNECTOR_PATH } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
 import { COPIES_OWNER_ONLY } from './daily-copies.ts';
+import { asOn } from '../shared/copy-day.ts';
 import type { DailyCopies } from './daily-copies.ts';
+import type { DatabaseSync } from 'node:sqlite';
 import { experimentalSettings, saveExperimentalSettings, chatIsOn, keepMineIsOn } from './experimental.ts';
 import { chatFeed, markChatSeen, answerQuestion, markChatMessage, CHAT_OWNER_ONLY, MARK_OWNER_ONLY, MARK_HISTORY } from './chat.ts';
 import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage, saveTeamActivity, latestTeamActivity } from './team.ts';
@@ -657,18 +659,25 @@ export function createApp(o: AppOptions) {
     return c.json({ ...data, files });
   });
   const importLimit = bodyLimit({ maxSize: IMPORT_MAX_BYTES, onError: (c) => c.json({ error: `This file is over ${IMPORT_MAX_MB} MB, the most your planner can import, so nothing was imported. Ask whoever set up your planner to help you move this data.` }, 413) });
-  app.post('/api/import', importLimit, async (c) => {
-    const file = await c.req.json().catch(() => null);
+  /**
+   * Adds an export file's projects as new projects: the one path for Import and for bringing a project back from a
+   * daily safety copy. "suffix" is added to each project's name (by default " (imported YYYY-MM-DD)").
+   */
+  function importChecked(file: unknown, by: { actor: string; via: string } | undefined, suffix?: string) {
     // A wrong or damaged file, or a damaged or unsafe picture, refuses the file before anything is touched, the safety copy included.
     checkImportFile(file);
     const pictures = readPictures(file);
     if (pictures?.size && !filesDir) throw new HttpError(503, 'This planner has no place to keep pictures, so nothing was imported. Ask whoever set up your planner to check its "files" folder, then try again.');
     const backup = o.safetyCopy ? o.safetyCopy() : null; // always keep what you have before changing anything
-    // With a token, nothing in the file may speak for you: authors, actors and the token are rewritten.
-    const r = store.import(file, c.get('agent') ? { actor: `Claude Code (${c.get('tokenName')})`, via: `${c.get('tokenName')} (${c.get('scope')} token)` } : undefined, pictures && filesDir ? { dir: filesDir, list: pictures } : undefined);
+    const r = store.import(file, by, pictures && filesDir ? { dir: filesDir, list: pictures } : undefined, suffix === undefined ? undefined : { suffix });
     // Counted apart from "skipped": these screenshots are in, only their picture is not.
     const shots = r.projects.flatMap((project_id) => store.list({ project_id, kind: 'shot' }));
-    return c.json({ ...r, without_picture: screenshotsWithoutPicture(store.db, filesDir, shots), safetyCopy: backup });
+    return { ...r, without_picture: screenshotsWithoutPicture(store.db, filesDir, shots), safetyCopy: backup };
+  }
+  app.post('/api/import', importLimit, async (c) => {
+    const file = await c.req.json().catch(() => null);
+    // With a token, nothing in the file may speak for you: authors, actors and the token are rewritten.
+    return c.json(importChecked(file, c.get('agent') ? { actor: `Claude Code (${c.get('tokenName')})`, via: `${c.get('tokenName')} (${c.get('scope')} token)` } : undefined));
   });
 
   // ---------- experimental settings (off until someone turns them on) ----------
@@ -686,6 +695,51 @@ export function createApp(o: AppOptions) {
     if (c.get('agent')) throw new HttpError(403, COPIES_OWNER_ONLY);
     const copies = o.dailyCopies;
     return c.json({ on: experimentalSettings(store.db).daily_copies, available: !!copies, copies: copies?.list() ?? [], last_error: copies?.lastError() ?? null });
+  });
+  /** The copies for the two routes below, which read one: the owner's session, a planner that keeps them, the switch on. */
+  const copiesToRead = (c: Context<any>) => {
+    if (c.get('agent')) throw new HttpError(403, COPIES_OWNER_ONLY);
+    if (!o.dailyCopies) throw new HttpError(503, 'This planner was started without a place for safety copies, so nothing was brought back. Ask whoever set up your planner to start it the usual way.');
+    if (!experimentalSettings(store.db).daily_copies) throw new HttpError(409, 'Turn on Daily safety copies first.');
+    return o.dailyCopies;
+  };
+  /** Reads a copy; one that cannot be opened (damaged) is said in plain words, with the detail only in the log. */
+  const readCopy = <T,>(copies: DailyCopies, name: string, read: (db: DatabaseSync) => T): T | undefined => {
+    try { return copies.read(name, read); } catch (e) {
+      if (e instanceof HttpError) throw e;
+      console.error(e);
+      throw new HttpError(500, 'This safety copy could not be read, so nothing was brought back. Try the copy from another day.');
+    }
+  };
+  const COPY_GONE = 'This safety copy is no longer there. Reload the page to see the copies you have.';
+  const PROJECT_NOT_IN_COPY = 'This project is not in that safety copy. Reload the page to see the projects you can bring back.';
+  app.get('/api/daily-copies/:name/projects', (c) => {
+    const projects = readCopy(copiesToRead(c), c.req.param('name'), (db) => {
+      const copy = new Store(db);
+      // "now": the project's name today, or null when it is gone, so the question can name both.
+      const here = new Map(store.list({ kind: 'project' }).map((p) => [p.id, p.title]));
+      return copy.list({ kind: 'project' }).map((p) => ({ id: p.id, title: p.title, features: copy.list({ project_id: p.id, kind: 'feature' }).length, now: here.get(p.id) ?? null }));
+    });
+    if (!projects) throw new HttpError(404, COPY_GONE);
+    return c.json(projects);
+  });
+  // A project as it was in the copy comes back as a new project, through Import: nothing that is there now is changed.
+  app.post('/api/daily-copies/:name/restore', async (c) => {
+    const copies = copiesToRead(c);
+    const { project_id } = await jsonObject(c);
+    const name = c.req.param('name');
+    // From here on nothing waits, so the reading file is never left open across another request.
+    const file = readCopy(copies, name, (db) => {
+      const copy = new Store(db);
+      if (typeof project_id !== 'string' || !copy.list({ kind: 'project' }).some((p) => p.id === project_id)) throw new HttpError(404, PROJECT_NOT_IN_COPY);
+      const data = copy.export(project_id);
+      // The rows come from the copy; the pictures from this planner's files folder. One deleted for good since is left out.
+      const { files } = filesDir ? picturesWithMissing(db, filesDir, data.entities, data) : { files: [] };
+      return { ...data, files };
+    });
+    if (!file) throw new HttpError(404, COPY_GONE);
+    const r = importChecked(file, undefined, asOn(name.slice(6, 16)));
+    return c.json({ ...r, project_id: r.projects[0] });
   });
 
   // ---------- chat with the AI team (experimental): a view over decisions and comments ----------
