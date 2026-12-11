@@ -113,8 +113,22 @@ const mounted: (() => Promise<void>)[] = [];
 afterEach(async () => { await act(async () => unsaved.pending()?.stay()); for (const unmount of mounted.splice(0)) await unmount(); });
 
 const wait = (ms = 20) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
+/** Waits until `done` is true, then lets the screen settle. Gives up after about 5 s and says what never came. */
+async function until(done: () => unknown, missing: string) {
+  const end = Date.now() + 5000;
+  while (!done()) {
+    if (Date.now() > end) throw new Error(`Gave up after 5 s waiting for ${missing}.`);
+    await wait();
+  }
+  await wait();
+}
+const { mutations } = await load('api.ts');
+let readAgainAt = 0;
+mutations.subs.add(() => { readAgainAt = mutations.n; });
 /** Lets a change reach the lists on screen: they are read again a moment after it. */
-const reread = () => wait(120);
+const reread = () => until(() => readAgainAt === mutations.n, 'the lists to be read again');
+/** The app's own checklist saves, to see what is still waiting to be sent. */
+const saves = async () => (await load('page-saves.ts')).qaSaves;
 
 /**
  * Draws one page at an address and gives ways to use it. `routes` replaces the usual addresses; `guard` puts the app's
@@ -508,7 +522,7 @@ test('QA: a save that fails keeps the edit, says what to do, and Try again sends
   const form = await draw(createElement(QaPage));
   server.refuse = 'The disk is full.';
   await form.type('Notes', 'Important');
-  await wait(600);
+  await until(() => form.text().includes('is not saved yet'), 'the “not saved yet” message');
   assert.match(form.text(), /“Login” is not saved yet\. Keep this tab open and press “Try again”\. What went wrong: The disk is full\./);
   assert.equal(qaSaves.mustAsk(), true);
   server.refuse = '';
@@ -526,7 +540,8 @@ test('QA: a waiting edit is saved before a new run resets the checks', async (t)
   await form.click((n) => n.attributes['aria-label'] === 'Pass');
   await form.press('Save and start a new run');
   await form.press('Save and reset');
-  await wait(600);
+  const waiting = await saves();
+  await until(() => server.sent.length >= 2 && !waiting.mustAsk(), 'the waiting edit and the reset to be saved');
   assert.deepEqual(server.sent.map((s) => JSON.parse(s.body.data.items)[0].state), ['pass', 'todo']);
 });
 
@@ -546,15 +561,16 @@ test('QA: a failure on a checklist that is not on screen is announced', async ()
 const checks = (...texts: string[]) => JSON.stringify(texts.map((text, i) => ({ id: `i${i}`, text, state: 'todo', note: `note ${i}` })));
 const storedChecks = (r: any) => JSON.parse(r.data.items).map((i: any) => i.text);
 
-for (const [when, delay] of [['after the refusal', 600], ['before the refusal arrives', 0]] as const) {
+for (const [when, refused] of [['after the refusal', true], ['before the refusal arrives', false]] as const) {
   test(`QA: a check that cannot be saved keeps every check on screen, coming back ${when}`, async (t) => {
     const first = record('qa', { name: 'First', items: checks('Opens', 'Closes'), notes: '' });
-    planner(t, [first, checklist('Second')]);
+    const server = planner(t, [first, checklist('Second')]);
     const { QaPage } = await load('qa.tsx');
     const form = await draw(createElement(QaPage));
     const open = (name: string) => form.click((n) => n.nodeName === 'BUTTON' && n.textContent.startsWith(name));
     await form.type('Check', ''); // cleared, to type it again
-    await wait(delay);
+    const waiting = await saves();
+    if (refused) await until(() => waiting.state(first.id) === 'error', 'the empty check to be refused');
     await open('Second');
     await wait();
     await open('First');
@@ -564,11 +580,11 @@ for (const [when, delay] of [['after the refusal', 600], ['before the refusal ar
     assert.match(form.text(), /Check 1 needs some text/);
     await form.type('Add a check', 'Saves');
     await form.submit('Add a check');
-    await wait(600);
+    await until(() => server.sent.at(-1)?.body.data.items?.includes('Saves') && waiting.state(first.id) === 'error', 'the added check to be sent and refused');
     assert.deepEqual(storedChecks(first), ['Opens', 'Closes']); // refused, so nothing was replaced
     assert.match(form.text(), /Check 1 needs some text/);
     await form.type('Check', 'Opens again');
-    await wait(600);
+    await until(() => storedChecks(first)[0] === 'Opens again' && !waiting.mustAsk(), 'the retyped check to be saved');
     assert.deepEqual(storedChecks(first), ['Opens again', 'Closes', 'Saves']);
     const { qaSaves } = await load('page-saves.ts');
     assert.equal(qaSaves.mustAsk(), false);
