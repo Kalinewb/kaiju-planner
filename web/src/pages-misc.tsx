@@ -289,6 +289,15 @@ export function OfflineNotesSwitch({ on, busy, onChange }: { on: boolean; busy: 
   );
 }
 
+export function BriefPageSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>Brief as a page.</strong> Shows the instructions for Claude Code as a readable page, with Approve as the main button. Editing the text is one press away. What Claude Code receives does not change.</span>
+    </label>
+  );
+}
+
 const THEME_CHOICES: [ThemeChoice, string][] = [['auto', 'Same as this device'], ['light', 'Always light'], ['dark', 'Always dark']];
 
 function ThemeChoices() {
@@ -314,10 +323,10 @@ export function ThemeChoiceCard({ settings }: { settings: { data: Experimental |
   return !settings.error && settings.data?.theme_choice === true ? <ThemeChoices /> : null;
 }
 
-function ExperimentalSettings() {
+export function ExperimentalSettings() {
   const st = useAsync(() => api.experimental(), []);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
-  async function save(change: { team_page: boolean } | { chat: boolean } | { read_first: boolean } | { four_places: boolean } | { chat_receipts: boolean } | { team_live: boolean } | { team_spend: boolean } | { theme_choice: boolean }, name: string) {
+  async function save(change: { team_page: boolean } | { chat: boolean } | { read_first: boolean } | { four_places: boolean } | { chat_receipts: boolean } | { team_live: boolean } | { team_spend: boolean } | { theme_choice: boolean } | { brief_page: boolean }, name: string) {
     const on = Object.values(change)[0];
     setBusy(true); setErr(''); setMsg('');
     try { await api.setExperimental(change); setMsg(`${name} switched ${on ? 'on' : 'off'}.`); }
@@ -335,6 +344,7 @@ function ExperimentalSettings() {
       {st.data && !st.error && <QuickAnswersSwitch on={st.data.quick_answers} chat={st.data.chat} busy={busy} onChange={(quick_answers) => saveSwitch({ quick_answers }, 'Ask Claude Code from a question')} />}
       {st.data && !st.error && <LightOrDarkSwitch on={st.data.theme_choice} busy={busy} onChange={(theme_choice) => save({ theme_choice }, 'Light or dark in Settings')} />}
       {st.data && !st.error && <OfflineNotesSwitch on={st.data.offline_notes} busy={busy} onChange={(offline_notes) => saveSwitch({ offline_notes }, 'Write ideas without a connection')} />}
+      {st.data && !st.error && <BriefPageSwitch on={st.data.brief_page} busy={busy} onChange={(brief_page) => save({ brief_page }, 'Brief as a page')} />}
     </Card>
   );
 }
