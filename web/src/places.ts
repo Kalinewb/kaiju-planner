@@ -83,12 +83,25 @@ export function placeLinks(pid: string, exp: Pick<Experimental, 'chat'> | null |
 }
 
 /**
- * The 'Needs you' row of the Chat page: always there, with a number only when it loaded and is above 0. The row says
- * "Things Claude added", so your own records are not counted when the planner says which are which (`from_claude`).
+ * The 'Needs you' row of the Chat page: always there, with a number only when it loaded and is above 0. The number is
+ * everything that waits for your OK, the same count the Chat number in the menu adds its questions and messages to.
  */
 export function needsRow(attn: Attention | null | undefined): { to: 'needs'; label: string; badge?: number } {
-  const badge = attn ? count(attn.from_claude ?? attn.count) : undefined;
+  const badge = attn ? count(attn.count) : undefined;
   return { to: 'needs', label: pageName('needs'), ...(badge ? { badge } : {}) };
+}
+
+/**
+ * The sentence under 'Needs you' on the Chat page. Claude is named only for what Claude added: drafts you added
+ * yourself are called yours, and a mix says how many of them are Claude's (`from_claude`, known while Chat is on).
+ */
+export function needsHint(attn: Attention | null | undefined, plain: string): string {
+  const n = attn?.count ?? 0;
+  const claude = attn?.from_claude;
+  if (n <= 0 || claude === undefined || claude >= n) return plain;
+  const waiting = n === 1 ? '1 draft waits for your OK' : `${n} drafts wait for your OK`;
+  if (claude <= 0) return waiting;
+  return `${waiting}. Claude added ${claude === 1 ? '1' : claude}.`;
 }
 
 /** The experimental switches as the project's pages see them: still loading, could not be read, or read. */
