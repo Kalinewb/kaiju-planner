@@ -306,6 +306,9 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
     /** For when the page is left or hidden: holds on this device whatever may not reach the planner. */
     keep() {
       for (const [id, p] of pages) {
+        // A change still inside the save delay goes now. A small one is then on its way, and the browser finishes
+        // sending it after the page closes, so nothing needs holding (and a copy held then would never be removed).
+        flush(id);
         if (!kept || !unsent(p) || !p.base || onItsWay(p)) continue;
         p.kept = true;
         hold(id, p);

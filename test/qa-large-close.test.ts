@@ -51,7 +51,7 @@ function planner(t: TestContext) {
   const real = globalThis.fetch;
   let clock = 0;
   const server = {
-    record: checklist(), closing: false, sent: [] as { body: any; keepalive?: boolean }[],
+    record: checklist(), closing: false, sent: [] as { body: any; keepalive?: boolean }[], held: [] as (() => void)[],
     change(data: Record<string, string>) {
       server.record = { ...server.record, data: { ...server.record.data, ...data }, updated_at: `2026-02-01T00:00:${String(++clock).padStart(2, '0')}.000Z` };
       return structuredClone(server.record);
@@ -60,26 +60,33 @@ function planner(t: TestContext) {
   globalThis.fetch = (async (_url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body));
     server.sent.push({ body, keepalive: init.keepalive });
-    if (server.closing) return new Promise<Response>(() => {});
+    if (server.closing) return new Promise<Response>((answer) => { server.held.push(() => answer(reply(body))); });
+    return reply(body);
+  }) as typeof fetch;
+  const reply = (body: any) => {
     if (body.if_updated_at && body.if_updated_at !== server.record.updated_at) return new Response(JSON.stringify({ error: 'Changed.', changed: true, entity: server.record }), { status: 409 });
     return new Response(JSON.stringify(server.change(body.data)));
-  }) as typeof fetch;
+  };
   t.after(() => { globalThis.fetch = real; });
   return server;
 }
 
-/** Opens the checklist, makes `edits` and closes the page before the planner gets them. */
+/**
+ * Opens the checklist, makes `edits` and closes the page within the save delay, before the planner gets them. The app
+ * holds what is waiting (LeaveGuard, drawn first) before the checklist screen sends it, so `keep` comes first here too.
+ */
 async function closeWith(server: ReturnType<typeof planner>, edits: (items: string) => Record<string, string>) {
   const { qaSaves } = await visit();
   const read = structuredClone(server.record);
   qaSaves.seen('p1', [read]);
   server.closing = true;
   qaSaves.save('q1', { data: edits(read.data.items) }, 500);
-  qaSaves.flush('q1');
   qaSaves.keep();
+  qaSaves.flush('q1');
   await wait();
   server.closing = false;
   server.sent.length = 0;
+  server.held.length = 0;
   reopened();
   return qaSaves;
 }
@@ -149,6 +156,27 @@ test('QA large close: nothing is held for a small edit the browser finishes send
   assert.equal(stored.size, 0);
 });
 
+test('QA large close: leaving within the save delay sends the edit at once, and holds only one too large to finish', async (t) => {
+  const server = planner(t);
+  const { qaSaves } = await visit();
+  qaSaves.seen('p1', [structuredClone(server.record)]);
+  server.closing = true;
+  // Nothing else sends it: the page goes while the 500 ms delay is still running.
+  qaSaves.save('q1', { data: { notes: 'Short' } }, 500);
+  qaSaves.keep();
+  assert.deepEqual(server.sent, [{ body: { data: { notes: 'Short' } }, keepalive: true }]);
+  assert.equal(stored.size, 0);
+  server.held.splice(0).forEach((answer) => answer());
+  await wait();
+  server.sent.length = 0;
+
+  qaSaves.save('q1', { data: { items: ticked(3, server.record.data.items) } }, 500);
+  qaSaves.keep();
+  assert.equal(server.sent.length, 1);
+  assert.equal(server.sent[0].keepalive, false);
+  assert.equal(stored.size, 1);
+});
+
 test('QA large close: a page that was only hidden removes its copy when the save is answered', async (t) => {
   const server = planner(t);
   const { qaSaves } = await visit();
@@ -206,7 +234,11 @@ test('QA large close: the app sends what is held when it opens, and holds an edi
   doc.visibilityState = 'hidden';
   docEvents.fire('visibilitychange');
   assert.equal(stored.size, 1);
-  qaSaves.discard('q1');
+  // Coming back before the page closes: the save is answered and the copy goes.
+  server.closing = false;
+  server.held.splice(0).forEach((answer) => answer());
+  await act(wait);
+  assert.equal(state(server.record, 4), 'pass');
   assert.equal(stored.size, 0);
 });
 
