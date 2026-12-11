@@ -13,7 +13,7 @@ import { BUSY_WORDS, isBusy } from './db.ts';
 import { bulkImport } from './bulk.ts';
 import { ignoredFields } from '../shared/fieldNames.ts';
 import type { IgnoredField } from '../shared/fieldNames.ts';
-import { MAX_PICTURE_BYTES, PICTURE_ID, pictureType, MISSING_PICTURES_HEADER, picturesWithMissing, readPictures } from './pictures.ts';
+import { MAX_PICTURE_BYTES, PICTURE_ID, pictureType, MISSING_PICTURES_HEADER, picturesWithMissing, readPictures, screenshotsWithoutPicture } from './pictures.ts';
 import { Store, HttpError, attribution, checkImportFile } from './store.ts';
 import { buildBrief } from '../shared/brief.ts';
 import { KINDS, SEVERITIES, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
@@ -663,7 +663,9 @@ export function createApp(o: AppOptions) {
     const backup = o.safetyCopy ? o.safetyCopy() : null; // always keep what you have before changing anything
     // With a token, nothing in the file may speak for you: authors, actors and the token are rewritten.
     const r = store.import(file, c.get('agent') ? { actor: `Claude Code (${c.get('tokenName')})`, via: `${c.get('tokenName')} (${c.get('scope')} token)` } : undefined, pictures && filesDir ? { dir: filesDir, list: pictures } : undefined);
-    return c.json({ ...r, safetyCopy: backup });
+    // Counted apart from "skipped": these screenshots are in, only their picture is not.
+    const shots = r.projects.flatMap((project_id) => store.list({ project_id, kind: 'shot' }));
+    return c.json({ ...r, without_picture: screenshotsWithoutPicture(store.db, filesDir, shots), safetyCopy: backup });
   });
 
   // ---------- experimental settings (off until someone turns them on) ----------

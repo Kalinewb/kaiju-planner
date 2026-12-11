@@ -1,5 +1,5 @@
 // Uploaded pictures (screenshots): which bytes count as a picture, and how pictures travel inside an export file.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { HttpError } from './store.ts';
@@ -50,6 +50,16 @@ export function picturesWithMissing(db: DatabaseSync, filesDir: string, entities
     files.push({ id, mime: row.mime, name: row.name, data: bytes.toString('base64') });
   }
   return { files, missing };
+}
+
+/**
+ * How many screenshots point at a picture this planner does not have (no record, or no file on disk). Used after an
+ * import: an older export file carries no pictures, and a newer one leaves out those that were missing on disk.
+ */
+export function screenshotsWithoutPicture(db: DatabaseSync, filesDir: string | undefined, shots: Shown[]): number {
+  const find = db.prepare('SELECT 1 FROM files WHERE id = ?');
+  const have = (id: string) => !!filesDir && PICTURE_ID.test(id) && !!find.get(id) && existsSync(join(filesDir, id));
+  return shots.filter((s) => typeof s.data?.file === 'string' && s.data.file !== '' && !have(s.data.file)).length;
 }
 
 /** The pictures the exported screenshots show. A picture that is listed but gone from disk is left out. */

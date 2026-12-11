@@ -19,10 +19,20 @@ export function importFailed(error: unknown): string {
   return `${FAILED} ${said} ${error.status === 400 ? PICK_EXPORT : 'Reload the page, then try again.'}`;
 }
 
+type Imported = { imported: number; pictures?: number; without_picture?: number; projects: string[] };
+
+/** What to do about screenshots whose picture did not come along, or nothing when all of them have one. */
+function pictureAgain(n: number): string {
+  if (!n) return '';
+  const [what, it, entry] = n === 1 ? ['1 screenshot arrived without its picture', 'it', 'the old entry that shows no picture']
+    : [`${n} screenshots arrived without their pictures`, 'them', 'the old entries that show no picture'];
+  return ` ${what}, so upload ${it} again: open Screenshots in the new project, press Add pictures, then delete ${entry}.`;
+}
+
 /** What Settings says when an import worked. Older planners do not say how many pictures came along. */
-export function importDone(r: { imported: number; pictures?: number; projects: string[] }): string {
+export function importDone(r: Imported): string {
   const pictures = r.pictures ? ` and ${r.pictures} ${r.pictures === 1 ? 'picture' : 'pictures'}` : '';
-  return `Imported ${r.imported} ${r.imported === 1 ? 'record' : 'records'}${pictures} as ${r.projects.length === 1 ? '1 new project' : `${r.projects.length} new projects`}. Safety copy kept on the server.`;
+  return `Imported ${r.imported} ${r.imported === 1 ? 'record' : 'records'}${pictures} as ${r.projects.length === 1 ? '1 new project' : `${r.projects.length} new projects`}. Safety copy kept on the server.${pictureAgain(r.without_picture ?? 0)}`;
 }
 
 /** What Settings says when the chosen file is over the import limit. Nothing was read or sent. */
@@ -33,7 +43,7 @@ export function importTooLarge(bytes: number): string {
 /** Imports the file the user chose and says how it went. A file over the limit is refused before it is read. */
 export async function importChosenFile(
   file: { size: number; text(): Promise<string> },
-  send: (data: unknown) => Promise<{ imported: number; pictures?: number; projects: string[] }>,
+  send: (data: unknown) => Promise<Imported>,
 ): Promise<string> {
   if (overImportLimit(file.size)) return importTooLarge(file.size);
   try { return importDone(await send(JSON.parse(await file.text()))); } catch (x) { return importFailed(x); }
