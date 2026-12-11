@@ -235,6 +235,7 @@ export function ProjectDashboard() {
 
 export function Definition() {
   const { project, reload } = useProject();
+  const nav = useNavigate();
   const asked = STEPS.flatMap((s) => s.keys);
   const filled = (key: string) => !!(project.data[key] ?? '').trim();
   const answered = asked.filter(filled).length;
@@ -250,7 +251,7 @@ export function Definition() {
         </div>
         <p className="mt-1 text-sm text-muted">Review your answers below, then press Approve when they are right. Only approved information is passed to Claude Code as instructions.</p>
       </Card>
-      <Card><EntityEditor key={project.id} entity={project} kind="project" onSaved={() => reload()} onDeleted={() => { location.href = '/projects'; }} /></Card>
+      <Card><EntityEditor key={project.id} entity={project} kind="project" onSaved={() => reload()} onDeleted={() => nav('/projects')} /></Card>
     </>
   );
 }
