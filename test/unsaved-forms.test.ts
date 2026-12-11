@@ -312,7 +312,7 @@ test('feature page: a change made somewhere else does not replace the form being
   assert.equal(form.value('f-description'), 'Typed here');
   await form.submit('f-description');
   await reread();
-  const saved = server.sent.findLast((s) => s.method === 'PATCH')!.body.data;
+  const saved = server.records.find((r) => r.id === feature.id)!.data;
   assert.deepEqual([saved.description, saved.problem], ['Typed here', 'Newer problem']);
   assert.doesNotMatch(form.text(), /Also changed somewhere else/);
   assert.equal(asks(), false);

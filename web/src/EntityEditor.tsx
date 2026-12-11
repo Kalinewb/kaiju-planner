@@ -4,7 +4,7 @@ import { descendantIds, pathTo } from '../../shared/tree.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import { Button, CategoryBadge, Confirm, cx, fmtDate, useAsync, useUnsaved } from './ui.tsx';
-import { hasChanges, rebase, unsaved } from './unsaved.ts';
+import { changedFields, hasChanges, rebase, unsaved } from './unsaved.ts';
 import { StatusControl } from './status.tsx';
 import { Comments } from './comments.tsx';
 import { removeWithUndo } from './undo.ts';
@@ -80,7 +80,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
     try {
       let e: Entity;
       if (entity) {
-        e = await api.update(entity.id, { data, flags: Object.fromEntries(def.fields.map((f) => [f.key, flags[f.key] ?? null]).filter(([k, v]) => v || entity.flags[k as string])) });
+        e = await api.update(entity.id, changedFields(stored, { data, flags }, defaults));
       } else {
         e = await api.create({ kind, project_id: projectId, data, flags });
       }

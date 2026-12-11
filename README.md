@@ -263,7 +263,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
   - **What it covers:** the add and edit forms for records and their comments, the guided *New project* and *New feature* questions, *Quick add*, new task boxes, a brief you edited, a picture's details, the Planning Assistant's message, and a new QA checklist or check you are typing (switching to another checklist asks too).
   - **If the record was changed somewhere else** (for example by Claude Code), an open record form keeps what you typed when Kaiju reads the record again.
     - If you and the other change touched the same field, a note names it, and you choose between *Save* (yours wins) and *Show the newer version*.
-    - Kaiju reads records again when you change something in the app, such as adding a comment. A change it has not read yet is replaced when you press *Save*.
+    - Kaiju reads records again when you change something in the app, such as adding a comment. Even before that, *Save* sends only the fields and *unclear* marks you changed, so newer text in the others is kept. A field you changed too is replaced by yours.
   - **If a record was deleted elsewhere,** your text stays so you can copy it. A yellow note at the top says *This … was deleted somewhere else*. Restore it from the **Trash**, and the note goes away and you can save.
     - This works on a feature page, a project page, a component page (also its *Edit* panel), and in the side panel of a task, phase, issue, decision, documentation page or technical debt item.
   - **A QA check that cannot be saved** (for example an empty one) stays on screen with the reason. Until it is saved, that checklist cannot be deleted and its run cannot be saved.

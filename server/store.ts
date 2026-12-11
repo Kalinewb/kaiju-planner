@@ -327,7 +327,7 @@ export class Store {
     if (e.kind === 'page') this.checkElements(data);
     if (e.kind === 'qa') this.checkItems(data);
     if (e.kind === 'shot') this.checkFile(data);
-    // The app's editor sends every field, so who wrote one changes only when its value does, or when the caller says so
+    // A caller may send a field back unchanged, so who wrote one changes only when its value does, or when the caller says so
     const prov = { ...e.prov };
     for (const k of Object.keys(incoming)) {
       const said = patch.prov?.[k];

@@ -26,9 +26,23 @@ export function mustAsk(forms: Iterable<Form>, leaving: Leaving): boolean {
 }
 
 type Values = Record<string, string | undefined>;
-/** Whether any field differs from what is saved. A missing field reads as empty, or as its default (a list shows its first choice). */
+/** The fields that differ from what is saved. A missing field reads as empty, or as its default (a list shows its first choice). */
+const changedKeys = (saved: Values, now: Values, defaults: Values = {}) =>
+  Object.keys({ ...saved, ...now }).filter((k) => (saved[k] ?? defaults[k] ?? '') !== (now[k] ?? defaults[k] ?? ''));
+
 export function hasChanges(saved: Values, now: Values, defaults: Values = {}): boolean {
-  return Object.keys({ ...saved, ...now }).some((k) => (saved[k] ?? defaults[k] ?? '') !== (now[k] ?? defaults[k] ?? ''));
+  return changedKeys(saved, now, defaults).length > 0;
+}
+
+/**
+ * What saving an edit sends: only what was changed in the form, so a value changed somewhere else meanwhile is not put
+ * back. An emptied field is sent as '' and a cleared mark as null.
+ */
+export function changedFields(loaded: { data: Values; flags: Values }, now: { data: Values; flags: Values }, defaults: Values = {}) {
+  return {
+    data: Object.fromEntries(changedKeys(loaded.data, now.data, defaults).map((k) => [k, now.data[k] ?? ''])),
+    flags: Object.fromEntries(changedKeys(loaded.flags, now.flags).map((k) => [k, now.flags[k] ?? null])),
+  };
 }
 
 /**
