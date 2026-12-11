@@ -111,6 +111,7 @@ const IGNORED_RULE = 'A field name this kind of record does not have is not save
 const PROGRESS_RULE = 'progress_percent is the share of features that are Completed out of all features that are not Rejected, rounded (0 when there are no features). Tasks and issues do not count.';
 // The statuses of each kind of record, as in shared/schema.ts (this file cannot import it; a test compares the two).
 const STATUS_RULE = `Allowed statuses, written exactly like this. project: Defining, Planning, In development, Testing, Live, On hold, Archived. component: Not started, Planned, In development, Testing, Completed, On hold. feature: Idea, Proposed, Needs clarification, Under review, Approved, Planned, In development, Testing, Completed, Rejected, On hold. task: Backlog, Planned, In progress, In review, Testing, Completed. phase: Not started, In progress, Completed, On hold. decision: Not decided, Proposed, Approved, Rejected, Superseded. debt item: Open, Planned, Resolved, Dismissed. issue: Open, Confirmed, In progress, Fixed (needs retest), Verified, Won't fix, Duplicate. Verified and Won't fix need an admin or full token (see kaiju_close_issue). Features the owner has not approved cannot be set to Approved, Planned, In development, Testing or Completed, and a decision the owner has not approved cannot be set to Approved.`;
+const PROGRESS_MAX = 50; // entries in one kaiju_record_progress call
 const TOOLS = [
   tool('kaiju_get_schema', 'Returns every record type with its field keys, labels and allowed values, the page element types for drawing a design page ("page_elements"), plus the planner rules. Call this before importing so you use the right field names.', {}),
   tool('kaiju_list_projects', `Lists the owner\'s projects with progress counts. needs_you_questions is the number of open decisions and questions waiting on the project\'s "Needs you" page (the "decide" list of kaiju_needs_you); while Chat is on, those Chat shows are not counted. open_questions is an older, narrower count: only fields marked as unclear or not decided. ${PROGRESS_RULE}`, {}),
@@ -126,6 +127,7 @@ const TOOLS = [
   tool('kaiju_suggest_link', 'Suggests that two features are related or one needs the other. Saved as a POSSIBLE relationship for the owner to confirm.', { project_id: { type: 'string' }, from_id: { type: 'string' }, to_id: { type: 'string' }, type: { type: 'string', enum: ['depends_on', 'related'] }, reason: { type: 'string' } }, ['project_id', 'from_id', 'to_id', 'type', 'reason']),
   tool('kaiju_set_status', `Changes the status of a project, component, feature, task, phase, decision, debt item or issue (including Completed). Needs a manager, admin or full token. A short evidence-based "note" is required and is kept as a comment. ${STATUS_RULE}`, { id: { type: 'string' }, status: { type: 'string' }, note: { type: 'string', description: 'Why: the evidence for this status, at least 3 characters.' } }, ['id', 'status', 'note']),
   tool('kaiju_add_comment', 'Adds a comment to any item. Needs a manager, admin or full token. Use it for findings, questions for the owner and progress notes. It never edits the owner\'s text.', { id: { type: 'string' }, body: { type: 'string' } }, ['id', 'body']),
+  tool('kaiju_record_progress', `Records several progress notes in one call: for each entry a comment, a status change or both, one after the other. Each part goes through the same planner route as kaiju_add_comment and kaiju_set_status, so it needs the same token level (a manager, admin or full token) and is refused in the same words for a weaker one. A "status" needs a short "note" saying why, as in kaiju_set_status. At most ${PROGRESS_MAX} entries. The answer has one short line per entry, starting with its number and id and saying "done" or "failed" and why; an entry that fails does not stop the ones after it. A part counts as done only when the planner accepted it. ${STATUS_RULE}`, { entries: { type: 'array', description: `At most ${PROGRESS_MAX}. Each is {id, comment, status, note}: "id" is required, and give a "comment", a "status" (with its "note") or both.`, items: { type: 'object', properties: { id: { type: 'string' }, comment: { type: 'string' }, status: { type: 'string' }, note: { type: 'string', description: 'Why: the evidence for the status, at least 3 characters. Needed with "status".' } }, required: ['id'] } } }, ['entries']),
   tool('kaiju_get_comments', 'Reads the comments on an item.', { id: { type: 'string' } }, ['id']),
   tool('kaiju_delete_item', 'Deletes one record. Needs a manager, admin or full token and a reason; deleting a whole project needs an admin or full token. It is snapshotted into the trash first, so it can be restored with kaiju_restore or by the owner.', { id: { type: 'string' }, reason: { type: 'string', description: 'Why, at least 3 characters.' } }, ['id', 'reason']),
   tool('kaiju_list_trash', 'Lists deleted records, removed comments and removed relationships that can still be restored. Read-only.', { project_id: { type: 'string' } }),
@@ -604,6 +606,38 @@ async function changesSince(a: any) {
     changes,
   };
 }
+/** kaiju_record_progress: one comment and/or status per entry, through the same routes as the single tools, in order. */
+async function recordProgress(a: any): Promise<string> {
+  const list = a?.entries;
+  if (!Array.isArray(list) || !list.length) throw new Error('Give "entries": a list with one {id, comment, status, note} for each item to update. Nothing was recorded.');
+  if (list.length > PROGRESS_MAX) throw new Error(`Too many entries (${list.length}): send at most ${PROGRESS_MAX} at a time, then send the rest in another call. Nothing was recorded.`);
+  const why = (e: unknown) => String((e as Error)?.message ?? e).replace(/\s+/g, ' ').trim().slice(0, 200) || 'the planner did not say why';
+  const lines: string[] = []; let done = 0;
+  for (const [i, e] of list.entries()) {
+    const n = `${i + 1}.`;
+    if (!e || typeof e !== 'object' || Array.isArray(e)) { lines.push(`${n} failed: this entry is not {id, comment, status, note}. Nothing was recorded for it.`); continue; }
+    const id = typeof e.id === 'string' ? e.id.trim() : '';
+    if (!id) { lines.push(`${n} failed: no "id". Nothing was recorded for it.`); continue; }
+    const hasComment = e.comment != null && e.comment !== '';
+    const hasStatus = e.status != null && e.status !== '';
+    if (!hasComment && !hasStatus) { lines.push(`${n} ${id} failed: give a "comment", a "status" or both. Nothing was recorded for it.`); continue; }
+    if ((hasComment && typeof e.comment !== 'string') || (hasStatus && typeof e.status !== 'string')) { lines.push(`${n} ${id} failed: "comment" and "status" must be text. Nothing was recorded for it.`); continue; }
+    if (hasStatus && String(e.note ?? '').trim().length < 3) { lines.push(`${n} ${id} failed: a "status" needs a "note" of at least 3 characters saying why. Nothing was recorded for it.`); continue; }
+    const ok: string[] = []; const bad: string[] = [];
+    if (hasComment) {
+      try { await api('POST', `/api/entities/${encodeURIComponent(id)}/comments`, { body: e.comment }); ok.push('comment added'); }
+      catch (err) { bad.push(`comment not added (${why(err)})`); }
+    }
+    if (hasStatus) {
+      try { await api('POST', `/api/entities/${encodeURIComponent(id)}/status`, { status: e.status, note: e.note }); ok.push(`status set to ${e.status}`); }
+      catch (err) { bad.push(`status not changed (${why(err)})`); }
+    }
+    if (bad.length) lines.push(`${n} ${id} failed: ${bad.join('; ')}${ok.length ? `. Done before that: ${ok.join(', ')}` : ''}.`);
+    else { done++; lines.push(`${n} ${id} done: ${ok.join(', ')}.`); }
+  }
+  const failed = list.length - done;
+  return [`${done} of ${list.length} done${failed ? `, ${failed} failed` : ''}.`, ...lines].join('\n');
+}
 /** kaiju_read_chat: the Chat feed as plain lines. With "since", earlier pages are read until that time is reached. */
 async function readChat(a: any): Promise<string> {
   const since = a.since == null || a.since === '' ? null : String(a.since);
@@ -675,6 +709,7 @@ async function call(name: string, a: any): Promise<unknown> {
     case 'kaiju_suggest_link': return api('POST', '/api/links', { project_id: a.project_id, from_id: a.from_id, to_id: a.to_id, type: a.type, note: a.reason, source: 'ai' });
     case 'kaiju_set_status': return slim(await api('POST', `/api/entities/${encodeURIComponent(a.id)}/status`, { status: a.status, note: a.note }));
     case 'kaiju_add_comment': return api('POST', `/api/entities/${encodeURIComponent(a.id)}/comments`, { body: a.body });
+    case 'kaiju_record_progress': return recordProgress(a);
     case 'kaiju_get_comments': return api('GET', `/api/entities/${encodeURIComponent(a.id)}/comments`);
     case 'kaiju_delete_item': return api('DELETE', `/api/entities/${encodeURIComponent(a.id)}?reason=${encodeURIComponent(a.reason ?? '')}`);
     case 'kaiju_list_trash': return api('GET', `/api/trash${a.project_id ? `?project=${encodeURIComponent(a.project_id)}` : ''}`);
