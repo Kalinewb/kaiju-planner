@@ -45,6 +45,8 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
   const [data, setData] = useState<Record<string, string>>(() => ({ ...(entity?.data ?? initial ?? {}) }));
   const [flags, setFlags] = useState<Record<string, string>>(() => ({ ...(entity?.flags ?? {}) }));
   const [busy, setBusy] = useState(false);
+  // Only for a save or create of its own, so the main button does not say 'Saving…' during an approval.
+  const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
   const [askDelete, setAskDelete] = useState<null | { references: { kind: string; title: string; field: string }[] }>(null);
   const [askApprove, setAskApprove] = useState(false);
@@ -81,7 +83,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
   async function save(approving = false): Promise<Entity | null> {
     // Save is greyed out without a name; however the form is sent, nothing is written and nothing says it was.
     if (nameMissing) return null;
-    setBusy(true); setErr('');
+    setBusy(true); setSending(!approving); setErr('');
     try {
       let e: Entity;
       if (entity) {
@@ -99,7 +101,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
       if (newer) setRestatused(newer);
       setErr(newer ? 'This was changed somewhere else, so nothing was saved or approved. What you typed is still here. Read the newer text, then press Approve again.' : (x as Error).message);
       return null;
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setSending(false); }
   }
 
   async function approve() {
@@ -279,7 +281,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
       {err && <div role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-        <Button variant="primary" type="submit" disabled={busy || nameMissing} aria-describedby={nameMissing ? nameHint : undefined}>{entity ? 'Save' : 'Create'}</Button>
+        <Button variant="primary" type="submit" disabled={busy || nameMissing} aria-describedby={nameMissing ? nameHint : undefined}>{sending ? (entity ? 'Saving…' : 'Creating…') : entity ? 'Save' : 'Create'}</Button>
         {def.approvable && entity && (entity.approved && !unapproved && !dirty
           ? <span className="inline-flex min-h-11 items-center text-sm text-ok"><span aria-hidden="true">✓&nbsp;</span>Approved {fmtDate(entity.approved_at)}</span>
           : <Button type="button" disabled={busy} onClick={() => unsaved.keepComment(commentTyped, 'approve', () => setAskApprove(true))}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>)}
