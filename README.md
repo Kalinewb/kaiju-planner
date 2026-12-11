@@ -14,6 +14,8 @@ It is not a to-do list. It covers the path from an idea to features, tasks, a ro
 5. **Open Needs you** in the project's menu to see what is waiting for your approval. Nothing counts until you approve it.
 6. **Optional:** [connect Claude Code](#claude-code-integration-import-and-manage-from-your-computer) so it can read your approved plan.
 
+With **Next step** switched on in **Settings → Experimental**, each project shows what to do next, with one button that takes you there.
+
 ## Start Kaiju
 
 Choose one of three ways:

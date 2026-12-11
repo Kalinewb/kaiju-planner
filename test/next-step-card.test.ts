@@ -213,3 +213,8 @@ test('next step card: each page draws it only with the setting on, below what is
     assert.ok(body.indexOf(below) > at, `${name}: above ${below}`);
   }
 });
+
+test('Settings shows the Next step switch', () => {
+  const body = page('ExperimentalSettings', 'pages-misc.tsx');
+  assert.match(body, /<NextStepSwitch on=\{st\.data\.next_step\} [^>]*onChange=\{\(next_step\) => save\(\{ next_step \}, 'Next step'\)\}/);
+});

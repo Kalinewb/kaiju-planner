@@ -298,6 +298,15 @@ export function BriefPageSwitch({ on, busy, onChange }: { on: boolean; busy: boo
   );
 }
 
+export function NextStepSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>Next step.</strong> Each project shows what to do next, with one button that takes you there.</span>
+    </label>
+  );
+}
+
 const THEME_CHOICES: [ThemeChoice, string][] = [['auto', 'Same as this device'], ['light', 'Always light'], ['dark', 'Always dark']];
 
 function ThemeChoices() {
@@ -326,7 +335,7 @@ export function ThemeChoiceCard({ settings }: { settings: { data: Experimental |
 export function ExperimentalSettings() {
   const st = useAsync(() => api.experimental(), []);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
-  async function save(change: { team_page: boolean } | { chat: boolean } | { read_first: boolean } | { four_places: boolean } | { chat_receipts: boolean } | { team_live: boolean } | { team_spend: boolean } | { theme_choice: boolean } | { brief_page: boolean }, name: string) {
+  async function save(change: { team_page: boolean } | { chat: boolean } | { read_first: boolean } | { four_places: boolean } | { chat_receipts: boolean } | { team_live: boolean } | { team_spend: boolean } | { theme_choice: boolean } | { brief_page: boolean } | { next_step: boolean }, name: string) {
     const on = Object.values(change)[0];
     setBusy(true); setErr(''); setMsg('');
     try { await api.setExperimental(change); setMsg(`${name} switched ${on ? 'on' : 'off'}.`); }
@@ -345,6 +354,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <LightOrDarkSwitch on={st.data.theme_choice} busy={busy} onChange={(theme_choice) => save({ theme_choice }, 'Light or dark in Settings')} />}
       {st.data && !st.error && <OfflineNotesSwitch on={st.data.offline_notes} busy={busy} onChange={(offline_notes) => saveSwitch({ offline_notes }, 'Write ideas without a connection')} />}
       {st.data && !st.error && <BriefPageSwitch on={st.data.brief_page} busy={busy} onChange={(brief_page) => save({ brief_page }, 'Brief as a page')} />}
+      {st.data && !st.error && <NextStepSwitch on={st.data.next_step} busy={busy} onChange={(next_step) => save({ next_step }, 'Next step')} />}
     </Card>
   );
 }
