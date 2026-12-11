@@ -90,3 +90,51 @@ test('cardFor: for every fixture it is the card GET /chat returns, and a decisio
   assert.equal(cards.size, 3);
   assert.equal(cardFor({ id: 'x', title: 'T', created_at: '2026-12-01T00:00:00.000Z', kind: 'feature', status: 'Proposed', data: {} }), null);
 });
+
+test('your own records are not labelled as from Claude, nor counted as things Claude added', async () => {
+  const db = openDb(':memory:');
+  const store = new Store(db);
+  const auth = new Auth(db); auth.setPassword('correct horse battery');
+  const app = createApp({ store, auth, trustProxy: true, limiter: new LoginLimiter() });
+  const headers = { 'content-type': 'application/json', 'x-forwarded-for': '192.168.1.5' };
+  const login = await app.request('/api/auth/login', { method: 'POST', headers, body: JSON.stringify({ password: 'correct horse battery' }) });
+  const cookie = login.headers.get('set-cookie')!.split(';')[0];
+  const as = (extra: Record<string, string>) => async (method: string, path: string, body?: unknown) => {
+    const res = await app.request(path, { method, headers: { ...headers, ...extra }, body: body === undefined ? undefined : JSON.stringify(body) });
+    assert.ok(res.ok, `${method} ${path}: ${res.status}`);
+    return (await res.json()) as any;
+  };
+  const owner = as({ cookie });
+  await owner('POST', '/api/experimental', { chat: true });
+  const pid = (await owner('POST', '/api/entities', { kind: 'project', data: { name: 'Garden' } })).id;
+  const feed = () => owner('GET', `/api/projects/${pid}/chat?who=1`);
+  const attention = () => owner('GET', `/api/projects/${pid}/attention`);
+
+  const mine = (await owner('POST', '/api/entities', { kind: 'decision', project_id: pid, data: { name: 'My gate', question: 'Wood or iron?', options: 'Wood\nIron', chosen: 'Wood' } })).id;
+  await owner('POST', `/api/entities/${mine}/status`, { status: 'Proposed' });
+  await owner('POST', '/api/entities', { kind: 'feature', project_id: pid, data: { name: 'My bench' } });
+  let a = await attention();
+  assert.equal(a.from_claude, 0, 'only your own records wait');
+  assert.equal(a.count, 2, 'they still wait for you on Needs you (the project and the feature)');
+
+  const claude: string[] = [];
+  for (const scope of ['drafts', 'full']) {
+    const token = (await owner('POST', '/api/tokens', { name: scope, scope, password: 'correct horse battery' })).token;
+    const agent = as({ authorization: `Bearer ${token}` });
+    claude.push((await agent('POST', '/api/entities', { kind: 'decision', project_id: pid, data: { name: `Path by ${scope}`, question: 'Which path?', options: 'Stone\nGravel', chosen: 'Stone' } })).id);
+    await agent('POST', '/api/entities', { kind: 'feature', project_id: pid, data: { name: `Pond by ${scope}` } });
+  }
+  for (const id of claude) store.db.prepare("UPDATE entities SET status = 'Proposed' WHERE id = ?").run(id);
+
+  assert.deepEqual((await feed()).yours, { questions: [mine], suggestions: [mine] }, 'only what you wrote is yours');
+  assert.deepEqual((await owner('GET', `/api/entities/${mine}`)).yours, { question: true, suggestion: true }, 'the decision page is told the same');
+  for (const id of claude) assert.deepEqual((await owner('GET', `/api/entities/${id}`)).yours, { question: false, suggestion: false });
+  a = await attention();
+  assert.equal(a.from_claude, 2, 'the two features written with a token; the questions are in Chat');
+  assert.equal(a.count, 4);
+
+  // A record keeps its author when answered, and your own answer to a question from Claude does not make it yours.
+  await owner('POST', `/api/entities/${mine}/answer`, { choice: 'Iron' });
+  await owner('POST', `/api/entities/${claude[0]}/answer`, { choice: 'Gravel' });
+  assert.deepEqual((await feed()).yours.questions, [mine]);
+});

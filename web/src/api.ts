@@ -103,7 +103,11 @@ export interface Attention {
   decide: AttentionItem[]; drafts: AttentionItem[]; retest: AttentionItem[]; count: number; issues_open: number;
   /** Only while Chat is on: the questions Chat shows. They are left out of `decide` and `count`. */
   chat_waiting?: AttentionItem[];
+  /** Only while Chat is on: how many of the rows in `count` are records you did not create yourself. */
+  from_claude?: number;
 }
+/** Whether a decision's question and filled-in answer are the owner's own writing. */
+export interface Yours { question: boolean; suggestion: boolean }
 /** With Read and done marks on, where one of the owner's messages stands (server/chat.ts). */
 export type Receipt = { id?: string; mark?: ChatMark; mark_at?: string; mark_note?: string };
 /** One line of the Chat conversation, as the planner sends it (server/chat.ts). */
@@ -113,7 +117,9 @@ export type ChatEntry =
   | { type: 'comment'; author: string; body: string; at: string; decision_id?: string; decision_title?: string } & Receipt;
 export interface ChatPageData { entries: ChatEntry[]; has_more: boolean; waiting: number; unread: number;
   /** Only with Read and done marks on. `read_at` is when Claude Code last read this chat, null when it has not. */
-  receipts?: boolean; read_at?: string | null }
+  receipts?: boolean; read_at?: string | null;
+  /** The decisions whose question, or filled-in answer, you wrote yourself. */
+  yours?: { questions: string[]; suggestions: string[] } }
 export interface IssueRow { issue: Entity; where: string; comment_count: number }
 
 /** The record as it is now, when a request was refused because it had changed since it was read. */
@@ -139,7 +145,7 @@ export const api = {
   setExperimental: (b: Partial<Experimental>) => req<Experimental>('POST', '/experimental', b),
   aiStatus: () => req<AiStatus>('GET', '/ai/status'),
   aiSettings: (b: { apiKey?: string; enabled?: boolean; model?: string }) => req<AiStatus>('POST', '/ai/settings', b),
-  chat: (pid: string, before?: string) => req<ChatPageData>('GET', `/projects/${pid}/chat${before ? `?before=${encodeURIComponent(before)}` : ''}`),
+  chat: (pid: string, before?: string) => req<ChatPageData>('GET', `/projects/${pid}/chat?who=1${before ? `&before=${encodeURIComponent(before)}` : ''}`),
   chatSeen: (pid: string) => req<{ ok: true }>('POST', `/projects/${pid}/chat/seen`),
   answerQuestion: (id: string, body: { choice?: string; text?: string }) => req<unknown>('POST', `/entities/${id}/answer`, body),
   aiHistory: (pid: string) => req<{ id: string; role: 'user' | 'assistant'; content: string; at: string }[]>('GET', `/ai/chat/${pid}`),
@@ -153,7 +159,7 @@ export const api = {
   logout: () => req('POST', '/auth/logout', {}),
   changePassword: (current: string, next: string) => req('POST', '/auth/change-password', { current, next }),
   list: (p: { project?: string; kind?: string; q?: string }) => req<Entity[]>('GET', '/entities?' + new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][])),
-  get: (id: string) => req<{ entity: Entity; revisions: { id: string; approved_at: string; data: Record<string, string> }[]; referencedBy: { id: string; kind: string; title: string; field: string }[] }>('GET', `/entities/${id}`),
+  get: (id: string) => req<{ entity: Entity; revisions: { id: string; approved_at: string; data: Record<string, string> }[]; referencedBy: { id: string; kind: string; title: string; field: string }[]; yours?: Yours }>('GET', `/entities/${id}`),
   create: (b: { kind: string; project_id?: string; data?: Record<string, string>; status?: string; flags?: Record<string, string> }) => req<Entity>('POST', '/entities', b),
   /** `if_updated_at` names the version being changed: a newer one on the server is then refused, not written over. */
   update: (id: string, b: { data?: Record<string, string>; flags?: Record<string, string | null>; if_updated_at?: string; keep_mine?: string }, silent = false) => req<Entity>('PATCH', `/entities/${id}`, b, silent),

@@ -206,3 +206,13 @@ test('chat screen: with read and done marks off, there is no line under a messag
   const s = await chatScreen(t, (store, pid) => { store.addComment(pid, 'Please fix the gate', 'You'); });
   assert.doesNotMatch(s.box.textContent, /Sent|read this chat/);
 });
+
+test('chat screen: your own question is yours, and one written with a token is from Claude Code', async (t) => {
+  const s = await chatScreen(t, (store, pid) => {
+    const mine = store.create({ kind: 'decision', project_id: pid, data: { name: 'My gate?', options: 'Wood\nIron', chosen: 'Wood' } });
+    store.db.prepare("UPDATE entities SET status = 'Proposed' WHERE id = ?").run(mine.id);
+    store.create({ kind: 'decision', project_id: pid, data: { name: 'Their path?', options: 'Stone\nGravel' }, prov: { name: 'ai', options: 'ai' }, actor: 'Claude Code' });
+  });
+  assert.match(s.box.textContent, /Your questionMy gate\?Your suggestion: Wood/);
+  assert.match(s.box.textContent, /Question from Claude CodeTheir path\?/);
+});

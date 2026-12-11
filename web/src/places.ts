@@ -82,9 +82,12 @@ export function placeLinks(pid: string, exp: Pick<Experimental, 'chat'> | null |
   ];
 }
 
-/** The 'Needs you' row of the Chat page: always there, with a number only when it loaded and is above 0. */
+/**
+ * The 'Needs you' row of the Chat page: always there, with a number only when it loaded and is above 0. The row says
+ * "Things Claude added", so your own records are not counted when the planner says which are which (`from_claude`).
+ */
 export function needsRow(attn: Attention | null | undefined): { to: 'needs'; label: string; badge?: number } {
-  const badge = attn ? count(attn.count) : undefined;
+  const badge = attn ? count(attn.from_claude ?? attn.count) : undefined;
   return { to: 'needs', label: pageName('needs'), ...(badge ? { badge } : {}) };
 }
 

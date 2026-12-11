@@ -2,7 +2,7 @@
 // has the same buttons, the same "Agree" and the same wording wherever you answer it.
 import { useState } from 'react';
 import { api } from './api.ts';
-import type { ChatEntry } from './api.ts';
+import type { ChatEntry, Yours } from './api.ts';
 import { announceAttentionChanged } from './attention-events.ts';
 import { CrashCatcher } from './error-screen.tsx';
 import { openUrl } from './item-url.ts';
@@ -52,11 +52,12 @@ const QuickAsks = lazyPage(() => import('./quick-asks.tsx'), 'QuickAsks', null);
  * One question. `onAnswer` saves the answer and says whether it worked (it defaults to the planner's answer call);
  * `onAnswered` runs after a saved answer, with what was answered, for the page to read its data again. `showOpenLink` is false on the page
  * that is already the full question. `quick` adds the ready-made requests to Claude Code under a question that waits;
- * `onAsked` runs after one was sent.
+ * `onAsked` runs after one was sent. `yours` says what the owner wrote; null while that is not known, so that nobody
+ * is named, and left out for Claude's.
  */
-export function QuestionCard({ card, pid, busy = false, showOpenLink, onAnswer = saveAnswer, onAnswered, quick = false, onAsked }: {
+export function QuestionCard({ card, pid, busy = false, showOpenLink, onAnswer = saveAnswer, onAnswered, quick = false, onAsked, yours }: {
   card: Question; pid: string; busy?: boolean; showOpenLink: boolean; onAnswer?: AnswerFn; onAnswered?: (answer: Answer) => void;
-  quick?: boolean; onAsked?: () => void;
+  quick?: boolean; onAsked?: () => void; yours?: Partial<Yours> | null;
 }) {
   const entry = card;
   const [writing, setWriting] = useState(false);
@@ -88,10 +89,10 @@ export function QuestionCard({ card, pid, busy = false, showOpenLink, onAnswer =
 
   return (
     <Card className="min-w-0">
-      <div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted">Question from Claude Code</div>
+      <div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted">{yours === null ? 'Question' : yours?.question ? 'Your question' : 'Question from Claude Code'}</div>
       <h2 className="break-words font-semibold">{entry.title}</h2>
       {entry.question && <Said text={entry.question} className="mt-1" />}
-      {suggested && <div className="mt-2 [overflow-wrap:anywhere]">Claude suggests: <strong>{suggested}</strong></div>}
+      {suggested && <div className="mt-2 [overflow-wrap:anywhere]">{yours === null ? 'Suggested' : yours?.suggestion ? 'Your suggestion' : 'Claude suggests'}: <strong>{suggested}</strong></div>}
       {entry.type === 'answered' && (
         <div className="mt-2">
           <div className="[overflow-wrap:anywhere]">You chose: <strong>{entry.chosen}</strong></div>

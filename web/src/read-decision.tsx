@@ -7,7 +7,7 @@ import { cardFor, questionWaiting } from '../../shared/chatView.ts';
 import { readSections } from '../../shared/readView.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
-import type { CommentRow } from './api.ts';
+import type { CommentRow, Yours } from './api.ts';
 import { QuestionCard } from './question-card.tsx';
 import type { Answer } from './question-card.tsx';
 import { unsaved } from './unsaved.ts';
@@ -54,13 +54,13 @@ export function DecisionReadView({ decision, onCard = false, cardButtons = true 
 }
 
 /** What the panel shows in place of the form. `onAnswered` runs after a saved answer, so the page can read the decision again. */
-export function DecisionRead({ mode, decision, pid, owner, saved, quick, onAnswered }: {
-  mode: Exclude<DecisionMode, 'form'>; decision: Entity; pid: string; owner: boolean; saved?: string; quick?: boolean; onAnswered?: (a: Answer) => void;
+export function DecisionRead({ mode, decision, pid, owner, saved, quick, onAnswered, yours }: {
+  yours?: Yours | null; mode: Exclude<DecisionMode, 'form'>; decision: Entity; pid: string; owner: boolean; saved?: string; quick?: boolean; onAnswered?: (a: Answer) => void;
 }) {
   const card = mode === 'waiting' ? cardFor(decision) : null;
   return (
     <div className="space-y-3">
-      {card && <QuestionCard card={card} pid={pid} showOpenLink={false} quick={quick} onAnswered={onAnswered} />}
+      {card && <QuestionCard card={card} pid={pid} showOpenLink={false} quick={quick} onAnswered={onAnswered} yours={yours} />}
       {saved && <p role="status" className="rounded-lg bg-accent-soft px-3 py-2">You chose: <strong className="[overflow-wrap:anywhere]">{saved}</strong></p>}
       <DecisionReadView decision={decision} onCard={!!card} cardButtons={card?.buttons ?? true} />
       {mode === 'settled' && owner && <Link className="tap-link block text-accent underline" to={`/p/${pid}/chat`}>Change my answer in Chat</Link>}
@@ -79,6 +79,8 @@ export function DecisionPanel({ decision, mode, pid, editor, deleted, quick, onC
   const [saved, setSaved] = useState('');
   // Only a settled decision can have an answer worth changing, so only then is it asked for.
   const comments = useAsync(() => (mode === 'settled' ? api.comments(decision.id) : Promise.resolve([])), [decision.id, decision.updated_at, mode]);
+  // Only the answer card names who wrote the question.
+  const record = useAsync(() => (mode === 'waiting' ? api.get(decision.id) : Promise.resolve(null)), [decision.id, decision.updated_at, mode]);
   // Done asks first when the form holds something not saved.
   const done = () => unsaved.leave({ by: 'leaving edit mode' }, () => setEditing(false));
   return (
@@ -86,7 +88,7 @@ export function DecisionPanel({ decision, mode, pid, editor, deleted, quick, onC
       actions={editing ? <Button variant="primary" onClick={done}>Done</Button> : <Button variant="primary" onClick={() => startEditing(() => setEditing(true))}>Edit</Button>}>
       {deleted && <DeletedElsewhere what="decision" />}
       {editing ? editor : (
-        <DecisionRead mode={mode} decision={decision} pid={pid} owner={ownerAnswered(comments.data ?? [])} saved={saved} quick={quick}
+        <DecisionRead mode={mode} decision={decision} pid={pid} owner={ownerAnswered(comments.data ?? [])} saved={saved} quick={quick} yours={record.data ? record.data.yours : null}
           onAnswered={(a) => { if (a.choice) setSaved(a.choice); onAnswered(); }} />)}
     </Drawer>
   );

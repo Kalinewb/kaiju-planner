@@ -862,7 +862,30 @@ export class Store {
     return { decide: rows.filter((r) => !asked.has(r.id)), chat_waiting: rows.filter((r) => asked.has(r.id)) };
   }
 
-  /** With { chat: true } (the Chat setting is on), questions for Chat move from `decide` to `chat_waiting` and leave `count`. */
+  /**
+   * Who wrote the records of a project, as History says. `record`: you created it yourself, signed in (a token or the
+   * assistant is named otherwise). A record with no "created" line (it came in with a file) is yours when none of its
+   * text is labelled as Claude's. `question` and `suggestion` say the same of a decision's question and filled-in answer.
+   */
+  authorship(project_id: string): (e: Entity) => { record: boolean; question: boolean; suggestion: boolean } {
+    // Newest first, so that the first "created" line of a record is the one that stays in the map.
+    const lines = this.db.prepare("SELECT entity_id, actor FROM history WHERE project_id = ? AND action = 'created' ORDER BY at DESC, rowid DESC").all(project_id) as { entity_id: string; actor: string }[];
+    const creator = new Map(lines.map((l) => [l.entity_id, l.actor]));
+    return (e) => {
+      const actor = creator.get(e.id);
+      const record = actor === undefined ? !Object.values(e.prov).includes('ai') : actor === 'You';
+      return {
+        record,
+        question: record && e.prov.name !== 'ai' && e.prov.question !== 'ai',
+        suggestion: e.prov.chosen === 'user' || (record && e.prov.chosen !== 'ai'),
+      };
+    };
+  }
+
+  /**
+   * With { chat: true } (the Chat setting is on), questions for Chat move from `decide` to `chat_waiting` and leave
+   * `count`, and `from_claude` says how many of the counted rows are records you did not create yourself.
+   */
   attention(project_id: string, opts: { chat?: boolean } = {}) {
     const all = [this.get(project_id), ...this.list({ project_id })];
     const asked = this.decisionsAndQuestions(all);
@@ -884,7 +907,14 @@ export class Store {
     const dec = new Set(asked.map((d) => d.id));
     const shown = drafts.filter((d) => !(d.kind === 'decision' && dec.has(d.id)));
     const issues_open = all.filter((e) => e.kind === 'issue' && ['Open', 'Confirmed', 'In progress'].includes(e.status)).length;
-    return { decide, drafts: shown, retest, count: decide.length + shown.length + retest.length, issues_open, ...(chat_waiting ? { chat_waiting } : {}) };
+    const counted = [...decide, ...shown, ...retest];
+    let chat = {};
+    if (chat_waiting) {
+      const who = this.authorship(project_id);
+      const byId = new Map(all.map((e) => [e.id, e]));
+      chat = { chat_waiting, from_claude: counted.filter((r) => !who(byId.get(r.id)!).record).length };
+    }
+    return { decide, drafts: shown, retest, count: counted.length, issues_open, ...chat };
   }
 
   /**

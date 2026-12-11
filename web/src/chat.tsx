@@ -116,8 +116,8 @@ export function LastRead({ at, now = Date.now() }: { at: string | null | undefin
 }
 
 /** One question in Chat: the shared answer card, with its link to the full question. `onAnswer` says whether the answer was saved. */
-export function QuestionCard({ entry, pid, busy = false, receipts = false, quick = false, onAsked, onAnswer }: { entry: Question; pid: string; busy?: boolean; receipts?: boolean; quick?: boolean; onAsked?: () => void; onAnswer: AnswerFn }) {
-  const card = <AnswerCard card={entry} pid={pid} busy={busy} onAnswer={onAnswer} quick={quick} onAsked={onAsked} showOpenLink />;
+export function QuestionCard({ entry, pid, busy = false, receipts = false, quick = false, onAsked, onAnswer, yours }: { yours?: ChatPageData['yours']; entry: Question; pid: string; busy?: boolean; receipts?: boolean; quick?: boolean; onAsked?: () => void; onAnswer: AnswerFn }) {
+  const card = <AnswerCard card={entry} pid={pid} busy={busy} onAnswer={onAnswer} quick={quick} onAsked={onAsked} showOpenLink yours={{ question: yours?.questions.includes(entry.decision_id), suggestion: yours?.suggestions.includes(entry.decision_id) }} />;
   // An answer is yours, so it has a mark; a question still waiting does not.
   return entry.type === 'answered' ? <div>{card}{receipts && <ReceiptLine entry={entry} />}</div> : card;
 }
@@ -251,7 +251,7 @@ export function ChatPage() {
         {view.entries.length === 0 && <Card><p className="text-muted">Nothing here yet. When Claude Code has a question, it shows up here. You can also write to it below.</p></Card>}
         {view.entries.map((e, i) => e.type === 'comment'
           ? <Bubble key={`${e.at}-${i}`} entry={e} receipts={view.receipts} />
-          : <QuestionCard key={`${e.decision_id}-${e.type}-${e.at}`} entry={e} pid={pid} busy={working === e.decision_id} receipts={view.receipts} quick={quick} onAsked={asked} onAnswer={answer} />)}
+          : <QuestionCard key={`${e.decision_id}-${e.type}-${e.at}`} entry={e} pid={pid} busy={working === e.decision_id} receipts={view.receipts} quick={quick} onAsked={asked} onAnswer={answer} yours={view.yours} />)}
         <div ref={end} />
       </div>
       <form className="sticky bottom-0 !bottom-[var(--places-bar,0px)] mt-4 border-t border-line bg-bg pb-2 pt-3" onSubmit={(e) => { e.preventDefault(); send(); }}>

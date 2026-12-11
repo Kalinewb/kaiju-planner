@@ -374,7 +374,8 @@ export function createApp(o: AppOptions) {
   });
   app.get('/api/entities/:id', (c) => {
     const e = store.get(c.req.param('id'));
-    return c.json({ entity: e, revisions: store.revisions(e.id), referencedBy: e.kind === 'project' ? [] : store.referencedBy(e.id) });
+    const wrote = e.kind === 'decision' ? store.authorship(e.project_id!)(e) : undefined;
+    return c.json({ entity: e, revisions: store.revisions(e.id), referencedBy: e.kind === 'project' ? [] : store.referencedBy(e.id), ...(wrote ? { yours: { question: wrote.question, suggestion: wrote.suggestion } } : {}) });
   });
   app.patch('/api/entities/:id', async (c) => {
     const b = await jsonObject(c);
@@ -665,7 +666,7 @@ export function createApp(o: AppOptions) {
   app.post('/api/experimental', async (c) => c.json(saveExperimentalSettings(store.db, await jsonObject(c))));
 
   // ---------- chat with the AI team (experimental): a view over decisions and comments ----------
-  app.get('/api/projects/:id/chat', (c) => c.json(chatFeed(store, c.req.param('id'), c.req.query('before'), { agent: c.get('agent') })));
+  app.get('/api/projects/:id/chat', (c) => c.json(chatFeed(store, c.req.param('id'), c.req.query('before'), { agent: c.get('agent'), who: c.req.query('who') === '1' })));
   app.post('/api/projects/:id/chat/seen', (c) => {
     if (c.get('agent')) throw new HttpError(403, CHAT_OWNER_ONLY);
     return c.json(markChatSeen(store, c.req.param('id')));

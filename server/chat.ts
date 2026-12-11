@@ -40,8 +40,9 @@ function requireChat(store: Store, pid: string) {
  * One page of the conversation. `agent`: an access token is reading. With Read and done marks on, a token reading
  * the latest page (no `before`) records that time as when Claude Code last read this chat; the owner's own reads
  * never do. Only then do the owner's messages carry their mark, and the feed `receipts: true` and `read_at`.
+ * `who` (the app asks for it): also say which questions and filled-in answers are the owner's own writing.
  */
-export function chatFeed(store: Store, pid: string, before?: string, opts: { agent?: boolean } = {}) {
+export function chatFeed(store: Store, pid: string, before?: string, opts: { agent?: boolean; who?: boolean } = {}) {
   requireChat(store, pid);
   if (before !== undefined && Number.isNaN(Date.parse(before)))
     throw new HttpError(400, 'That time is not valid. Reload the page to see the latest messages.');
@@ -54,6 +55,12 @@ export function chatFeed(store: Store, pid: string, before?: string, opts: { age
       marks.set(m.comment_id, { state: m.state, note: m.note, at: m.at });
   const receipt = (r: { id: string; at: string }) => (receipts ? { id: r.id, ...receiptFor(r, read_at, marks.get(r.id)) } : {});
   const decisions = store.list({ project_id: pid, kind: 'decision' });
+  // Sent beside the entries, for every decision, so it also covers the earlier pages.
+  let yours: { questions: string[]; suggestions: string[] } | undefined;
+  if (opts.who) {
+    const wrote = store.authorship(pid);
+    yours = { questions: decisions.filter((d) => wrote(d).question).map((d) => d.id), suggestions: decisions.filter((d) => wrote(d).suggestion).map((d) => d.id) };
+  }
   const byId = new Map(decisions.map((d) => [d.id, d]));
   const entries: ChatEntry[] = [];
   const view = (d: (typeof decisions)[number]) => ({ decision_id: d.id, title: d.title, question: d.data.question ?? '', ...parseOptions(d.data.options) });
@@ -91,7 +98,7 @@ export function chatFeed(store: Store, pid: string, before?: string, opts: { age
   while (start > 0 && older[start - 1].at === older[start].at) start--;
   const shown = older.slice(start);
   const page = before === undefined ? [...pinned, ...shown].sort(byTime) : shown;
-  return { entries: page, has_more: older.length > shown.length, waiting, unread, ...(receipts ? { receipts: true as const, read_at } : {}) };
+  return { entries: page, has_more: older.length > shown.length, waiting, unread, ...(yours ? { yours } : {}), ...(receipts ? { receipts: true as const, read_at } : {}) };
 }
 
 /**
