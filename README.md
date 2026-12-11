@@ -16,6 +16,8 @@ It is not a to-do list. It covers the path from an idea to features, tasks, a ro
 
 With **Next step** switched on in **Settings → Experimental**, each project shows what to do next, with one button that takes you there.
 
+While you were away shows what Claude Code did since you last pressed Got it on this device; Recent activity shows the newest changes, whoever made them. To use it, switch on **While you were away** in **Settings → Experimental**; it is off until you do. It then appears at the top of the **Overview**, and starts counting from the first time you see it there.
+
 ## Start Kaiju
 
 Choose one of three ways:
