@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FEATURE_STATUSES, ISSUE_OPEN, KINDS, LINK_TYPES, hasUnapprovedChanges } from '../../shared/schema.ts';
 import { featureMode } from '../../shared/readView.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
+import { parseBrief } from './brief-page.ts';
+import type { Item, Span } from './brief-page.ts';
 import { briefState, briefSummary, openSavedBrief } from './saved-brief.ts';
 import type { ShownBrief } from './saved-brief.ts';
 import { Button, Card, Confirm, DeletedElsewhere, Empty, PageHeader, StatusBadge, fmtDate, useAsync, useOnce, useUnsaved, cx, LinkButton, LoadState } from './ui.tsx';
@@ -58,6 +61,43 @@ export function FeaturesPage() {
   );
 }
 
+/** Bold, italic and line breaks. Everything else in the brief is drawn as plain text. */
+const spanText = (spans: Span[], breaks = false) => spans.map((s, i) => {
+  let out: ReactNode = breaks ? s.text.split('\n').map((line, n) => <Fragment key={n}>{n > 0 && <br />}{line}</Fragment>) : s.text;
+  if (s.italic) out = <em>{out}</em>;
+  if (s.bold) out = <strong>{out}</strong>;
+  return <Fragment key={i}>{out}</Fragment>;
+});
+
+const briefItems = (items: Item[]) => items.map((item, i) => (
+  <li key={i} className={item.done === undefined ? undefined : 'list-none'}>
+    {item.done !== undefined && <><span aria-hidden="true">{item.done ? '✓' : '☐'} </span><span className="sr-only">{item.done ? 'done' : 'not done'} </span></>}
+    {spanText(item.spans, true)}
+    {item.children.length > 0 && <ul className="list-disc space-y-1 pl-5">{briefItems(item.children)}</ul>}
+  </li>));
+
+/** The brief as a page to read. The text itself is not changed, and nothing in it becomes a link or markup. */
+export function BriefPage({ markdown }: { markdown: string }) {
+  return (
+    <article className="space-y-3 break-words">
+      {parseBrief(markdown).map((block, i) => {
+        switch (block.type) {
+          case 'heading': return block.level === 1
+            ? <h3 key={i} className="text-lg font-semibold">{spanText(block.spans)}</h3>
+            : <h4 key={i} className="pt-2 font-semibold">{spanText(block.spans)}</h4>;
+          case 'note': return <div key={i} className="whitespace-pre-wrap rounded-lg border border-line bg-panel px-3 py-2 text-muted">{spanText(block.spans)}</div>;
+          // Spaces are kept, so tables and fenced text stay lined up.
+          case 'paragraph': return <p key={i} className="whitespace-pre-wrap">{spanText(block.spans)}</p>;
+          case 'list': return block.ordered
+            ? <ol key={i} start={block.start} className="list-decimal space-y-1 pl-6">{briefItems(block.items)}</ol>
+            : <ul key={i} className="list-disc space-y-1 pl-5">{briefItems(block.items)}</ul>;
+          case 'divider': return <hr key={i} className="border-line" />;
+        }
+      })}
+    </article>
+  );
+}
+
 function BriefPanel({ target, projectId }: { target: Entity; projectId: string }) {
   const [brief, setBrief] = useState<ShownBrief | null>(null);
   const [text, setText] = useState('');
@@ -65,7 +105,11 @@ function BriefPanel({ target, projectId }: { target: Entity; projectId: string }
   const [kept, setKept] = useState(''); // the text as it was generated, opened or saved
   const form = useUnsaved(!!brief && text !== kept);
   const [busy, once] = useOnce();
-  const show = (b: ShownBrief) => { setBrief(b); setText(b.markdown); setKept(b.markdown); };
+  const [editing, setEditing] = useState(false);
+  // Settings → Experimental → "Brief as a page". Off, or not known, the brief is the text box, as it always was.
+  const exp = useAsync(() => api.experimental(), []);
+  const asPage = exp.data?.brief_page === true;
+  const show = (b: ShownBrief) => { setBrief(b); setText(b.markdown); setKept(b.markdown); setEditing(false); };
   const replacing = (go: () => void) => unsaved.leave({ by: 'replacing a form', form }, go);
   const saved = useAsync(() => api.list({ project: projectId, kind: 'brief' }), [projectId, msg]);
   const mine = (saved.data ?? []).filter((b) => b.data.source_id === target.id);
@@ -89,12 +133,27 @@ function BriefPanel({ target, projectId }: { target: Entity; projectId: string }
         <>
           <div className={cx('mb-2 rounded-lg px-3 py-2 text-sm', brief.complete ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn')}>{briefSummary(brief)}</div>
           {brief.questions.length > 0 && <ul className="mb-2 list-disc break-words pl-5 text-sm">{brief.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>}
-          <label htmlFor="brief-text" className="mb-1 block text-sm font-medium">Preview (you can edit it before approving)</label>
-          <textarea id="brief-text" value={text} onChange={(e) => setText(e.target.value)} className="min-h-96 font-mono text-xs" />
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={() => replacing(gen)} disabled={busy}>Regenerate (discards edits)</Button><CopyButton load={() => text}>Copy for Claude Code</CopyButton><Button onClick={download}>Download as a file</Button>
-            <Button onClick={() => save(false)} disabled={busy}>Save draft</Button><Button variant="primary" onClick={() => save(true)} disabled={busy}>Approve this brief</Button>
-          </div>
+          {asPage && !editing ? <BriefPage markdown={text} /> : (
+            <>
+              <label htmlFor="brief-text" className="mb-1 block text-sm font-medium">Preview (you can edit it before approving)</label>
+              {/* On the page view the box appears because "Edit the text" was pressed, so the cursor goes there. */}
+              <textarea id="brief-text" autoFocus={asPage} value={text} onChange={(e) => setText(e.target.value)} className="min-h-96 font-mono text-xs" />
+            </>
+          )}
+          {asPage ? (
+            <>
+              {!editing && <div className="mt-4"><Button variant="primary" className="min-h-11 w-full sm:w-auto" onClick={() => save(true)} disabled={busy}>Approve this brief</Button></div>}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button className="min-h-11" onClick={() => replacing(gen)} disabled={busy}>Regenerate (discards edits)</Button><CopyButton className="min-h-11" load={() => text}>Copy for Claude Code</CopyButton><Button className="min-h-11" onClick={download}>Download as a file</Button>
+                <Button className="min-h-11" onClick={() => save(false)} disabled={busy}>Save draft</Button><Button className="min-h-11" onClick={() => setEditing(!editing)}>{editing ? 'Done editing' : 'Edit the text'}</Button>
+              </div>
+            </>
+          ) : (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button onClick={() => replacing(gen)} disabled={busy}>Regenerate (discards edits)</Button><CopyButton load={() => text}>Copy for Claude Code</CopyButton><Button onClick={download}>Download as a file</Button>
+              <Button onClick={() => save(false)} disabled={busy}>Save draft</Button><Button variant="primary" onClick={() => save(true)} disabled={busy}>Approve this brief</Button>
+            </div>
+          )}
           {msg && <div className="mt-2 text-sm text-ok" role="status">{msg}</div>}
         </>
       )}
