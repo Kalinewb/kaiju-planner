@@ -343,7 +343,7 @@ Turn it on in **Settings** with your own Anthropic API key (console.anthropic.co
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first.
 
 ### Four places
 
@@ -376,6 +376,14 @@ Switch on **Print your plan** in **Settings → Experimental**. It is off until 
 Press **Print or save as PDF** on that page and your device's own print window opens. Choose your printer, or **Save as PDF** to keep a copy or send it to someone. The menus and buttons are not printed.
 
 On an iPhone or iPad, if nothing opens, tap **Share**, then **Print**.
+
+### Build order
+
+Switch on **Build order** in **Settings → Experimental**. It is off until you switch it on. Priority is how important something is; build order is what comes first.
+
+Open a project's **Progress** page. Approved and planned features are listed as **Next, in the order to build them**, each with a number. Press **Move up** or **Move down** to change the order; the message that follows offers **Undo**. While Four places is off, the **Dashboard** has a **Choose what to build next** button that takes you there.
+
+While it is on, a newly approved feature joins the end of the order, and so does a feature you send back to **Approved**. The order is kept in exports and when you turn the setting off. Roadmap phases group work by time; build order is the order inside **Next**.
 
 ### Keep as mine
 

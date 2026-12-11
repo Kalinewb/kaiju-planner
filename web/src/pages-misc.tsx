@@ -317,6 +317,15 @@ export function AwaySwitch({ on, busy, onChange }: { on: boolean; busy: boolean;
   );
 }
 
+export function BuildOrderSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+      <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span><strong>Build order.</strong> Lets you choose on the Progress page which approved or planned feature gets built first.</span>
+    </label>
+  );
+}
+
 export function PrintPlanSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
@@ -357,7 +366,7 @@ export function ExperimentalSettings() {
   async function save(change: { team_page: boolean } | { chat: boolean } | { read_first: boolean } | { four_places: boolean } | { chat_receipts: boolean } | { team_live: boolean } | { team_spend: boolean } | { theme_choice: boolean } | { brief_page: boolean } | { next_step: boolean } | { away_summary: boolean }, name: string) {
     const on = Object.values(change)[0];
     setBusy(true); setErr(''); setMsg('');
-    try { await api.setExperimental(change); setMsg(`${name} switched ${on ? 'on' : 'off'}.`); }
+    try { await api.setExperimental(change); setMsg(`${name} switched ${on ? 'on' : 'off'}.${on && 'build_order' in change ? ' Move features on the Progress page, in Next.' : ''}`); }
     catch (x) { setErr(`Could not save the change. ${(x as Error).message} Check the switch, then press it again if needed.`); }
     finally { st.reload(); setBusy(false); }
   }
@@ -376,6 +385,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <NextStepSwitch on={st.data.next_step} busy={busy} onChange={(next_step) => save({ next_step }, 'Next step')} />}
       {st.data && !st.error && <AwaySwitch on={st.data.away_summary} busy={busy} onChange={(away_summary) => save({ away_summary }, 'While you were away')} />}
       {st.data && !st.error && <PrintPlanSwitch on={st.data.print_plan} busy={busy} onChange={(print_plan) => saveSwitch({ print_plan }, 'Print your plan')} />}
+      {st.data && !st.error && <BuildOrderSwitch on={st.data.build_order} busy={busy} onChange={(build_order) => saveSwitch({ build_order }, 'Build order')} />}
     </Card>
   );
 }

@@ -222,6 +222,7 @@ export function ProjectDashboard() {
         <QuestionsCard pid={project.id} items={s.questions} chatWaiting={s.chat_waiting?.length ?? 0} where={(id) => (id ? pathTo(parts.data ?? [], id).map((x) => x.title).join(' › ') : '')} />
         <Card><h2 className="mb-2 font-semibold">Work in progress</h2>
           <p className="mb-2 text-xs text-muted">Taken from your own data. Nothing here is a recommendation.</p>
+          {typeof expState === 'object' && expState.build_order && !expState.four_places && <LinkButton className="mb-2 min-h-11" to={`/p/${project.id}/progress`}>Choose what to build next</LinkButton>}
           <ul className="space-y-1">
             {attention.inDev.map((f) => <li key={f.id}>In development: <Link className="tap-link text-accent" to={`/p/${project.id}/features/${f.id}`}>{f.title}</Link></li>)}
             {attention.inProgress.map((t) => <li key={t.id}>Task in progress: <Link className="tap-link text-accent" to={openUrl(t)}>{t.title}</Link></li>)}
