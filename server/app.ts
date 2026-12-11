@@ -415,14 +415,14 @@ export function createApp(o: AppOptions) {
       if (target.kind === 'issue' && ISSUE_OWNER_ONLY.includes(b.status)) throw new HttpError(403, `Only you can set an issue to "${b.status}" (or an "admin" or "full" token; this one is "${c.get('scope')}"). Claude can say "Fixed (needs retest)" and you verify it.`, { needs_scope: 'admin', token_scope: c.get('scope') });
       const note = typeof b.note === 'string' ? b.note.trim() : '';
       if (note.length < 3) throw new HttpError(400, 'Say why in "note" (at least 3 characters). Every status change by Claude needs a reason.');
-      return c.json(store.setStatus(c.req.param('id'), b.status, true, 'Claude Code', note.slice(0, 1000)));
+      return c.json(store.setStatus(c.req.param('id'), b.status, true, 'Claude Code', note.slice(0, 1000), b.if_updated_at));
     }
     if (c.get('agent')) {
       // admin/full: your powers (Verified, Won't fix, Completed); a note, when given, is kept as a comment
       const note = typeof b.note === 'string' ? b.note.trim().slice(0, 1000) : '';
-      return c.json(store.setStatus(c.req.param('id'), b.status, b.confirmed === true || note.length >= 3, 'Claude Code', note));
+      return c.json(store.setStatus(c.req.param('id'), b.status, b.confirmed === true || note.length >= 3, 'Claude Code', note, b.if_updated_at));
     }
-    return c.json(store.setStatus(c.req.param('id'), b.status, b.confirmed === true));
+    return c.json(store.setStatus(c.req.param('id'), b.status, b.confirmed === true, 'You', '', b.if_updated_at));
   });
   app.get('/api/entities/:id/comments', (c) => { store.get(c.req.param('id')); return c.json(store.comments(c.req.param('id'))); });
   app.post('/api/entities/:id/comments', async (c) => {
@@ -438,18 +438,23 @@ export function createApp(o: AppOptions) {
     return c.json(store.approve(c.req.param('id'), 'You', b?.if_updated_at));
   });
   // Like approving, owner only (or an admin or full token): drafts and manager tokens are refused in server/auth.ts.
-  app.post('/api/entities/:id/turn-down-edit', (c) => c.json(store.turnDownEdit(c.req.param('id'), c.get('actor'))));
+  // As with approving, an optional `if_updated_at` in the body makes this and Delete refuse a newer version.
+  app.post('/api/entities/:id/turn-down-edit', async (c) => {
+    const b = await c.req.json().catch(() => null);
+    return c.json(store.turnDownEdit(c.req.param('id'), c.get('actor'), b?.if_updated_at));
+  });
   app.get('/api/entities/:id/turned-down', (c) => c.json(store.turnedDown(c.req.param('id'))));
-  app.delete('/api/entities/:id', (c) => {
+  app.delete('/api/entities/:id', async (c) => {
     const id = c.req.param('id');
+    const seen = (await c.req.json().catch(() => null))?.if_updated_at;
     if (c.get('principal') === 'claude') {
       // Allowed with a manager token because everything is snapshotted first and can be restored. Whole projects stay owner-only.
       if (store.get(id).kind === 'project') throw new HttpError(403, `Deleting a whole project is something only you can do (or an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
       const reason = (c.req.query('reason') ?? '').trim();
       if (reason.length < 3) throw new HttpError(400, 'Say why in "reason" (at least 3 characters). Every deletion by Claude needs a reason.');
-      return c.json({ ok: true, trash_id: store.remove(id, true, 'Claude Code', reason.slice(0, 1000)) });
+      return c.json({ ok: true, trash_id: store.remove(id, true, 'Claude Code', reason.slice(0, 1000), seen) });
     }
-    return c.json({ ok: true, trash_id: store.remove(id, c.req.query('force') === '1', c.get('actor'), (c.req.query('reason') ?? '').slice(0, 1000)) });
+    return c.json({ ok: true, trash_id: store.remove(id, c.req.query('force') === '1', c.get('actor'), (c.req.query('reason') ?? '').slice(0, 1000), seen) });
   });
   app.get('/api/trash', (c) => c.json(store.trash(c.req.query('project'))));
   app.post('/api/trash/:id/restore', (c) => c.json(store.restore(c.req.param('id'), c.get('actor'))));

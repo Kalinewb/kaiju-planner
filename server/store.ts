@@ -419,8 +419,15 @@ export class Store {
       throw new HttpError(409, 'Use "Approve" to approve a brief.');
   }
 
-  setStatus(id: string, status: string, confirmed = false, actor = 'You', note = ''): Entity {
+  /** Refuses to act on a record that changed after the version the caller read (`ifUpdatedAt`, optional). */
+  private checkSeen(e: Entity, ifUpdatedAt: unknown) {
+    if (ifUpdatedAt !== undefined && ifUpdatedAt !== e.updated_at)
+      throw new HttpError(409, 'This was changed somewhere else after it was shown to you, so nothing was changed. Read the newer text, then try again.', { changed: true, entity: e });
+  }
+
+  setStatus(id: string, status: string, confirmed = false, actor = 'You', note = '', ifUpdatedAt?: unknown): Entity {
     const e = this.get(id);
+    this.checkSeen(e, ifUpdatedAt);
     const def = KINDS[e.kind];
     if (e.kind === 'feature' || e.kind === 'decision' || e.kind === 'brief') this.checkStatusAllowed(e.kind, status, !!e.approved);
     else if (!def.statuses?.includes(status)) throw new HttpError(400, `"${status}" is not a valid status`);
@@ -467,8 +474,9 @@ export class Store {
    * the earlier approved versions stay as they are. The turned-down text is kept in the history entry ("before"), where
    * turnedDown() finds it again. The text and its history entry are saved together or not at all.
    */
-  turnDownEdit(id: string, actor = 'You'): { entity: Entity; turned_down: Record<string, string> } {
+  turnDownEdit(id: string, actor = 'You', ifUpdatedAt?: unknown): { entity: Entity; turned_down: Record<string, string> } {
     const e = this.get(id);
+    this.checkSeen(e, ifUpdatedAt);
     const def = KINDS[e.kind];
     if (!e.approved) throw new HttpError(409, 'This has never been approved, so there is no approved version to go back to. Nothing was changed.');
     const approved = e.approved;
@@ -519,8 +527,9 @@ export class Store {
   }
 
   /** Deletes a record after saving a snapshot of it (and what it touched) to the trash. Returns the trash id. */
-  remove(id: string, force: boolean, actor = 'You', reason = ''): string {
+  remove(id: string, force: boolean, actor = 'You', reason = '', ifUpdatedAt?: unknown): string {
     const e = this.get(id);
+    this.checkSeen(e, ifUpdatedAt);
     const refs = e.kind === 'project' ? [] : this.referencedBy(id);
     if (refs.length && !force)
       throw new HttpError(409, 'Other records point to this one.', { references: refs });

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
 import { DRAFTS_PER_PAGE, allPicked, detailValue, editUndo, featureUndo, hiddenWarning, pageGroup, runUndos, saidNoMessage, sayNoWords, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
-import { ApiError, api } from './api.ts';
+import { ApiError, api, newerRecord } from './api.ts';
 import type { AttentionItem } from './api.ts';
 import type { Undo } from '../../shared/needsPage.ts';
 import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, cx, useAsync, LoadState } from './ui.tsx';
@@ -128,7 +128,7 @@ export function NeedsYou() {
   const reads = useRef(new Map<string, number>());
   const [kindFilter, setKindFilter] = useState(''); const [compFilter, setCompFilter] = useState(''); const [q, setQ] = useState('');
   // While "Approve selected" asks to be confirmed: the versions that were on screen when it was pressed.
-  const [ask, setAsk] = useState<Record<string, string> | null>(null); const [askReject, setAskReject] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const [ask, setAsk] = useState<Record<string, string> | null>(null); const [askReject, setAskReject] = useState<Record<string, string> | null>(null); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const { busy, start, finish } = useBusyDrafts(att.data, att.error);
   // Which of the two buttons for the ticked drafts is working.
   const [working, setWorking] = useState({ approve: false, reject: false });
@@ -182,10 +182,14 @@ export function NeedsYou() {
       return d.updated_at ? [[d.id, read && read < d.updated_at ? read : d.updated_at]] : [];
     }));
   }
-  /** The text kept for a draft that was not approved may be old, so it is dropped and read again. */
-  function forget(ids: string[]) {
+  /**
+   * The text kept for a draft that was not approved, or not said no to, may be old, so it is dropped and read again.
+   * With `show`, the draft is opened too, so that the newer text is on screen.
+   */
+  function forget(ids: string[], show = false) {
     setDetails((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !ids.includes(id))));
-    for (const id of ids) if (reads.current.has(id)) loadDetails(id);
+    if (show) setOpen((s) => new Set([...s, ...ids]));
+    for (const id of ids) if (show || reads.current.has(id)) loadDetails(id);
   }
   async function approve() {
     const seen = ask!;
@@ -209,11 +213,11 @@ export function NeedsYou() {
    * Trash. Otherwise a feature is marked Rejected (kept, so you remember you said no) and anything else goes to the Trash.
    * All can be undone.
    */
-  async function rejectOne(d: AttentionItem): Promise<NoUndo> {
+  async function rejectOne(d: AttentionItem, seen: string): Promise<NoUndo> {
     const title = d.title || 'Untitled';
-    if (d.edited) { const r = await api.turnDownEdit(d.id); return { ...editUndo(api.update, d, r), how: 'edit' }; }
-    if (d.kind === 'feature') { await api.setStatus(d.id, 'Rejected'); return { ...featureUndo(api.setStatus, d), how: 'rejected' }; }
-    const r = await api.remove(d.id, false, 'Not wanted (from Needs you)'); return { title, how: 'trashed', run: () => api.restore(r.trash_id) };
+    if (d.edited) { const r = await api.turnDownEdit(d.id, seen); return { ...editUndo(api.update, d, r), how: 'edit' }; }
+    if (d.kind === 'feature') { await api.setStatus(d.id, 'Rejected', false, seen); return { ...featureUndo(api.setStatus, d), how: 'rejected' }; }
+    const r = await api.remove(d.id, false, 'Not wanted (from Needs you)', seen); return { title, how: 'trashed', run: () => api.restore(r.trash_id) };
   }
   // The message is a toast because Undo can be pressed after leaving this page.
   async function undoNo(undos: NoUndo[]) {
@@ -223,21 +227,33 @@ export function NeedsYou() {
     if (problem) toast(problem, { tone: 'bad', ms: 60_000 });
     else toast(undos.length === 1 ? `Brought back "${undos[0].title}"` : `Brought back ${undos.length} items`);
   }
-  /** `press` is 'reject' for a row's own No button; otherwise it was the button for the ticked drafts. */
-  async function reject(items: AttentionItem[], press: 'reject' | 'selected' = 'selected') {
-    setAskReject(false);
+  /**
+   * `press` is 'reject' for a row's own No button; otherwise it was the button for the ticked drafts. `seen` holds the
+   * versions that were on screen: a draft changed since then is left as it is and its newer text is shown.
+   */
+  async function reject(items: AttentionItem[], press: 'reject' | 'selected' = 'selected', seen = askReject ?? {}) {
+    setAskReject(null);
     const ids = items.map((d) => d.id);
     if (!start(ids, press)) return;
     setErr(''); setMsg('');
     if (press === 'selected') setWorking((w) => ({ ...w, reject: true }));
-    const undo: NoUndo[] = []; const failed: string[] = []; const done: string[] = [];
-    for (const d of items) { try { undo.push(await rejectOne(d)); done.push(d.id); } catch (x) { failed.push(`${d.title || 'Untitled'} (${(x as Error).message})`); } }
+    const undo: NoUndo[] = []; const failed: string[] = []; const done: string[] = []; const changed: AttentionItem[] = [];
+    for (const d of items) {
+      // A draft that came to the list after the question opened has no version here, so it is refused, not guessed.
+      try { undo.push(await rejectOne(d, seen[d.id] ?? '')); done.push(d.id); } catch (x) {
+        if (newerRecord(x)) changed.push(d); else failed.push(`${d.title || 'Untitled'} (${(x as Error).message})`);
+      }
+    }
+    forget(changed.map((d) => d.id), true);
     finish(ids, done);
     if (press === 'selected') setWorking((w) => ({ ...w, reject: false }));
     setPicked((s) => { const n = new Set(s); for (const d of items) n.delete(d.id); return n; }); att.reload();
     const said = undo.length === 1 && undo[0].how === 'edit' ? `Turned down the edit to "${undo[0].title}". The approved version is back.` : saidNoMessage(undo.map((u) => u.title));
     if (undo.length) toast(said, { action: { label: 'Undo', run: () => undoNo(undo) } });
-    if (failed.length) setErr('Could not reject: ' + failed.join('; '));
+    const problems: string[] = [];
+    if (changed.length) problems.push(`Did not say no to: ${changed.map((d) => `${d.title || 'Untitled'} (was changed somewhere else after it was shown to you. Read the newer text, then press ✕ No again)`).join('; ')}`);
+    if (failed.length) problems.push('Could not reject: ' + failed.join('; '));
+    if (problems.length) setErr(problems.join('. '));
   }
   async function approveOne(d: AttentionItem) {
     if (!start([d.id], 'approve')) return;
@@ -305,7 +321,7 @@ export function NeedsYou() {
                     </button>
                     <StatusBadge status={d.status} />
                     <Button className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => approveOne(d)} aria-label={busy.get(d.id) === 'approve' ? `Approving… ${d.title}` : `Approve ${d.title}`}>{busy.get(d.id) === 'approve' ? 'Approving…' : '✓ Approve'}</Button>
-                    {d.kind !== 'project' && <Button variant="ghost" className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => reject([d], 'reject')} aria-label={busy.get(d.id) === 'reject' ? `Saying no… ${d.title}` : `Say no to ${d.title}`} aria-describedby={`no-help-${g.kind}`}>{busy.get(d.id) === 'reject' ? 'Saying no…' : '✕ No'}</Button>}
+                    {d.kind !== 'project' && <Button variant="ghost" className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => reject([d], 'reject', versions([d]))} aria-label={busy.get(d.id) === 'reject' ? `Saying no… ${d.title}` : `Say no to ${d.title}`} aria-describedby={`no-help-${g.kind}`}>{busy.get(d.id) === 'reject' ? 'Saying no…' : '✕ No'}</Button>}
                     <Link className="tap-link px-1 text-xs text-accent" to={pathOf(d)}>Open</Link>
                   </div>
                   {open.has(d.id) && (!details[d.id] || detailErrors[d.id]) && (
@@ -325,7 +341,7 @@ export function NeedsYou() {
 
           <div ref={aboveBar} className="sticky bottom-3 !bottom-[calc(0.75rem+var(--places-bar,0px))] mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
             <span role="status" className="text-sm text-muted">{selected.items.length} selected{selected.hidden ? `, including ${selected.hidden} not shown in the list right now` : ''}.{selected.items.length ? '' : ' Nothing is ticked by default.'}</span>
-            <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={working.reject || !rejectable.items.length || rejectable.items.some((d) => busy.has(d.id))} onClick={() => setAskReject(true)}>{working.reject ? 'Saying no…' : 'Say no to selected'}</Button><Button variant="primary" disabled={working.approve || !selected.items.length || selected.items.some((d) => busy.has(d.id))} onClick={() => setAsk(versions(selected.items))}>{working.approve ? 'Approving…' : 'Approve selected'}</Button></div>
+            <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={working.reject || !rejectable.items.length || rejectable.items.some((d) => busy.has(d.id))} onClick={() => setAskReject(versions(rejectable.items))}>{working.reject ? 'Saying no…' : 'Say no to selected'}</Button><Button variant="primary" disabled={working.approve || !selected.items.length || selected.items.some((d) => busy.has(d.id))} onClick={() => setAsk(versions(selected.items))}>{working.approve ? 'Approving…' : 'Approve selected'}</Button></div>
           </div>
         </>)}
       <RetestList items={a.retest} to={pathOf} where={where} />
@@ -334,7 +350,7 @@ export function NeedsYou() {
         onConfirm={approve} onCancel={() => setAsk(null)} />}
       {askReject && <Confirm title={`Say no to ${rejectable.items.length} item${rejectable.items.length === 1 ? '' : 's'}?`} confirmLabel={`Yes, say no to ${rejectable.items.length}`}
         body={<>{rejectable.hidden > 0 && <p className="mb-2 font-medium text-fg">{hiddenWarning(rejectable.hidden)}</p>}{sayNoWords(rejectable.items)}{rejectable.items.length < selected.items.length && ' The project definition is left as it is.'}</>}
-        onConfirm={() => reject(rejectable.items)} onCancel={() => setAskReject(false)} />}
+        onConfirm={() => reject(rejectable.items)} onCancel={() => setAskReject(null)} />}
     </>
   );
 }
