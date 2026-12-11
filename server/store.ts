@@ -433,9 +433,14 @@ export class Store {
     return this.get(id);
   }
 
-  /** The only way something becomes approved. Keeps the previous approved version. */
-  approve(id: string, actor = 'You'): Entity {
+  /**
+   * The only way something becomes approved. Keeps the previous approved version. `ifUpdatedAt` is the version the owner
+   * was reading, so text they have not seen cannot be approved.
+   */
+  approve(id: string, actor = 'You', ifUpdatedAt?: unknown): Entity {
     const e = this.get(id);
+    if (ifUpdatedAt !== undefined && ifUpdatedAt !== e.updated_at)
+      throw new HttpError(409, 'This was changed somewhere else after it was shown to you, so nothing was approved. Read the newer text, then press Approve again.', { changed: true, entity: e });
     const def = KINDS[e.kind];
     if (!def.approvable) throw new HttpError(400, `${def.label}s cannot be approved`);
     if (!e.title.trim()) throw new HttpError(409, 'Give it a name before approving.');

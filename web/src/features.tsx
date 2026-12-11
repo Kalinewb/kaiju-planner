@@ -370,7 +370,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
   const keep = () => once(async () => { const e = await persist(); if (e) leaveFor(`${scope.base}/features/${e.id}`); });
   const approve = () => once(async () => {
     const e = await persist(); if (!e) return;
-    try { const a = await api.approve(e.id); if (phase) await api.addLink({ project_id: project.id, from_id: a.id, to_id: phase, type: 'phase_feature' }); leaveFor(`${scope.base}/features/${a.id}`); } catch (x) { setErr((x as Error).message); }
+    try { const a = await api.approve(e.id, e.updated_at); if (phase) await api.addLink({ project_id: project.id, from_id: a.id, to_id: phase, type: 'phase_feature' }); leaveFor(`${scope.base}/features/${a.id}`); } catch (x) { setErr((x as Error).message); }
   });
   const reject = () => once(async () => {
     setAskReject(false); // whatever happens next is said on the step behind the question

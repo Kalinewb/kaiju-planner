@@ -116,6 +116,9 @@ export interface ChatPageData { entries: ChatEntry[]; has_more: boolean; waiting
   receipts?: boolean; read_at?: string | null }
 export interface IssueRow { issue: Entity; where: string; comment_count: number }
 
+/** The record as it is now, when a request was refused because it had changed since it was read. */
+export const newerRecord = (x: unknown): Entity | undefined => x instanceof ApiError && x.status === 409 && x.body?.changed ? x.body.entity : undefined;
+
 export const api = {
   reorder: (ids: string[]) => req('POST', '/reorder', { ids }),
   issues: (pid: string, q: Record<string, string> = {}) => req<IssueRow[]>('GET', `/projects/${pid}/issues?` + new URLSearchParams(q)),
@@ -154,7 +157,8 @@ export const api = {
   /** `if_updated_at` names the version being changed: a newer one on the server is then refused, not written over. */
   update: (id: string, b: { data?: Record<string, string>; flags?: Record<string, string | null>; if_updated_at?: string; keep_mine?: string }, silent = false) => req<Entity>('PATCH', `/entities/${id}`, b, silent),
   setStatus: (id: string, status: string, confirmed = false) => req<Entity>('POST', `/entities/${id}/status`, { status, confirmed }),
-  approve: (id: string) => req<Entity>('POST', `/entities/${id}/approve`, {}),
+  /** `if_updated_at` is the version that was on screen: a newer one on the server is then refused, not approved. */
+  approve: (id: string, if_updated_at?: string) => req<Entity>('POST', `/entities/${id}/approve`, { if_updated_at }),
   /** Puts an approved record's text back to its approved version. `turned_down` is the text it had. */
   turnDownEdit: (id: string) => req<{ entity: Entity; turned_down: Record<string, string> }>('POST', `/entities/${id}/turn-down-edit`, {}),
   turnedDown: (id: string) => req<TurnedDown[]>('GET', `/entities/${id}/turned-down`),

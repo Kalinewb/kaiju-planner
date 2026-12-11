@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { readSections, statusLine } from '../../shared/readView.ts';
-import { api } from './api.ts';
+import { api, newerRecord } from './api.ts';
 import { ApproveConfirm } from './EntityEditor.tsx';
 import { StatusControl } from './status.tsx';
 import { saveMessage } from './save-feedback.ts';
@@ -36,14 +36,16 @@ const TEXT = 'whitespace-pre-wrap break-words';
 export function ReadView({ entity, openIssues, onChanged }: { entity: Entity; openIssues: number; onChanged: (e: Entity) => void }) {
   const lineId = `status-line-${useId()}`;
   const { pathname } = useLocation();
-  const [ask, setAsk] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  // While the question is open, this is the version that was on screen when Approve was pressed.
+  const [ask, setAsk] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const view = readSections('feature', entity);
   const flagged = firstFlagged(entity);
   const unapproved = hasUnapprovedChanges(entity);
   async function approve() {
-    setAsk(false); setBusy(true); setErr('');
-    try { const e = await api.approve(entity.id); toast(saveMessage('approve', e)); onChanged(e); }
-    catch (x) { setErr((x as Error).message); }
+    const shown = ask;
+    setAsk(''); setBusy(true); setErr('');
+    try { const e = await api.approve(entity.id, shown); toast(saveMessage('approve', e)); onChanged(e); }
+    catch (x) { const newer = newerRecord(x); if (newer) onChanged(newer); setErr((x as Error).message); }
     finally { setBusy(false); }
   }
   return (
@@ -53,7 +55,7 @@ export function ReadView({ entity, openIssues, onChanged }: { entity: Entity; op
           <StatusControl entity={entity} onChanged={onChanged} describedBy={lineId} />
           <p id={lineId} className="mt-1 text-sm text-muted">{statusLine(entity, openIssues)}</p>
         </div>
-        {(!entity.approved || unapproved) && <Button variant="primary" disabled={busy} onClick={() => setAsk(true)}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>}
+        {(!entity.approved || unapproved) && <Button variant="primary" disabled={busy} onClick={() => setAsk(entity.updated_at)}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>}
       </div>
       {!entity.approved && <p className="mt-3 text-sm text-warn">Not approved yet. Press Approve when the text below is right.</p>}
       {entity.approved && unapproved && <p className="mt-3 text-sm text-warn">You have changes that are not approved yet. The approved version ({fmtDate(entity.approved_at)}) stays until you approve these edits.</p>}
@@ -74,7 +76,7 @@ export function ReadView({ entity, openIssues, onChanged }: { entity: Entity; op
           <summary className="cursor-pointer select-none text-sm font-medium text-muted pointer-coarse:min-h-11">Details ({view.details.length})</summary>
           <div className="mt-3 space-y-3">{view.details.map((d) => <div key={d.key}><div className="text-sm font-medium">{d.label}</div><p className={TEXT}>{d.text}</p></div>)}</div>
         </details>)}
-      {ask && <ApproveConfirm label={KINDS.feature.label} onConfirm={approve} onCancel={() => setAsk(false)} />}
+      {ask && <ApproveConfirm label={KINDS.feature.label} onConfirm={approve} onCancel={() => setAsk('')} />}
     </Card>
   );
 }

@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { KINDS, fieldCategory, hasUnapprovedChanges } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
 import type { Entity } from '../../shared/schema.ts';
-import { api, ApiError } from './api.ts';
+import { api, ApiError, newerRecord } from './api.ts';
 import { Button, CategoryBadge, Confirm, cx, fmtDate, useAsync, useUnsaved } from './ui.tsx';
 import { changedFields, hasChanges, rebase, unsaved } from './unsaved.ts';
 import { StatusControl } from './status.tsx';
@@ -34,8 +34,8 @@ export function ApproveConfirm({ label, onConfirm, onCancel }: { label: string; 
 
 export function EntityEditor({ entity: given, kind, projectId, options = {}, initial, onSaved, onDeleted, extraActions }: Props) {
   const def = KINDS[kind];
-  // A status change, and "Keep as mine", answer with the record, shown at once. Not passed to `onSaved`, which closes
-  // some panels: the lists behind the form read themselves again after any change.
+  // A status change, "Keep as mine", a save and a refused approval answer with the record, shown at once. A status change
+  // is not passed to `onSaved`, which closes some panels: the lists behind the form read themselves again after any change.
   const [restatused, setRestatused] = useState<Entity>();
   const entity = given && restatused?.id === given.id && restatused.updated_at >= given.updated_at ? restatused : given;
   const isFuture = entity?.data.origin === 'Future feature planning' || initial?.origin === 'Future feature planning';
@@ -74,19 +74,28 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
   const set = (k: string, v: string) => setData((d) => ({ ...d, [k]: v }));
   const setFlag = (k: string, v: string) => setFlags((f) => { const n = { ...f }; if (v) n[k] = v; else delete n[k]; return n; });
 
-  // `quiet` is for saving as the first half of Approve, which confirms once, after both worked.
-  async function save(quiet = false): Promise<Entity | null> {
+  // `approving` is for saving as the first half of Approve: only over the version on screen, and with one message and
+  // one `onSaved`, after both worked. So the panel stays open when either half is refused.
+  async function save(approving = false): Promise<Entity | null> {
     setBusy(true); setErr('');
     try {
       let e: Entity;
       if (entity) {
-        e = await api.update(entity.id, changedFields(stored, { data, flags }, defaults));
+        e = await api.update(entity.id, { ...changedFields(stored, { data, flags }, defaults), ...(approving && { if_updated_at: entity.updated_at }) });
+        setRestatused(e); // this is now the version on screen, whether or not `onSaved` hands it back
       } else {
         e = await api.create({ kind, project_id: projectId, data, flags });
       }
-      if (!quiet) toast(saveMessage(entity ? 'save' : 'create', e));
-      setStored({ data, flags }); setClash([]); dropComment(); form.dirty = commentTyped; onSaved(e); return e;
-    } catch (x) { setErr((x as Error).message); return null; } finally { setBusy(false); }
+      if (!approving) toast(saveMessage(entity ? 'save' : 'create', e));
+      setStored({ data, flags }); setClash([]); dropComment();
+      if (approving) { form.dirty = commentTyped; return e; } // `approve` tells `onSaved`, once it has worked
+      form.dirty = commentTyped; onSaved(e); return e;
+    } catch (x) {
+      const newer = newerRecord(x);
+      if (newer) setRestatused(newer);
+      setErr(newer ? 'This was changed somewhere else, so nothing was saved or approved. What you typed is still here. Read the newer text, then press Approve again.' : (x as Error).message);
+      return null;
+    } finally { setBusy(false); }
   }
 
   async function approve() {
@@ -96,12 +105,17 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
     if (nameMissing) return;
     const saved = dirty || !entity ? await save(true) : entity;
     if (!saved) return;
+    setBusy(true);
     try {
-      const e = await api.approve(saved.id);
+      const e = await api.approve(saved.id, saved.updated_at);
       dropComment();
       toast(saveMessage('approve', e));
       onSaved(e);
-    } catch (x) { setErr((x as Error).message); }
+    } catch (x) {
+      const newer = newerRecord(x);
+      if (newer) setRestatused(newer);
+      setErr((x as Error).message);
+    } finally { setBusy(false); }
   }
 
   async function del(force = false) {
