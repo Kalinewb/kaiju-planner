@@ -96,7 +96,7 @@ export interface TokenInfo { id: string; name: string; scope: string; created_at
 export interface CommentRow { id: string; entity_id: string; author: string; body: string; at: string }
 
 /** `edited`: a draft row that was approved before and edited since. Saying No to it turns down only the edit. */
-export interface AttentionItem { id: string; kind: string; title: string; status: string; why: string; part_id: string; edited?: boolean }
+export interface AttentionItem { id: string; kind: string; title: string; status: string; why: string; part_id: string; edited?: boolean; updated_at?: string }
 /** An edit that was turned down: the whole text it had, kept so it can be used again. */
 export interface TurnedDown { id: string; at: string; actor: string; data: Record<string, string> }
 export interface Attention {
@@ -125,7 +125,8 @@ export const api = {
   issuesBrief: (pid: string, q: Record<string, string> = {}) => req<{ count: number; markdown: string }>('GET', `/projects/${pid}/issues-brief?` + new URLSearchParams(q)),
   issueBrief: (id: string) => req<{ count: number; markdown: string }>('GET', `/entities/${id}/issue-brief`),
   attention: (pid: string) => req<Attention>('GET', `/projects/${pid}/attention`),
-  approveMany: (pid: string, ids: string[]) => req<{ approved: number; ids: string[]; skipped: { id: string; title: string; reason: string }[] }>('POST', `/projects/${pid}/approve-many`, { ids }),
+  /** `if_updated_at` is the version of each item that was on screen: one changed since is skipped, not approved. */
+  approveMany: (pid: string, ids: string[], if_updated_at?: Record<string, string>) => req<{ approved: number; ids: string[]; skipped: { id: string; title: string; reason: string }[] }>('POST', `/projects/${pid}/approve-many`, { ids, if_updated_at }),
   tokens: () => req<TokenInfo[]>('GET', '/tokens'),
   createToken: (name: string, scope = 'drafts') => req<{ id: string; token: string; scope: string }>('POST', '/tokens', { name, scope }),
   comments: (id: string) => req<CommentRow[]>('GET', `/entities/${id}/comments`),

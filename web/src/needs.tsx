@@ -121,12 +121,14 @@ export function NeedsYou() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [limits, setLimits] = useState<Record<string, number>>({});
-  const [details, setDetails] = useState<Record<string, Record<string, string>>>({});
+  // What each opened draft said when it was last read, and the version that was.
+  const [details, setDetails] = useState<Record<string, { data: Record<string, string>; at: string }>>({});
   const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
   // The number of the newest read of each draft's details, so that an older answer arriving late changes nothing.
   const reads = useRef(new Map<string, number>());
   const [kindFilter, setKindFilter] = useState(''); const [compFilter, setCompFilter] = useState(''); const [q, setQ] = useState('');
-  const [ask, setAsk] = useState(false); const [askReject, setAskReject] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  // While "Approve selected" asks to be confirmed: the versions that were on screen when it was pressed.
+  const [ask, setAsk] = useState<Record<string, string> | null>(null); const [askReject, setAskReject] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const { busy, start, finish } = useBusyDrafts(att.data, att.error);
   // Which of the two buttons for the ticked drafts is working.
   const [working, setWorking] = useState({ approve: false, reject: false });
@@ -159,7 +161,7 @@ export function NeedsYou() {
     setDetailErrors((s) => ({ ...s, [id]: '' }));
     try {
       const r = await api.get(id);
-      if (reads.current.get(id) === read) setDetails((d) => ({ ...d, [id]: r.entity.data }));
+      if (reads.current.get(id) === read) setDetails((d) => ({ ...d, [id]: { data: r.entity.data, at: r.entity.updated_at } }));
     } catch (x) {
       if (reads.current.get(id) !== read) return;
       const gone = x instanceof ApiError && x.status === 404;
@@ -170,15 +172,32 @@ export function NeedsYou() {
   }
   // The list has been read again, so an open draft may have changed too.
   useEffect(() => { for (const d of att.data?.drafts ?? []) if (open.has(d.id)) loadDetails(d.id); }, [att.data]);
+  /**
+   * The version of each draft that is on screen, sent with Approve so that text changed since is not approved. That is
+   * the row's, unless an open draft still shows older details (the new ones are still loading, or could not be read).
+   */
+  function versions(items: AttentionItem[]) {
+    return Object.fromEntries(items.flatMap((d) => {
+      const read = open.has(d.id) ? details[d.id]?.at : undefined;
+      return d.updated_at ? [[d.id, read && read < d.updated_at ? read : d.updated_at]] : [];
+    }));
+  }
+  /** The text kept for a draft that was not approved may be old, so it is dropped and read again. */
+  function forget(ids: string[]) {
+    setDetails((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !ids.includes(id))));
+    for (const id of ids) if (reads.current.has(id)) loadDetails(id);
+  }
   async function approve() {
-    setAsk(false);
+    const seen = ask!;
+    setAsk(null);
     const ids = selected.items.map((d) => d.id);
     if (!start(ids, 'selected')) return;
     setErr(''); setMsg(''); setWorking((w) => ({ ...w, approve: true }));
     let done: string[] = [];
     try {
-      const r = await api.approveMany(project.id, selected.items.map((d) => d.id));
+      const r = await api.approveMany(project.id, selected.items.map((d) => d.id), seen);
       done = r.ids;
+      forget(r.skipped.map((s) => s.id));
       setMsg(`Approved ${r.approved}.${r.skipped.length ? ' Not approved: ' + r.skipped.map((s) => `${s.title || 'Untitled'} (${s.reason})`).join('; ') : ''}`);
       setPicked(new Set()); att.reload();
     } catch (x) { setErr((x as Error).message); }
@@ -224,7 +243,14 @@ export function NeedsYou() {
     if (!start([d.id], 'approve')) return;
     setErr(''); setMsg('');
     let done: string[] = [];
-    try { const r = await api.approveMany(project.id, [d.id]); done = r.ids; if (r.skipped.length) setErr(`Not approved: ${r.skipped.map((x) => x.reason).join('; ')}`); else toast(`Approved "${d.title || 'Untitled'}"`); att.reload(); } catch (x) { setErr((x as Error).message); }
+    try {
+      const r = await api.approveMany(project.id, [d.id], versions([d]));
+      done = r.ids;
+      // A record that is not there any more comes back without a name ("?"), so only the reason is said.
+      if (r.skipped.length) { forget([d.id]); setErr(`Not approved: ${r.skipped.map((s) => (s.title === '?' ? s.reason : `${s.title || 'Untitled'} (${s.reason})`)).join('; ')}`); }
+      else toast(`Approved "${d.title || 'Untitled'}"`);
+      att.reload();
+    } catch (x) { setErr((x as Error).message); }
     finish([d.id], done);
   }
 
@@ -286,9 +312,9 @@ export function NeedsYou() {
                     <div className="mt-2 text-sm"><LoadState error={detailErrors[d.id] || null} onRetry={() => loadDetails(d.id)} /></div>)}
                   {open.has(d.id) && details[d.id] && (
                     <dl className={cx('mt-2 space-y-1 rounded-lg bg-sunken p-3 text-sm')}>
-                      {Object.entries(details[d.id]).filter(([k, v]) => v && k !== 'origin' && k !== 'name').map(([k, v]) => (
+                      {Object.entries(details[d.id].data).filter(([k, v]) => v && k !== 'origin' && k !== 'name').map(([k, v]) => (
                         <div key={k}><dt className="inline text-muted">{KINDS[d.kind]?.fields.find((f) => f.key === k)?.label ?? k}: </dt><dd className="inline whitespace-pre-wrap">{detailValue(k, v, where, partsLoaded)}</dd></div>))}
-                      {Object.values(details[d.id]).every((v) => !v) && <div className="text-muted">No details yet.</div>}
+                      {Object.values(details[d.id].data).every((v) => !v) && <div className="text-muted">No details yet.</div>}
                     </dl>)}
                 </li>))}</ul>
               {g.hidden > 0 && (
@@ -299,13 +325,13 @@ export function NeedsYou() {
 
           <div ref={aboveBar} className="sticky bottom-3 !bottom-[calc(0.75rem+var(--places-bar,0px))] mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
             <span role="status" className="text-sm text-muted">{selected.items.length} selected{selected.hidden ? `, including ${selected.hidden} not shown in the list right now` : ''}.{selected.items.length ? '' : ' Nothing is ticked by default.'}</span>
-            <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={working.reject || !rejectable.items.length || rejectable.items.some((d) => busy.has(d.id))} onClick={() => setAskReject(true)}>{working.reject ? 'Saying no…' : 'Say no to selected'}</Button><Button variant="primary" disabled={working.approve || !selected.items.length || selected.items.some((d) => busy.has(d.id))} onClick={() => setAsk(true)}>{working.approve ? 'Approving…' : 'Approve selected'}</Button></div>
+            <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={working.reject || !rejectable.items.length || rejectable.items.some((d) => busy.has(d.id))} onClick={() => setAskReject(true)}>{working.reject ? 'Saying no…' : 'Say no to selected'}</Button><Button variant="primary" disabled={working.approve || !selected.items.length || selected.items.some((d) => busy.has(d.id))} onClick={() => setAsk(versions(selected.items))}>{working.approve ? 'Approving…' : 'Approve selected'}</Button></div>
           </div>
         </>)}
       <RetestList items={a.retest} to={pathOf} where={where} />
       {ask && <Confirm title={`Approve ${selected.items.length} item${selected.items.length === 1 ? '' : 's'}?`} confirmLabel={`Yes, approve ${selected.items.length}`}
         body={<>{selected.hidden > 0 && <p className="mb-2 font-medium text-fg">{hiddenWarning(selected.hidden)}</p>}Approving means you confirm their text is correct. Only approved text is given to Claude Code as instructions. Decisions without a chosen solution are skipped. You can still edit later; approved versions are kept in the history.</>}
-        onConfirm={approve} onCancel={() => setAsk(false)} />}
+        onConfirm={approve} onCancel={() => setAsk(null)} />}
       {askReject && <Confirm title={`Say no to ${rejectable.items.length} item${rejectable.items.length === 1 ? '' : 's'}?`} confirmLabel={`Yes, say no to ${rejectable.items.length}`}
         body={<>{rejectable.hidden > 0 && <p className="mb-2 font-medium text-fg">{hiddenWarning(rejectable.hidden)}</p>}{sayNoWords(rejectable.items)}{rejectable.items.length < selected.items.length && ' The project definition is left as it is.'}</>}
         onConfirm={() => reject(rejectable.items)} onCancel={() => setAskReject(false)} />}

@@ -873,7 +873,8 @@ export class Store {
       if (e.kind === 'feature' && e.status === 'Rejected') continue;
       const dirty = !!e.approved && Object.keys({ ...e.data, ...e.approved }).some((k) => (e.data[k] ?? '') !== (e.approved![k] ?? ''));
       // `edited`: saying No to it turns down only the edit (turnDownEdit); it is not rejected or deleted.
-      if (!e.approved || dirty) drafts.push(attentionRow(e, e.approved ? 'Edited since it was approved' : 'Not approved yet', { has_text: !!e.title.trim(), edited: !!e.approved }));
+      // `updated_at` is the version listed, so approving can refuse text that changed since (approveMany).
+      if (!e.approved || dirty) drafts.push(attentionRow(e, e.approved ? 'Edited since it was approved' : 'Not approved yet', { has_text: !!e.title.trim(), edited: !!e.approved, updated_at: e.updated_at }));
     }
     const dec = new Set(asked.map((d) => d.id));
     const shown = drafts.filter((d) => !(d.kind === 'decision' && dec.has(d.id)));
@@ -881,8 +882,11 @@ export class Store {
     return { decide, drafts: shown, retest, count: decide.length + shown.length + retest.length, issues_open, ...(chat_waiting ? { chat_waiting } : {}) };
   }
 
-  /** Approve several things at once. Only on the owner's explicit say-so. Decisions without a chosen solution are never approved this way. */
-  approveMany(project_id: string, ids: string[]) {
+  /**
+   * Approve several things at once. Only on the owner's explicit say-so. Decisions without a chosen solution are never
+   * approved this way. `ifUpdatedAt` holds the version the owner was shown, by id: one that changed since is skipped.
+   */
+  approveMany(project_id: string, ids: string[], ifUpdatedAt: Record<string, string> = {}) {
     const approved: string[] = []; const skipped: { id: string; title: string; reason: string }[] = [];
     this.db.exec('BEGIN');
     try {
@@ -891,6 +895,7 @@ export class Store {
         try { e = this.get(id); } catch { skipped.push({ id, title: '?', reason: 'not found' }); continue; }
         const pid = e.kind === 'project' ? e.id : e.project_id;
         if (pid !== project_id) { skipped.push({ id, title: e.title, reason: 'not in this project' }); continue; }
+        if (Object.hasOwn(ifUpdatedAt, id) && ifUpdatedAt[id] !== e.updated_at) { skipped.push({ id, title: e.title, reason: 'was changed somewhere else after it was shown to you. Read the newer text, then press Approve again' }); continue; }
         if (!KINDS[e.kind].approvable || e.kind === 'brief') { skipped.push({ id, title: e.title, reason: 'cannot be approved' }); continue; }
         if (!e.title.trim()) { skipped.push({ id, title: e.title, reason: 'has no name' }); continue; }
         if (e.kind === 'decision' && !(e.data.chosen ?? '').trim()) { skipped.push({ id, title: e.title, reason: 'no chosen solution yet. Approve it by hand once you have decided' }); continue; }

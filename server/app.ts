@@ -578,7 +578,11 @@ export function createApp(o: AppOptions) {
     const b = await jsonObject(c);
     if (!Array.isArray(b.ids) || b.ids.some((x: unknown) => typeof x !== 'string')) throw new HttpError(400, 'Send a list of ids.');
     if (b.ids.length > 500) throw new HttpError(400, 'Approve at most 500 at a time.');
-    return c.json(store.approveMany(c.req.param('id'), b.ids));
+    // Optional: the version of each item the caller read. One that changed since is skipped, not approved.
+    const seen = b.if_updated_at;
+    if (seen !== undefined && (!seen || typeof seen !== 'object' || Array.isArray(seen) || Object.values(seen).some((x) => typeof x !== 'string')))
+      throw new HttpError(400, 'Send "if_updated_at" as a list of ids, each with the version you read written as text. Nothing was approved.');
+    return c.json(store.approveMany(c.req.param('id'), b.ids, seen));
   });
   app.get('/api/projects/:id/snapshot', (c) => {
     const id = c.req.param('id');
