@@ -1026,7 +1026,9 @@ export class Store {
    * same rule as every other suggestion: with "by" each one arrives unconfirmed (confirmed = 0) with source 'ai',
    * whatever the file says, and only you can confirm it; your own import keeps each link's confirmed value and source.
    * With "pictures" (the file's checked `files` list), each picture an imported screenshot shows is saved under a new
-   * name made here, and the screenshot points at it. Pictures no imported screenshot shows are skipped. All or nothing:
+   * name made here, and the screenshot points at it; so is a picture only an imported screenshot's earlier version or
+   * the screenshot history names (not for a token, which copies neither). Pictures nothing imported names are skipped.
+   * Earlier versions and history entries point at the new records and pages, the same as the records do. All or nothing:
    * if anything fails, the records are rolled back and the pictures written so far are removed.
    */
   import(file: any, by?: { actor: string; via: string }, pictures?: { dir: string; list: Map<string, ImportedPicture> }) {
@@ -1039,14 +1041,33 @@ export class Store {
     const mp = (id: unknown) => (typeof id === 'string' && projectIds.has(id) ? map.get(id) : undefined);
     let skipped = file.entities.length - keep.length;
     const suffix = ` (imported ${new Date().toISOString().slice(0, 10)})`;
+    const kinds = new Map<string, string>(keep.map((e: any) => [e.id, e.kind]));
+    const shots = new Set<string>(keep.filter((e: any) => e.kind === 'shot').map((e: any) => e.id));
+    // Where the file names a picture this import keeps: the screenshots, and (not for a token, which copies neither)
+    // their earlier versions and the screenshot history of the imported projects, also of a screenshot deleted before the export.
+    const named: any[] = keep.filter((e: any) => e.kind === 'shot').flatMap((e: any) => [e.data, e.approved]);
+    if (!by && Array.isArray(file.revisions)) for (const r of file.revisions) if (shots.has(r?.entity_id)) named.push(r.data);
+    if (!by && Array.isArray(file.history)) for (const h of file.history) if (h?.kind === 'shot' && mp(h.project_id)) named.push(h.before, h.after);
     // Old picture id in the file -> new id made here. Older files (no pictures) keep the screenshots' ids as they were.
     const pics = new Map<string, string>();
-    if (pictures) for (const e of keep) for (const d of [e.data, e.approved])
-      if (e.kind === 'shot' && typeof d?.file === 'string' && pictures.list.has(d.file) && !pics.has(d.file)) pics.set(d.file, randomUUID());
+    if (pictures) for (const d of named)
+      if (typeof d?.file === 'string' && pictures.list.has(d.file) && !pics.has(d.file)) pics.set(d.file, randomUUID());
     if (pictures) skipped += pictures.list.size - pics.size;
     // A screenshot's data pointed at the new id. An id this import did not restore is left as it is.
     const pic = (d: any) => (typeof d?.file === 'string' && pics.has(d.file) ? { ...d, file: pics.get(d.file) } : d);
-    const shots = new Set<string>(keep.filter((e: any) => e.kind === 'shot').map((e: any) => e.id));
+    /**
+     * A copy of a record's data (now, approved, an earlier version or a history entry) that points at what this import
+     * made: chosen records (unknown ones become empty), the pages a page's buttons open, and a screenshot's picture.
+     */
+    const remap = (kind: unknown, d: any) => {
+      const def = typeof kind === 'string' ? kindDef(kind) : undefined;
+      if (!def || !d || typeof d !== 'object' || Array.isArray(d)) return d;
+      const out = { ...d };
+      for (const f of def.fields) if (f.type === 'ref' && out[f.key]) out[f.key] = map.get(out[f.key]) ?? '';
+      // "When pressed, open page" links sit inside a page's elements, so they need the new ids too.
+      if (kind === 'page' && typeof out.elements === 'string') out.elements = remapPageLinks(out.elements, map);
+      return kind === 'shot' ? pic(out) : out;
+    };
     const written: string[] = [];
     let madeDir = false, began = false, committed = false;
     try {
@@ -1068,18 +1089,13 @@ export class Store {
       let n = 0;
       for (const e of keep) {
         const def = kindDef(e.kind)!; // checkImportFile refused unknown kinds
-        let data = { ...e.data };
-        for (const f of def.fields) if (f.type === 'ref' && data[f.key]) data[f.key] = map.get(data[f.key]) ?? '';
+        const data = remap(e.kind, { ...e.data });
         if (e.kind === 'project') data.name = (data.name || 'Untitled') + suffix;
         // The shown name is always the one in data (what Approve records). A file title is kept only when data has no name, so no text is lost.
         else if (!data[def.titleField] && typeof e.title === 'string' && e.title.trim()) data[def.titleField] = e.title;
         const title = e.kind === 'project' ? data.name : data[def.titleField] ?? '';
-        let approved = e.approved ? { ...e.approved } : null;
-        if (approved) for (const f of def.fields) if (f.type === 'ref' && approved[f.key]) approved[f.key] = map.get(approved[f.key]) ?? '';
+        let approved = e.approved ? remap(e.kind, { ...e.approved }) : null;
         if (e.kind === 'project' && approved) approved.name = (approved.name || 'Untitled') + suffix;
-        // "When pressed, open page" links sit inside a page's elements, so they need the new ids too.
-        if (e.kind === 'page') for (const d of [data, approved]) if (typeof d?.elements === 'string') d.elements = remapPageLinks(d.elements, map);
-        if (e.kind === 'shot') { data = pic(data); approved = pic(approved); }
         let prov = e.prov ?? {};
         if (by) {
           approved = null;
@@ -1093,7 +1109,7 @@ export class Store {
       }
       if (!by) for (const r of file.revisions ?? []) {
         if (!m(r.entity_id)) { skipped++; continue; }
-        this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(randomUUID(), m(r.entity_id)!, r.approved_at, J(shots.has(r.entity_id) ? pic(r.data) : r.data));
+        this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(randomUUID(), m(r.entity_id)!, r.approved_at, J(remap(kinds.get(r.entity_id), r.data)));
       }
       for (const l of file.links ?? []) {
         if (!mp(l.project_id) || !m(l.from_id) || !m(l.to_id)) { skipped++; continue; }
@@ -1108,8 +1124,8 @@ export class Store {
       if (!by) for (const h of file.history ?? []) {
         if (!mp(h.project_id)) { skipped++; continue; }
         // a history row may name something that no longer exists (a deleted record, a relationship); it then points at nothing
-        // by kind, so that the rows of a screenshot deleted before the export are covered too
-        const [before, after] = h.kind === 'shot' ? [pic(h.before), pic(h.after)] : [h.before, h.after];
+        // by kind, so that the rows of a record deleted before the export are covered too
+        const [before, after] = [remap(h.kind, h.before), remap(h.kind, h.after)];
         this.db.prepare('INSERT INTO history (id,project_id,entity_id,kind,action,summary,actor,at,before,after,via) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), mp(h.project_id)!, m(h.entity_id) ?? null, h.kind, h.action, h.summary, h.actor, h.at, before ? J(before) : null, after ? J(after) : null, typeof h.via === 'string' ? h.via : null);
       }
       for (const [from, id] of pics) {

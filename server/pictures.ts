@@ -29,25 +29,52 @@ export interface ImportedPicture { mime: string; name: string; bytes: Buffer }
 const fileOf = (e: { kind: string; data?: Record<string, unknown> | null; approved?: Record<string, unknown> | null }) =>
   e.kind === 'shot' ? [e.data?.file, e.approved?.file].filter((f): f is string => typeof f === 'string' && PICTURE_ID.test(f)) : [];
 
-type Shown = { kind: string; data?: Record<string, unknown> | null; approved?: Record<string, unknown> | null };
+type Shown = { id?: string; kind: string; data?: Record<string, unknown> | null; approved?: Record<string, unknown> | null };
+
+/** Where else an export names a screenshot's picture: its earlier versions, and the change history of screenshots. */
+export interface EarlierCopies {
+  revisions?: { entity_id?: unknown; data?: unknown }[];
+  history?: { kind?: unknown; before?: unknown; after?: unknown }[];
+}
+
+const pictureIn = (d: unknown) => {
+  const f = d && typeof d === 'object' ? (d as Record<string, unknown>).file : undefined;
+  return typeof f === 'string' && PICTURE_ID.test(f) ? [f] : [];
+};
 
 /**
  * The pictures the exported screenshots show, and how many of those pictures the planner no longer has (no record,
  * or no file on disk). A missing picture is left out of the file, so the export still works; the count lets the
  * person be told. A picture that is listed more than once counts once.
+ * With `earlier`, the pictures named only by the screenshots' earlier versions or by screenshot history (also of a
+ * screenshot deleted before the export) come along too, so those still show after a move. One of those that is gone
+ * is left out without being counted: the screenshots themselves still show what they did.
  */
-export function picturesWithMissing(db: DatabaseSync, filesDir: string, entities: Shown[]): { files: ExportedPicture[]; missing: number } {
+export function picturesWithMissing(db: DatabaseSync, filesDir: string, entities: Shown[], earlier: EarlierCopies = {}): { files: ExportedPicture[]; missing: number } {
   const files: ExportedPicture[] = [];
   let missing = 0;
-  for (const id of new Set(entities.flatMap(fileOf))) {
+  const read = (id: string): ExportedPicture | undefined => {
     const row = db.prepare('SELECT mime, name FROM files WHERE id = ?').get(id) as { mime: string; name: string } | undefined;
-    if (!row) { missing++; continue; }
-    let bytes: Buffer;
-    try { bytes = readFileSync(join(filesDir, id)); } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') { missing++; continue; }
+    if (!row) return undefined;
+    try { return { id, mime: row.mime, name: row.name, data: readFileSync(join(filesDir, id)).toString('base64') }; } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw e;
     }
-    files.push({ id, mime: row.mime, name: row.name, data: bytes.toString('base64') });
+  };
+  const shown = new Set(entities.flatMap(fileOf));
+  for (const id of shown) {
+    const p = read(id);
+    if (p) files.push(p); else missing++;
+  }
+  const shots = new Set(entities.filter((e) => e.kind === 'shot').map((e) => e.id));
+  const older = [
+    ...(earlier.revisions ?? []).filter((r) => typeof r.entity_id === 'string' && shots.has(r.entity_id)).flatMap((r) => pictureIn(r.data)),
+    ...(earlier.history ?? []).filter((h) => h.kind === 'shot').flatMap((h) => [...pictureIn(h.before), ...pictureIn(h.after)]),
+  ];
+  for (const id of new Set(older)) {
+    if (shown.has(id)) continue;
+    const p = read(id);
+    if (p) files.push(p);
   }
   return { files, missing };
 }

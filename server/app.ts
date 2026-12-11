@@ -647,8 +647,8 @@ export function createApp(o: AppOptions) {
   // ---------- export / import ----------
   app.get('/api/export', (c) => {
     const data = store.export(c.req.query('project'));
-    // The screenshots' pictures travel inside the file, so an export keeps them too.
-    const { files, missing } = filesDir ? picturesWithMissing(store.db, filesDir, data.entities) : { files: [], missing: 0 };
+    // The screenshots' pictures travel inside the file, so an export keeps them too, also those their earlier versions and history name.
+    const { files, missing } = filesDir ? picturesWithMissing(store.db, filesDir, data.entities, data) : { files: [], missing: 0 };
     if (missing) c.header(MISSING_PICTURES_HEADER, String(missing)); // the file stays as it was; Settings reads this to say what is missing
     c.header('Content-Disposition', `attachment; filename="kaiju-planner-export-${new Date().toISOString().slice(0, 10)}.json"`);
     return c.json({ ...data, files });
