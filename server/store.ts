@@ -114,6 +114,9 @@ function decideWhy(e: Entity): string {
   return Object.entries(e.flags).map(([k, v]) => `${KINDS[e.kind].fields.find((f) => f.key === k)?.label ?? k}: ${v === 'clarify' ? 'needs clarification' : 'not decided'}`).join('; ');
 }
 
+/** A decision turned down or replaced. Approving makes it Approved, so it is never offered or approved in bulk. */
+const setAside = (e: Entity) => e.kind === 'decision' && (e.status === 'Rejected' || e.status === 'Superseded');
+
 export class Store {
   db: DatabaseSync;
   constructor(db: DatabaseSync) { this.db = db; }
@@ -871,6 +874,7 @@ export class Store {
       if (e.kind === 'issue' && ISSUE_RETEST.includes(e.status)) retest.push(attentionRow(e, 'Marked as fixed, not checked yet'));
       if (!def.approvable) continue;
       if (e.kind === 'feature' && e.status === 'Rejected') continue;
+      if (setAside(e)) continue;
       const dirty = !!e.approved && Object.keys({ ...e.data, ...e.approved }).some((k) => (e.data[k] ?? '') !== (e.approved![k] ?? ''));
       // `edited`: saying No to it turns down only the edit (turnDownEdit); it is not rejected or deleted.
       // `updated_at` is the version listed, so approving can refuse text that changed since (approveMany).
@@ -898,6 +902,7 @@ export class Store {
         if (Object.hasOwn(ifUpdatedAt, id) && ifUpdatedAt[id] !== e.updated_at) { skipped.push({ id, title: e.title, reason: 'was changed somewhere else after it was shown to you. Read the newer text, then press Approve again' }); continue; }
         if (!KINDS[e.kind].approvable || e.kind === 'brief') { skipped.push({ id, title: e.title, reason: 'cannot be approved' }); continue; }
         if (!e.title.trim()) { skipped.push({ id, title: e.title, reason: 'has no name' }); continue; }
+        if (setAside(e)) { skipped.push({ id, title: e.title, reason: `is marked ${e.status}. If you want it after all, open the decision and approve it there` }); continue; }
         if (e.kind === 'decision' && !(e.data.chosen ?? '').trim()) { skipped.push({ id, title: e.title, reason: 'no chosen solution yet. Approve it by hand once you have decided' }); continue; }
         this.approve(id); approved.push(id);
       }
