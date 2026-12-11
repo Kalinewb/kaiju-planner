@@ -6,9 +6,13 @@
 // made on, and one that would write over a newer version is held until you save it as a copy.
 // A QA checklist is saved the same way, but its checks are joined with a newer list instead of being held (see
 // qa-merge.ts), and only a save of the checks is conditional: a name or notes are saved as typed.
+// A QA change that may not reach the planner before the page closes is also held on this device (see qa-kept.ts) and
+// sent the next time Kaiju opens. That late send never writes over a name or notes changed in the meantime.
 import type { Entity } from '../../shared/schema.ts';
 import { mergeChecks } from '../../shared/qa-merge.ts';
-import { api } from './api.ts';
+import { api, fitsKeepalive } from './api.ts';
+import { qaKept } from './qa-kept.ts';
+import type { Kept, KeptEdit } from './qa-kept.ts';
 import { toast } from './toast.tsx';
 
 type Data = Record<string, string>;
@@ -27,8 +31,11 @@ interface PageSave {
   keeping: boolean;                 // a copy is being made of this version
   reloads: number;                  // goes up when the screen must read the page again
   merged: number;                   // goes up when a newer version was joined with a change waiting here
+  flying?: Body;                    // the request on its way
+  kept: boolean;                    // held on this device too, until the planner has it
+  late: boolean;                    // left over from an earlier visit, so no value is written over a newer one
 }
-const fresh = (): PageSave => ({ edits: {}, sending: null, error: '', saved: false, checked: false, tried: [], keeping: false, reloads: 0, merged: 0 });
+const fresh = (): PageSave => ({ edits: {}, sending: null, error: '', saved: false, checked: false, tried: [], keeping: false, reloads: 0, merged: 0, kept: false, late: false });
 interface Options {
   /** Only a save that includes one of these is made conditional on the version it was made on. The rest are saved as typed. Default: every save is. */
   guarded?: string[];
@@ -36,6 +43,8 @@ interface Options {
   merge?: (key: string, base: string, mine: string, theirs: string) => string | undefined;
   /** Whether a name changed elsewhere needs the screen to read the page again (the designer shows names live). */
   readName?: boolean;
+  /** Where a change is held while it may not reach the planner before the page closes. Default: nowhere. */
+  kept?: Kept;
 }
 
 /** What a refused save says about the page: it was changed (here is the newer one) or deleted elsewhere. */
@@ -59,12 +68,24 @@ export const qaChangedElsewhere = (title: string, deleted: boolean) => deleted
   : `The checklist “${title || 'Untitled'}” was changed somewhere else (another tab, or Claude Code), and those changes could not be joined with yours. Nothing was written over. Your latest change is not saved: press “Save as a new checklist” to keep your version.`;
 export const qaNotSaved = (title: string, why: string) => `Your latest change to the checklist “${title || 'Untitled'}” is not saved yet. Keep this tab open and press “Try again”. What went wrong: ${why}`;
 
-export function createPageSaves(send: (id: string, body: Body) => Promise<Entity>, unseen: (changedElsewhere: boolean) => void = () => {}, { guarded, merge, readName = false }: Options = {}) {
+export function createPageSaves(send: (id: string, body: Body) => Promise<Entity>, unseen: (changedElsewhere: boolean) => void = () => {}, { guarded, merge, readName = false, kept }: Options = {}) {
   const pages = new Map<string, PageSave>();
   const subs = new Map<() => void, string | undefined>(); // with the one record each shows, if only one
   let version = 0;
-  const changed = () => { version++; subs.forEach((_shown, f) => f()); };
   const unsent = (p: PageSave) => Object.keys(p.edits).length > 0;
+  /** Brings the copy on this device up to date, and removes it once nothing is waiting. */
+  const hold = (id: string, p: PageSave) => {
+    if (unsent(p) && p.base) { kept?.put(id, { base: p.base, edits: p.edits }); return; }
+    kept?.drop(id); p.kept = false;
+  };
+  const changed = () => {
+    pages.forEach((p, id) => { if (p.kept) hold(id, p); });
+    version++; subs.forEach((_shown, f) => f());
+  };
+  const forget = (id: string) => { if (pages.get(id)?.kept) kept?.drop(id); pages.delete(id); };
+  /** Whether everything waiting is already in a request the browser will finish on its own. */
+  const onItsWay = (p: PageSave) => !!p.flying && fitsKeepalive(JSON.stringify(p.flying)) && Object.entries(p.edits).every(([k, v]) => p.flying!.data[k] === v);
+  const isGuarded = (p: PageSave, k: string) => !guarded || p.late || guarded.includes(k);
 
   const announce = (id: string, changedElsewhere: boolean) => { if (![...subs.values()].some((shown) => !shown || shown === id)) unseen(changedElsewhere); };
 
@@ -75,7 +96,7 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
   };
   const joined = (p: PageSave, k: string, newer: Entity) => merge?.(k, p.base?.data[k] ?? '', p.edits[k], newer.data[k] ?? '');
   /** Whether saving what is waiting would write over something in `newer` that was never on screen here. */
-  const clashes = (p: PageSave, newer: Entity) => Object.keys(p.edits).some((k) => (!guarded || guarded.includes(k)) && differs(p, k, newer) && joined(p, k, newer) === undefined);
+  const clashes = (p: PageSave, newer: Entity) => Object.keys(p.edits).some((k) => isGuarded(p, k) && differs(p, k, newer) && joined(p, k, newer) === undefined);
   /**
    * Takes a newer saved version as the one to work on. A value changed in it that is also waiting here is joined with
    * it where there is a way to (see `merge`). A value changed in it that is not waiting here must be read again, except
@@ -87,7 +108,7 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
       const theirs = newer.data[k] ?? '';
       if (k in sent || theirs === (p.base?.data[k] ?? '')) continue;
       if (!(k in p.edits)) { if (k !== 'name' || readName) reload = true; continue; }
-      const mine = (!guarded || guarded.includes(k)) && differs(p, k, newer) ? joined(p, k, newer) : undefined;
+      const mine = isGuarded(p, k) && differs(p, k, newer) ? joined(p, k, newer) : undefined;
       if (mine !== undefined) { p.edits[k] = mine; p.merged++; reload = true; }
     }
     if (reload) p.reloads++;
@@ -99,12 +120,14 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
     while (unsent(p)) {
       const data = { ...p.edits };
       try {
-        const conditional = p.checked && p.base && (!guarded || guarded.some((k) => k in data));
-        const answer = await send(id, conditional ? { data, if_updated_at: p.base!.updated_at } : { data });
+        const conditional = p.checked && p.base && Object.keys(data).some((k) => isGuarded(p, k));
+        p.flying = conditional ? { data, if_updated_at: p.base!.updated_at } : { data };
+        const answer = await send(id, p.flying);
         // A save that was not conditional can answer with changes made elsewhere meanwhile: they are not on screen yet.
         if (guarded && p.base) adopt(p, answer, data); else p.base = answer;
         p.saved = true; p.error = ''; p.tried = [];
         for (const [k, v] of Object.entries(data)) if (p.edits[k] === v) delete p.edits[k];
+        if (!unsent(p)) p.late = false;
       } catch (x) {
         const other = p.checked ? elsewhere(x) : undefined;
         if (other && (other === 'deleted' || clashes(p, other))) {
@@ -121,6 +144,7 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
       }
       changed();
     }
+    p.flying = undefined;
     p.sending = null;
     changed();
   }
@@ -208,7 +232,7 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
         const since = Object.fromEntries(Object.entries(p.edits).filter(([k, v]) => mine[k] !== v));
         const other = p.other;
         p.edits = {}; p.tried = []; delete p.other;
-        if (!other || other === 'deleted') pages.delete(id); else { p.base = other; p.reloads++; }
+        if (!other || other === 'deleted') forget(id); else { p.base = other; p.reloads++; }
         pages.set(copy.id, { ...fresh(), checked: true, base: copy, edits: since });
         flush(copy.id);
         return copy;
@@ -237,14 +261,14 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
       const p = pages.get(id);
       if (!p || p.sending || p.keeping) return;
       clearTimeout(p.timer);
-      pages.delete(id);
+      forget(id);
       changed();
     },
     /** Drops a change the server refuses, but keeps what is known of the page, so that a newer version still loads. */
     giveUp(id: string) {
       const p = pages.get(id);
       if (!p || p.sending) return;
-      p.edits = {}; p.tried = []; p.error = '';
+      p.edits = {}; p.tried = []; p.error = ''; p.late = false;
       changed();
     },
     /** The page as it was last known here, with its waiting changes: for showing a page the list no longer has. */
@@ -279,6 +303,22 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
         if (!unsent(p) && !p.sending) pages.delete(id);
       }
     },
+    /** For when the page is left or hidden: holds on this device whatever may not reach the planner. */
+    keep() {
+      for (const [id, p] of pages) {
+        if (!kept || !unsent(p) || !p.base || onItsWay(p)) continue;
+        p.kept = true;
+        hold(id, p);
+      }
+    },
+    /** Sends a change an earlier visit could not. Says no if a change to this record is already waiting here. */
+    restore(id: string, { base, edits }: KeptEdit) {
+      const there = pages.get(id);
+      if (there && unsent(there)) return false;
+      pages.set(id, { ...fresh(), checked: true, late: true, kept: !!kept, base, edits: { ...edits } });
+      flush(id);
+      return true;
+    },
     /** Whether closing the tab now would lose a change (see warnBeforeUnload in unsaved.ts). */
     mustAsk: () => [...pages.values()].some(unsent),
     version: () => version,
@@ -292,4 +332,21 @@ export const pageSaves = createPageSaves(quietly, (changedElsewhere) => { toast(
 // Only a save of the checks is made conditional: a newer list of checks (Claude added some) is joined with the one
 // on screen, never written over. A name or notes are saved as typed, as before.
 export const qaSaves = createPageSaves(quietly, (changedElsewhere) => { toast(changedElsewhere ? QA_CHANGED_UNSEEN : QA_UNSEEN, { tone: 'bad', ms: 15000 }); },
-  { guarded: ['items'], merge: (key, base, mine, theirs) => (key === 'items' ? mergeChecks(base, mine, theirs) : undefined), readName: true });
+  { guarded: ['items'], merge: (key, base, mine, theirs) => (key === 'items' ? mergeChecks(base, mine, theirs) : undefined), readName: true, kept: qaKept });
+
+/** Sends the QA changes earlier visits left on this device. Each copy goes once the planner, or this tab's own copy, has it. */
+export function restoreQa(saves: Pick<typeof qaSaves, 'restore'> = qaSaves, from = qaKept) {
+  for (const { key, id, base, edits } of from.others()) {
+    // The new copy is written before the old one goes. If it could not be written, the old one stays.
+    if (saves.restore(id, { base, edits }) && from.has(id)) from.remove(key);
+  }
+}
+
+interface Leavable { addEventListener(type: string, f: () => void): void; removeEventListener(type: string, f: () => void): void }
+/** Holds unsent QA changes on this device when the page is closed, put away or hidden. Returns how to stop. */
+export function keepWhenLeft(tab: Leavable, doc: Leavable & { visibilityState?: string }, saves: Pick<typeof qaSaves, 'keep'> = qaSaves) {
+  const keep = () => saves.keep();
+  const hidden = () => { if (doc.visibilityState !== 'visible') keep(); };
+  tab.addEventListener('beforeunload', keep); tab.addEventListener('pagehide', keep); doc.addEventListener('visibilitychange', hidden);
+  return () => { tab.removeEventListener('beforeunload', keep); tab.removeEventListener('pagehide', keep); doc.removeEventListener('visibilitychange', hidden); };
+}

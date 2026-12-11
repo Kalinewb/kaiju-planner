@@ -58,14 +58,17 @@ async function exportFile(project?: string): Promise<ExportBlob> {
   throw new ApiError(res.status, json);
 }
 
+/** Whether the browser will finish sending this even if the page closes meanwhile. It refuses above 64 KB. */
+export const fitsKeepalive = (text: string) => text.length < 20_000;
+
 export async function req<T>(method: string, path: string, body?: unknown, silent = false): Promise<T> {
   const text = body === undefined ? undefined : JSON.stringify(body);
   const { res, json } = await send('/api' + path, {
     method,
     headers: body === undefined ? undefined : { 'content-type': 'application/json' },
     body: text,
-    // A quiet save may be sent while the tab is closing, so let it finish. Browsers refuse this above 64 KB.
-    keepalive: silent && !!text && text.length < 20_000,
+    // A quiet save may be sent while the tab is closing, so let it finish.
+    keepalive: silent && !!text && fitsKeepalive(text),
   });
   if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized();
   if (!res.ok) throw new ApiError(res.status, json);

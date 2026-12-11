@@ -19,6 +19,7 @@ import { AttentionContext } from './place-links.tsx';
 import { CommandPalette } from './palette.tsx';
 import { ScopeContext } from './scope.tsx';
 import { pageSaves, qaSaves } from './page-saves.ts';
+import { qaKept } from './qa-kept.ts';
 import { ToastHost, toast } from './toast.tsx';
 import { finishLogOut } from './log-out.ts';
 import { LeaveGuard } from './leave-guard.tsx';
@@ -255,7 +256,7 @@ let showLogin = () => {};
 const logOut = () => unsaved.leave({ by: 'leaving the app' }, () => finishLogOut({
   logout: api.logout,
   discard: unsaved.discardAll,
-  forget: () => showLogin(),
+  forget: () => { qaKept.clear(); showLogin(); },
   leave: () => { location.href = '/'; },
   fail: (message) => { toast(message, { tone: 'bad', ms: 10_000 }); },
 }));
