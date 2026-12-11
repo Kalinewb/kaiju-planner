@@ -118,6 +118,8 @@ function TokenSettings() {
   // `spent`: Claude Code has connected with it, or its token is gone.
   const unsavedCommand = useUnsaved(!!fresh && !fresh.spent, undefined, COMMAND_QUESTION);
   const spent = () => { setFresh((f) => f && { ...f, spent: true }); t.reload(); };
+  // Saved: forget the token, so it is nowhere on screen; the box stays to say when Claude Code connects.
+  const saved = () => setFresh((f) => f && { ...f, token: '', spent: true });
   // One request at a time: a second press would replace a command nobody has seen yet.
   const creating = useRef(false);
   async function create() {
@@ -155,7 +157,7 @@ function TokenSettings() {
           <label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} /> I understand and I trust the tool I am giving this to</label>
         </div>)}
       {err && <div ref={alert} role="alert" className="mb-2 break-words text-bad">{err}</div>}
-      {fresh && <ConnectClaude key={fresh.id} tokenId={fresh.id} token={fresh.token} name={fresh.name} scope={fresh.scope} onConnected={spent} onRevoked={spent} onDone={() => setFresh(null)} />}
+      {fresh && <ConnectClaude key={fresh.id} tokenId={fresh.id} token={fresh.token} name={fresh.name} scope={fresh.scope} onConnected={spent} onRevoked={spent} onSaved={saved} onDone={() => setFresh(null)} />}
       {t.data && t.data.length > 0 && (
         <ul className="divide-y divide-line text-sm">{t.data.map((x) => (
           <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><strong>{x.name}</strong> <span className={x.scope === 'admin' || x.scope === 'full' ? 'rounded bg-bad-soft px-1.5 text-xs text-bad' : x.scope === 'manager' ? 'rounded bg-warn-soft px-1.5 text-xs text-warn' : 'rounded bg-sunken px-1.5 text-xs text-muted'}>{x.scope === 'full' ? 'full: everything, including password and tokens' : x.scope === 'admin' ? 'admin: can approve, change settings and delete projects' : x.scope === 'manager' ? 'can change status, comment and delete' : 'drafts only'}</span> <span className="text-muted">created {fmtDate(x.created_at)} · {x.last_used ? `last used ${fmtDate(x.last_used)}` : 'never used'}</span></span>
