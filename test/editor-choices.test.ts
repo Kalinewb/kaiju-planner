@@ -13,6 +13,7 @@ import { Store } from '../server/store.ts';
 import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { FakeNode } from './fake-page.ts';
+import { screenSettler } from './settle.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -69,7 +70,6 @@ async function planner(t: TestContext) {
   make('feature', 'Offline use');
 
   const { createRoot } = await import('react-dom/client');
-  const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 120)); });
   const props = (n: any) => n[Object.keys(n).find((k) => k.startsWith('__reactProps'))!] ?? {};
 
   /** Draws the page, and presses the button that opens the record's edit panel (or the one for a new record). */
@@ -77,6 +77,7 @@ async function planner(t: TestContext) {
     const outlet = createElement(Outlet, { context: { project, reload() {} } });
     const router = createMemoryRouter([{ path: '/', element: outlet, children: [{ index: true, element: screen }] }]);
     const box = doc.createElement('div');
+    const settle = screenSettler(box);
     const root = createRoot(box);
     t.after(async () => { await act(async () => { for (let i = 1; i < 50; i++) dismiss(i); }); await act(async () => root.unmount()); });
     await act(async () => root.render(createElement(RouterProvider, { router })));

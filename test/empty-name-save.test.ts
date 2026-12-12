@@ -15,6 +15,7 @@ import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import type { Entity } from '../shared/schema.ts';
 import { FakeNode } from './fake-page.ts';
+import { screenSettler } from './settle.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -69,7 +70,7 @@ async function form(t: TestContext, kind: 'project' | 'feature') {
   const root = createRoot(box);
   t.after(async () => { await act(async () => { for (let i = 1; i < 50; i++) dismiss(i); }); await act(async () => root.unmount()); });
   await act(async () => root.render(createElement(RouterProvider, { router })));
-  const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 120)); });
+  const settle = screenSettler(box);
   await settle();
 
   const props = (n: any) => n[Object.keys(n).find((k) => k.startsWith('__reactProps'))!];

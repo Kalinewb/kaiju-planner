@@ -15,6 +15,7 @@ import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { changedFields } from '../web/src/unsaved.ts';
 import { FakeNode } from './fake-page.ts';
+import { screenSettler } from './settle.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -65,12 +66,12 @@ async function planner(t: TestContext) {
   t.after(() => { globalThis.fetch = realFetch; });
   const project = store.create({ kind: 'project', data: { name: 'Garden' } });
   const { createRoot } = await import('react-dom/client');
-  const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 120)); });
 
   async function open(id?: string) {
     const entity = id ? store.get(id) : undefined;
     const router = createMemoryRouter([{ path: '/', element: createElement(EntityEditor, { entity, kind: 'feature', projectId: project.id, onSaved: () => {} }) }]);
     const box = doc.createElement('div');
+    const settle = screenSettler(box);
     const root = createRoot(box);
     t.after(async () => { await act(async () => { for (let i = 1; i < 50; i++) dismiss(i); }); await act(async () => root.unmount()); });
     await act(async () => root.render(createElement(RouterProvider, { router })));
