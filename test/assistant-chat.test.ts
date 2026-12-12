@@ -13,6 +13,7 @@ import { Auth } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import type { FetchLike } from '../server/ai.ts';
 import { FakeNode } from './fake-page.ts';
+import { screenSettler } from './settle.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -75,7 +76,7 @@ async function screen(t: TestContext) {
   const root = createRoot(box);
   t.after(async () => { await act(async () => root.unmount()); globalThis.fetch = realFetch; });
   /** Long enough for the reload that follows a change (60 ms after it). */
-  const settle = () => act(async () => new Promise<void>((done) => setTimeout(done, 150)));
+  const settle = screenSettler(box, { held: () => (claude.wait ? 1 : 0) });
   const show = async (p: typeof project) => {
     await act(async () => root.render(createElement(MemoryRouter, null, createElement(Routes, null,
       createElement(Route, { element: createElement(Outlet, { context: { project: p } }) }, createElement(Route, { path: '*', element: createElement(Assistant) }))))));

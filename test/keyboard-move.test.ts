@@ -13,6 +13,7 @@ import { Store } from '../server/store.ts';
 import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { FakeNode } from './fake-page.ts';
+import { screenSettler } from './settle.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -61,7 +62,7 @@ async function show(t: TestContext) {
   const box: FakeNode = page.createElement('div');
   const root = createRoot(box as unknown as Element);
   t.after(async () => { await act(async () => root.unmount()); globalThis.fetch = realFetch; });
-  const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 200)); });
+  const settle = screenSettler(box, { quietMs: 100 });
   await act(async () => root.render(createElement(RouterProvider, { router })));
   await settle();
 
