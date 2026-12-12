@@ -275,7 +275,7 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
     setAskDelete(false); setFailed('');
     if (!(await qaSaves.finish(qa.id))) return unsentBlocks('The checklist was not deleted', 'Delete');
     try { await removeWithUndo(qa.id, qa.title); onChanged(); }
-    catch (x) { setFailed(`The checklist was not deleted. ${(x as Error).message}`); }
+    catch (x) { setFailed(failure(x, 'The checklist was not deleted.', 'Fix that, then try again.', 'try again')); }
   }
   // What is on screen, with the check being typed, kept as a checklist of its own: the one it came from was deleted or
   // changed somewhere else, and is left as it is there.

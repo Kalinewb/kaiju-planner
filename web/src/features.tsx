@@ -363,6 +363,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
   const nameBox = useRef<HTMLInputElement>(null);
   const [busy, once] = useOnce();
   const [err, setErr] = useState(''); const [askReject, setAskReject] = useState(false);
+  const [kept, setKept] = useState(false); // a Reject failed: the idea is saved, but not rejected
   // Set when the idea was changed somewhere else, until the next save works: what is newer, and what did not happen.
   const [moved, setMoved] = useState<{ nothing: string; lines: [string, string][]; clash: boolean } | null>(null);
   // What the planner already has, so leaving only asks when something here is not saved.
@@ -421,9 +422,9 @@ export function FeatureWizard({ future }: { future?: boolean }) {
     }
   });
   const reject = () => once(async () => {
-    setAskReject(false); // whatever happens next is said on the step behind the question
+    setAskReject(false); setKept(false); // whatever happens next is said on the step behind the question
     const e = await persist(); if (!e) return;
-    try { await api.setStatus(e.id, 'Rejected'); offerStatusUndo(e, 'Rejected'); leaveFor(`${scope.base}/features`); } catch (x) { setErr((x as Error).message); }
+    try { await api.setStatus(e.id, 'Rejected'); offerStatusUndo(e, 'Rejected'); leaveFor(`${scope.base}/features`); } catch (x) { setErr((x as Error).message); setKept(true); }
   });
 
   const answered = F.filter((f) => !f.hidden && (data[f.key] ?? '').trim());
@@ -498,6 +499,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
               <div className="mb-3"><label htmlFor="phase" className="mb-1 block font-medium">Add it to the roadmap? (only if you want to)</label>
                 <select id="phase" value={phase} onChange={(e) => setPhase(e.target.value)}><option value="">No. Keep it off the roadmap for now</option>{(phases.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>)}
             {err && <div role="alert" className="mb-2 text-bad">{err}</div>}
+            {kept && <p className="mb-2 text-sm text-bad">Your idea is saved, but it was not rejected. Press Reject to try again.</p>}
             {newerNotice}
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" onClick={approve} disabled={busy}>Approve</Button>

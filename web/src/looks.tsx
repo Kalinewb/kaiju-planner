@@ -128,7 +128,7 @@ function Lightbox({ shot, parts, onClose }: { shot: Entity; parts: Entity[]; onC
         <div><label htmlFor="sh-cap" className="mb-1 block text-sm font-medium">What to look at</label><textarea id="sh-cap" value={caption} onChange={(e) => setCaption(e.target.value)} /></div>
         <div className="text-xs text-muted">{shot.data.taken_on ? `Taken ${shot.data.taken_on}. ` : ''}Added {fmtDate(shot.created_at)}.</div>
         <div data-testid="picture-actions" className="sticky bottom-0 -mx-4 -mb-4 flex gap-2 bg-panel px-4 pb-4 pt-2"><Button variant="primary" onClick={save}>Save</Button><Button variant="ghost" onClick={close}>Close</Button><Button variant="danger" className="ml-auto" onClick={() => setAsk(true)}>Delete</Button></div>
-        {ask && <Confirm danger title="Delete this picture?" confirmLabel="Delete" body="It moves to the trash and you can undo it." onConfirm={async () => { setAsk(false); await removeWithUndo(shot.id, shot.title); form.dirty = false; onClose(); }} onCancel={() => setAsk(false)} />}
+        {ask && <Confirm danger title="Delete this picture?" confirmLabel="Delete" body="It moves to the trash and you can undo it." onConfirm={async () => { setAsk(false); try { await removeWithUndo(shot.id, shot.title); } catch { toast('Could not delete the picture. Check your connection and try again.', { tone: 'bad' }); return; } form.dirty = false; onClose(); }} onCancel={() => setAsk(false)} />}
       </div>
     </div>
   );
