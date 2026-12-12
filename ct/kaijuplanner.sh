@@ -274,6 +274,18 @@ data_note() {
   esac
 }
 
+# The "Go back by hand" steps from the README, with the commit filled in, ready to paste into the container console.
+# Printed after a message that says the update needs a manual fix. Keep it the same as the README block (a test checks).
+print_go_back_by_hand() { # commit
+  printf '%s\n' "Paste these lines into this console (they are the \"Go back by hand\" steps from the README):" \
+    "" \
+    "systemctl stop kaiju-planner" \
+    "git -C /opt/kaiju-planner fetch --depth 50 origin" \
+    "git -C /opt/kaiju-planner reset --hard $1" \
+    "cd /opt/kaiju-planner && npm ci && npm run build && npm prune --omit=dev" \
+    "systemctl start kaiju-planner"
+}
+
 # After an update that did not finish: puts the previous version back, starts the app whether or not that worked, waits
 # for it to answer, says in plain words where things stand, and ends the script.
 # why: "failed" (a step failed before the new version started, the app is stopped), "no_answer" (the new version was
@@ -282,7 +294,7 @@ data_note() {
 # database is saved beside the copies and the copy from before the update is put back, before the previous version starts.
 put_previous_version_back() { # commit copy [why]
   local previous="$1" why="${3:-failed}" restored=yes started=yes answers=yes stopped=yes what either="" traps
-  local manual="in the README, follow \"Go back by hand\" and use $previous as the <commit>."
+  local manual="in the README, follow \"Go back by hand\" and use $previous as the <commit>, or paste the commands printed below."
   case "$why" in
     no_answer) what="The new version did not start" either=" either" ;;
     interrupted) what="The update was interrupted" ;;
@@ -332,6 +344,8 @@ put_previous_version_back() { # commit copy [why]
   else
     msg_error "$what, so the previous version was put back and started. $(data_note) Try the update again later. If it keeps failing, see \"Update\" in the README."
   fi
+  # Whenever the message sent the person to "Go back by hand", the steps are printed with the commit filled in.
+  if [[ "$restored" == no || "$started" == no || "$answers" == no ]]; then print_go_back_by_hand "$previous"; fi
   exit 1
 }
 
@@ -353,7 +367,8 @@ update_interrupted() { # signal
   if ! systemctl start kaiju-planner; then
     msg_error "The update was interrupted, and ${APP} could not be started. It needs a manual fix: restart the container, and if it still does not open, see \"Update\" in the README. $(data_note)"
   elif ! planner_answers "$UPDATE_PREVIOUS"; then
-    msg_error "The update was interrupted. ${APP} is on the version you had before and was started again, but it does not answer, so it may not run. It needs a manual fix: restart the container, and if it still does not open, in the README, follow \"Go back by hand\" and use $UPDATE_PREVIOUS as the <commit>. $(data_note)"
+    msg_error "The update was interrupted. ${APP} is on the version you had before and was started again, but it does not answer, so it may not run. It needs a manual fix: restart the container, and if it still does not open, in the README, follow \"Go back by hand\" and use $UPDATE_PREVIOUS as the <commit>, or paste the commands printed below. $(data_note)"
+    print_go_back_by_hand "$UPDATE_PREVIOUS"
   else
     msg_error "The update was interrupted. ${APP} is on the version you had before and was started again. $(data_note) Run the update again when you are ready."
   fi

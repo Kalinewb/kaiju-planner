@@ -361,6 +361,31 @@ slow_health_section() {
   echo "24b. build fails, then no answer, with a slow first health answer"
   no_answer_case "build fails" slow
 }
+# The "Go back by hand" steps are printed with the commit filled in, whenever the message sends the person to them.
+# KAIJU_TEST_KEEP_OUT=<folder> keeps each case's output there as <name>.txt (test/update-manual-commands.test.ts reads it).
+manual_commands_section() {
+  echo "33. a manual fix is needed: the Go back by hand commands are printed with the previous commit filled in"
+  local want shown
+  keep_and_check() { # name yes|no
+    [[ -z "${KAIJU_TEST_KEEP_OUT:-}" ]] || printf '%s\n' "$OUT" >"$KAIJU_TEST_KEEP_OUT/$1.txt"
+    if [[ "$2" == yes ]]; then
+      want="systemctl stop kaiju-planner
+git -C /opt/kaiju-planner fetch --depth 50 origin
+git -C /opt/kaiju-planner reset --hard $P
+cd /opt/kaiju-planner && npm ci && npm run build && npm prune --omit=dev
+systemctl start kaiju-planner"
+      shown="$(grep -A4 '^systemctl stop kaiju-planner$' <<<"$OUT")"
+      expect "$1: prints the README steps with the previous commit" "$shown" "$want"
+      has "$1: still points to the README" "$OUT" "Go back by hand"
+    elif grep -q "reset --hard\|npm ci" <<<"$OUT"; then bad "$1: must not print commands: $OUT"; else ok; fi
+  }
+  new_env; touch "$FAKE/npm_always_fails"; run; keep_and_check cannot-put-back yes
+  new_env; touch "$FAKE/npm_fails" "$FAKE/start_fails"; run; keep_and_check cannot-start yes
+  new_env; echo all >"$FAKE/health_fails"; run; keep_and_check neither-answers yes
+  new_env; echo INT >"$FAKE/copy_interrupted"; echo all >"$FAKE/health_fails"; run; keep_and_check interrupted-no-answer yes
+  new_env; touch "$FAKE/npm_fails"; run; keep_and_check put-back-works no
+  new_env; run; keep_and_check updated no
+}
 if [[ "${KAIJU_TEST_ONLY:-}" == offline ]]; then
   MODES=(silent "silent exits" verbose)
   std_mode() { export FAKE_STD=silent FAKE_SILENT_EXITS=; case "$1" in verbose) FAKE_STD= ;; "silent exits") FAKE_SILENT_EXITS=1 ;; esac; }
@@ -369,6 +394,9 @@ if [[ "${KAIJU_TEST_ONLY:-}" == offline ]]; then
 fi
 if [[ "${KAIJU_TEST_ONLY:-}" == slow-health ]]; then
   slow_health_section; echo "passed: $PASS  failed: $FAIL"; [[ $FAIL -eq 0 ]]; exit
+fi
+if [[ "${KAIJU_TEST_ONLY:-}" == manual ]]; then
+  manual_commands_section; echo "passed: $PASS  failed: $FAIL"; [[ $FAIL -eq 0 ]]; exit
 fi
 if [[ "${KAIJU_TEST_ONLY:-}" == pictures ]]; then
   pictures_section; echo "passed: $PASS  failed: $FAIL"; [[ $FAIL -eq 0 ]]; exit
@@ -787,6 +815,8 @@ has "layout unreadable: says it could not be checked" "$OUT" "may have changed i
 nothing_deleted "layout unreadable"; no_false_claim "layout unreadable"
 
 offline_section
+
+manual_commands_section
 
 echo "32. interrupted copy never looks finished: a copy cut short leaves no .db file, a normal one leaves exactly one"
 for how in INT "INT group" TERM fail; do
