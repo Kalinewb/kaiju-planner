@@ -142,6 +142,7 @@ for (const { where, props } of [places[0], places[2]]) {
 test('idea: forms that cannot add ideas do not talk about them', async (t) => {
   const view = await show(t, { kinds: ['issue'] });
   // The form must really be drawn, so the checks below cannot pass on an empty screen.
+  assert.match(view.text(), /\+ Add issue/);
   assert.ok(view.input(), `the form shows no input: ${view.text()}`);
   assert.ok(view.submitLabel(), `the form shows no button: ${view.text()}`);
   assert.equal(view.notes().length, 0);

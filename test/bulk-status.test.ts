@@ -61,6 +61,7 @@ test('a manager token cannot mark an issue Verified or Won\'t fix through bulk i
   assert.equal(issues['Old browser'].status, 'Open');
   assert.equal(issues['Typo on login'].status, 'Fixed (needs retest)');
   const hist = (await owner('GET', `/api/projects/${r.json.project_id}/history`)).json;
+  assert.ok(hist.length > 0, 'the import left no history, so the check below proves nothing');
   assert.ok(!hist.some((h: any) => /→ (Verified|Won't fix)/.test(h.summary)), 'no owner-only status change was recorded');
 });
 
@@ -140,6 +141,7 @@ test('a drafts token changes no status at all through bulk import, also in a dry
   const r = (await drafts('POST', '/api/bulk', body)).json;
   assert.ok(r.project_id);
   const hist = (await owner('GET', `/api/projects/${r.project_id}/history`)).json;
+  assert.ok(hist.length > 0, 'the import left no history, so the check below proves nothing');
   assert.ok(!hist.some((h: any) => h.action === 'status' || h.action === 'completed'), JSON.stringify(hist));
   const issueRows = (await owner('GET', `/api/entities?project=${r.project_id}&kind=issue`)).json;
   assert.equal(issueRows.length, 2);
