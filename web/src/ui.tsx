@@ -108,7 +108,7 @@ const STATUS_TONE: Record<string, string> = {
   Rejected: 'bg-bad-soft text-bad', 'On hold': 'bg-warn-soft text-warn', 'Needs clarification': 'bg-warn-soft text-warn', 'Not decided': 'bg-warn-soft text-warn',
 };
 export function StatusBadge({ status }: { status: string }) {
-  return <span className={cx('inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium', STATUS_TONE[status] ?? 'bg-sunken text-muted')}>{status === 'Completed' || status === 'Verified' ? '✓ ' : ''}{status || '—'}</span>;
+  return <span className={cx('inline-block shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium', STATUS_TONE[status] ?? 'bg-sunken text-muted')}>{status === 'Completed' || status === 'Verified' ? '✓ ' : ''}{status || '—'}</span>;
 }
 
 const CAT_TONE: Record<Category, string> = {

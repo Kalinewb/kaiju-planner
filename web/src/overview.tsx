@@ -16,9 +16,9 @@ export function Stat({ label, value, hint }: { label: string; value: number | st
 
 export function ProjectCard({ p, s }: { p: Entity; s: Summary }) {
   return (
-    <Link to={`/p/${p.id}`} className="block">
+    <Link to={`/p/${p.id}`} className="block min-w-0">
       <Card className="h-full transition-colors hover:border-accent">
-        <div className="flex items-start justify-between gap-2"><h2 className="font-semibold">{p.title}</h2><StatusBadge status={p.status} /></div>
+        <div className="flex items-start justify-between gap-2"><h2 className="min-w-0 font-semibold wrap-anywhere">{p.title}</h2><StatusBadge status={p.status} /></div>
         <p className="mt-1 line-clamp-2 text-muted">{p.data.description || 'No description yet.'}</p>
         <div className="mt-3">{s.features > 0 && <FeatureBar stats={s} />}<div className="mt-1 text-xs text-muted">{progressText(s.featuresCompleted, s.features)}</div></div>
         <div className={cx('mt-3 grid gap-2', s.featuresAwaitingApproval > 0 ? 'grid-cols-4' : 'grid-cols-3')}>
