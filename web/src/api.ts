@@ -94,7 +94,7 @@ export interface AiStatus { hasKey: boolean; keyHint: string; enabled: boolean; 
 export interface Proposal { kind: 'feature'; data: Record<string, string>; part_id: string; user_said: string; unclear_fields: string[]; open_questions: string[]; my_suggestions: string[] }
 export interface LinkSuggestion { from_id: string; to_id: string; type: string; reason: string }
 
-export interface TrashRow { id: string; entity_id: string; kind: string; title: string; project_id: string | null; deleted_at: string; deleted_by: string; reason: string }
+export interface TrashRow { id: string; entity_id: string; kind: string; title: string; project_id: string | null; deleted_at: string; deleted_by: string; reason: string; /** The whole text of a removed comment (the title is cut short). */ full_text?: string }
 export interface TokenInfo { id: string; name: string; scope: string; created_at: string; last_used: string | null }
 export interface CommentRow { id: string; entity_id: string; author: string; body: string; at: string; /** Only on a comment Claude Code corrected. */ edited_at?: string }
 

@@ -664,9 +664,20 @@ export class Store {
   }
 
   trash(project_id?: string) {
+    // A removed comment's whole text comes from its payload; nothing else needs the (possibly large) payload here.
+    const cols = "id, entity_id, kind, title, project_id, deleted_at, deleted_by, reason, restored_at, CASE WHEN kind = 'comment' THEN payload END AS comment_payload";
     const rows = (project_id
-      ? this.db.prepare('SELECT id, entity_id, kind, title, project_id, deleted_at, deleted_by, reason, restored_at FROM trash WHERE project_id = ? ORDER BY deleted_at DESC').all(project_id)
-      : this.db.prepare('SELECT id, entity_id, kind, title, project_id, deleted_at, deleted_by, reason, restored_at FROM trash ORDER BY deleted_at DESC').all()) as Row[];
+      ? this.db.prepare(`SELECT ${cols} FROM trash WHERE project_id = ? ORDER BY deleted_at DESC`).all(project_id)
+      : this.db.prepare(`SELECT ${cols} FROM trash ORDER BY deleted_at DESC`).all()) as Row[];
+    for (const r of rows) {
+      const raw = r.comment_payload as string | null;
+      delete r.comment_payload;
+      if (!raw) continue;
+      try {
+        const body = (JSON.parse(raw) as TrashPayload).comments?.[0]?.body;
+        if (typeof body === 'string') r.full_text = body;
+      } catch { /* an unreadable payload just has no extra text; the title still shows */ }
+    }
     return rows.filter((r) => !r.restored_at);
   }
 

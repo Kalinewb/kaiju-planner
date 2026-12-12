@@ -648,6 +648,17 @@ export function SettingsPage() {
   );
 }
 
+/** The whole text of a removed comment, behind a button, because the title in the Trash is cut short. */
+function FullComment({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-1">
+      <button type="button" aria-expanded={open} className="min-h-11 rounded px-1 text-sm text-accent underline" onClick={() => setOpen(!open)}>{open ? 'Hide the whole comment' : 'Show the whole comment'}</button>
+      {open && <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{text}</p>}
+    </div>
+  );
+}
+
 export function TrashPage() {
   const rows = useAsync(() => api.trash(), []);
   const ps = useAsync(() => api.list({ kind: 'project' }), []);
@@ -678,7 +689,8 @@ export function TrashPage() {
       {rows.data.length === 0 ? <Empty>The trash is empty.</Empty> : <Card className="!p-0"><ul className="divide-y divide-line">{rows.data.map((t) => (
         <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <div className="min-w-0"><div className="font-medium [overflow-wrap:anywhere]">{t.title || 'Untitled'} <span className="text-xs font-normal text-muted">{trashLabel(t.kind)}{t.kind !== 'project' && name(t.project_id) ? ` · ${name(t.project_id)}` : ''}</span></div>
-            <div className="text-xs text-muted">Deleted by {t.deleted_by} · {fmtDate(t.deleted_at)}{t.reason ? ` · ${t.reason}` : ''}</div></div>
+            <div className="text-xs text-muted">Deleted by {t.deleted_by} · {fmtDate(t.deleted_at)}{t.reason ? ` · ${t.reason}` : ''}</div>
+            {t.full_text && !t.title.includes(`"${t.full_text.replace(/\s+/g, ' ').trim()}"`) && <FullComment text={t.full_text} />}</div>
           <div className="flex gap-2"><Button variant="primary" disabled={restoringNow.has(t.id)} aria-busy={restoringNow.has(t.id) || undefined} onClick={() => restore(t)}>{restoringNow.has(t.id) ? 'Restoring…' : 'Restore'}</Button>
             <Button variant="ghost" onClick={() => forGood.ask(t)}>Delete for good</Button></div>
         </li>))}</ul></Card>}
