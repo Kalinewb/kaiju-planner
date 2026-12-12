@@ -7,6 +7,7 @@ import { deleteForGood, trashLabel } from './purge-confirm.ts';
 import type { Question } from './purge-confirm.ts';
 import { Button, Card, Confirm, Drawer, Empty, LoadState, PageHeader, StatusBadge, fmtDate, useAsync, useNewest, useUnsaved, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { unsaved } from './unsaved.ts';
+import { toast } from './toast.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
 import { DecisionPanel, decisionMode } from './read-decision.tsx';
 import { useProject } from './App.tsx';
@@ -652,6 +653,15 @@ export function TrashPage() {
   const ps = useAsync(() => api.list({ kind: 'project' }), []);
   const [err, setErr] = useState('');
   const [asking, setAsking] = useState<Question | null>(null);
+  // Rows whose Restore was pressed. The ref answers a second press at once; the state greys the button. A restored row stays in the ref until it leaves the list.
+  const restoring = useRef(new Set<string>());
+  const [restoringNow, setRestoringNow] = useState<ReadonlySet<string>>(new Set());
+  const restore = async (t: { id: string; title?: string | null }) => {
+    if (restoring.current.has(t.id)) return;
+    restoring.current.add(t.id); setRestoringNow(new Set(restoring.current)); setErr('');
+    try { await api.restore(t.id); toast(`Restored "${t.title || 'Untitled'}".`); }
+    catch (x) { setErr((x as Error).message); restoring.current.delete(t.id); setRestoringNow(new Set(restoring.current)); }
+  };
   const [forGood] = useState(() => deleteForGood({ ask: setAsking, fail: setErr, reload: rows.reload }));
   // The message is at the top of the page; bring it into view when the button was far down a long list.
   const alert = useRef<HTMLDivElement>(null);
@@ -669,7 +679,7 @@ export function TrashPage() {
         <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <div className="min-w-0"><div className="font-medium [overflow-wrap:anywhere]">{t.title || 'Untitled'} <span className="text-xs font-normal text-muted">{trashLabel(t.kind)}{t.kind !== 'project' && name(t.project_id) ? ` · ${name(t.project_id)}` : ''}</span></div>
             <div className="text-xs text-muted">Deleted by {t.deleted_by} · {fmtDate(t.deleted_at)}{t.reason ? ` · ${t.reason}` : ''}</div></div>
-          <div className="flex gap-2"><Button variant="primary" onClick={async () => { setErr(''); try { await api.restore(t.id); } catch (x) { setErr((x as Error).message); } }}>Restore</Button>
+          <div className="flex gap-2"><Button variant="primary" disabled={restoringNow.has(t.id)} aria-busy={restoringNow.has(t.id) || undefined} onClick={() => restore(t)}>{restoringNow.has(t.id) ? 'Restoring…' : 'Restore'}</Button>
             <Button variant="ghost" onClick={() => forGood.ask(t)}>Delete for good</Button></div>
         </li>))}</ul></Card>}
     </>
