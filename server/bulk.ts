@@ -105,6 +105,9 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
     const isNew = new Set<string>();
     for (const e of store.list({ project_id: pid })) byName.set(`${e.kind}:${norm(e.title)}`, e);
     const find = (kind: string, name: unknown) => byName.get(`${kind}:${norm(name)}`);
+    // Pages and checklists are compared within their component: "page:<component id>:name".
+    const inPart = new Set<string>();
+    for (const e of store.list({ project_id: pid })) if ((e.kind === 'page' || e.kind === 'qa') && e.data.part_id) inPart.add(`${e.kind}:${e.data.part_id}:${norm(e.title)}`);
 
     for (const { key, kind } of SECTIONS) {
       const items = payload[key];
@@ -132,7 +135,9 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
         if (kind === 'page' && Array.isArray(raw.elements)) data.elements = JSON.stringify(raw.elements);
         const title = data[def.titleField];
         if (!title) { report.skipped.push({ kind, title: '(no name)', reason: 'missing name' }); continue; }
-        if (find(kind, title)) { report.skipped.push({ kind, title, reason: 'already exists. Not changed.' }); continue; }
+        const ownPart = (kind === 'page' || kind === 'qa') && raw.part ? find('part', raw.part) : undefined;
+        if (ownPart) { if (inPart.has(`${kind}:${ownPart.id}:${norm(title)}`)) { report.skipped.push({ kind, title, reason: 'already exists. Not changed.' }); continue; } }
+        else if (find(kind, title)) { report.skipped.push({ kind, title, reason: 'already exists. Not changed.' }); continue; }
 
         // references by name
         const refs: Record<string, string> = {};
@@ -156,7 +161,9 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
 
         const prov = Object.fromEntries(Object.keys(data).filter((k) => k !== 'origin' && data[k] !== '').map((k) => [k, 'ai' as const]));
         const e = store.create({ kind, project_id: pid, data: { ...data, ...refs }, status: kind === 'feature' ? 'Proposed' : undefined, prov, actor: ACTOR });
-        byName.set(`${kind}:${norm(title)}`, e); isNew.add(e.id);
+        if (!byName.has(`${kind}:${norm(title)}`)) byName.set(`${kind}:${norm(title)}`, e);
+        if (ownPart) inPart.add(`${kind}:${ownPart.id}:${norm(title)}`);
+        isNew.add(e.id);
         if (resultsLeftOut) report.warnings.push(`${label} "${title}": the checklist was added, but its pass, fail and skip results were left out and every check is still waiting. Only a "manager" token or stronger can set results. Ask the owner to record them in the app, or use a token of that level.`);
         if (raw.status !== undefined) {
           if (!opts.setStatus) report.warnings.push(`${label} "${title}": status not set (this token cannot change statuses; the owner does that in the app)`);
