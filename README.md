@@ -222,6 +222,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
 - **Switches look the same everywhere:** in every switch (such as *What to add*, the Issues tabs or *Tree / Table / Map*), the chosen option is shown in the accent colour in light and dark.
 - **Light or dark:** Kaiju starts with your device's look, and follows it if your device switches while Kaiju is open. Press **Light** or **Dark** to choose one yourself; Kaiju then keeps your choice on that device.
   - In dark, tick boxes and round choice buttons are drawn dark with a visible border, and are filled only when ticked. Light is unchanged.
+  - Scroll bars follow the same choice: in dark they are dark (no white strip down the sidebar), in light they are light.
 - **Needs you** (sidebar, with a count): everything waiting for your call. Open it, read each item, then decide.
   - **Decisions and questions** are at the top. A project’s Dashboard shows the same list and count in its **Decisions and questions** card.
     - It holds undecided or proposed decisions, features that need clarification or your review, and anything marked as unclear or undecided.
