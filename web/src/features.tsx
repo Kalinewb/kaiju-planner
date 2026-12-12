@@ -445,7 +445,7 @@ export function FeatureWizard({ future }: { future?: boolean }) {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title={future ? 'Plan a future feature' : 'Describe a new feature'} help="Answer in your own words. You can save and stop at any time. Nothing becomes a requirement until you approve it at the end." />
-      <div className="mb-3 flex gap-1" aria-label="Progress">{steps.map((_, i) => <div key={i} className={cx('h-1.5 flex-1 rounded-full', i <= step ? 'bg-accent' : 'bg-sunken')} />)}</div>
+      <div className="mb-3 flex gap-1" role="progressbar" aria-label="Progress" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={step + 1} aria-valuetext={`Step ${step + 1} of ${steps.length}`}>{steps.map((_, i) => <div key={i} className={cx('h-1.5 flex-1 rounded-full', i <= step ? 'bg-accent' : 'bg-sunken')} />)}</div>
       <Card>
         {'fields' in s && (
           /* Enter in the one-line name box does what Next does. That works because no button here submits the form and
