@@ -3,13 +3,14 @@ import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { parseElements } from '../../shared/uikit.ts';
 import { api } from './api.ts';
-import { Button, Card, Confirm, Empty, LoadState, PageHeader, cx, fmtDate, tabStops, useAsync, useLayer, useUnsaved } from './ui.tsx';
+import { Button, Card, Confirm, Empty, LoadState, PageHeader, cx, fmtDate, fmtDay, tabStops, useAsync, useLayer, useUnsaved } from './ui.tsx';
 import { holdFocus, keepTabInside } from './panel.ts';
 import { isOnTop, topLayer } from './layers.ts';
 import { hasChanges, unsaved } from './unsaved.ts';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { toast } from './toast.tsx';
+import { addPicturesHint, currentPicturesDevice } from './screenshot-hint.ts';
 import { removeWithUndo } from './undo.ts';
 import { PagePreview } from './designer.tsx';
 import { useLinkedItem } from './linked-item.ts';
@@ -50,15 +51,16 @@ export function LooksPage() {
     window.addEventListener('paste', h); return () => window.removeEventListener('paste', h);
   });
 
+  const hint = addPicturesHint(currentPicturesDevice());
   const compareShot = list.find((s) => s.id === (cmpShot || list[0]?.id));
   const comparePage = myPages.find((p) => p.id === (cmpPage || myPages[0]?.id));
   if (!shots.data || !parts.data || !pages.data) return <LoadState error={shots.error ?? parts.error ?? pages.error} onRetry={() => { for (const x of [shots, parts, pages]) x.reload(); }} />;
   return (
     <>
-      <PageHeader title="Screenshots" help="What it actually looks like. Add screenshots (drop files here, choose them, or paste with Ctrl+V) and compare them with the design."
+      <PageHeader title="Screenshots" help={hint.help}
         actions={<><input ref={input} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple className="hidden" onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} /><Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : 'Add pictures'}</Button></>} />
       <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles([...e.dataTransfer.files]); }}
-        className={cx('mb-4 rounded-xl border-2 border-dashed p-4 text-center text-sm', drag ? 'border-accent bg-accent-soft' : 'border-line text-muted')}>Drop pictures here, or press Ctrl+V to paste a screenshot.</div>
+        className={cx('mb-4 rounded-xl border-2 border-dashed p-4 text-center text-sm', drag ? 'border-accent bg-accent-soft' : 'border-line text-muted')}>{hint.drop}</div>
       {list.length === 0 && <Empty>No pictures yet{scope.nodeId ? ' for this component' : ''}.</Empty>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {list.map((s) => (
@@ -126,7 +128,7 @@ function Lightbox({ shot, parts, onClose }: { shot: Entity; parts: Entity[]; onC
         <div><label htmlFor="sh-part" className="mb-1 block text-sm font-medium">Component</label><select id="sh-part" value={part} onChange={(e) => setPart(e.target.value)}><option value="">{NO_COMPONENT}</option>{parts.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></div>
         <div><label htmlFor="sh-src" className="mb-1 block text-sm font-medium">What is it?</label><select id="sh-src" value={source} onChange={(e) => setSource(e.target.value)}>{SOURCES.map((o) => <option key={o}>{o}</option>)}</select></div>
         <div><label htmlFor="sh-cap" className="mb-1 block text-sm font-medium">What to look at</label><textarea id="sh-cap" value={caption} onChange={(e) => setCaption(e.target.value)} /></div>
-        <div className="text-xs text-muted">{shot.data.taken_on ? `Taken ${shot.data.taken_on}. ` : ''}Added {fmtDate(shot.created_at)}.</div>
+        <div className="text-xs text-muted">{shot.data.taken_on ? `Taken ${fmtDay(shot.data.taken_on)}. ` : ''}Added {fmtDate(shot.created_at)}.</div>
         <div data-testid="picture-actions" className="sticky bottom-0 -mx-4 -mb-4 flex gap-2 bg-panel px-4 pb-4 pt-2"><Button variant="primary" onClick={save}>Save</Button><Button variant="ghost" onClick={close}>Close</Button><Button variant="danger" className="ml-auto" onClick={() => setAsk(true)}>Delete</Button></div>
         {ask && <Confirm danger title="Delete this picture?" confirmLabel="Delete" body="It moves to the trash and you can undo it." onConfirm={async () => { setAsk(false); try { await removeWithUndo(shot.id, shot.title); } catch { toast('Could not delete the picture. Check your connection and try again.', { tone: 'bad' }); return; } form.dirty = false; onClose(); }} onCancel={() => setAsk(false)} />}
       </div>
