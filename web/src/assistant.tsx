@@ -18,6 +18,15 @@ const sendKey = () => {
 export function SendHint({ shortcut }: { shortcut: string }) {
   return <p className="mt-1 text-xs text-muted max-sm:hidden pointer-coarse:hidden">{shortcut} sends.</p>;
 }
+const NOTE = '\n\n[Proposal shown: ';
+/** The planner saves "[Proposal shown: names]" at the very end of a reply that had cards. Said plainly, only at that exact place. */
+export function plainNote(content: string): string {
+  const at = content.lastIndexOf(NOTE);
+  if (at < 0 || !content.endsWith(']')) return content;
+  const names = content.slice(at + NOTE.length, -1);
+  if (!names) return content;
+  return `${content.slice(0, at)}\n\nShown here as a draft proposal: ${names}. The card is not shown again. If you saved it, you can find it in Features.`;
+}
 const label = (k: string) => KINDS.feature.fields.find((f) => f.key === k)?.label ?? k;
 
 function ProposalCard({ p, pid, onDismiss }: { p: Proposal; pid: string; onDismiss: () => void }) {
@@ -132,7 +141,7 @@ function Conversation() {
             {msgs.map((m) => (
               <div key={m.id} className={m.role === 'user' ? 'ml-8' : 'mr-8'}>
                 <div className="mb-0.5 text-xs text-muted">{m.role === 'user' ? 'You' : 'Claude (suggestions only)'}</div>
-                <div className={m.role === 'user' ? 'whitespace-pre-wrap rounded-xl bg-accent-soft px-4 py-2.5' : 'whitespace-pre-wrap rounded-xl border border-line bg-panel px-4 py-2.5'}>{m.content}</div>
+                <div className={m.role === 'user' ? 'whitespace-pre-wrap rounded-xl bg-accent-soft px-4 py-2.5' : 'whitespace-pre-wrap rounded-xl border border-line bg-panel px-4 py-2.5'}>{m.role === 'assistant' ? plainNote(m.content) : m.content}</div>
                 {m.proposals?.map((p, j) => p && <ProposalCard key={j} p={p} pid={project.id} onDismiss={() => dismiss(m.id, j)} />)}
               </div>))}
             {busy && <p className="mr-8 text-sm text-muted" role="status">Claude is thinking…</p>}
