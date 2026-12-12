@@ -101,10 +101,11 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
         if (!raw || typeof raw !== 'object') { report.warnings.push(`${label}: not an object, skipped`); continue; }
         const def = KINDS[kind];
         const data = fieldsFor(kind, raw, report.warnings, label);
+        let resultsLeftOut = false; // a QA checklist sent results (pass, fail, skip) that this token may not set
         if (kind === 'qa' && Array.isArray(raw.items)) {
           data.items = JSON.stringify(raw.items.filter((x: unknown) => (typeof x === 'string' && x.trim()) || (x && typeof x === 'object' && typeof (x as any).text === 'string')).map((x: any) => {
             const it = newItem(typeof x === 'string' ? x : x.text);
-            if (typeof x === 'object' && opts.setStatus && ['pass', 'fail', 'skip'].includes(x.state)) it.state = x.state;
+            if (typeof x === 'object' && ['pass', 'fail', 'skip'].includes(x.state)) { if (opts.setStatus) it.state = x.state; else resultsLeftOut = true; }
             if (typeof x === 'object' && typeof x.note === 'string') it.note = x.note.slice(0, 1000);
             return it;
           }));
@@ -137,6 +138,7 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
         const prov = Object.fromEntries(Object.keys(data).filter((k) => k !== 'origin' && data[k] !== '').map((k) => [k, 'ai' as const]));
         const e = store.create({ kind, project_id: pid, data: { ...data, ...refs }, status: kind === 'feature' ? 'Proposed' : undefined, prov, actor: ACTOR });
         byName.set(`${kind}:${norm(title)}`, e); isNew.add(e.id);
+        if (resultsLeftOut) report.warnings.push(`${label} "${title}": the checklist was added, but its pass, fail and skip results were left out and every check is still waiting. Only a "manager" token or stronger can set results. Ask the owner to record them in the app, or use a token of that level.`);
         if (raw.status !== undefined) {
           if (!opts.setStatus) report.warnings.push(`${label} "${title}": status not set (this token cannot change statuses; the owner does that in the app)`);
           else if (kind === 'issue' && ISSUE_OWNER_ONLY.includes(String(raw.status)) && !opts.ownerStatuses) {
