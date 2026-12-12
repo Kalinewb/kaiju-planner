@@ -195,6 +195,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
   - **Keyboard:** press **Tab** to reach a check’s result, then use the arrow keys. **→** or **↓** picks the next one, **←** or **↑** the one before, going round from the last to the first. The new result saves like a click.
   - **Run history:** each past run reads in words, such as “3 passed, 1 failed, 2 skipped, of 6 checks”.
   - **Report a failure:** press *Report issue*. The button reads *Creating issue…* while it works. You can keep testing; *Issue created* is then added to that check’s note.
+  - **If an issue or a new checklist cannot be created,** a message says what happened and what to do: check your connection, or fix what the planner names, then press *Report issue* or *Create checklist* again. The check, its notes and what you typed on the form stay as they were.
   - **Remove a check** with **×**. A message says *Check removed.* and **Undo** brings it back in the same place, with its result and note.
   - **Saving:** changes to a checklist save by themselves ("Saved ✓"), also when you open another page straight away.
   - **If a change cannot be saved,** a message names the checklist. Keep the tab open and press **Try again**. Your browser also asks before you close the tab.

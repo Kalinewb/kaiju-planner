@@ -119,6 +119,18 @@ function failure(x: unknown, what: string, afterRefusal: string, retry: string):
   return `${what} Check your connection and ${retry}.`;
 }
 
+/** A reason the person can fix on this form (no feature chosen, say). Shown as it is, since it already says what to do. */
+class Problem extends Error {}
+
+/** What to say when an action that makes something new failed: what happened, why if the planner said, and what to do next. */
+function actionFailure(x: unknown, what: string, again: string): string {
+  const status = x instanceof ApiError ? x.status : -1;
+  const said = x instanceof ApiError && x.message !== BAD_ANSWER ? x.message.replace(/([^.!?])$/, '$1.') : '';
+  if (status === 0) return `${what} Your planner cannot be reached. Check your connection, then ${again}.`;
+  if (said && status >= 400 && status < 500) return `${what} ${said} Fix that, then ${again}.`;
+  return `${what}${said ? ` ${said}` : ''} Wait a moment, then ${again}.`;
+}
+
 function Summary({ items }: { items: QaItem[] }) {
   const t = tally(items);
   const done = t.pass + t.fail + t.skip;
@@ -301,7 +313,7 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
       toast(`Created issue "${e.title}"`);
       try { await markReported(qa.id, i.id); }
       catch { toast(`The issue was created, but its check in “${qa.title}” could not be marked “Issue created”. Do not report it again: open the checklist and add that note to the check yourself.`, { tone: 'bad', ms: 15000 }); }
-    } catch (x) { toast((x as Error).message, { tone: 'bad' }); }
+    } catch (x) { toast(actionFailure(x, 'The issue was not created.', 'press “Report issue” again. This check and its notes are still here'), { tone: 'bad', ms: 15000 }); }
     finally { setSending(key, false); }
   }
 
@@ -470,22 +482,24 @@ function NewChecklist({ parts, feats, typing, onCreated, onCancel }: { parts: En
     try {
       let texts: string[] = [];
       const f = feats.find((x) => x.id === feature);
-      if (template === 'acceptance') { if (!f) throw new Error('Choose a feature first.'); texts = [...lines(f.data.acceptance), ...lines(f.data.requirements).map((r) => `Requirement: ${r}`)]; if (!texts.length) throw new Error('That feature has no acceptance criteria or requirements yet.'); }
+      if (template === 'acceptance') { if (!f) throw new Problem('Choose a feature first.'); texts = [...lines(f.data.acceptance), ...lines(f.data.requirements).map((r) => `Requirement: ${r}`)]; if (!texts.length) throw new Problem('That feature has no acceptance criteria or requirements yet.'); }
       if (template === 'design') {
-        if (!part) throw new Error('Choose a component first.');
+        if (!part) throw new Problem('Choose a component first.');
         const pages = (await api.list({ project: project.id, kind: 'page' })).filter((p) => p.data.part_id === part);
-        if (!pages.length) throw new Error('That component has no design pages yet.');
+        if (!pages.length) throw new Problem('That component has no design pages yet.');
         const nameOf = (v: string) => pages.find((x) => x.id === v)?.title ?? v;
         texts = pages.flatMap((p) => { try { return checksFromDesign(p.title, parseElements(p.data.elements), nameOf); } catch { return []; } });
       }
       if (template === 'retest') {
         const iss = (await api.list({ project: project.id, kind: 'issue' })).filter((i) => i.status === 'Fixed (needs retest)' && (!part || i.data.part_id === part));
-        if (!iss.length) throw new Error('No issues are waiting for a retest here.');
+        if (!iss.length) throw new Problem('No issues are waiting for a retest here.');
         texts = iss.map((i) => `Retest: ${i.title}`);
       }
       const q = await api.create({ kind: 'qa', project_id: project.id, data: { name: name.trim() || (f ? `Test checklist: ${f.title}` : options.find((o) => o.id === part)?.label.split(' › ').pop() ? `Test checklist: ${options.find((o) => o.id === part)!.label.split(' › ').pop()}` : 'Test checklist'), part_id: part || (f?.data.part_id ?? ''), feature_id: feature, items: JSON.stringify(texts.map(newItem)) } });
       form.dirty = false; onCreated(q.id);
-    } catch (x) { toast((x as Error).message, { tone: 'bad' }); } finally { setBusy(false); }
+    } catch (x) {
+      toast(x instanceof Problem ? x.message : actionFailure(x, 'The checklist was not created.', 'press “Create checklist” again. What you typed is still here'), { tone: 'bad', ms: x instanceof Problem ? undefined : 15000 });
+    } finally { setBusy(false); }
   }
   return (
     <Card>
