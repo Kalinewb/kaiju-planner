@@ -19,7 +19,7 @@ const EARLIER_TOOLS: Record<string, string[]> = {
   kaiju_add_item: ['project_id', 'kind', 'data'], kaiju_update_item: ['id', 'data'], kaiju_suggest_link: ['project_id', 'from_id', 'to_id', 'type', 'reason'],
   kaiju_set_status: ['id', 'status', 'note'], kaiju_add_comment: ['id', 'body'], kaiju_get_comments: ['id'], kaiju_delete_item: ['id', 'reason'],
   kaiju_list_trash: ['project_id'], kaiju_restore: ['trash_id'], kaiju_import_documents: ['project_id', 'files'], kaiju_upload_screenshots: ['project_id', 'items'],
-  kaiju_send_team_report: ['project_id', 'path'], kaiju_get_design: ['part_id'], kaiju_list_issues: ['project_id', 'status', 'severity', 'part_id', 'inside'],
+  kaiju_send_team_report: ['project_id', 'path'], kaiju_get_design: ['part_id'], kaiju_list_issues: ['project_id', 'status', 'severity', 'part_id', 'inside', 'brief', 'limit'],
   kaiju_get_issue: ['id'], kaiju_issues_brief: ['project_id', 'status', 'part_id', 'inside'], kaiju_whoami: [], kaiju_needs_you: ['project_id'],
   kaiju_approve: ['id'], kaiju_approve_many: ['project_id', 'ids'], kaiju_close_issue: ['id', 'verdict', 'note'], kaiju_confirm_link: ['link_id'],
   kaiju_assistant_settings: ['enabled', 'model'], kaiju_get_brief: ['id'], kaiju_read_chat: ['project_id', 'since'], kaiju_mark_chat: ['message_id', 'state', 'note'],
