@@ -12,6 +12,7 @@ import ts from 'typescript';
 import { openDb } from '../server/db.ts';
 import { Store } from '../server/store.ts';
 import { FakeNode, draw } from './fake-page.ts';
+import { screenSettler } from './settle.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -69,7 +70,7 @@ async function open(t: TestContext, screen: (partId: string) => ReactElement, pa
   // The same reads, and writes go to the store too.
   globalThis.fetch = (async (url: string, init: RequestInit = {}) => new Response(JSON.stringify(init.method === 'POST' ? store.create(JSON.parse(String(init.body))) : read(url)))) as typeof fetch;
   t.after(() => { for (let i = 1; i < 20; i++) dismiss(i); });
-  const settle = () => act(async () => new Promise<void>((done) => setTimeout(done, 120)));
+  const settle = screenSettler(box);
   await settle();
   const all = (): any[] => box.all();
   const button = (name: string) => all().find((n) => n.nodeName === 'BUTTON' && n.textContent === name);

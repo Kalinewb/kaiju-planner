@@ -9,6 +9,7 @@ import { act, createElement } from 'react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import ts from 'typescript';
 import { FakeNode, draw } from './fake-page.ts';
+import { screenSettler } from './settle.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -54,6 +55,8 @@ function planner() {
     part: [ent('part', 'shed', 'Shed', { type: 'Plugin' }), ent('part', 'barn', 'Barn', { type: 'Plugin' })], feature: [], page: [], qa: [], shot: [],
   };
   const settings = { read_first: false };
+  // Set by show() once a screen is drawn: waits for that screen to finish reading again.
+  const screen = { settle: async () => {} };
   const answer = (url: string) => {
     const [path, query = ''] = url.split('?');
     const q = new URLSearchParams(query);
@@ -67,10 +70,10 @@ function planner() {
     db[kind] = db[kind].filter((e) => e.id !== id);
     // Every change made by anyone makes the open lists read again.
     await act(async () => { mutations.n++; mutations.subs.forEach((f: () => void) => f()); });
-    await act(async () => new Promise<void>((done) => setTimeout(done, 120)));
+    await screen.settle();
   };
-  const restore = async (kind: string, e: any) => { db[kind].push(e); await act(async () => { mutations.n++; mutations.subs.forEach((f: () => void) => f()); }); await act(async () => new Promise<void>((done) => setTimeout(done, 120))); };
-  return { db, settings, answer, remove, restore };
+  const restore = async (kind: string, e: any) => { db[kind].push(e); await act(async () => { mutations.n++; mutations.subs.forEach((f: () => void) => f()); }); await screen.settle(); };
+  return { db, settings, answer, remove, restore, screen };
 }
 
 const reactProps = (n: any) => n[Object.keys(n).find((k) => k.startsWith('__reactProps'))!];
@@ -83,11 +86,13 @@ async function show(t: TestContext, path: string, route: string, element: unknow
         createElement(Route, { path: route, element: element as any }, route.endsWith('/*') || route.includes('/n/') ? createElement(Route, { index: true, element: child as any }) : null)))));
   const page = await draw(t, screen, server.answer);
   const settle = () => act(async () => new Promise<void>((done) => setTimeout(done, 0)));
+  server.screen.settle = screenSettler(page);
   // A row in a list is a button holding its name next to its status.
   const find = (name: string, label: string) => (page.all().find((n) => n.nodeName === name && n.textContent === label) ?? page.all().find((n) => n.nodeName === name && n.textContent.includes(label))) as any;
   return {
     notices: () => page.all().filter((n) => n.attributes.role === 'alert').map((n) => n.textContent).filter((s) => /deleted somewhere else/.test(s)),
     text: () => page.textContent,
+    settle: () => server.screen.settle(),
     has: (role: string) => page.all().some((n) => n.attributes.role === role),
     press: async (label: string, name = 'BUTTON') => { const b = find(name, label); assert.ok(b, `there is a ${label} button; the page says: ${page.textContent.slice(0, 300)}`); await act(async () => reactProps(b).onClick({ preventDefault() {}, stopPropagation() {} })); await settle(); },
     // The first field holding `was`, changed to `text` as typing would.
@@ -170,7 +175,7 @@ test('deleted elsewhere: an issue moved to another component is not called delet
   await view.press('Tap drips');
   server.db.issue[0] = { ...server.db.issue[0], data: { ...server.db.issue[0].data, part_id: 'barn' }, updated_at: '2026-01-02T00:00:00Z' };
   await act(async () => { mutations.n++; mutations.subs.forEach((f: () => void) => f()); });
-  await act(async () => new Promise<void>((done) => setTimeout(done, 120)));
+  await view.settle();
   assert.ok(view.drawer());
   assert.deepEqual(view.notices(), [], 'it is still there, just not in this component any more');
   await server.remove('issue', 'i1');

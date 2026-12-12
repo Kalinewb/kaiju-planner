@@ -15,6 +15,7 @@ import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import type { Entity } from '../shared/schema.ts';
 import { FakeNode } from './fake-page.ts';
+import { screenSettler } from './settle.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -63,8 +64,7 @@ async function form(t: TestContext, kind: 'project' | 'feature') {
   const id = kind === 'project' ? project.id : store.create({ kind, project_id: project.id, data: { name: 'Login' } }).id;
 
   const { createRoot } = await import('react-dom/client');
-  const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 120)); });
-  async function open() {
+    async function open() {
     const opened = store.get(id);
     function Page() {
       const [entity, setEntity] = useState<Entity>(opened);
@@ -73,6 +73,7 @@ async function form(t: TestContext, kind: 'project' | 'feature') {
     }
     const router = createMemoryRouter([{ path: '/', element: createElement(Page) }]);
     const box = doc.createElement('div');
+    const settle = screenSettler(box);
     const root = createRoot(box);
     t.after(async () => { await act(async () => { for (let i = 1; i < 50; i++) dismiss(i); }); await act(async () => root.unmount()); });
     await act(async () => root.render(createElement(RouterProvider, { router })));

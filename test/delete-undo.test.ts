@@ -14,6 +14,7 @@ import { Store } from '../server/store.ts';
 import { Auth, LoginLimiter } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 import { FakeNode } from './fake-page.ts';
+import { screenSettler } from './settle.ts';
 
 // Node cannot read .tsx itself, so compile it as it is imported.
 registerHooks({
@@ -71,7 +72,7 @@ async function show(t: TestContext, project: object, screen: FunctionComponent) 
   t.after(async () => { await act(async () => { for (let i = 1; i < 50; i++) dismiss(i); }); await act(async () => root.unmount()); });
   await act(async () => root.render(createElement(RouterProvider, { router })));
   // A change makes every list read again a moment later, so wait that out before looking.
-  const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 120)); });
+  const settle = screenSettler(box);
   await settle();
   const all = (): any[] => box.all();
   const props = (n: any) => n[Object.keys(n).find((k) => k.startsWith('__reactProps'))!];
