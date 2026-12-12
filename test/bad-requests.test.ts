@@ -10,7 +10,7 @@ import { createApp } from '../server/app.ts';
 
 const PW = 'correct horse battery';
 const NOT_AN_OBJECT = 'The request was not valid JSON. Send a JSON object.';
-const BLOCKED = 'Blocked: request came from another site.';
+const BLOCKED = 'Blocked: this request came from another website, so it was refused and nothing was changed. Use the planner at its own address, or ask Claude Code to use its access token.';
 const BAD: [string, string | undefined][] = [
   ['null', 'null'], ['cut-off JSON', '{'], ['empty body', ''], ['no body', undefined],
   ['a list', '[]'], ['a string', '"hello"'], ['a number', '7'],

@@ -64,6 +64,6 @@ test('a picture whose file is gone from disk is "Not found", like an unknown id'
   for (const fid of [id, '00000000-0000-0000-0000-000000000000']) {
     const r = await raw('GET', `/api/files/${fid}`, undefined, { cookie });
     assert.equal(r.status, 404);
-    assert.deepEqual(await r.json(), { error: 'Not found' });
+    assert.deepEqual(await r.json(), { error: 'That picture was not found. It may have been deleted, or it was not kept when this planner was restored. Add the picture again.', code: 'not_found' });
   }
 });

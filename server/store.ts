@@ -79,8 +79,15 @@ export const PICTURES_NOT_SAVED = 'Your planner could not save the pictures from
 export interface Attribution { actor: string; via: string; logged: number; tokenId?: string }
 export const attribution = new AsyncLocalStorage<Attribution>();
 
+/** Says which statuses a record can have, since a status that is not on the list is refused. */
+const notAStatus = (def: { label: string; statuses?: string[] }, status: unknown) =>
+  `"${String(status).slice(0, 40)}" is not a status for ${/^[aeiou]/i.test(def.label) ? 'an' : 'a'} ${def.label.toLowerCase()}.${def.statuses ? ` Use one of: ${def.statuses.join(', ')}.` : ''} Nothing was changed.`;
 const J = (v: unknown) => JSON.stringify(v);
 
+/** The answer for an id that is not there. `code: 'not_found'` lets the app and the connector tell it from other 404s without reading the words. */
+export const RECORD_NOT_FOUND = 'That record was not found. It may have been deleted. Check the id and try again.';
+export const RELATIONSHIP_NOT_FOUND = 'That relationship was not found. It may have been deleted. Read the project\'s relationships again to find it.';
+export const NOT_FOUND_EXTRA = { code: 'not_found' };
 /** For a comment that is not there (any more). */
 export const COMMENT_NOT_FOUND = 'That comment was not found. It may have been removed. Read the comments again to find it.';
 
@@ -185,7 +192,7 @@ export class Store {
   // ---------- entities ----------
   get(id: string): Entity {
     const r = this.db.prepare('SELECT * FROM entities WHERE id = ?').get(id);
-    if (!r) throw new HttpError(404, 'Not found');
+    if (!r) throw new HttpError(404, RECORD_NOT_FOUND, NOT_FOUND_EXTRA);
     return toEntity(r);
   }
   list(opts: { project_id?: string; kind?: string; q?: string }): Entity[] {
@@ -203,7 +210,7 @@ export class Store {
     for (const f of def.fields) {
       const v = input[f.key];
       if (v === undefined) continue;
-      if (typeof v !== 'string') throw new HttpError(400, `Field "${f.label}" must be text`);
+      if (typeof v !== 'string') throw new HttpError(400, `"${f.label}" must be written as text. Nothing was saved. Send it again as text, or leave it out.`);
       // A word that is not on the list would look like "Not set" in the form.
       if ((kind === 'issue' || kind === 'debt') && f.key === 'priority' && v !== '' && !f.options!.includes(v))
         throw new HttpError(400, `"${v.slice(0, 40)}" is not a priority, so nothing was saved. Use one of: ${f.options!.join(', ')}.`);
@@ -224,7 +231,7 @@ export class Store {
   }
 
   private checkFile(data: Record<string, string>) {
-    if (data.file && !this.db.prepare('SELECT 1 FROM files WHERE id = ?').get(data.file)) throw new HttpError(400, 'That image was not uploaded.');
+    if (data.file && !this.db.prepare('SELECT 1 FROM files WHERE id = ?').get(data.file)) throw new HttpError(400, 'That picture was not uploaded, so nothing was saved. Add the picture again, then save.');
   }
 
   private checkItems(data: Record<string, string>) {
@@ -319,9 +326,9 @@ export class Store {
     }
     const project_id = input.kind === 'project' ? null : input.project_id ?? null;
     if (input.kind !== 'project') {
-      if (!project_id) throw new HttpError(400, 'project_id is required');
+      if (!project_id) throw new HttpError(400, 'Nothing was created: it has no project. Send "project_id", the id of the project it belongs to (kaiju_list_projects shows the ids).');
       const p = this.db.prepare("SELECT id FROM entities WHERE id = ? AND kind = 'project'").get(project_id);
-      if (!p) throw new HttpError(400, 'Project not found');
+      if (!p) throw new HttpError(400, 'Nothing was created: that project was not found. It may have been deleted. Check "project_id" and try again.');
     }
     const data = this.cleanData(input.kind, input.data ?? {});
     this.checkRefs(project_id, input.kind, data);
@@ -458,7 +465,7 @@ export class Store {
   private checkStatusAllowed(kind: string, status: string, hasApproval: boolean) {
     const def = KINDS[kind];
     if (!def.statuses) return;
-    if (!def.statuses.includes(status)) throw new HttpError(400, `"${status}" is not a valid status`);
+    if (!def.statuses.includes(status)) throw new HttpError(400, notAStatus(def, status));
     if (kind === 'feature' && FEATURE_NEEDS_APPROVAL.includes(status) && !hasApproval)
       throw new HttpError(409, `A feature cannot be "${status}" until it is approved.`);
     if (kind === 'decision' && status === 'Approved' && !hasApproval)
@@ -488,9 +495,9 @@ export class Store {
     this.checkSeen(e, ifUpdatedAt);
     const def = KINDS[e.kind];
     if (e.kind === 'feature' || e.kind === 'decision' || e.kind === 'brief') this.checkStatusAllowed(e.kind, status, !!e.approved);
-    else if (!def.statuses?.includes(status)) throw new HttpError(400, `"${status}" is not a valid status`);
+    else if (!def.statuses?.includes(status)) throw new HttpError(400, notAStatus(def, status));
     if (status === 'Completed' && !confirmed)
-      throw new HttpError(409, 'Marking something as completed needs your confirmation.', { needsConfirmation: true });
+      throw new HttpError(409, 'Marking something as Completed needs your confirmation, so nothing was changed. In the app, confirm when it asks. From Claude Code, send "confirmed": true, or a "note" that says what you saw.', { needsConfirmation: true });
     if (e.status === status) return e;
     // The new status, its history line and the reason comment are saved together or not at all.
     this.atomic(() => {
@@ -592,7 +599,7 @@ export class Store {
     this.checkSeen(e, ifUpdatedAt);
     const refs = e.kind === 'project' ? [] : this.referencedBy(id);
     if (refs.length && !force)
-      throw new HttpError(409, 'Other records point to this one.', { references: refs });
+      throw new HttpError(409, 'Other records point to this one, so it was not deleted. Look at the records listed, change or remove what points here, then delete it again.', { references: refs });
     const raw = (table: string, where: string, ...args: string[]) => this.db.prepare(`SELECT * FROM ${table} WHERE ${where}`).all(...args) as Row[];
     const payload: TrashPayload = { entities: [], comments: [], revisions: [], links: [], affected: [] };
     const trashId = randomUUID();
@@ -844,7 +851,7 @@ export class Store {
   private commentText(body: string): string {
     const text = body.trim();
     if (!text) throw new HttpError(400, 'Write something first.');
-    if (text.length > 4000) throw new HttpError(400, 'Comments can be at most 4000 characters.');
+    if (text.length > 4000) throw new HttpError(400, 'Comments can be at most 4000 characters. Shorten it, or split it into two comments.');
     return text;
   }
   /** Writes a comment back as it was (from the trash), with the token that wrote it and when it was corrected. */
@@ -893,7 +900,7 @@ export class Store {
   /** Removes a comment after putting a copy of it in the trash. Returns the trash id. */
   removeComment(id: string, actor = 'You'): string {
     const r = this.db.prepare('SELECT * FROM comments WHERE id = ?').get(id) as Row | undefined;
-    if (!r) throw new HttpError(404, 'Not found');
+    if (!r) throw new HttpError(404, COMMENT_NOT_FOUND, NOT_FOUND_EXTRA);
     const text = String(r.body).replace(/\s+/g, ' ').trim();
     const short = text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text;
     const title = `"${short}" by ${r.author === 'You' ? 'you' : r.author} on ${this.nameOf(r.entity_id)}`;
@@ -951,10 +958,10 @@ export class Store {
       throw new HttpError(400, 'Nothing was saved: "confirmed" must be true or false, without quotes. Send true if you are sure about this relationship, false to save it as a possible one, or leave it out (it is then saved as confirmed).');
     const a = this.get(input.from_id); const b = this.get(input.to_id);
     if (a.project_id !== input.project_id || b.project_id !== input.project_id)
-      throw new HttpError(400, 'Both records must be in this project');
-    if (input.from_id === input.to_id) throw new HttpError(400, 'Something cannot depend on itself');
+      throw new HttpError(400, 'Both records must be in the same project, so nothing was saved. Choose two records from this project.');
+    if (input.from_id === input.to_id) throw new HttpError(400, 'Something cannot depend on itself, so nothing was saved. Choose two different records.');
     const dup = this.db.prepare('SELECT id FROM links WHERE from_id=? AND to_id=? AND type=?').get(input.from_id, input.to_id, input.type);
-    if (dup) throw new HttpError(409, 'That relationship already exists');
+    if (dup) throw new HttpError(409, 'That relationship already exists, so nothing was saved. Open the existing one if you want to change it.');
     // Suggestions are never confirmed automatically
     const source = input.source ?? 'user';
     const confirmed = source === 'ai' ? false : input.confirmed ?? true;
@@ -966,14 +973,14 @@ export class Store {
   }
   confirmLink(id: string) {
     const r = this.db.prepare('SELECT * FROM links WHERE id=?').get(id) as Row | undefined;
-    if (!r) throw new HttpError(404, 'Not found');
+    if (!r) throw new HttpError(404, RELATIONSHIP_NOT_FOUND, NOT_FOUND_EXTRA);
     this.db.prepare('UPDATE links SET confirmed=1 WHERE id=?').run(id);
     this.log(r.project_id, id, 'link', 'link', `${this.actorName()} confirmed a possible relationship`);
   }
   /** Removes a relationship after putting a copy of it in the trash. Returns the trash id. */
   removeLink(id: string, actor = 'You'): string {
     const r = this.db.prepare('SELECT * FROM links WHERE id=?').get(id) as Row | undefined;
-    if (!r) throw new HttpError(404, 'Not found');
+    if (!r) throw new HttpError(404, RELATIONSHIP_NOT_FOUND, NOT_FOUND_EXTRA);
     const title = `${this.nameOf(r.from_id)} ${LINK_TYPES[r.type] ?? 'and'} ${this.nameOf(r.to_id)}`;
     const trashId = randomUUID();
     this.db.exec('BEGIN');

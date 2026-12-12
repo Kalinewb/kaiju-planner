@@ -60,12 +60,12 @@ function orderParts(items: any[]): [number, any][] {
  * default, so a manager token's issue still lands as "Open", with a warning, like the single status route refuses it.
  */
 export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean; setStatus?: boolean; ownerStatuses?: boolean } = {}): BulkReport {
-  if (!payload || typeof payload !== 'object') throw new HttpError(400, 'Send a JSON object.');
+  if (!payload || typeof payload !== 'object') throw new HttpError(400, 'Nothing was imported. Send a JSON object with "project_id" or "project", and lists such as "features" and "tasks".');
   const report: BulkReport = { dry_run: !!opts.dry_run, project_id: null, created: [], skipped: [], warnings: [] };
   const total = SECTIONS.reduce((n, s) => n + (Array.isArray(payload[s.key]) ? payload[s.key].length : 0), 0) + (Array.isArray(payload.links) ? payload.links.length : 0);
   if (total > MAX_ITEMS) throw new HttpError(400, `Too many items (${total}). Send at most ${MAX_ITEMS} per import and split the rest.`);
-  if (!payload.project && !payload.project_id) throw new HttpError(400, 'Provide "project_id" (existing project) or "project" (a new one).');
-  if (payload.project && payload.project_id) throw new HttpError(400, 'Provide either "project" or "project_id", not both.');
+  if (!payload.project && !payload.project_id) throw new HttpError(400, 'Nothing was imported. Provide "project_id" (existing project) or "project" (a new one).');
+  if (payload.project && payload.project_id) throw new HttpError(400, 'Nothing was imported. Provide either "project" or "project_id", not both.');
 
   const db = store.db;
   db.exec('BEGIN');
@@ -74,10 +74,10 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
     if (payload.project_id) {
       pid = String(payload.project_id);
       const p = store.get(pid);
-      if (p.kind !== 'project') throw new HttpError(400, 'project_id is not a project');
+      if (p.kind !== 'project') throw new HttpError(400, 'Nothing was imported: "project_id" is the id of something that is not a project. Use the id of a project (kaiju_list_projects shows them).');
     } else {
       const data = fieldsFor('project', payload.project, report.warnings, 'project');
-      if (!data.name) throw new HttpError(400, 'The new project needs a name.');
+      if (!data.name) throw new HttpError(400, 'Nothing was imported. The new project needs a name. Write it as "project": {"name": "..."}.');
       const dup = store.list({ kind: 'project' }).find((p) => norm(p.title) === norm(data.name));
       if (dup) throw new HttpError(409, `A project named "${data.name}" already exists. Use its project_id instead.`, { project_id: dup.id });
       const prov = Object.fromEntries(Object.keys(data).map((k) => [k, 'ai' as const]));
@@ -94,7 +94,7 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
     for (const { key, kind } of SECTIONS) {
       const items = payload[key];
       if (items === undefined) continue;
-      if (!Array.isArray(items)) throw new HttpError(400, `"${key}" must be a list.`);
+      if (!Array.isArray(items)) throw new HttpError(400, `Nothing was imported: "${key}" must be a list. Send it as a list of items, even when there is only one.`);
       const ordered: [number, any][] = key === 'parts' ? orderParts(items) : items.map((x: any, i: number) => [i, x] as [number, any]);
       for (const [i, raw] of ordered) {
         const label = `${key}[${i}]`;
@@ -160,7 +160,7 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
     }
 
     if (payload.links !== undefined) {
-      if (!Array.isArray(payload.links)) throw new HttpError(400, '"links" must be a list.');
+      if (!Array.isArray(payload.links)) throw new HttpError(400, 'Nothing was imported: "links" must be a list. Send it as a list of relationships, even when there is only one.');
       for (const l of payload.links) {
         const a = find('feature', l?.from); const b = find('feature', l?.to);
         const title = `${l?.from} → ${l?.to}`;

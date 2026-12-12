@@ -8,7 +8,7 @@ import { Auth, ApiTokens } from '../server/auth.ts';
 import { createApp } from '../server/app.ts';
 
 const PASSWORD = 'correct horse battery';
-const BLOCKED = 'Blocked: request came from another site.';
+const BLOCKED = 'Blocked: this request came from another website, so it was refused and nothing was changed. Use the planner at its own address, or ask Claude Code to use its access token.';
 const JSON_HEADERS = { 'content-type': 'application/json' };
 
 /** An app with one project and one task, plus an owner cookie and an admin token to write with. */

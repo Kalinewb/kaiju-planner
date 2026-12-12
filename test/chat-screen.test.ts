@@ -110,7 +110,7 @@ test('chat screen: a refused message keeps the text and says why', async (t) => 
   const long = 'a'.repeat(4001);
   await s.send(long);
   await s.until(() => s.underBox());
-  const why = 'Not sent. Comments can be at most 4000 characters.';
+  const why = 'Not sent. Comments can be at most 4000 characters. Shorten it, or split it into two comments.';
   assert.equal(s.underBox(), why);
   assert.deepEqual(s.toasts(), [why]);
   assert.equal(s.typed(), long);

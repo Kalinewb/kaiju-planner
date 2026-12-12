@@ -388,6 +388,8 @@ function readQml(files: { name: string; text: string }[]): QmlRead {
 // ---------- end of the QML reader ----------
 
 class ApiFail extends Error { body: unknown; constructor(m: string, body: unknown) { super(m); this.body = body; } }
+/** A planner that says "that record is not there": by its code, or by the old bare words of an older planner. */
+const isNotFound = (e: unknown) => e instanceof ApiFail && ((e.body as { code?: unknown } | null)?.code === 'not_found' || e.message === 'Not found');
 /** Every error code and name in a failed fetch's chain of causes, so the kind of failure can be told apart. */
 function failureCodes(err: unknown): { codes: Set<string>; text: string } {
   const codes = new Set<string>(); let text = '';
@@ -486,7 +488,7 @@ async function getItem(a: any) {
   let r: any;
   try { r = await api('GET', `/api/entities/${encodeURIComponent(id)}`); }
   catch (e) {
-    if (e instanceof ApiFail && e.message === 'Not found') throw new Error(`There is no record with the id "${id}". Check the id; kaiju_list_items shows the ids of a project's features, tasks and phases.`);
+    if (isNotFound(e)) throw new Error(`There is no record with the id "${id}". Check the id; kaiju_list_items shows the ids of a project's features, tasks and phases.`);
     throw e;
   }
   const e = r.entity;
@@ -639,7 +641,7 @@ async function changesSince(a: any) {
     // An id that is not a project must not read as "nothing changed".
     let kind: unknown;
     try { kind = (await api('GET', `/api/entities/${encodeURIComponent(id)}`)).entity?.kind; }
-    catch (e) { if (!(e instanceof ApiFail && e.message === 'Not found')) throw e; }
+    catch (e) { if (!isNotFound(e)) throw e; }
     if (kind !== 'project') throw new Error(`There is no project with the id "${id}". kaiju_list_projects shows the ids of the owner's projects.`);
     return `Nothing changed in this project since ${when(since)} UTC.`;
   }

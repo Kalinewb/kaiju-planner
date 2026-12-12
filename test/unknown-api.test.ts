@@ -31,6 +31,7 @@ const login = await app.request('/api/auth/login', { method: 'POST', headers: { 
 const cookie = login.headers.get('set-cookie')!.split(';')[0];
 const bearer = (scope: string) => ({ authorization: `Bearer ${tokens.create(`${scope} bot`, scope).token}` });
 
+const NOT_AN_ADDRESS = 'This address is not part of the planner. If Claude Code or another program sent it, update that program or check the address it uses.';
 const UNKNOWN = ['/api/nothing-here', '/api/projects/1/nothing-here', '/api/'];
 
 async function assertNotFound(method: string, path: string, headers: Record<string, string>, who: string) {
@@ -40,7 +41,7 @@ async function assertNotFound(method: string, path: string, headers: Record<stri
   assert.match(r.headers.get('content-type') ?? '', /application\/json/, what);
   const text = await r.text();
   assert.ok(!text.includes(INDEX), `${what} must not return the app page`);
-  assert.deepEqual(JSON.parse(text), { error: 'Not found' }, what);
+  assert.deepEqual(JSON.parse(text), { error: NOT_AN_ADDRESS }, what);
 }
 
 test('unknown /api/: a signed-in browser gets "Not found" for reads and writes', async () => {

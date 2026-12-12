@@ -118,7 +118,7 @@ test('a relationship that cannot be confirmed is reported and the others still a
   const lines = r.text.split('\n');
   assert.equal(lines[0], '2 of 4 done, 2 failed.');
   assert.equal(lines[1], `1. ${a} done: confirmed.`);
-  assert.match(lines[2], /^2\. no-such-link failed: Not found/);
+  assert.match(lines[2], /^2\. no-such-link failed: That relationship was not found\./);
   assert.match(lines[3], /^3\. failed: this entry is not a relationship id/);
   assert.equal(lines[4], `4. ${b} done: confirmed.`);
   assert.equal(p.confirmed(a) && p.confirmed(b), true);

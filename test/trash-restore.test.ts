@@ -46,7 +46,7 @@ test('a deleted feature comes back with its approval history, comments, relation
   assert.equal(store.get(task).data.feature_id, feature);
 
   const trashId = store.remove(feature, true);
-  assert.throws(() => store.get(feature), /Not found/);
+  assert.throws(() => store.get(feature), /That record was not found/);
   assert.deepEqual(store.revisions(feature), []);
   assert.deepEqual(store.comments(feature), []);
   assert.deepEqual(store.links(pid), []);
@@ -104,7 +104,7 @@ test('a deleted project comes back with every record, revision, comment and rela
   assert.equal(store.get(task).data.part_id, child);
 
   const trashId = store.remove(pid, false);
-  assert.throws(() => store.get(pid), /Not found/);
+  assert.throws(() => store.get(pid), /That record was not found/);
   assert.deepEqual(records(), []);
   for (const id of ids) { assert.deepEqual(store.revisions(id), []); assert.deepEqual(store.comments(id), []); }
   assert.deepEqual(store.links(pid), []);

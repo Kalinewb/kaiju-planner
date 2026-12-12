@@ -154,7 +154,7 @@ export class ApiTokens {
   create(name: string, scope: string = 'drafts'): { id: string; token: string; scope: string } {
     const n = name.trim().slice(0, 60);
     if (!n) throw new Error('Give the token a name.');
-    if (!(TOKEN_SCOPES as readonly string[]).includes(scope)) throw new Error('Unknown token power level.');
+    if (!(TOKEN_SCOPES as readonly string[]).includes(scope)) throw new Error('Unknown token power level. Use one of: ' + TOKEN_SCOPES.join(', ') + '.');
     const token = 'kpt_' + randomBytes(32).toString('base64url');
     const id = randomBytes(8).toString('hex');
     this.db.prepare('INSERT INTO api_tokens (id,name,token_hash,created_at,scope) VALUES (?,?,?,?,?)').run(id, n, this.h(token), new Date().toISOString(), scope);

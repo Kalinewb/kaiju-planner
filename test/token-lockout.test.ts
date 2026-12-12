@@ -53,7 +53,7 @@ test('five calls with a revoked token lock neither the login nor another valid t
   for (let i = 0; i < 5; i++) {
     const r = await whoami(old.token);
     assert.equal(r.status, 401);
-    assert.equal(r.json.error, 'Invalid or revoked token.');
+    assert.equal(r.json.error, 'This access token is not valid. It may have been revoked or mistyped. Make a new one in Settings → Claude Code access and give it to Claude Code.');
   }
   assert.equal((await login()).status, 200);
   assert.equal((await whoami(other.token)).status, 200);
@@ -75,7 +75,7 @@ test('after five unknown tokens the next one is told to wait 1 minute and where 
   clock.t += 1000;
   const after = await whoami(UNKNOWN);
   assert.equal(after.status, 401); // the wait has passed: back to the plain answer, not a lockout
-  assert.equal(after.json.error, 'Invalid or revoked token.');
+  assert.equal(after.json.error, 'This access token is not valid. It may have been revoked or mistyped. Make a new one in Settings → Claude Code access and give it to Claude Code.');
   // That try counted again, so the next wait is longer, said in minutes.
   const longer = await whoami(UNKNOWN);
   assert.equal(longer.status, 429);
@@ -88,7 +88,7 @@ test('unknown tokens from one address do not lock out unknown-token calls from a
   assert.equal((await whoami(UNKNOWN)).status, 429);
   const elsewhere = await whoami(UNKNOWN, '192.168.1.6');
   assert.equal(elsewhere.status, 401);
-  assert.equal(elsewhere.json.error, 'Invalid or revoked token.');
+  assert.equal(elsewhere.json.error, 'This access token is not valid. It may have been revoked or mistyped. Make a new one in Settings → Claude Code access and give it to Claude Code.');
 });
 
 test('wrong passwords and unknown tokens from one address each keep their own count', async () => {

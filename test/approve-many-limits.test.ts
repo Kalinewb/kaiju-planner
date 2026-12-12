@@ -25,7 +25,7 @@ test('approve many: 501 ids are refused and nothing is approved, not even the re
   const { drafts, approveMany, nothingApproved } = await setUp();
   const r = await approveMany({ ids: [...drafts, ...unknownIds(501 - drafts.length)] });
   assert.equal(r.status, 400);
-  assert.equal(r.json.error, 'Approve at most 500 at a time.');
+  assert.equal(r.json.error, 'Approve at most 500 at a time. Nothing was approved. Send the rest in a second request.');
   nothingApproved();
 });
 

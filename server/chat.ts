@@ -34,7 +34,7 @@ const readKey = (pid: string) => `chat_read:${pid}`;
 /** Throws the plain 404 when Chat is off, and when the project is not there. */
 function requireChat(store: Store, pid: string) {
   if (!chatIsOn(store.db)) throw new HttpError(404, CHAT_OFF, { code: 'off' });
-  if (store.get(pid).kind !== 'project') throw new HttpError(404, 'Not found');
+  if (store.get(pid).kind !== 'project') throw new HttpError(404, 'That project was not found. It may have been deleted. Check which project you chose.', { code: 'no_project' });
 }
 
 /**

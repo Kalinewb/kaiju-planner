@@ -14,7 +14,7 @@ import { bulkImport } from './bulk.ts';
 import { ignoredFields } from '../shared/fieldNames.ts';
 import type { IgnoredField } from '../shared/fieldNames.ts';
 import { MAX_PICTURE_BYTES, PICTURE_ID, pictureType, MISSING_PICTURES_HEADER, picturesWithMissing, readPictures, screenshotsWithoutPicture } from './pictures.ts';
-import { Store, HttpError, attribution, checkImportFile, COMMENT_NOT_FOUND } from './store.ts';
+import { Store, HttpError, attribution, checkImportFile, COMMENT_NOT_FOUND, NOT_FOUND_EXTRA } from './store.ts';
 import { buildBrief } from '../shared/brief.ts';
 import { KINDS, SEVERITIES, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
 import type { Entity } from '../shared/schema.ts';
@@ -230,7 +230,7 @@ export function createApp(o: AppOptions) {
         // nothing about where the request came from, so it is refused like another site, not left to fail as a server fault.
         let from = '';
         try { from = new URL(origin).host; } catch { /* unreadable: refused below */ }
-        if (!from || from !== host) return c.json({ error: 'Blocked: request came from another site.' }, 403);
+        if (!from || from !== host) return c.json({ error: 'Blocked: this request came from another website, so it was refused and nothing was changed. Use the planner at its own address, or ask Claude Code to use its access token.' }, 403);
       }
     }
     await next();
@@ -284,7 +284,7 @@ export function createApp(o: AppOptions) {
         const wait = limiter.retryAfter(badTokenKey(ip));
         if (wait) return c.json({ error: `Too many unknown or revoked access tokens came from this address, so they are refused for now. Try again in ${minutesLeft(wait)}. Check the token you gave Claude Code, or make a new one in Settings → Claude Code access.` }, 429);
         limiter.fail(badTokenKey(ip));
-        return c.json({ error: 'Invalid or revoked token.' }, 401);
+        return c.json({ error: 'This access token is not valid. It may have been revoked or mistyped. Make a new one in Settings → Claude Code access and give it to Claude Code.' }, 401);
       }
       const m = c.req.method; const path = c.req.path;
       if (!tokenMay(tok.scope, m, path)) {
@@ -542,9 +542,10 @@ export function createApp(o: AppOptions) {
   });
   // ---------- uploaded pictures (screenshots) ----------
   const filesDir = o.filesDir;
+  const PICTURE_NOT_FOUND = 'That picture was not found. It may have been deleted, or it was not kept when this planner was restored. Add the picture again.';
   const pictureLimit = bodyLimit({ maxSize: MAX_PICTURE_BYTES, onError: (c) => c.json({ error: 'This picture is over 10 MB, so it was not added. Make it smaller (for example save it as JPEG) and add it again.' }, 413) });
   app.post('/api/files', pictureLimit, async (c) => {
-    if (!filesDir) throw new HttpError(503, 'File storage is not set up on this server.');
+    if (!filesDir) throw new HttpError(503, 'This planner has no place to keep pictures, so the picture was not added. Ask whoever set up your planner to check its "files" folder, then try again.');
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     const mime = pictureType(bytes);
     if (!mime) throw new HttpError(400, 'Only PNG, JPEG, GIF and WEBP pictures are accepted (SVG is not).');
@@ -556,10 +557,10 @@ export function createApp(o: AppOptions) {
   });
   app.get('/api/files/:id', (c) => {
     const row = store.db.prepare('SELECT mime FROM files WHERE id = ?').get(c.req.param('id')) as { mime: string } | undefined;
-    if (!row || !filesDir || !PICTURE_ID.test(c.req.param('id'))) throw new HttpError(404, 'Not found');
+    if (!row || !filesDir || !PICTURE_ID.test(c.req.param('id'))) throw new HttpError(404, PICTURE_NOT_FOUND, NOT_FOUND_EXTRA);
     let data: Buffer<ArrayBuffer>;
     try { data = readFileSync(join(filesDir, c.req.param('id'))); } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new HttpError(404, 'Not found'); // listed in the database, gone from disk
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new HttpError(404, PICTURE_NOT_FOUND, NOT_FOUND_EXTRA); // listed in the database, gone from disk
       throw e;
     }
     c.set('picture', true);
@@ -569,7 +570,7 @@ export function createApp(o: AppOptions) {
   // ---------- UI designs ----------
   app.get('/api/entities/:id/design-spec', (c) => {
     const part = store.get(c.req.param('id'));
-    if (part.kind !== 'part') throw new HttpError(400, 'Ask for the design of a component.');
+    if (part.kind !== 'part') throw new HttpError(400, 'Only a component has a design. Open a component and ask for its design there.');
     const pages = store.list({ project_id: part.project_id!, kind: 'page' }).filter((p) => p.data.part_id === part.id);
     const spec = buildDesignSpec(part.title, pages.map((p) => specPage(p, parseElements(p.data.elements))));
     return c.json({ markdown: spec.markdown, gaps: spec.gaps, pages: pages.map((p) => ({ id: p.id, name: p.title })) });
@@ -617,7 +618,7 @@ export function createApp(o: AppOptions) {
   });
   app.get('/api/entities/:id/issue-brief', (c) => {
     const i = store.get(c.req.param('id'));
-    if (i.kind !== 'issue') throw new HttpError(400, 'That is not an issue.');
+    if (i.kind !== 'issue') throw new HttpError(400, 'That is not an issue, so no issue brief was made. Use the id of an issue (kaiju_list_issues shows them).');
     const pid = i.project_id!;
     const all = store.list({ project_id: pid });
     return c.json({ count: 1, markdown: buildIssueBrief({ issues: [i], parts: all.filter((e) => e.kind === 'part'), features: all.filter((e) => e.kind === 'feature'), comments: store.commentsFor(pid), title: `Issue: ${i.title}`, reader: c.get('agent') ? c.get('scope') : undefined }) });
@@ -625,8 +626,8 @@ export function createApp(o: AppOptions) {
   app.get('/api/projects/:id/attention', (c) => c.json(store.attention(c.req.param('id'), { chat: chatIsOn(store.db) })));
   app.post('/api/projects/:id/approve-many', async (c) => {
     const b = await jsonObject(c);
-    if (!Array.isArray(b.ids) || b.ids.some((x: unknown) => typeof x !== 'string')) throw new HttpError(400, 'Send a list of ids.');
-    if (b.ids.length > 500) throw new HttpError(400, 'Approve at most 500 at a time.');
+    if (!Array.isArray(b.ids) || b.ids.some((x: unknown) => typeof x !== 'string')) throw new HttpError(400, 'Nothing was approved. Send "ids" as a list of record ids, each written as text.');
+    if (b.ids.length > 500) throw new HttpError(400, 'Approve at most 500 at a time. Nothing was approved. Send the rest in a second request.');
     // Optional: the version of each item the caller read. One that changed since is skipped, not approved.
     const seen = b.if_updated_at;
     if (seen !== undefined && (!seen || typeof seen !== 'object' || Array.isArray(seen) || Object.values(seen).some((x) => typeof x !== 'string')))
@@ -685,7 +686,7 @@ export function createApp(o: AppOptions) {
 
   app.get('/api/entities/:id/brief', (c) => {
     const target = store.get(c.req.param('id'));
-    if (target.kind !== 'feature' && target.kind !== 'task') throw new HttpError(400, 'Briefs are made for features or tasks.');
+    if (target.kind !== 'feature' && target.kind !== 'task') throw new HttpError(400, 'Briefs are made for features or tasks. Open a feature or a task and ask for its brief there.');
     const pid = target.project_id!;
     const all = store.list({ project_id: pid });
     return c.json(buildBrief({
@@ -832,7 +833,7 @@ export function createApp(o: AppOptions) {
   app.post('/api/ai/suggest-links', async (c) => { const b = await jsonObject(c); return c.json(await suggestLinks(store.db, store, doFetch, b.project_id)); });
   app.post('/api/ai/accept-feature', async (c) => { const b = await jsonObject(c); return c.json(acceptProposal(store, b.project_id, b), 201); });
 
-  app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
+  app.all('/api/*', (c) => c.json({ error: 'This address is not part of the planner. If Claude Code or another program sent it, update that program or check the address it uses.' }, 404));
 
   // ---------- web app ----------
   if (o.webDir && existsSync(o.webDir)) {

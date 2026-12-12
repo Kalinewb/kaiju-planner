@@ -68,7 +68,7 @@ test('a status left out or null keeps the default, and a valid text status still
   assert.equal(ok.json.status, KINDS.issue.statuses![1]);
   const bad = await owner('POST', '/api/entities', { kind: 'issue', project_id: pid, data: DATA.issue, status: 'Nope' });
   assert.equal(bad.status, 400);
-  assert.equal(bad.json.error, '"Nope" is not a valid status');
+  assert.equal(bad.json.error, `"Nope" is not a status for an issue. Use one of: ${KINDS.issue.statuses!.join(', ')}. Nothing was changed.`);
 });
 
 test('store.create with a status that is not text throws a 400 HttpError', async () => {

@@ -50,8 +50,9 @@ interface Options {
 
 /** What a refused save says about the page: it was changed (here is the newer one) or deleted elsewhere. */
 function elsewhere(x: unknown): Entity | 'deleted' | undefined {
-  const { status, body } = x as { status?: number; body?: { error?: string; changed?: boolean; entity?: Entity } };
-  if (status === 404 && body?.error === 'Not found') return 'deleted';
+  const { status, body } = x as { status?: number; body?: { error?: string; code?: string; changed?: boolean; entity?: Entity } };
+  // An older planner answers with the words alone, a newer one also sends code "not_found".
+  if (status === 404 && (body?.code === 'not_found' || body?.error === 'Not found')) return 'deleted';
   return status === 409 && body?.changed ? body.entity : undefined;
 }
 

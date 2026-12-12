@@ -46,7 +46,7 @@ async function setup() {
   const counted = async (ip = HOME) => {
     const r = await whoami(UNKNOWN, ip);
     assert.equal(r.status, 401);
-    assert.equal(r.json.error, 'Invalid or revoked token.');
+    assert.equal(r.json.error, 'This access token is not valid. It may have been revoked or mistyped. Make a new one in Settings → Claude Code access and give it to Claude Code.');
   };
   /** An unknown token refused by the lockout, told to wait this long. */
   const refused = async (wait: string, ip = HOME) => {

@@ -136,7 +136,7 @@ test('a refused relationship says why on the page', async (t) => {
   const view = await show(t, data);
   await view.add(data.payment.id, data.basket.id, true);
   await view.until(() => view.alerts().length);
-  assert.deepEqual(view.alerts(), ['That relationship already exists']);
+  assert.deepEqual(view.alerts(), ['That relationship already exists, so nothing was saved. Open the existing one if you want to change it.']);
   assert.equal(data.links().length, 1);
   assert.equal(data.links()[0].confirmed, false);
 });
