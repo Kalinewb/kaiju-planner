@@ -322,7 +322,7 @@ export function NeedsYou() {
           {groups.length === 0 ? <Empty>No drafts match.</Empty> : groups.map((g) => (
             <Card key={g.kind} className="mb-4 !p-0">
               <div className="flex flex-wrap items-center gap-x-2 border-b border-line px-4 py-2">
-                <label className="-my-1 -ml-2 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-sunken">
+                <label className="-my-1 -ml-2 flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-sunken">
                   <input type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={g.hidden ? `Select the ${g.shown.length} shown in ${KIND_LABEL[g.kind]}` : `Select all ${KIND_LABEL[g.kind]}`} checked={allPicked(picked, g.shown)} onChange={() => setPicked((s) => toggleShown(s, g.shown))} />
                   <span className="font-medium">{KIND_LABEL[g.kind]}</span><span className="text-xs text-muted">{g.items.length}</span></label>
                 {g.hidden > 0 && <span className="text-xs text-muted">Showing {g.shown.length}. This box selects only those.</span>}
@@ -331,7 +331,7 @@ export function NeedsYou() {
               <ul className="divide-y divide-line">{g.shown.map((d) => (
                 <li key={d.id} className={cx('px-4 py-1.5', picked.has(d.id) && 'bg-accent-soft/50')}>
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="-my-1 -ml-2 flex cursor-pointer items-center self-stretch rounded-lg px-2 hover:bg-sunken" title="Select">
+                    <label className="-my-1 -ml-2 flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 cursor-pointer items-center self-stretch rounded-lg px-2 hover:bg-sunken" title="Select">
                       <input id={`pick-${d.id}`} type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={`Select ${d.title}`} checked={picked.has(d.id)} onChange={() => toggle(d.id)} /></label>
                     {/* On a phone the name takes the whole row beside the tick box (44px on touch), so the badge and buttons wrap below it. */}
                     <button className="min-w-[calc(100%-max(2.75rem,44px))] flex-1 break-words text-left sm:min-w-0" onClick={() => expand(d.id)} aria-expanded={open.has(d.id)}>
