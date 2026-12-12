@@ -14,6 +14,7 @@ import { removeWithUndo } from './undo.ts';
 import { PagePreview } from './designer.tsx';
 import { useLinkedItem } from './linked-item.ts';
 import { NO_COMPONENT } from './no-component.ts';
+import { addEach, addMessage } from './add-pictures.ts';
 
 const SOURCES = KINDS.shot.fields.find((f) => f.key === 'source')!.options!;
 
@@ -35,12 +36,13 @@ export function LooksPage() {
     if (!imgs.length) { toast('Those are not pictures. PNG, JPEG, GIF and WEBP work.', { tone: 'bad' }); return; }
     setBusy(true);
     try {
-      for (const f of imgs) {
+      const r = await addEach(imgs, async (f) => {
         const up = await api.upload(f, f.name);
         await api.create({ kind: 'shot', project_id: project.id, data: { name: (f.name || 'Screenshot').replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ') || 'Screenshot', part_id: scope.nodeId ?? '', file: up.id, source, taken_on: new Date().toISOString().slice(0, 10) } });
-      }
-      toast(`Added ${imgs.length} picture${imgs.length === 1 ? '' : 's'}.`);
-    } catch (x) { toast((x as Error).message, { tone: 'bad' }); } finally { setBusy(false); }
+      });
+      const m = addMessage(r);
+      toast(m.text, { tone: m.tone });
+    } finally { setBusy(false); }
   }
   // paste a screenshot straight from the clipboard
   useEffect(() => {
