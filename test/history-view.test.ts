@@ -111,7 +111,7 @@ test('history: the access token is worded plainly', () => {
 test('history: codes inside recorded sentences are worded, other text is left alone', () => {
   const link = (summary: string) => summaryWords({ action: 'link', summary });
   assert.equal(link('Linked: "Search" ↔ "Login" (depends_on)'), 'Linked: "Search" needs "Login"');
-  assert.equal(link('Possible link: "A (new)" ↔ "B" (phase_feature)'), 'Possible link: "A (new)" is planned in "B"');
+  assert.equal(link('Possible link: "A (new)" ↔ "B" (phase_feature)'), 'Possible (not confirmed): "A (new)" is planned in "B"');
   assert.equal(link('Linked: "A" ↔ "B" (some_code)'), 'Linked: "A" and "B"');
   assert.equal(link('Removed a relationship'), 'Removed a relationship');
   assert.equal(summaryWords({ action: 'token', summary: 'PUT /api/things/1' }), 'Made a change with an access token');

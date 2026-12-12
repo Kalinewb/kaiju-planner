@@ -27,6 +27,7 @@ import { componentCounts, featuresInsideNote } from './plural.ts';
 import { foldImportNote } from '../../shared/import-note.ts';
 import { EarlierImportNote } from './import-note.tsx';
 import type { TabKey } from './component-tabs.ts';
+import { POSSIBLE } from './relationship-words.ts';
 
 function useStructureData(pid: string) {
   const parts = useAsync(() => api.list({ project: pid, kind: 'part' }), [pid]);
@@ -234,7 +235,7 @@ function MapView({ parts, features, links, base }: { parts: Entity[]; features: 
     <>
       <div className="mb-2 flex items-center gap-3 text-sm">
         <label className="flex items-center gap-1.5"><input type="checkbox" className="!w-auto" checked={showDeps} onChange={(e) => setShowDeps(e.target.checked)} /> Show relationships between components</label>
-        <span className="text-xs text-muted">Solid = confirmed, dashed = possible.</span>
+        <span className="text-xs text-muted">Solid = confirmed, dashed = {POSSIBLE}.</span>
       </div>
       <div className="overflow-auto rounded-xl border border-line bg-panel p-3">
         <svg width={W} height={H} role="img" aria-label="Map of components" style={{ minWidth: W }}>
@@ -246,7 +247,7 @@ function MapView({ parts, features, links, base }: { parts: Entity[]; features: 
           {showDeps && deps.map((d, i) => {
             const a = layout.pos.get(d.a)!; const b = layout.pos.get(d.b)!;
             const x1 = a.x + BW, y1 = a.y + BH / 2, x2 = b.x + BW, y2 = b.y + BH / 2; const bulge = 30 + Math.abs(y2 - y1) / 4;
-            return <path key={i} d={`M${x1},${y1} C${x1 + bulge},${y1} ${x2 + bulge},${y2} ${x2},${y2}`} fill="none" stroke={d.confirmed ? 'var(--accent)' : 'var(--muted)'} strokeWidth="1.5" strokeDasharray={d.confirmed ? undefined : '5 4'} markerEnd="url(#arr)"><title>{`${layout.pos.get(d.a)!.n.part.title} ${d.type === 'depends_on' ? 'needs' : 'relates to'} ${layout.pos.get(d.b)!.n.part.title}${d.confirmed ? '' : ' (possible)'}`}</title></path>;
+            return <path key={i} d={`M${x1},${y1} C${x1 + bulge},${y1} ${x2 + bulge},${y2} ${x2},${y2}`} fill="none" stroke={d.confirmed ? 'var(--accent)' : 'var(--muted)'} strokeWidth="1.5" strokeDasharray={d.confirmed ? undefined : '5 4'} markerEnd="url(#arr)"><title>{`${layout.pos.get(d.a)!.n.part.title} ${d.type === 'depends_on' ? 'needs' : 'relates to'} ${layout.pos.get(d.b)!.n.part.title}${d.confirmed ? '' : ` — ${POSSIBLE}`}`}</title></path>;
           })}
           <defs><clipPath id="map-clip"><rect width={BW - 10} height={BH} /></clipPath><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="var(--muted)" /></marker></defs>
           {[...layout.pos.entries()].map(([id, { x, y, n }]) => {

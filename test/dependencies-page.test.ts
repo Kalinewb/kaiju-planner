@@ -171,13 +171,13 @@ const suggestions = (data: ReturnType<typeof planner>) => ({ content: [
   { type: 'tool_use', name: 'suggest_relationship', input: { from_feature_id: data.payment.id, to_feature_id: data.coupons.id, type: 'related', reason: 'Both change the price' } },
 ] });
 
-test('“Add as possible” saves a suggestion as unconfirmed and from AI, and takes it off the list', async (t) => {
+test('“Add as possible (not confirmed)” saves a suggestion as unconfirmed and from AI, and takes it off the list', async (t) => {
   const data = planner();
   const view = await show(t, data, suggestions(data));
   await view.press('Suggest relationships');
-  await view.until(() => view.buttons('Add as possible').length === 2);
-  await view.press('Add as possible');
-  await view.until(() => view.buttons('Add as possible').length === 1);
+  await view.until(() => view.buttons('Add as possible (not confirmed)').length === 2);
+  await view.press('Add as possible (not confirmed)');
+  await view.until(() => view.buttons('Add as possible (not confirmed)').length === 1);
 
   const saved = view.sent.at(-1)!;
   assert.equal(saved.to, 'POST /api/links');
@@ -209,7 +209,7 @@ test('a failed request for suggestions shows its message', async (t) => {
   await view.until(() => view.alerts().length);
   assert.equal(view.alerts().length, 1);
   assert.match(view.alerts()[0], /Anthropic|Claude/);
-  assert.equal(view.buttons('Add as possible').length, 0);
+  assert.equal(view.buttons('Add as possible (not confirmed)').length, 0);
   assert.equal(view.buttons('Suggest relationships').length, 1); // ready to try again
 });
 

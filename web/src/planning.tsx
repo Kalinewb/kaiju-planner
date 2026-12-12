@@ -13,6 +13,7 @@ import { toast } from './toast.tsx';
 import { saveMessage } from './save-feedback.ts';
 import { offerOrderUndo, offerStatusUndo, offerUndo } from './undo.ts';
 import { useLinkedItem, useLinkedRead } from './linked-item.ts';
+import { ADD_POSSIBLE, POSSIBLE } from './relationship-words.ts';
 import { LinkedNotice } from './linked-notice.tsx';
 import { OPENS } from './item-url.ts';
 import { taskPart } from '../../shared/tree.ts';
@@ -236,7 +237,7 @@ export function Roadmap() {
               <div className="mt-3">{stats.features > 0 && <FeatureBar stats={stats} />}<div className="mt-1 text-xs text-muted">{stats.text}</div></div>
               <ul className="mt-3 space-y-1">{fs.map(({ l, f }) => (
                 <li key={l.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-1.5 ${l.confirmed ? 'bg-sunken' : 'border border-dashed border-ai bg-ai-soft'}`}>
-                  <span className="min-w-0 break-words"><Link className="tap-link hover:text-accent" to={`${scope.base}/features/${f!.id}`}>{f!.title}</Link>{!l.confirmed && <span className="ml-2 text-xs text-ai">suggested by {l.source === 'ai' ? 'Claude' : 'someone'}, not confirmed</span>}</span>
+                  <span className="min-w-0 break-words"><Link className="tap-link hover:text-accent" to={`${scope.base}/features/${f!.id}`}>{f!.title}</Link>{!l.confirmed && <span className="ml-2 text-xs text-ai">{POSSIBLE}</span>}</span>
                   <span className="ml-auto flex flex-wrap items-center justify-end gap-1"><span className="text-xs text-muted">{tasks.data?.filter((t) => t.data.feature_id === f!.id).length ?? 0} tasks</span><StatusBadge status={f!.status} />{!l.confirmed && <Button disabled={off(`link:${l.id}`, links)} onClick={() => confirmFeature(l.id)}>Confirm</Button>}<Button variant="ghost" disabled={off(`link:${l.id}`, links)} aria-label={`Remove ${f!.title} from phase`} onClick={() => takeOut(l.id)}>✕</Button></span>
                 </li>))}</ul>
               {pTasks.length > 0 && (
@@ -339,7 +340,7 @@ export function Dependencies() {
             <select aria-label="First feature" value={from} onChange={(e) => setFrom(e.target.value)}><option value="">Choose a feature…</option>{F.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select>
             <select aria-label="Relationship" value={type} onChange={(e) => setType(e.target.value)}><option value="depends_on">needs</option><option value="related">is related to</option></select>
             <select aria-label="Second feature" value={to} onChange={(e) => setTo(e.target.value)}><option value="">Choose a feature…</option>{F.filter((f) => f.id !== from).map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="!w-auto" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I am sure about this (confirmed). Otherwise it is saved as a possible relationship.</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="!w-auto" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I am sure about this (confirmed). Otherwise it is saved as {POSSIBLE}.</label>
             {err && <PageError className="text-bad" text={err} />}
             <Button variant="primary" disabled={!from || !to || off('add')}>Add</Button>
           </form>
@@ -351,7 +352,7 @@ export function Dependencies() {
           {tf && (
             <div className="mt-3 space-y-3 text-sm">
               <div><div className="font-medium">Known (confirmed)</div>{mine.filter((l) => l.confirmed).map((l) => <div key={l.id}>{sentence(l)}. A change here <em>may</em> affect {other(l)}. {l.made_by_claude && claudeNote}</div>)}{!mine.some((l) => l.confirmed) && <div className="text-muted">None recorded.</div>}</div>
-              <div><div className="font-medium">Possible (not confirmed)</div>{mine.filter((l) => !l.confirmed).map((l) => <div key={l.id}>{sentence(l)}</div>)}{!mine.some((l) => !l.confirmed) && <div className="text-muted">None.</div>}</div>
+              <div><div className="font-medium">{POSSIBLE}</div>{mine.filter((l) => !l.confirmed).map((l) => <div key={l.id}>{sentence(l)}</div>)}{!mine.some((l) => !l.confirmed) && <div className="text-muted">None.</div>}</div>
               <div><div className="font-medium">Component</div>{part ? <div>{part.title}{unrelated.length ? `. Other features in this component with no recorded link: ${unrelated.map((f) => f.title).join(', ')}. They may or may not be affected. That is worth a look.` : '.'}</div> : <div className="text-muted">{NO_COMPONENT}</div>}</div>
               <div><div className="font-medium">Tasks</div>{(tasks.data ?? []).filter((t) => t.data.feature_id === tf.id).map((t) => <div key={t.id}>{t.title} ({t.status})</div>)}{!(tasks.data ?? []).some((t) => t.data.feature_id === tf.id) && <div className="text-muted">None.</div>}</div>
               {(decisions.data ?? []).some((d) => d.status === 'Not decided' || d.status === 'Proposed') && <div><div className="font-medium">Open decisions in this project</div>{(decisions.data ?? []).filter((d) => d.status === 'Not decided' || d.status === 'Proposed').map((d) => <div key={d.id}>{d.title}</div>)}</div>}
@@ -362,7 +363,7 @@ export function Dependencies() {
       {ai.data?.enabled && (
         <Card className="mt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h2 className="font-semibold">Ask Claude for possible relationships</h2><p className="text-sm text-muted">Claude only suggests. Each suggestion stays "possible" until you confirm it. Feature descriptions are sent to Anthropic.</p></div>
+            <div><h2 className="font-semibold">Ask Claude for possible relationships</h2><p className="text-sm text-muted">Claude only suggests. Each suggestion stays "{POSSIBLE}" until you confirm it. Feature descriptions are sent to Anthropic.</p></div>
             <Button disabled={asking} onClick={async () => { setAsking(true); setErr(''); try { setSugg(await api.aiSuggestLinks(project.id)); } catch (x) { setErr((x as Error).message); } finally { setAsking(false); } }}>{asking ? 'Asking…' : 'Suggest relationships'}</Button>
           </div>
           {sugg && (
@@ -374,7 +375,7 @@ export function Dependencies() {
                   <div className="font-medium">{sentence(s)}</div>
                   <div className="text-muted">Why Claude thinks so: {s.reason}</div>
                   <div className="mt-2 flex gap-2">
-                    <Button disabled={off(suggestionKey(s))} onClick={() => addSuggestion(s)}>Add as possible</Button>
+                    <Button disabled={off(suggestionKey(s))} onClick={() => addSuggestion(s)}>{ADD_POSSIBLE}</Button>
                     <Button variant="ghost" disabled={off(suggestionKey(s))} onClick={() => drop(s)}>Dismiss</Button>
                   </div>
                 </div>))}
@@ -386,7 +387,7 @@ export function Dependencies() {
           <ul className="divide-y divide-line">{rel.map((l) => (
             <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className={cx(!l.confirmed && 'italic text-muted')}>{sentence(l)}</span>
-              <span className="flex flex-wrap items-center gap-2"><span className={cx('rounded px-1.5 py-0.5 text-xs', l.confirmed ? 'bg-ok-soft text-ok' : l.source === 'ai' ? 'bg-ai-soft text-ai' : 'bg-warn-soft text-warn')}>{l.confirmed ? 'Confirmed' : l.source === 'ai' ? 'AI suggestion' : 'Possible'}</span>
+              <span className="flex flex-wrap items-center gap-2"><span className={cx('rounded px-1.5 py-0.5 text-xs', l.confirmed ? 'bg-ok-soft text-ok' : l.source === 'ai' ? 'bg-ai-soft text-ai' : 'bg-warn-soft text-warn')}>{l.confirmed ? 'Confirmed' : POSSIBLE}</span>
                 {l.confirmed && l.made_by_claude && claudeNote}
                 {!l.confirmed && <Button disabled={off(`link:${l.id}`, links)} onClick={() => confirmRelation(l.id)}>Confirm</Button>}
                 <Button variant="ghost" disabled={off(`link:${l.id}`, links)} onClick={() => removeRelation(l.id)}>Remove</Button></span>

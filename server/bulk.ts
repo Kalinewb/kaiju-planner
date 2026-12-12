@@ -152,7 +152,7 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
           for (const fname of raw.features) {
             const f = find('feature', fname);
             if (!f) { report.skipped.push({ kind: 'roadmap', title: `${title} <- ${fname}`, reason: 'feature not found' }); continue; }
-            try { store.addLink({ project_id: pid, from_id: f.id, to_id: e.id, type: 'phase_feature', source: 'ai', confirmed: false, note: '', actor: ACTOR }); report.created.push({ kind: 'roadmap entry (possible)', title: `${fname} in ${title}`, id: null }); }
+            try { store.addLink({ project_id: pid, from_id: f.id, to_id: e.id, type: 'phase_feature', source: 'ai', confirmed: false, note: '', actor: ACTOR }); report.created.push({ kind: 'roadmap entry (Possible (not confirmed))', title: `${fname} in ${title}`, id: null }); }
             catch (x) { report.skipped.push({ kind: 'roadmap', title: `${title} <- ${fname}`, reason: (x as Error).message }); }
           }
         }
@@ -168,7 +168,7 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
         if (!['depends_on', 'related'].includes(l.type)) { report.skipped.push({ kind: 'link', title, reason: `type must be "depends_on" or "related"` }); continue; }
         try {
           store.addLink({ project_id: pid, from_id: a.id, to_id: b.id, type: l.type, source: 'ai', confirmed: false, note: typeof l.reason === 'string' ? l.reason.slice(0, 600) : '', actor: ACTOR });
-          report.created.push({ kind: 'link (possible)', title, id: null });
+          report.created.push({ kind: 'link (Possible (not confirmed))', title, id: null });
         } catch (x) { report.skipped.push({ kind: 'link', title, reason: (x as Error).message }); }
       }
     }

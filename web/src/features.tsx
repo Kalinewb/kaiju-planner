@@ -24,6 +24,7 @@ import { openUrl, OPENS } from './item-url.ts';
 import { counted } from './plural.ts';
 import { downloadFile, markdownFileName } from './export-file.ts';
 import { NO_COMPONENT } from './no-component.ts';
+import { POSSIBLE } from './relationship-words.ts';
 
 /** The note above the approval button. */
 export function unclearSummary(n: number): string {
@@ -258,7 +259,7 @@ export function FeatureDetail() {
       <div className="text-xs font-medium uppercase text-muted">Confirmed</div>
       <ul className="mb-2 text-sm">{rel.confirmed.map((x) => <li key={x.l.id}>{x.dir === 'out' ? `This ${LINK_TYPES[x.l.type]}` : `${x.other.title} ${LINK_TYPES[x.l.type]} this`} {x.dir === 'out' && <Link className="text-accent" to={`${scope.base}/features/${x.other.id}`}>{x.other.title}</Link>}</li>)}{!rel.confirmed.length && <li className="text-muted">None confirmed.</li>}</ul>
       {!reading && <>
-        <div className="text-xs font-medium uppercase text-muted">Possible (not confirmed)</div>
+        <div className="text-xs font-medium uppercase text-muted">{POSSIBLE}</div>
         <ul className="text-sm">{rel.possible.map((x) => <li key={x.l.id}>{x.other.title}</li>)}{!rel.possible.length && <li className="text-muted">None.</li>}</ul>
       </>}
       </>}

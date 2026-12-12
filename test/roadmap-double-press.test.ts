@@ -148,7 +148,7 @@ const cases: Case[] = [
   { screen: 'Dependencies', page: Dependencies, what: 'Confirm', control: 'Confirm', press: tap('Confirm') },
   { screen: 'Dependencies', page: Dependencies, what: 'Remove', control: 'Remove', press: tap('Remove') },
   { screen: 'Dependencies', page: Dependencies, what: 'Add', control: 'Add', ready: async (v, d) => { await v.type('First feature', d.login.id); await v.type('Second feature', d.search.id); }, press: (v) => v.submit('First feature') },
-  { screen: 'Dependencies', page: Dependencies, what: 'Add as possible', control: 'Add as possible', ready: (v) => v.tap('Suggest relationships'), press: tap('Add as possible') },
+  { screen: 'Dependencies', page: Dependencies, what: 'Add as possible (not confirmed)', control: 'Add as possible (not confirmed)', ready: (v) => v.tap('Suggest relationships'), press: tap('Add as possible (not confirmed)') },
 ];
 
 for (const c of cases) {
@@ -239,6 +239,6 @@ test('Dependencies: adding a suggestion clears an earlier error', async (t) => {
   await view.tap('Confirm');
   assert.equal(view.alerts().length, 1);
   view.net.broken = false;
-  await view.tap('Add as possible');
+  await view.tap('Add as possible (not confirmed)');
   assert.deepEqual(view.alerts(), []);
 });

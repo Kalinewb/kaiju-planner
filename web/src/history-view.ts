@@ -4,6 +4,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { TEAM_REPORT_HISTORY } from '../../shared/teamReport.ts';
 import type { HistoryItem } from './api.ts';
 import { openUrl } from './item-url.ts';
+import { POSSIBLE } from './relationship-words.ts';
 
 /** The most entries the server sends at once. */
 export const HISTORY_LIMIT = 200;
@@ -45,7 +46,8 @@ export function summaryWords({ action, summary }: Pick<HistoryItem, 'action' | '
   const link = action === 'link' ? /^(Linked|Possible link): (".*") ↔ (".*") \(([^()]*)\)$/s.exec(summary) : null;
   if (!link) return summary;
   const [, start, from, to, type] = link;
-  return Object.hasOwn(LINK_TYPES, type) ? `${start}: ${from} ${LINK_TYPES[type]} ${to}` : `${start}: ${from} and ${to}`;
+  const head = start === 'Possible link' ? POSSIBLE : start;
+  return Object.hasOwn(LINK_TYPES, type) ? `${head}: ${from} ${LINK_TYPES[type]} ${to}` : `${head}: ${from} and ${to}`;
 }
 
 const valid = (at: string) => !Number.isNaN(Date.parse(at));
