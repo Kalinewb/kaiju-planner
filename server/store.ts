@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { KINDS, kindDef, approvableKindsText, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST, LINK_TYPES, needsApproval } from '../shared/schema.ts';
+import { KINDS, kindDef, approvableKindsText, FEATURE_NEEDS_APPROVAL, ISSUE_RETEST, LINK_TYPES, isLinkType, needsApproval } from '../shared/schema.ts';
 import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements, remapPageLinks } from '../shared/uikit.ts';
 import { parseItems } from '../shared/qa.ts';
@@ -947,7 +947,7 @@ export class Store {
   }
   addLink(input: { project_id: string; from_id: string; to_id: string; type: string; confirmed?: boolean; source?: 'user' | 'ai'; note?: string; actor?: string }): Link {
     // These three arrive straight from a request, so check them before anything is saved. 'phase_feature' is the app's own (roadmap).
-    if (typeof input.type !== 'string' || !Object.hasOwn(LINK_TYPES, input.type))
+    if (!isLinkType(input.type))
       throw new HttpError(400, `This relationship type is not known. Use "depends_on" (${LINK_TYPES.depends_on}) or "related" (${LINK_TYPES.related}).`);
     if (input.note != null && typeof input.note !== 'string')
       throw new HttpError(400, 'The note on a relationship must be text. Write it as text, or leave it out.');
@@ -1257,8 +1257,17 @@ export class Store {
         if (!m(r.entity_id)) { skipped++; continue; }
         this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(randomUUID(), m(r.entity_id)!, r.approved_at, J(remap(kinds.get(r.entity_id), r.data)));
       }
+      const leftOut: string[] = [];
       for (const l of file.links ?? []) {
         if (!mp(l.project_id) || !m(l.from_id) || !m(l.to_id)) { skipped++; continue; }
+        // Same check as a relationship added by hand. One with a type nobody knows would show as "undefined", so it is left out and said so.
+        if (!isLinkType(l.type)) {
+          skipped++;
+          const name = (id: string) => { const e = keep.find((x: any) => x.id === id); const t = String((e && kindDef(e.kind) ? e.data?.[kindDef(e.kind)!.titleField] : '') || e?.title || 'a record'); return `"${t.length > 60 ? `${t.slice(0, 60)}…` : t}"`; };
+          const type = typeof l.type === 'string' && l.type.trim() ? `its type ("${l.type.length > 40 ? `${l.type.slice(0, 40)}…` : l.type}") is not one this planner knows` : 'it has no type, or its type is not text';
+          leftOut.push(`The relationship between ${name(l.from_id)} and ${name(l.to_id)} was left out because ${type}. Everything else was imported. If you still need it, add it again on the Dependencies page.`);
+          continue;
+        }
         this.db.prepare('INSERT INTO links (id,project_id,from_id,to_id,type,confirmed,source,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(randomUUID(), mp(l.project_id)!, m(l.from_id)!, m(l.to_id)!, l.type, by ? 0 : l.confirmed ? 1 : 0, by ? 'ai' : l.source, l.note ?? '', l.created_at);
       }
       for (const c of file.comments ?? []) {
@@ -1281,7 +1290,8 @@ export class Store {
       this.db.exec('COMMIT'); began = false; committed = true;
       const projects = keep.filter((e: any) => e.kind === 'project').map((e: any) => m(e.id)!);
       for (const p of projects) this.log(p, null, 'project', 'imported', 'Project imported from an export file', by ? by.actor : 'You');
-      return { imported: n, pictures: pics.size, projects, skipped };
+      const warnings = leftOut.length > 5 ? [...leftOut.slice(0, 5), `${leftOut.length - 5} more relationships were left out for the same reason. Everything else was imported.`] : leftOut;
+      return { imported: n, pictures: pics.size, projects, skipped, warnings };
     } catch (err) {
       if (committed) throw err; // the records and pictures are in; keep them together
       if (began) this.db.exec('ROLLBACK');

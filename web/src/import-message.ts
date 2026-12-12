@@ -19,7 +19,10 @@ export function importFailed(error: unknown): string {
   return `${FAILED} ${said} ${error.status === 400 ? PICK_EXPORT : 'Reload the page, then try again.'}`;
 }
 
-type Imported = { imported: number; pictures?: number; without_picture?: number; projects: string[] };
+type Imported = { imported: number; pictures?: number; without_picture?: number; projects: string[]; warnings?: string[] };
+
+/** What the planner left out of the file and why, one sentence each, after the main message. Older planners send none. */
+const leftOutWords = (r: Imported): string => (r.warnings?.length ? ` ${r.warnings.join(' ')}` : '');
 
 /** What to do about screenshots whose picture did not come along, or nothing when all of them have one. */
 function pictureAgain(n: number): string {
@@ -32,13 +35,13 @@ function pictureAgain(n: number): string {
 /** What Settings says when an import worked. Older planners do not say how many pictures came along. */
 export function importDone(r: Imported): string {
   const pictures = r.pictures ? ` and ${r.pictures} ${r.pictures === 1 ? 'picture' : 'pictures'}` : '';
-  return `Imported ${r.imported} ${r.imported === 1 ? 'record' : 'records'}${pictures} as ${r.projects.length === 1 ? '1 new project' : `${r.projects.length} new projects`}. Safety copy kept on the server.${pictureAgain(r.without_picture ?? 0)}`;
+  return `Imported ${r.imported} ${r.imported === 1 ? 'record' : 'records'}${pictures} as ${r.projects.length === 1 ? '1 new project' : `${r.projects.length} new projects`}. Safety copy kept on the server.${pictureAgain(r.without_picture ?? 0)}${leftOutWords(r)}`;
 }
 
 /** What Settings says when a project came back from a daily safety copy: the same report as an import, with its new name. */
 export function broughtBack(name: string, r: Imported): string {
   const pictures = r.pictures ? ` and ${r.pictures} ${r.pictures === 1 ? 'picture' : 'pictures'}` : '';
-  return `Added "${name}" as a new project, with ${r.imported} ${r.imported === 1 ? 'record' : 'records'}${pictures}. Safety copy kept on the server.${pictureAgain(r.without_picture ?? 0)}`;
+  return `Added "${name}" as a new project, with ${r.imported} ${r.imported === 1 ? 'record' : 'records'}${pictures}. Safety copy kept on the server.${pictureAgain(r.without_picture ?? 0)}${leftOutWords(r)}`;
 }
 
 /** What Settings says when a project could not be brought back: the planner's reason, and what to do next. */

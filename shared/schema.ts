@@ -306,6 +306,8 @@ export const LINK_TYPES: Record<string, string> = {
   related: 'is related to',
   phase_feature: 'is planned in',
 };
+/** True only for text that names a relationship type this planner knows. Anything else (a missing, non-text or made-up type) is not one. */
+export const isLinkType = (type: unknown): type is string => typeof type === 'string' && Object.hasOwn(LINK_TYPES, type);
 
 export type Category = 'user' | 'approved' | 'ai' | 'clarify' | 'undecided';
 export const CATEGORY_LABEL: Record<Category, string> = {

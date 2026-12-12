@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LINK_TYPES, PHASE_STATUSES, TASK_STATUSES } from '../../shared/schema.ts';
+import { PHASE_STATUSES, TASK_STATUSES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, FeatureBar, StatusBadge, cx, useAsync, useUnsaved, useNewest, wasDeleted, DeletedElsewhere, withHint } from './ui.tsx';
@@ -13,7 +13,7 @@ import { toast } from './toast.tsx';
 import { saveMessage } from './save-feedback.ts';
 import { offerOrderUndo, offerStatusUndo, offerUndo } from './undo.ts';
 import { useLinkedItem, useLinkedRead } from './linked-item.ts';
-import { ADD_POSSIBLE, POSSIBLE } from './relationship-words.ts';
+import { ADD_POSSIBLE, POSSIBLE, linkVerb } from './relationship-words.ts';
 import { LinkedNotice } from './linked-notice.tsx';
 import { OPENS } from './item-url.ts';
 import { taskPart } from '../../shared/tree.ts';
@@ -281,7 +281,7 @@ export function Dependencies() {
   const F = feats.data ?? [];
   const name = (id: string) => { const f = F.find((x) => x.id === id); return f ? `"${f.title}"` : 'a feature that was deleted'; };
   const rel = (links.data ?? []).filter((l) => l.type !== 'phase_feature');
-  const sentence = (l: { from_id: string; to_id: string; type: string }) => `${name(l.from_id)} ${LINK_TYPES[l.type]} ${name(l.to_id)}`.replace(/^a/, 'A');
+  const sentence = (l: { from_id: string; to_id: string; type: string }) => `${name(l.from_id)} ${linkVerb(l.type)} ${name(l.to_id)}`.replace(/^a/, 'A');
   const tf = F.find((f) => f.id === target);
   const mine = tf ? rel.filter((l) => l.from_id === tf.id || l.to_id === tf.id) : [];
   const other = (l: { from_id: string; to_id: string }) => name(l.from_id === tf!.id ? l.to_id : l.from_id);
