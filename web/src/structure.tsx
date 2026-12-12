@@ -5,7 +5,7 @@ import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { PART_TYPES } from '../../shared/schema.ts';
 import { buildTree, descendantIds, nodeStats, pathTo } from '../../shared/tree.ts';
-import { NO_FEATURES } from '../../shared/progress.ts';
+import { progressText } from '../../shared/progress.ts';
 import type { TreeNode } from '../../shared/tree.ts';
 import { api, ApiError } from './api.ts';
 import { moveTargets } from './move-targets.ts';
@@ -459,9 +459,11 @@ export function NodeOverview() {
   return (
     <>
       <QuickAdd className="mb-4" partId={node.id} />
-      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[['Features', st.features], ['Completed', st.featuresCompleted], ['Open tasks', st.tasksOpen], ['Progress', st.features ? `${st.progress}%` : NO_FEATURES]].map(([l, v]) => <Card key={l as string}><div className="text-xl font-semibold">{v}</div><div className="text-xs text-muted">{l}</div></Card>)}
+      <div className="mb-3 grid grid-cols-2 gap-3">
+        {[['Features', st.features], ['Open tasks', st.tasksOpen]].map(([l, v]) => <Card key={l as string}><div className="text-xl font-semibold">{v}</div><div className="text-xs text-muted">{l}</div></Card>)}
       </div>
+      {/* The one progress measure, worded as on the Dashboard. test/component-progress.test.ts reads it as the next element after the figures. */}
+      <div className="mb-5">{st.features > 0 && <FeatureBar stats={st} />}<div className="mt-1 text-xs text-muted">{progressText(st.featuresCompleted, st.features)}</div></div>
       {inner > 0 && <p className="-mt-3 mb-5 min-w-0 break-words text-sm text-muted">{featuresInsideNote(node.title, inner)}</p>}
       {/* min-w-0 on each card: a grid card is as wide as its longest word unless it may shrink. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

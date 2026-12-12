@@ -113,8 +113,8 @@ function shown(box: FakeNode) {
   return { tabs: { features: count('Features'), issues: count('Issues'), tasks: count('Tasks') }, figures, heading: heading.textContent, features: features.sort() };
 }
 
-const OWN = { tabs: { features: '1', issues: '1', tasks: '1' }, figures: ['1 Features', '0 Completed', '1 Open tasks', '0% Progress'], heading: 'Features in here', features: ['Swing open'] };
-const ALL = { tabs: { features: '2', issues: '2', tasks: '2' }, figures: ['2 Features', '1 Completed', '2 Open tasks', '50% Progress'], heading: 'Features in here and inside it', features: ['Swing open', 'Turn the key'] };
+const OWN = { tabs: { features: '1', issues: '1', tasks: '1' }, figures: ['1 Features', '1 Open tasks'], heading: 'Features in here', features: ['Swing open'] };
+const ALL = { tabs: { features: '2', issues: '2', tasks: '2' }, figures: ['2 Features', '2 Open tasks'], heading: 'Features in here and inside it', features: ['Swing open', 'Turn the key'] };
 
 const insideBox = (box: FakeNode) => box.all().find((n) => n.nodeName === 'LABEL' && n.textContent.includes('Also show what is in the components inside this one'))!.all().find((n) => n.nodeName === 'INPUT')!;
 const tick = (box: FakeNode, checked: boolean) => act(async () => props(insideBox(box)).onChange({ target: { checked } }));
