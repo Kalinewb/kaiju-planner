@@ -7,9 +7,17 @@ import { Button, Card, Confirm, PageHeader, useAsync, useUnsaved, LoadState } fr
 import { useProject } from './App.tsx';
 import { dismiss as closeToast, toast } from './toast.tsx';
 import { offerUndo } from './undo.ts';
+import { sendShortcut } from './phone-header.ts';
 
 /** `proposals` keeps its places: a dismissed one becomes null, so the cards after it keep what they know. */
 interface Msg { id: string; role: 'user' | 'assistant'; content: string; proposals?: (Proposal | null)[] }
+/** Only worth naming where there is a keyboard, so the line is hidden on touch screens and phones (see SendHint). */
+const sendKey = () => {
+  try { return sendShortcut(navigator.platform, navigator.userAgent); } catch { return 'Ctrl+Enter'; }
+};
+export function SendHint({ shortcut }: { shortcut: string }) {
+  return <p className="mt-1 text-xs text-muted max-sm:hidden pointer-coarse:hidden">{shortcut} sends.</p>;
+}
 const label = (k: string) => KINDS.feature.fields.find((f) => f.key === k)?.label ?? k;
 
 function ProposalCard({ p, pid, onDismiss }: { p: Proposal; pid: string; onDismiss: () => void }) {
@@ -114,6 +122,10 @@ function Conversation() {
         <Card><p className="mb-2">The assistant is switched off. The planner works fully without it.</p><p className="text-sm text-muted">To use it you need your own Anthropic API key. Add it in <Link className="text-accent underline" to="/settings">Settings</Link>, where you can also see what is sent to Anthropic.</p></Card>
       ) : (
         <>
+          {!hist.data ? (hist.error
+            ? <LoadState error={`Could not load the conversation. ${hist.error} Check your connection, then press Try again.`} onRetry={hist.reload} />
+            : <p role="status" className="text-muted">Loading the conversation…</p>
+          ) : <>
           <p className="mb-3 rounded-lg bg-sunken px-3 py-2 text-xs text-muted">Your messages and a summary of this project are sent to Anthropic to get an answer. Claude's replies are suggestions, not decisions. Draft proposals that you do not keep disappear when you leave this page.</p>
           <div className="mb-4 space-y-3">
             {msgs.length === 0 && <Card><p className="text-muted">Try: "I want to add a notification system." Claude will ask what you have in mind before suggesting anything.</p></Card>}
@@ -132,7 +144,8 @@ function Conversation() {
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
             <Button variant="primary" disabled={busy || !text.trim()}>Send</Button>
           </form>
-          <p className="mt-1 text-xs text-muted">Ctrl+Enter sends.</p>
+          <SendHint shortcut={sendKey()} />
+          </>}
         </>)}
       {askClear && <Confirm danger title="Clear this conversation?" confirmLabel="Clear" body="The conversation goes to the Trash, where you can restore it. Features you kept as drafts stay." onConfirm={clear} onCancel={() => setAskClear(false)} />}
     </>

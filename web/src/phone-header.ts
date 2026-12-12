@@ -7,6 +7,11 @@ export function searchShortcut(platform: string, userAgent: string): string {
   return /Mac|iPhone|iPad|iPod/.test(`${platform} ${userAgent}`) ? '⌘ K' : 'Ctrl K';
 }
 
+/** The key that sends a message in the assistant: Command on Apple keyboards, Ctrl elsewhere (the box takes both). */
+export function sendShortcut(platform: string, userAgent: string): string {
+  return /Mac|iPhone|iPad|iPod/.test(`${platform} ${userAgent}`) ? '⌘ Enter' : 'Ctrl+Enter';
+}
+
 /** The one title on a phone: the open project's name, otherwise the page's name.
  *  `projectTitle` is undefined while the project is still loading. */
 export function headerTitle(pathname: string, projectTitle?: string): string {
