@@ -24,6 +24,10 @@ export interface BulkReport {
   warnings: string[];
 }
 
+function cutWarning(who: string, field: string, kept: number, total: number): string {
+  return `${who}: ${field} was cut short. Only ${kept} of ${total} characters were kept. Send the text in smaller records or shorten it.`;
+}
+
 function fieldsFor(kind: string, raw: Record<string, unknown>, warnings: string[], label: string): Record<string, string> {
   const def = KINDS[kind];
   const out: Record<string, string> = {};
@@ -32,9 +36,20 @@ function fieldsFor(kind: string, raw: Record<string, unknown>, warnings: string[
     const f = def.fields.find((x) => x.key === k);
     if (!f || f.hidden || refKeys.has(k) || k === 'original_input') { if (!['part', 'parent', 'feature', 'phase', 'status_hint', 'features', 'status', 'status_note', 'items', 'elements'].includes(k)) warnings.push(`${label}: ignored unknown or protected field "${k}"`); continue; }
     if (f.type === 'select' && typeof v === 'string' && !f.options!.includes(v)) { warnings.push(`${label}: "${v}" is not a valid value for ${f.label}, left empty`); continue; }
-    const val = Array.isArray(v) ? v.filter((x) => typeof x === 'string').join('\n') : v;
+    const who = typeof raw[def.titleField] === 'string' && (raw[def.titleField] as string).trim() ? `${label} "${(raw[def.titleField] as string).trim()}"` : label;
+    const texts = Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+    const val = Array.isArray(v) ? texts.join('\n') : v;
+    if (Array.isArray(v) && texts.length < v.length) {
+      const n = v.length - texts.length;
+      warnings.push(`${who}: ${n} ${n === 1 ? 'entry' : 'entries'} in ${f.label} ${n === 1 ? 'was' : 'were'} left out because ${n === 1 ? 'it was' : 'they were'} not text.${texts.length === 0 ? ` ${f.label} was left empty.` : ''}`);
+    }
     if (typeof val !== 'string') { warnings.push(`${label}: "${k}" must be text`); continue; }
-    if (val.trim()) out[k] = val.trim().slice(0, kind === 'doc' && k === 'body' ? 300000 : 20000);
+    if (val.trim()) {
+      const limit = kind === 'doc' && k === 'body' ? 300000 : 20000;
+      const t = val.trim();
+      out[k] = t.slice(0, limit);
+      if (t.length > limit) warnings.push(cutWarning(who, f.label, limit, t.length));
+    }
   }
   return out;
 }
@@ -103,10 +118,14 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
         const data = fieldsFor(kind, raw, report.warnings, label);
         let resultsLeftOut = false; // a QA checklist sent results (pass, fail, skip) that this token may not set
         if (kind === 'qa' && Array.isArray(raw.items)) {
+          const isEntry = (x: unknown) => (typeof x === 'string' && x.trim()) || (x && typeof x === 'object' && typeof (x as any).text === 'string');
+          const left = raw.items.filter((x: unknown) => typeof x !== 'string' && !(x && typeof x === 'object' && typeof (x as any).text === 'string')).length;
+          const kept = raw.items.filter(isEntry).length;
+          if (left > 0) report.warnings.push(`${label} "${data[def.titleField] ?? ''}": ${left} ${left === 1 ? 'entry' : 'entries'} in Checks ${left === 1 ? 'was' : 'were'} left out because ${left === 1 ? 'it was' : 'they were'} not text.${kept === 0 ? ' Checks was left empty.' : ''}`);
           data.items = JSON.stringify(raw.items.filter((x: unknown) => (typeof x === 'string' && x.trim()) || (x && typeof x === 'object' && typeof (x as any).text === 'string')).map((x: any) => {
             const it = newItem(typeof x === 'string' ? x : x.text);
             if (typeof x === 'object' && ['pass', 'fail', 'skip'].includes(x.state)) { if (opts.setStatus) it.state = x.state; else resultsLeftOut = true; }
-            if (typeof x === 'object' && typeof x.note === 'string') it.note = x.note.slice(0, 1000);
+            if (typeof x === 'object' && typeof x.note === 'string') { it.note = x.note.slice(0, 1000); if (x.note.length > 1000) report.warnings.push(cutWarning(`${label} "${data[def.titleField] ?? ''}"`, `the note on the check "${it.text}"`, 1000, x.note.length)); }
             return it;
           }));
         }
@@ -144,6 +163,7 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
           else if (kind === 'issue' && ISSUE_OWNER_ONLY.includes(String(raw.status)) && !opts.ownerStatuses) {
             report.warnings.push(`${label} "${title}": added as "${e.status}", not "${raw.status}". Only the owner, or an "admin" or "full" token, can set an issue to "${raw.status}". Claude can set "Fixed (needs retest)" and the owner verifies it.`);
           } else {
+            if (typeof raw.status_note === 'string' && raw.status_note.trim().length > 1000) report.warnings.push(cutWarning(`${label} "${title}"`, 'Status note', 1000, raw.status_note.trim().length));
             try { store.setStatus(e.id, String(raw.status), true, ACTOR, typeof raw.status_note === 'string' && raw.status_note.trim().length >= 3 ? raw.status_note.trim().slice(0, 1000) : 'Set from the owner\'s documents during import'); }
             catch (x) { report.warnings.push(`${label} "${title}": status "${raw.status}" not set: ${(x as Error).message}`); }
           }
@@ -168,6 +188,7 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
         const title = `${l?.from} → ${l?.to}`;
         if (!a || !b) { report.skipped.push({ kind: 'link', title, reason: 'one of the features was not found' }); continue; }
         if (!['depends_on', 'related'].includes(l.type)) { report.skipped.push({ kind: 'link', title, reason: `type must be "depends_on" or "related"` }); continue; }
+        if (typeof l.reason === 'string' && l.reason.length > 600) report.warnings.push(cutWarning(`link "${title}"`, 'Reason', 600, l.reason.length));
         try {
           store.addLink({ project_id: pid, from_id: a.id, to_id: b.id, type: l.type, source: 'ai', confirmed: false, note: typeof l.reason === 'string' ? l.reason.slice(0, 600) : '', actor: ACTOR });
           report.created.push({ kind: 'link (Possible (not confirmed))', title, id: null });
