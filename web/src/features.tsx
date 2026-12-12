@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { FEATURE_STATUSES, ISSUE_OPEN, KINDS, LINK_TYPES, hasUnapprovedChanges } from '../../shared/schema.ts';
+import { FEATURE_STATUSES, ISSUE_OPEN, KINDS, hasUnapprovedChanges } from '../../shared/schema.ts';
 import { featureMode } from '../../shared/readView.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, newerRecord } from './api.ts';
@@ -24,7 +24,7 @@ import { openUrl, OPENS } from './item-url.ts';
 import { counted } from './plural.ts';
 import { downloadFile, markdownFileName } from './export-file.ts';
 import { NO_COMPONENT } from './no-component.ts';
-import { POSSIBLE } from './relationship-words.ts';
+import { POSSIBLE, relationWords } from './relationship-words.ts';
 
 /** The note above the approval button. */
 export function unclearSummary(n: number): string {
@@ -252,15 +252,20 @@ export function FeatureDetail() {
           {taskErr && <div role="alert" className="mt-2 text-sm text-bad wrap-anywhere">{taskErr}</div>}
         </>)}
     </Card>);
+  // Every row says how the two features relate and links the other one, whichever feature started it.
+  const relationRow = (x: { l: { id: string; type: string }; other: Entity; dir: string }) => {
+    const words = relationWords(x.l.type, x.dir === 'out' ? 'out' : 'in');
+    return <li key={x.l.id} className="wrap-anywhere">{words.before} <Link className="text-accent underline" to={`${scope.base}/features/${x.other.id}`}>{x.other.title}</Link> {words.after}</li>;
+  };
   // The read page lists only the confirmed relationships; the form page also lists the possible ones.
   const relationshipsCard = (
     <Card><h2 className="mb-2 font-semibold">Relationships</h2>
       {relState ?? <>
       <div className="text-xs font-medium uppercase text-muted">Confirmed</div>
-      <ul className="mb-2 text-sm">{rel.confirmed.map((x) => <li key={x.l.id}>{x.dir === 'out' ? `This ${LINK_TYPES[x.l.type]}` : `${x.other.title} ${LINK_TYPES[x.l.type]} this`} {x.dir === 'out' && <Link className="text-accent" to={`${scope.base}/features/${x.other.id}`}>{x.other.title}</Link>}</li>)}{!rel.confirmed.length && <li className="text-muted">None confirmed.</li>}</ul>
+      <ul className="mb-2 text-sm">{rel.confirmed.map((x) => relationRow(x))}{!rel.confirmed.length && <li className="text-muted">None confirmed.</li>}</ul>
       {!reading && <>
         <div className="text-xs font-medium uppercase text-muted">{POSSIBLE}</div>
-        <ul className="text-sm">{rel.possible.map((x) => <li key={x.l.id}>{x.other.title}</li>)}{!rel.possible.length && <li className="text-muted">None.</li>}</ul>
+        <ul className="text-sm">{rel.possible.map((x) => relationRow(x))}{!rel.possible.length && <li className="text-muted">None.</li>}</ul>
       </>}
       </>}
       <Link className="tap-link mt-2 block text-sm text-accent" to={`${scope.projectBase}/dependencies`}>Manage relationships</Link>
