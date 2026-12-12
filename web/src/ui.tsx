@@ -252,20 +252,24 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
   const [failure, setFailure] = useState<{ message: string; status?: number } | null>(null);
   const [tick, setTick] = useState(0);
+  // `reads` counts the reads that succeeded and `busy` says one is under way, so a page can tell "read again and not there" from "not read yet".
+  const [reads, setReads] = useState(0);
+  const [busy, setBusy] = useState(false);
   const version = useSyncExternalStore((cb) => { mutations.subs.add(cb); return () => { mutations.subs.delete(cb); }; }, () => mutations.n);
   // An old failure says nothing about what is being asked for now.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setFailure(null), deps);
   useEffect(() => {
     let live = true;
-    fn().then((d) => { if (live) { setData(d); setFailure(null); } }).catch((e) => live && setFailure({ message: e.message, status: e.status }));
+    setBusy(true);
+    fn().then((d) => { if (live) { setData(d); setFailure(null); setReads((n) => n + 1); setBusy(false); } }).catch((e) => { if (live) { setFailure({ message: e.message, status: e.status }); setBusy(false); } });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick, version]);
   // Clearing the failure first shows "Loading…" again, so "Try again" visibly does something even if it fails again.
   // `refresh` is for checks that run by themselves: it reads again but keeps a failure on screen until a read succeeds.
   const refresh = () => setTick((t) => t + 1);
-  return { data, error: failure?.message ?? null, errorStatus: failure?.status, reload: () => { setFailure(null); refresh(); }, refresh };
+  return { data, error: failure?.message ?? null, errorStatus: failure?.status, reads, busy, reload: () => { setFailure(null); refresh(); }, refresh };
 }
 
 export const fmtDate = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';

@@ -10,7 +10,8 @@ import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { CopyButton } from './copy-button.tsx';
 import { QuickAdd } from './quickadd.tsx';
-import { openLinked, useReloadForLink } from './linked-item.ts';
+import { openLinked, useLinkedRead, useReloadForLink } from './linked-item.ts';
+import { LinkedNotice } from './linked-notice.tsx';
 import { counted } from './plural.ts';
 
 const SEV_TONE: Record<string, string> = { Blocker: 'bg-bad-soft text-bad', High: 'bg-bad-soft text-bad', Medium: 'bg-warn-soft text-warn', Low: 'bg-sunken text-muted', 'Not set': 'bg-sunken text-muted' };
@@ -67,6 +68,7 @@ export function IssuesPage() {
   const linked = search.get('issue');
   const found = linked ? all.find((r) => r.issue.id === linked) : undefined;
   useReloadForLink(linked, !!rows.data && !found, rows.reload);
+  const linkedState = useLinkedRead(rows, (r) => r.issue.id, 'issue');
   useEffect(() => {
     if (!found) return;
     setSearch({}, { replace: true });
@@ -89,7 +91,7 @@ export function IssuesPage() {
     <>
       <PageHeader title="Issues" help="Something wrong, with what happened and a suggested fix. Claude can read these when you ask it to, and can report issues it finds. A fix marked Fixed (needs retest) is not checked yet. Anyone who has tried it can set the issue to Verified if it works now, or back to Open if it does not. Nothing else waits on this."
         actions={<><CopyButton load={async () => (await api.issuesBrief(project.id, briefParams)).markdown}>Copy for Claude Code</CopyButton><Button variant="primary" onClick={() => setDrawer('new')}>Report an issue</Button></>} />
-      {linked && !found && <div role="alert" className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">That issue is not here any more. It may be in the <Link className="inline-flex min-h-11 items-center underline" to="/trash">Trash</Link>.</div>}
+      <LinkedNotice state={linkedState} what="issue" onRetry={rows.reload} />
       <QuickAdd kinds={['issue']} className="mb-3" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex w-full flex-wrap gap-1 rounded-lg bg-sunken p-1 sm:w-auto" role="tablist" aria-label="State">

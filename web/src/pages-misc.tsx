@@ -16,7 +16,8 @@ import { modelName } from './model-names.ts';
 import { freshTokenName } from './token-names.ts';
 import { InstallCard, PhoneLinkOn } from './install-card.tsx';
 import { HistoryList } from './history-list.tsx';
-import { useLinkedItem } from './linked-item.ts';
+import { useLinkedItem, useLinkedRead } from './linked-item.ts';
+import { LinkedNotice } from './linked-notice.tsx';
 import { importChosenFile, importFailed } from './import-message.ts';
 import { ExportButtons } from './export-buttons.tsx';
 import { DailyCopiesCard } from './daily-copies.tsx';
@@ -44,6 +45,7 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
   const [open, setOpen] = useState<Entity | 'new' | null>(null);
   const [q, setQ] = useState('');
   useLinkedItem(items.data, open, setOpen, items.reload);
+  const linked = useLinkedRead(items, (e) => e.id);
   const opened = useNewest(open && open !== 'new' ? open : undefined, items.data);
   const list = (items.data ?? []).filter((e) => (!scope.ids || scope.ids.has(e.data.part_id)) && matchesSearch(e, q));
   const groups = kind === 'doc' ? DOC_SECTIONS.map((s) => ({ name: s, items: list.filter((e) => (e.data.section || 'General') === s) })).filter((g) => g.items.length) : [{ name: '', items: list }];
@@ -53,6 +55,7 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
   return (
     <>
       <PageHeader title={def.plural} help={HELP[kind]} actions={<Button variant="primary" onClick={() => setOpen('new')}>Add {def.label.toLowerCase()}</Button>} />
+      <LinkedNotice state={linked} what={def.label.toLowerCase()} onRetry={items.reload} />
       <input aria-label="Search" placeholder="Search…" className="mb-4 max-w-sm" value={q} onChange={(e) => setQ(e.target.value)} />
       {list.length === 0 && <Empty>{items.data.length ? 'Nothing matches.' : `No ${def.plural.toLowerCase()} yet.`}</Empty>}
       {groups.map((g) => (

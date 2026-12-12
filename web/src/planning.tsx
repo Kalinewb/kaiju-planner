@@ -12,7 +12,8 @@ import { QuickAdd } from './quickadd.tsx';
 import { toast } from './toast.tsx';
 import { saveMessage } from './save-feedback.ts';
 import { offerOrderUndo, offerStatusUndo, offerUndo } from './undo.ts';
-import { useLinkedItem } from './linked-item.ts';
+import { useLinkedItem, useLinkedRead } from './linked-item.ts';
+import { LinkedNotice } from './linked-notice.tsx';
 import { OPENS } from './item-url.ts';
 import { taskPart } from '../../shared/tree.ts';
 import { phaseProgress } from '../../shared/progress.ts';
@@ -27,6 +28,7 @@ export function Kanban() {
   const phases = useAsync(() => api.list({ project: project.id, kind: 'phase' }), [project.id]);
   const [open, setOpen] = useState<Entity | 'new' | null>(null);
   useLinkedItem(tasks.data, open, setOpen, tasks.reload);
+  const linkedTask = useLinkedRead(tasks, (t) => t.id);
   const opened = useNewest(open && open !== 'new' ? open : undefined, tasks.data);
   const [filter, setFilter] = useState('');
   const [pending, setPending] = useState<{ t: Entity; to: string } | null>(null);
@@ -44,6 +46,7 @@ export function Kanban() {
     <>
       <PageHeader title="Tasks" help="Small pieces of development work for approved features. Move cards yourself. Nothing is completed automatically."
         actions={<Button onClick={() => setOpen('new')}>New task (with details)</Button>} />
+      <LinkedNotice state={linkedTask} what="task" onRetry={tasks.reload} />
       <QuickAdd kinds={['task']} className="mb-3" />
       {err && <PageError className="mb-3 text-bad" text={err} />}
       {tasks.data.length === 0 ? <Empty>No tasks yet. To add one, type it in the box above and press “+ Add task”, or press “New task (with details)”.</Empty> : (
