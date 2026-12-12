@@ -149,8 +149,8 @@ const TOOLS = [
   tool('kaiju_needs_you', 'Lists what is waiting for the owner in a project: open decisions and questions, every draft that is not approved or was edited since it was approved, and issues marked "Fixed (needs retest)" (the "Needs you" page). While Chat is on, the questions Chat shows are listed apart, in "chat_waiting". Any token. Read-only.', { project_id: { type: 'string' } }, ['project_id']),
   tool('kaiju_approve', `Approves ONE item (feature, decision, brief, project definition, ...) exactly as it is now, as if the owner pressed Approve. Only projects, components, features, decisions and implementation briefs can be approved; other kinds (tasks, issues, documentation and so on) need no approval and are refused. Needs an admin or full token. Use it only when the owner told you to approve this item, ${SAY_SO}`, { id: { type: 'string' } }, ['id']),
   tool('kaiju_approve_many', `Approves several items of one project at once (the "Approve selected" button on Needs you). Decisions without a chosen solution and items without a name are skipped and reported, and so is every kind that needs no approval, such as tasks and issues (only projects, components, features and decisions can be approved this way; an implementation brief is approved on its own with kaiju_approve). Needs an admin or full token. Only for items the owner told you to approve, ${SAY_SO} At most 500.`, { project_id: { type: 'string' }, ids: { type: 'array', items: { type: 'string' } } }, ['project_id', 'ids']),
-  tool('kaiju_close_issue', `Closes a QA issue as "Verified" (the fix was checked and works) or "Won't fix". Needs an admin or full token. Use it only when the owner told you to close this issue, ${SAY_SO} The note (the evidence, e.g. what you retested) is required and kept as a comment.`, { id: { type: 'string' }, verdict: { type: 'string', enum: ['Verified', "Won't fix"] }, note: { type: 'string', description: 'Why: what you checked, at least 3 characters.' } }, ['id', 'verdict', 'note']),
-  tool('kaiju_confirm_link', 'Confirms a possible relationship (shown with confirmed=false in kaiju_get_project) so it counts as real. Needs an admin or full token.', { link_id: { type: 'string' } }, ['link_id']),
+  tool('kaiju_close_issue', `Closes a QA issue as "Verified" (the fix was checked and works) or "Won't fix". Needs an admin or full token. Use it only when the owner told you to close this issue, ${SAY_SO} The note (the evidence, e.g. what you retested) is required and kept as a comment. To close several, give "id" a list (at most ${PROGRESS_MAX}) of issue ids, or of {id, verdict, note} for an issue that needs its own verdict or note; "verdict" and "note" are then the ones used for every entry that does not give its own. Each is closed in order through the same check as a single call, the answer has one short line per issue saying "done" or "failed" and why, and one that fails does not stop the others. With one id, the answer is as before.`, { id: { description: 'One issue id, or a list of issue ids or {id, verdict, note} entries.', anyOf: [{ type: 'string' }, { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { id: { type: 'string' }, verdict: { type: 'string', enum: ['Verified', "Won't fix"] }, note: { type: 'string' } }, required: ['id'] }] } }] }, verdict: { type: 'string', enum: ['Verified', "Won't fix"] }, note: { type: 'string', description: 'Why: what you checked, at least 3 characters.' } }, ['id', 'verdict', 'note']),
+  tool('kaiju_confirm_link', `Confirms a possible relationship (shown with confirmed=false in kaiju_get_project) so it counts as real. Needs an admin or full token. To confirm several, give "link_id" a list of ids (at most ${PROGRESS_MAX}): they are done in order, the answer has one short line per relationship saying "done" or "failed" and why, and one that fails does not stop the others. With one id, the answer is as before.`, { link_id: { description: 'One relationship id, or a list of ids.', anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] } }, ['link_id']),
   tool('kaiju_assistant_settings', 'Reads the settings of the built-in Claude planning assistant, and with "enabled" or "model" changes them. Needs an admin or full token. The API key is never sent through here: the owner pastes it in Settings.', { enabled: { type: 'boolean' }, model: { type: 'string' } }),
   tool('kaiju_get_brief', 'Builds the implementation brief for a feature or task (approved information only, with "Questions Before Implementation"). Read-only. Use it as the instructions for coding work, and ask the owner about every open question.', { id: { type: 'string' } }, ['id']),
   tool('kaiju_read_chat', 'Reads a project\'s Chat as plain lines, oldest first: the owner\'s answers to your questions, their messages, the team\'s messages and the questions still waiting. Any token. Read-only. (When the owner has turned on Read and done marks, a read also records the time you last read the chat, and the owner\'s lines end with [message <id>] and whether you have marked them.) With "since" (a date and time, for example 2026-11-30T22:40:00Z) only what came after it. To ask the owner something, add a decision with kaiju_add_item (kind "decision", data {name, question, options}) and write the options one per line: at most 8 options, each under 120 characters, so the owner can answer with one tap. To send the owner a message, use kaiju_add_comment on the project id. Chat works only when the owner has turned it on (Settings, Experimental, "Chat").', { project_id: { type: 'string' }, since: { type: 'string', description: 'Optional. Only what came after this date and time.' } }, ['project_id']),
@@ -717,6 +717,56 @@ async function recordProgress(a: any): Promise<string> {
   const failed = list.length - done;
   return [`${done} of ${list.length} done${failed ? `, ${failed} failed` : ''}.`, ...lines].join('\n');
 }
+const whyFailed = (e: unknown) => String((e as Error)?.message ?? e).replace(/\s+/g, ' ').trim().slice(0, 200) || 'the planner did not say why';
+/** kaiju_close_issue for one issue: the power level is checked here and again by the planner's status route. */
+async function closeIssue(id: unknown, verdict: unknown, note: unknown) {
+  if (verdict !== 'Verified' && verdict !== "Won't fix") throw new Error('verdict must be "Verified" or "Won\'t fix".');
+  if (String(note ?? '').trim().length < 3) throw new Error('Say why in "note" (at least 3 characters).');
+  const me = await api('GET', '/api/whoami');
+  if (me.scope !== 'admin' && me.scope !== 'full') throw new Error(`This token cannot do that. Closing an issue as Verified or Won't fix needs an "admin" or "full" token; this one is "${me.scope}". Ask the owner to do it in the app, or set "Fixed (needs retest)" with kaiju_set_status instead.`);
+  const issue = await api('GET', `/api/entities/${encodeURIComponent(String(id))}`);
+  if (issue.entity.kind !== 'issue') throw new Error('That is not an issue.');
+  return slim(await api('POST', `/api/entities/${encodeURIComponent(String(id))}/status`, { status: verdict, note }));
+}
+/** kaiju_confirm_link for one relationship. */
+const confirmLink = (id: unknown) => api('POST', `/api/links/${encodeURIComponent(String(id))}/confirm`, {});
+/** The answer of a list call: a count, then one line per entry, in the order sent. */
+function listAnswer(lines: string[], done: number) {
+  const failed = lines.length - done;
+  return [`${done} of ${lines.length} done${failed ? `, ${failed} failed` : ''}.`, ...lines].join('\n');
+}
+function checkList(list: unknown, name: string, what: string): asserts list is unknown[] {
+  if (!Array.isArray(list) || !list.length) throw new Error(`Give "${name}" as ${what}. Nothing was changed.`);
+  if (list.length > PROGRESS_MAX) throw new Error(`Too many entries (${list.length}): send at most ${PROGRESS_MAX} at a time, then send the rest in another call. Nothing was changed.`);
+}
+/** kaiju_close_issue with a list: each issue goes through closeIssue, one after the other. */
+async function closeIssues(a: any): Promise<string> {
+  const list = a.id; checkList(list, 'id', 'one issue id, or a list of issue ids');
+  const lines: string[] = []; let done = 0;
+  for (const [i, e] of list.entries()) {
+    const n = `${i + 1}.`;
+    const obj = e && typeof e === 'object' && !Array.isArray(e) ? e as Record<string, unknown> : null;
+    const id = typeof e === 'string' ? e.trim() : typeof obj?.id === 'string' ? obj.id.trim() : '';
+    if (!id) { lines.push(`${n} failed: this entry is not an issue id or {id, verdict, note}. Nothing was changed.`); continue; }
+    const verdict = obj?.verdict ?? a.verdict; const note = obj?.note ?? a.note;
+    try { await closeIssue(id, verdict, note); done++; lines.push(`${n} ${id} done: closed as ${verdict}.`); }
+    catch (err) { lines.push(`${n} ${id} failed: ${whyFailed(err)}`); }
+  }
+  return listAnswer(lines, done);
+}
+/** kaiju_confirm_link with a list: each relationship goes through the same route as a single call, in order. */
+async function confirmLinks(list: unknown): Promise<string> {
+  checkList(list, 'link_id', 'one relationship id, or a list of ids');
+  const lines: string[] = []; let done = 0;
+  for (const [i, e] of list.entries()) {
+    const n = `${i + 1}.`;
+    const id = typeof e === 'string' ? e.trim() : '';
+    if (!id) { lines.push(`${n} failed: this entry is not a relationship id. Nothing was changed.`); continue; }
+    try { await confirmLink(id); done++; lines.push(`${n} ${id} done: confirmed.`); }
+    catch (err) { lines.push(`${n} ${id} failed: ${whyFailed(err)}`); }
+  }
+  return listAnswer(lines, done);
+}
 /** kaiju_read_chat: the Chat feed as plain lines. With "since", earlier pages are read until that time is reached. */
 async function readChat(a: any): Promise<string> {
   const since = a.since == null || a.since === '' ? null : String(a.since);
@@ -894,16 +944,8 @@ async function call(name: string, a: any): Promise<unknown> {
     case 'kaiju_needs_you': return api('GET', `/api/projects/${encodeURIComponent(a.project_id)}/attention`);
     case 'kaiju_approve': return slim(await api('POST', `/api/entities/${encodeURIComponent(a.id)}/approve`, {}));
     case 'kaiju_approve_many': return api('POST', `/api/projects/${encodeURIComponent(a.project_id)}/approve-many`, { ids: a.ids });
-    case 'kaiju_close_issue': {
-      if (a.verdict !== 'Verified' && a.verdict !== "Won't fix") throw new Error('verdict must be "Verified" or "Won\'t fix".');
-      if (String(a.note ?? '').trim().length < 3) throw new Error('Say why in "note" (at least 3 characters).');
-      const me = await api('GET', '/api/whoami');
-      if (me.scope !== 'admin' && me.scope !== 'full') throw new Error(`This token cannot do that. Closing an issue as Verified or Won't fix needs an "admin" or "full" token; this one is "${me.scope}". Ask the owner to do it in the app, or set "Fixed (needs retest)" with kaiju_set_status instead.`);
-      const issue = await api('GET', `/api/entities/${encodeURIComponent(a.id)}`);
-      if (issue.entity.kind !== 'issue') throw new Error('That is not an issue.');
-      return slim(await api('POST', `/api/entities/${encodeURIComponent(a.id)}/status`, { status: a.verdict, note: a.note }));
-    }
-    case 'kaiju_confirm_link': return api('POST', `/api/links/${encodeURIComponent(a.link_id)}/confirm`, {});
+    case 'kaiju_close_issue': return Array.isArray(a.id) ? closeIssues(a) : closeIssue(a.id, a.verdict, a.note);
+    case 'kaiju_confirm_link': return Array.isArray(a.link_id) ? confirmLinks(a.link_id) : confirmLink(a.link_id);
     case 'kaiju_assistant_settings': {
       const change: Record<string, unknown> = {};
       if (typeof a.enabled === 'boolean') change.enabled = a.enabled;
