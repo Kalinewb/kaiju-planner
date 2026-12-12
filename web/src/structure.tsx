@@ -9,6 +9,7 @@ import { NO_FEATURES } from '../../shared/progress.ts';
 import type { TreeNode } from '../../shared/tree.ts';
 import { api, ApiError } from './api.ts';
 import { moveTargets } from './move-targets.ts';
+import { mapExtras, mapLine } from './map-text.ts';
 import { branchesOpenFor, isBranchOpen, openComponentId } from './sidebar-tree.ts';
 import { Button, Card, Confirm, Drawer, Empty, FeatureBar, LoadState, PageError, PageHeader, StatusBadge, TypeBadge, cx, segmentClass, useAsync, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
@@ -226,7 +227,8 @@ function MapView({ parts, features, links, base }: { parts: Entity[]; features: 
     }
     return [...m.values()];
   }, [links, features, layout]);
-  if (!parts.length) return <Empty>No components yet.</Empty>;
+  // With no components the page itself says so (once); there is no map to draw.
+  if (!parts.length) return null;
   const W = (layout.maxDepth + 1) * (BW + GX) + 80; const H = Math.max(1, layout.rows) * (BH + GY) + 10;
   return (
     <>
@@ -246,18 +248,18 @@ function MapView({ parts, features, links, base }: { parts: Entity[]; features: 
             const x1 = a.x + BW, y1 = a.y + BH / 2, x2 = b.x + BW, y2 = b.y + BH / 2; const bulge = 30 + Math.abs(y2 - y1) / 4;
             return <path key={i} d={`M${x1},${y1} C${x1 + bulge},${y1} ${x2 + bulge},${y2} ${x2},${y2}`} fill="none" stroke={d.confirmed ? 'var(--accent)' : 'var(--muted)'} strokeWidth="1.5" strokeDasharray={d.confirmed ? undefined : '5 4'} markerEnd="url(#arr)"><title>{`${layout.pos.get(d.a)!.n.part.title} ${d.type === 'depends_on' ? 'needs' : 'relates to'} ${layout.pos.get(d.b)!.n.part.title}${d.confirmed ? '' : ' (possible)'}`}</title></path>;
           })}
-          <defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="var(--muted)" /></marker></defs>
+          <defs><clipPath id="map-clip"><rect width={BW - 10} height={BH} /></clipPath><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="var(--muted)" /></marker></defs>
           {[...layout.pos.entries()].map(([id, { x, y, n }]) => {
             const p = n.part; const drafts = draftsIn(parts, features, id);
-            const full = `${p.title || 'Untitled'}, ${p.data.type || 'component'}, ${p.status}`;
+            const full = `${p.title || 'Untitled'}, ${p.data.type || 'component'}, ${p.status}${mapExtras(p.data.version, drafts)}`;
             return (
               <g key={id} transform={`translate(${x},${y})`} tabIndex={0} role="link" aria-label={full} style={{ cursor: 'pointer' }}
                 onClick={() => nav(`${base}/n/${id}`)} onKeyDown={(e) => { if (e.key === 'Enter') nav(`${base}/n/${id}`); }}>
                 <title>{full}</title>
                 <rect width={BW} height={BH} rx="8" fill="var(--panel)" stroke="var(--line)" />
                 <rect width="5" height={BH} rx="2" fill={DOT_FILL[p.status] ?? 'var(--idle)'} />
-                <text x="14" y="15" fontSize="12.5" fontWeight="600" fill="var(--fg)">{p.title.length > 24 ? p.title.slice(0, 23) + '…' : p.title}</text>
-                <text x="14" y="29" fontSize="10.5" fill="var(--muted)">{(p.data.type || 'Component') + (p.data.version ? ` · v${p.data.version.replace(/^v/i, '')}` : '') + (drafts ? ` · ${drafts} draft${drafts === 1 ? '' : 's'}` : '')}</text>
+                <text x="14" y="15" fontSize="12.5" fontWeight="600" fill="var(--fg)" clipPath="url(#map-clip)">{p.title.length > 24 ? p.title.slice(0, 23) + '…' : p.title}</text>
+                <text x="14" y="29" fontSize="10.5" fill="var(--muted)" clipPath="url(#map-clip)">{mapLine(p.data.type, p.data.version, drafts)}</text>
               </g>);
           })}
         </svg>
@@ -312,7 +314,7 @@ export function Structure() {
           <p className="mt-3 text-xs text-muted">Counts include everything inside each component. Drag a row onto another to move it inside that one, or press Move.</p>
         </>)}
       {d.P.length > 0 && view === 'table' && <TableView parts={d.P} features={d.F} tasks={d.T} base={base} />}
-      {view === 'map' && <MapView parts={d.P} features={d.F} links={links.data} base={base} />}
+      {d.P.length > 0 && view === 'map' && <MapView parts={d.P} features={d.F} links={links.data} base={base} />}
       </div>
       {drawer && <ComponentDrawer pid={project.id} parts={d.P} target={drawer} onClose={() => setDrawer(null)} onDone={() => { setDrawer(null); d.reload(); }} />}
       {moving && <MoveDialog part={moving} parts={d.P} onCancel={() => setMoving(null)} onMove={(parent) => { move(moving.id, parent); setMoving(null); }} />}
