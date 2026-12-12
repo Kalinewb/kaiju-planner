@@ -145,3 +145,32 @@ export function undoProblem(trashed: string[], rejected: string[], edits: string
   if (edits.length) steps.push(`open ${these(edits)} and copy the text back from "${TURNED_DOWN_HEADING}"`);
   return `Could not bring back ${named(all)}. Check your connection, then ${steps.join(', and ')}.`;
 }
+
+/**
+ * One item that "No" left unchanged. `status` is the HTTP status (0 when the planner could not be reached), `reason` the
+ * planner's own words ('' when it gave none) and `usedBy` the names of items that point to this one.
+ */
+export type NoFailure = { title: string; status: number; reason: string; usedBy?: string[] };
+
+/**
+ * Said when "No" did not work: which items, and what to do next. Only a lost connection or a failing server is answered
+ * with "press No again"; a refusal gives its own reason, because pressing again would be refused again. No final full
+ * stop, because Needs you joins its messages with one. Empty when nothing failed.
+ */
+export function noFailedMessage(failed: NoFailure[]): string {
+  const messages: string[] = [];
+  const retry: string[] = [];
+  for (const f of failed) {
+    const item = named([f.title]);
+    const refused = f.status >= 400 && f.status < 500;
+    if (f.status === 404) messages.push(`${item} is not here any more, so there was nothing to say no to. If you want it back, look in the Trash`);
+    else if (refused && f.usedBy?.length) {
+      const more = f.usedBy.length - 3;
+      const users = more > 0 ? `${f.usedBy.slice(0, 3).map((t) => `"${t}"`).join(', ')} and ${more} more` : named(f.usedBy);
+      messages.push(`Did not say no to ${item}, because it is still used by ${users}. Open ${f.usedBy.length === 1 ? 'that item' : 'those items'} and remove the link to ${item}, then press ✕ No again`);
+    } else if (refused && f.reason) messages.push(`Did not say no to ${item}. ${f.reason.replace(/\.+$/, '')}`);
+    else retry.push(f.title);
+  }
+  if (retry.length) messages.push(`Did not say no to ${named(retry)}. Check your connection, then press ✕ No again`);
+  return messages.join('. ');
+}

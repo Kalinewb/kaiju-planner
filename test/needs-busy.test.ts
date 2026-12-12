@@ -192,7 +192,7 @@ for (const [label, confirm, progress, row] of [
     await s.press(s.button(label));
     await s.press(s.button(confirm));
     while (s.server.held.length) await s.answer('fails');
-    assert.ok(s.text().includes(label === 'Approve selected' ? 'Something went wrong.' : 'Could not reject: Shed (Something went wrong.); Pond (Something went wrong.)'), s.text());
+    assert.ok(s.text().includes(label === 'Approve selected' ? 'Something went wrong.' : 'Did not say no to "Shed" and "Pond". Check your connection, then press ✕ No again'), s.text());
     for (const name of ['Approve Shed', 'Say no to Shed', 'Approve Pond', 'Say no to Pond']) assert.ok(!s.off(name), name);
     assert.ok(!s.text().includes(progress));
     // Saying no unticks what was tried; a failed approval keeps the ticks, so it can be pressed again at once.
@@ -201,7 +201,7 @@ for (const [label, confirm, progress, row] of [
   });
 }
 
-for (const [name, message] of [['Say no to Shed', 'Could not reject: Shed (Something went wrong.)'], ['Approve Shed', 'Something went wrong.']] as const) {
+for (const [name, message] of [['Say no to Shed', 'Did not say no to "Shed". Check your connection, then press ✕ No again'], ['Approve Shed', 'Something went wrong.']] as const) {
   test(`needs busy: when "${name}" fails, the message is shown and the row works again`, async (t) => {
     const s = await screen(t);
     await s.press(s.button(name));

@@ -251,6 +251,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
     - A feature is marked Rejected and kept; the rest goes to the Trash.
     - **Say no to selected** asks first and says what will happen to each kind of item ticked.
     - While an approval or a no is being sent, the button you pressed says **Approving…** or **Saying no…**. The buttons for those drafts cannot be pressed again until it has finished.
+  - **If No does not work:** a message names what was left as it was and what to do. If the planner could not be reached or had a problem, check your connection and press **✕ No** again. If the planner refused (for example, other items still use that one), it says why, so change that first.
   - **Undo:** after you say no, press **Undo** to bring it all back (a feature gets its earlier status again, also *Completed*). A short message confirms it.
   - **Edited since it was approved:** something you approved and then changed is marked this way. For it, **✕ No** turns down only the change.
     - The approved version comes back and its status stays the same (a feature in development stays in development). It is never marked Rejected or put in the Trash.

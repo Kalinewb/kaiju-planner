@@ -3,10 +3,10 @@ import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
-import { DRAFTS_PER_PAGE, allPicked, detailValue, editUndo, featureUndo, hiddenWarning, pageGroup, runUndos, saidNoMessage, sayNoWords, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
-import { ApiError, api, newerRecord } from './api.ts';
+import { DRAFTS_PER_PAGE, allPicked, detailValue, editUndo, featureUndo, hiddenWarning, noFailedMessage, pageGroup, runUndos, saidNoMessage, sayNoWords, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
+import { ApiError, BAD_ANSWER, api, newerRecord } from './api.ts';
 import type { AttentionItem } from './api.ts';
-import type { Undo } from '../../shared/needsPage.ts';
+import type { NoFailure, Undo } from '../../shared/needsPage.ts';
 import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, cx, useAsync, LoadState } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { toast, aboveBar } from './toast.tsx';
@@ -25,6 +25,13 @@ const NO_EDIT_SOME = 'If it was edited after you approved it:';
 
 /** How a No is undone: from the Trash, by giving a feature its status back, or by putting a turned-down edit back. */
 type NoUndo = Undo & { how: 'trashed' | 'rejected' | 'edit' };
+
+/** What the planner answered when a No failed. An error that is not its answer counts as not reaching it. */
+function noFailure(title: string, x: unknown): NoFailure {
+  if (!(x instanceof ApiError)) return { title, status: 0, reason: '' };
+  const refs: { title?: string }[] = x.body?.references ?? [];
+  return { title, status: x.status, reason: x.message === BAD_ANSWER ? '' : x.message, usedBy: refs.map((r) => r.title || 'Untitled') };
+}
 
 /** Where a row on Needs you leads: to the record itself. */
 export function needsPath(pid: string, it: Pick<AttentionItem, 'id' | 'kind' | 'part_id'>): string {
@@ -239,11 +246,11 @@ export function NeedsYou() {
     if (!start(ids, press)) return;
     setErr(''); setMsg('');
     if (press === 'selected') setWorking((w) => ({ ...w, reject: true }));
-    const undo: NoUndo[] = []; const failed: string[] = []; const done: string[] = []; const changed: AttentionItem[] = [];
+    const undo: NoUndo[] = []; const failed: NoFailure[] = []; const done: string[] = []; const changed: AttentionItem[] = [];
     for (const d of items) {
       // A draft that came to the list after the question opened has no version here, so it is refused, not guessed.
       try { undo.push(await rejectOne(d, seen[d.id] ?? '')); done.push(d.id); } catch (x) {
-        if (newerRecord(x)) changed.push(d); else failed.push(`${d.title || 'Untitled'} (${(x as Error).message})`);
+        if (newerRecord(x)) changed.push(d); else failed.push(noFailure(d.title || 'Untitled', x));
       }
     }
     forget(changed.map((d) => d.id), true);
@@ -254,7 +261,7 @@ export function NeedsYou() {
     if (undo.length) toast(said, { action: { label: 'Undo', run: () => undoNo(undo) } });
     const problems: string[] = [];
     if (changed.length) problems.push(`Did not say no to: ${changed.map((d) => `${d.title || 'Untitled'} (was changed somewhere else after it was shown to you. Read the newer text, then press ✕ No again)`).join('; ')}`);
-    if (failed.length) problems.push('Could not reject: ' + failed.join('; '));
+    if (failed.length) problems.push(noFailedMessage(failed));
     if (problems.length) setErr(problems.join('. '));
   }
   async function approveOne(d: AttentionItem) {
