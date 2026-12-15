@@ -136,6 +136,7 @@ A project is a **tree of components**. Each component has a type you choose (for
 - **Loading and long names:** if the Structure page cannot load, it says what happened and offers *Try again*. The *Map* shortens long names and long types so text stays inside its box (the version and the number of drafts stay in view); hover over a box to see the full name, type, status, version and drafts, or open the box. A project with no components shows one message to add the first one, in every view.
 - **Safe moves:** a component cannot be placed inside itself or its own contents. Deleting one asks first and moves what was inside it to the top level. Nothing is deleted with it.
 - **Claude Code import:** `parts` accept `type` and `parent` (by name, in any order), and phases, decisions and docs accept `part`.
+- **One bad checklist or design page in an import:** if a checklist (a check that is empty or over 500 characters, more than 300 checks) or a design page (an element that is not valid) is refused, the whole import or preview stops and nothing is saved. The message names it, for example *Test checklist "Login" (qa[1])*, says why, and tells you to fix that item and send everything again.
 
 ## UI builder (the Design tab)
 

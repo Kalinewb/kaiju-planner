@@ -160,7 +160,17 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
         if (kind === 'feature') { data.origin = 'Imported by Claude Code'; data.original_input = ''; }
 
         const prov = Object.fromEntries(Object.keys(data).filter((k) => k !== 'origin' && data[k] !== '').map((k) => [k, 'ai' as const]));
-        const e = store.create({ kind, project_id: pid, data: { ...data, ...refs }, status: kind === 'feature' ? 'Proposed' : undefined, prov, actor: ACTOR });
+        let e: Entity;
+        try { e = store.create({ kind, project_id: pid, data: { ...data, ...refs }, status: kind === 'feature' ? 'Proposed' : undefined, prov, actor: ACTOR }); }
+        catch (x) {
+          // Only the refusals create already words as a 400 (check and design element limits) name the record; anything else goes on unchanged.
+          if (x instanceof HttpError && x.status === 400 && (kind === 'qa' || kind === 'page')) {
+            const what = `${def.label} "${title}" (${label})`;
+            const reason = x.message.trim();
+            throw new HttpError(400, `${opts.dry_run ? `The preview stopped at ${what}.` : `Nothing was saved: the import stopped at ${what}.`} ${reason}${/[.!?]$/.test(reason) ? '' : '.'} ${opts.dry_run ? 'Nothing was saved. ' : ''}Fix that item and send everything again.`, x.extra);
+          }
+          throw x;
+        }
         if (!byName.has(`${kind}:${norm(title)}`)) byName.set(`${kind}:${norm(title)}`, e);
         if (ownPart) inPart.add(`${kind}:${ownPart.id}:${norm(title)}`);
         isNew.add(e.id);
