@@ -42,8 +42,9 @@ function importRows(entities: any[]) {
  * Checks an export file before anything is touched (the safety copy included), so a wrong or damaged file is refused
  * in plain words instead of failing halfway in the database. Rows the import would skip anyway are not checked.
  * The file's pictures ("files") are checked by readPictures in server/pictures.ts, not here.
+ * "by" is set for a token's import, which ignores the file's revisions and history, so those are not checked then.
  */
-export function checkImportFile(file: any) {
+export function checkImportFile(file: any, by?: unknown) {
   if (!file || typeof file !== 'object' || file.format !== 'kaiju-planner-export' || file.version !== 1 || !Array.isArray(file.entities))
     throw new HttpError(400, IMPORT_NOT_AN_EXPORT);
   const { keep } = importRows(file.entities);
@@ -59,6 +60,46 @@ export function checkImportFile(file: any) {
     if (typeof d !== 'object' || Array.isArray(d)) throw new HttpError(400, IMPORT_DAMAGED);
     for (const v of Object.values(d)) if (v !== null && v !== undefined && typeof v === 'object') throw new HttpError(400, IMPORT_DAMAGED);
     for (const v of Object.values(d)) if (typeof v === 'function' || typeof v === 'symbol' || typeof v === 'bigint') throw new HttpError(400, IMPORT_DAMAGED);
+  }
+  // Two kept records with one id would be written under one new id, which the database refuses halfway.
+  if (new Set(keep.map((e: any) => e.id)).size !== keep.length) throw new HttpError(400, IMPORT_DAMAGED);
+  // A value the database can store in a column: text or a number. "Optional" ones may also be left out or empty (null).
+  const stored = (v: unknown) => typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v));
+  const optional = (v: unknown) => v === undefined || v === null || stored(v);
+  for (const e of keep) {
+    if (!optional(e.sort)) throw new HttpError(400, IMPORT_DAMAGED);
+    if (!by && e.approved && !optional(e.approved_at)) throw new HttpError(400, IMPORT_DAMAGED);
+  }
+  // The lists after the records: absent is fine, present must be a list. A token's import ignores revisions and history.
+  const list = (name: string) => {
+    const v = file[name];
+    if (v === undefined || v === null) return [];
+    if (!Array.isArray(v)) throw new HttpError(400, IMPORT_DAMAGED);
+    return v;
+  };
+  const ids = new Set<string>(keep.map((e: any) => e.id));
+  const projects = new Set<string>(keep.filter((e: any) => e.kind === 'project').map((e: any) => e.id));
+  const row = (r: any) => { if (r === undefined || r === null) throw new HttpError(400, IMPORT_DAMAGED); return r; };
+  const need = (...vs: unknown[]) => { if (!vs.every(stored)) throw new HttpError(400, IMPORT_DAMAGED); };
+  const inProject = (id: unknown) => typeof id === 'string' && projects.has(id);
+  const known = (id: unknown) => typeof id === 'string' && ids.has(id);
+  // Rows the import skips (they name nothing it keeps) are not checked: only what it would write.
+  if (!by) for (const r of list('revisions').map(row)) if (known(r.entity_id)) {
+    need(r.approved_at);
+    if (r.data === undefined) throw new HttpError(400, IMPORT_DAMAGED);
+  }
+  for (const l of list('links').map(row)) if (inProject(l.project_id) && known(l.from_id) && known(l.to_id) && isLinkType(l.type)) {
+    if (!optional(l.note)) throw new HttpError(400, IMPORT_DAMAGED);
+    need(l.created_at);
+    if (!by) need(l.source);
+  }
+  for (const c of list('comments').map(row)) if (inProject(c.project_id) && known(c.entity_id)) {
+    need(c.body, c.at);
+    if (!by) need(c.author);
+  }
+  if (!by) for (const h of list('history').map(row)) if (inProject(h.project_id)) {
+    need(h.action, h.summary, h.actor, h.at);
+    if (h.kind === undefined || !optional(h.kind)) throw new HttpError(400, IMPORT_DAMAGED);
   }
 }
 
@@ -1175,7 +1216,7 @@ export class Store {
    * " (imported YYYY-MM-DD)".
    */
   import(file: any, by?: { actor: string; via: string }, pictures?: { dir: string; list: Map<string, ImportedPicture> }, opts?: { suffix?: string }) {
-    checkImportFile(file);
+    checkImportFile(file, by);
     const { projectIds, keep } = importRows(file.entities);
     for (const e of keep) { if (e.data !== undefined) e.data = fieldText(e.data); if (e.approved !== undefined) e.approved = fieldText(e.approved); }
     const map = new Map<string, string>();

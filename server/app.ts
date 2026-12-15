@@ -712,7 +712,7 @@ export function createApp(o: AppOptions) {
    */
   function importChecked(file: unknown, by: { actor: string; via: string } | undefined, suffix?: string) {
     // A wrong or damaged file, or a damaged or unsafe picture, refuses the file before anything is touched, the safety copy included.
-    checkImportFile(file);
+    checkImportFile(file, by);
     const pictures = readPictures(file);
     if (pictures?.size && !filesDir) throw new HttpError(503, 'This planner has no place to keep pictures, so nothing was imported. Ask whoever set up your planner to check its "files" folder, then try again.');
     const backup = o.safetyCopy ? o.safetyCopy() : null; // always keep what you have before changing anything
