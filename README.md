@@ -122,7 +122,7 @@ The progress of a project or component is the number of its features marked *Com
 
 On the **Roadmap**, **↑** and **↓** on a phase's card move that phase up or down; hover over an arrow (or use a screen reader) to hear which phase it moves. Tap a task or document listed in a phase to open it. A phase's planned start and end show as dates, with *…* for the one you left empty.
 
-The **Search…** box on **Decisions**, **Documentation** and **Technical debt** looks through titles and what you wrote. Type one or more words, in any order; capitals do not matter.
+The search box on **Decisions**, **Documentation** and **Technical debt** looks through titles and what you wrote. Type one or more words, in any order; capitals do not matter. The box only appears once the page has something to search, and when nothing matches it says so and offers **Clear search**. A page with nothing on it yet says what it is for and has an **Add** button right there (for example **Add decision**), the same as the one at the top.
 
 ## Structure: the parts of your software
 

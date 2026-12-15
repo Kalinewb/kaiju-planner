@@ -34,6 +34,13 @@ const HELP: Record<string, string> = {
   debt: 'Things that work for now but may cause trouble later (like a temporary fix).',
 };
 
+/** What an empty Decisions, Documentation or Technical debt page says it is for and what to do next (the Add button sits under it). */
+const EMPTY: Record<string, string> = {
+  decision: 'No decisions yet. Write down your first one so you can find out later what was decided and why.',
+  doc: 'No documentation yet. Add a page about how your software is built, so you and Claude can find it again.',
+  debt: 'No technical debt yet. Note a quick fix or shortcut here so it is not forgotten.',
+};
+
 export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
   const { project } = useProject();
   const scope = useScope();
@@ -46,10 +53,13 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
   const exp = useAsync(() => (kind === 'decision' ? api.experimental() : Promise.resolve(null)), [kind]);
   const [open, setOpen] = useState<Entity | 'new' | null>(null);
   const [q, setQ] = useState('');
+  const searchBox = useRef<HTMLInputElement>(null);
   useLinkedItem(items.data, open, setOpen, items.reload);
   const linked = useLinkedRead(items, (e) => e.id);
   const opened = useNewest(open && open !== 'new' ? open : undefined, items.data);
-  const list = (items.data ?? []).filter((e) => (!scope.ids || scope.ids.has(e.data.part_id)) && matchesSearch(e, q));
+  const inScope = (items.data ?? []).filter((e) => !scope.ids || scope.ids.has(e.data.part_id));
+  const list = inScope.filter((e) => matchesSearch(e, q));
+  const plural = def.plural.toLowerCase();
   const groups = kind === 'doc' ? DOC_SECTIONS.map((s) => ({ name: s, items: list.filter((e) => (e.data.section || 'General') === s) })).filter((g) => g.items.length) : [{ name: '', items: list }];
   const reload = () => { setOpen(null); items.reload(); };
   if (!items.data || !parts.data || !feats.data) return <LoadState error={items.error ?? parts.error ?? feats.error} onRetry={() => { for (const x of [items, parts, feats, phases]) x.reload(); }} />;
@@ -58,8 +68,17 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
     <>
       <PageHeader title={def.plural} help={HELP[kind]} actions={<Button variant="primary" onClick={() => setOpen('new')}>Add {def.label.toLowerCase()}</Button>} />
       <LinkedNotice state={linked} what={def.label.toLowerCase()} onRetry={items.reload} />
-      <input aria-label="Search" placeholder="Search…" className="mb-4 max-w-sm" value={q} onChange={(e) => setQ(e.target.value)} />
-      {list.length === 0 && <Empty>{items.data.length ? 'Nothing matches.' : `No ${def.plural.toLowerCase()} yet.`}</Empty>}
+      {inScope.length > 0 && <input ref={searchBox} aria-label={`Search ${plural}`} placeholder={`Search ${plural}`} className="mb-4 max-w-sm" value={q} onChange={(e) => setQ(e.target.value)} />}
+      {inScope.length === 0 && (
+        <Empty>
+          <p role="status">{EMPTY[kind]}</p>
+          <Button variant="primary" className="mt-3" onClick={() => setOpen('new')}>Add {def.label.toLowerCase()}</Button>
+        </Empty>)}
+      {inScope.length > 0 && list.length === 0 && (
+        <Empty>
+          <p role="status" className="wrap-anywhere">Nothing matches “{q.trim()}”.</p>
+          <Button className="mt-3" onClick={() => { setQ(''); searchBox.current?.focus(); }}>Clear search</Button>
+        </Empty>)}
       {groups.map((g) => (
         <div key={g.name} className="mb-5">
           {g.name && <h2 className="mb-2 text-sm font-semibold text-muted">{g.name}</h2>}
