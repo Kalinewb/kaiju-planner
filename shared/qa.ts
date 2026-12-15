@@ -7,6 +7,31 @@ export interface QaRun { at: string; pass: number; fail: number; skip: number; t
 export const QA_LABEL: Record<QaState, string> = { todo: 'Not tested', pass: 'Pass', fail: 'Fail', skip: 'Skip' };
 const uid = () => Math.random().toString(36).slice(2, 9);
 export const newItem = (text: string): QaItem => ({ id: uid(), text, state: 'todo', note: '' });
+/** The longest a check can be (the server refuses more; see parseItems). */
+export const MAX_CHECK_LENGTH = 500;
+/**
+ * Splits a text that is too long for one check into several of at most 500 characters, breaking at a space where it
+ * can, and inside a word (never inside a surrogate pair) only when one word is longer than that. Every word stays, in
+ * order. A text that fits is returned as it is. Used for checks made from a template; typed checks are still refused.
+ */
+export function splitLongCheck(text: string, max: number = MAX_CHECK_LENGTH): string[] {
+  if (text.length <= max) return [text];
+  const parts: string[] = [];
+  let rest = text.trim();
+  while (rest.length > max) {
+    let cut = max;
+    while (cut > 0 && !/\s/.test(rest[cut])) cut--; // rest[cut] is the space the part ends before
+    if (cut <= 0) {
+      cut = max; // one word longer than a check: cut inside it
+      const last = rest.charCodeAt(cut - 1);
+      if (last >= 0xd800 && last <= 0xdbff) cut--; // do not part a pair of characters that make one
+    }
+    parts.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).trimStart();
+  }
+  if (rest) parts.push(rest);
+  return parts;
+}
 export function parseRuns(json: string | undefined): QaRun[] {
   try { const v = JSON.parse(json || '[]'); return Array.isArray(v) ? v.slice(-50) : []; } catch { return []; }
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
-import { QA_LABEL, QA_STATES, newItem, parseItems, parseRuns, tally, runWords, checksFromDesign, removeCheck, restoreCheck } from '../../shared/qa.ts';
+import { QA_LABEL, QA_STATES, newItem, parseItems, parseRuns, tally, runWords, checksFromDesign, splitLongCheck, removeCheck, restoreCheck } from '../../shared/qa.ts';
 import type { QaItem, QaRun, QaState, RemovedCheck } from '../../shared/qa.ts';
 import { lines } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
@@ -495,7 +495,7 @@ function NewChecklist({ parts, feats, typing, onCreated, onCancel }: { parts: En
         if (!iss.length) throw new Problem('No issues are waiting for a retest here.');
         texts = iss.map((i) => `Retest: ${i.title}`);
       }
-      const q = await api.create({ kind: 'qa', project_id: project.id, data: { name: name.trim() || (f ? `Test checklist: ${f.title}` : options.find((o) => o.id === part)?.label.split(' › ').pop() ? `Test checklist: ${options.find((o) => o.id === part)!.label.split(' › ').pop()}` : 'Test checklist'), part_id: part || (f?.data.part_id ?? ''), feature_id: feature, items: JSON.stringify(texts.map(newItem)) } });
+      const q = await api.create({ kind: 'qa', project_id: project.id, data: { name: name.trim() || (f ? `Test checklist: ${f.title}` : options.find((o) => o.id === part)?.label.split(' › ').pop() ? `Test checklist: ${options.find((o) => o.id === part)!.label.split(' › ').pop()}` : 'Test checklist'), part_id: part || (f?.data.part_id ?? ''), feature_id: feature, items: JSON.stringify(texts.flatMap((t) => splitLongCheck(t)).map(newItem)) } });
       form.dirty = false; onCreated(q.id);
     } catch (x) {
       toast(x instanceof Problem ? x.message : actionFailure(x, 'The checklist was not created.', 'press “Create checklist” again. What you typed is still here'), { tone: 'bad', ms: x instanceof Problem ? undefined : 15000 });
