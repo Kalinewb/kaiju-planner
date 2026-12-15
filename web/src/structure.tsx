@@ -159,6 +159,31 @@ function MoveDialog({ part, parts, onMove, onCancel }: { part: Entity; parts: En
   );
 }
 
+type TableRow = { p: Entity; trail: Entity[]; st: ReturnType<typeof nodeStats>; drafts: number; age: ReturnType<typeof checkedAge> };
+
+function NameCell({ row: { p, trail }, base }: { row: TableRow; base: string }) {
+  return (
+    <>
+      <Link to={`${base}/n/${p.id}`} className="tap-link font-medium hover:text-accent">{p.title}</Link>{trail.length > 1 && <div className="text-xs text-muted">{trail.slice(0, -1).map((x) => x.title).join(' › ')}</div>}
+      {p.data.repo && /^https?:\/\//.test(p.data.repo) && <a className="tap-link text-xs text-accent" href={p.data.repo} target="_blank" rel="noopener noreferrer">repo ↗</a>}
+    </>
+  );
+}
+
+const dot = <span className="text-muted">·</span>;
+/** The columns after the name; the table shows them as cells and the phone list as label and value pairs. */
+const columns: [label: string, cell: (r: TableRow) => ReactNode][] = [
+  ['Type', ({ p }) => <TypeBadge type={p.data.type} />],
+  ['Status', ({ p }) => <span className="inline-flex items-center gap-1.5"><Dot status={p.status} />{p.status}</span>],
+  ['Version', ({ p }) => (p.data.version ? `v${p.data.version.replace(/^v/i, '')}` : dot)],
+  ['Install state', ({ p }) => (p.data.install_state && p.data.install_state !== 'Not set' ? p.data.install_state : dot)],
+  ['Info checked', ({ age }) => <span className={cx(age.stale && 'text-warn')}>{age.label}</span>],
+  ['Features', ({ st }) => st.features],
+  ['Open tasks', ({ st }) => st.tasksOpen],
+  ['Drafts', ({ drafts }) => drafts || dot],
+  ['Progress', ({ st }) => <div className="w-20"><FeatureBar stats={st} /></div>],
+];
+
 function TableView({ parts, features, tasks, base }: { parts: Entity[]; features: Entity[]; tasks: Entity[]; base: string }) {
   const [type, setType] = useState(''); const [q, setQ] = useState(''); const [stale, setStale] = useState(false);
   const types = [...new Set(parts.map((p) => p.data.type || 'Component'))];
@@ -172,25 +197,23 @@ function TableView({ parts, features, tasks, base }: { parts: Entity[]; features
         <select aria-label="Type" className="!w-auto" value={type} onChange={(e) => setType(e.target.value)}><option value="">All types</option>{types.map((t) => <option key={t}>{t}</option>)}</select>
         <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="!w-auto" checked={stale} onChange={(e) => setStale(e.target.checked)} /> Only stale or never checked</label>
       </div>
-      <div className="overflow-x-auto rounded-xl border border-line bg-panel">
+      <ul className="space-y-2 sm:hidden">{rows.map((r) => (
+        <li key={r.p.id} className="rounded-xl border border-line bg-panel p-3">
+          <NameCell row={r} base={base} />
+          <dl className="mt-2">{columns.map(([label, cell]) => (
+            <div key={label} className="flex items-center justify-between gap-3 py-0.5"><dt className="text-muted">{label}</dt><dd className="min-w-0 text-right">{cell(r)}</dd></div>))}</dl>
+        </li>))}</ul>
+      <div className="hidden overflow-x-auto rounded-xl border border-line bg-panel sm:block">
         <table className="w-full min-w-[820px] text-sm">
-          <thead className="bg-sunken text-left text-xs text-muted"><tr>{['Component', 'Type', 'Status', 'Version', 'Install state', 'Info checked', 'Features', 'Open tasks', 'Drafts', 'Progress'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
-          <tbody>{rows.map(({ p, trail, st, drafts, age }) => (
-            <tr key={p.id} className="border-t border-line hover:bg-sunken/60">
-              <td className="px-3 py-2"><Link to={`${base}/n/${p.id}`} className="tap-link font-medium hover:text-accent">{p.title}</Link>{trail.length > 1 && <div className="text-xs text-muted">{trail.slice(0, -1).map((x) => x.title).join(' › ')}</div>}
-                {p.data.repo && /^https?:\/\//.test(p.data.repo) && <a className="tap-link text-xs text-accent" href={p.data.repo} target="_blank" rel="noopener noreferrer">repo ↗</a>}</td>
-              <td className="px-3 py-2"><TypeBadge type={p.data.type} /></td>
-              <td className="px-3 py-2"><span className="inline-flex items-center gap-1.5"><Dot status={p.status} />{p.status}</span></td>
-              <td className="px-3 py-2">{p.data.version ? `v${p.data.version.replace(/^v/i, '')}` : <span className="text-muted">·</span>}</td>
-              <td className="px-3 py-2">{p.data.install_state && p.data.install_state !== 'Not set' ? p.data.install_state : <span className="text-muted">·</span>}</td>
-              <td className={cx('px-3 py-2', age.stale && 'text-warn')}>{age.label}</td>
-              <td className="px-3 py-2">{st.features}</td><td className="px-3 py-2">{st.tasksOpen}</td>
-              <td className="px-3 py-2">{drafts || <span className="text-muted">·</span>}</td>
-              <td className="px-3 py-2"><div className="w-20"><FeatureBar stats={st} /></div></td>
+          <thead className="bg-sunken text-left text-xs text-muted"><tr>{['Component', ...columns.map(([label]) => label)].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+          <tbody>{rows.map((r) => (
+            <tr key={r.p.id} className="border-t border-line hover:bg-sunken/60">
+              <td className="px-3 py-2"><NameCell row={r} base={base} /></td>
+              {columns.map(([label, cell]) => <td key={label} className={cx('px-3 py-2', label === 'Info checked' && r.age.stale && 'text-warn')}>{cell(r)}</td>)}
             </tr>))}</tbody>
         </table>
-        {rows.length === 0 && <p className="p-4 text-muted">No components match.</p>}
       </div>
+      {rows.length === 0 && <p className="rounded-xl border border-line bg-panel p-4 text-muted">No components match.</p>}
     </>
   );
 }
