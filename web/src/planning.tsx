@@ -185,7 +185,7 @@ export function Roadmap() {
   async function changeStatus(p: Entity, to: string) {
     await once(`status:${p.id}`, phases, async () => {
       clearErrors();
-      try { await api.setStatus(p.id, to); } catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setAskPhase({ p, to }); else setErr((x as Error).message); return false; }
+      try { await api.setStatus(p.id, to); } catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setAskPhase({ p, to }); else setErr(`Could not change the status of "${p.title}". ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}`); return false; }
       offerStatusUndo(p, to); phases.reload();
       return true;
     });
