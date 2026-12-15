@@ -165,19 +165,19 @@ function NameCell({ row: { p, trail }, base }: { row: TableRow; base: string }) 
   return (
     <>
       <Link to={`${base}/n/${p.id}`} className="tap-link font-medium hover:text-accent">{p.title}</Link>{trail.length > 1 && <div className="text-xs text-muted">{trail.slice(0, -1).map((x) => x.title).join(' › ')}</div>}
-      {p.data.repo && /^https?:\/\//.test(p.data.repo) && <a className="tap-link text-xs text-accent" href={p.data.repo} target="_blank" rel="noopener noreferrer">repo ↗</a>}
+      {p.data.repo && /^https?:\/\//.test(p.data.repo) && <a className="tap-link text-xs text-accent" href={p.data.repo} target="_blank" rel="noopener noreferrer" aria-label={`Open code for ${p.title}`}>Code ↗</a>}
     </>
   );
 }
 
-const dot = <span className="text-muted">·</span>;
+const dot = <span className="text-muted">—<span className="sr-only">Not set</span></span>;
 /** The columns after the name; the table shows them as cells and the phone list as label and value pairs. */
 const columns: [label: string, cell: (r: TableRow) => ReactNode][] = [
   ['Type', ({ p }) => <TypeBadge type={p.data.type} />],
   ['Status', ({ p }) => <span className="inline-flex items-center gap-1.5"><Dot status={p.status} />{p.status}</span>],
   ['Version', ({ p }) => (p.data.version ? `v${p.data.version.replace(/^v/i, '')}` : dot)],
-  ['Install state', ({ p }) => (p.data.install_state && p.data.install_state !== 'Not set' ? p.data.install_state : dot)],
-  ['Info checked', ({ age }) => <span className={cx(age.stale && 'text-warn')}>{age.label}</span>],
+  ['Installed?', ({ p }) => (p.data.install_state && p.data.install_state !== 'Not set' ? p.data.install_state : dot)],
+  ['Last checked', ({ age }) => <span className={cx(age.stale && 'text-warn')}>{age.label}</span>],
   ['Features', ({ st }) => st.features],
   ['Open tasks', ({ st }) => st.tasksOpen],
   ['Drafts', ({ drafts }) => drafts || dot],
@@ -195,7 +195,7 @@ function TableView({ parts, features, tasks, base }: { parts: Entity[]; features
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input aria-label="Search components" placeholder="Search…" className="!w-48" value={q} onChange={(e) => setQ(e.target.value)} />
         <select aria-label="Type" className="!w-auto" value={type} onChange={(e) => setType(e.target.value)}><option value="">All types</option>{types.map((t) => <option key={t}>{t}</option>)}</select>
-        <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="!w-auto" checked={stale} onChange={(e) => setStale(e.target.checked)} /> Only stale or never checked</label>
+        <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="!w-auto" checked={stale} onChange={(e) => setStale(e.target.checked)} /> Only not checked in the last 30 days</label>
       </div>
       <ul className="space-y-2 sm:hidden">{rows.map((r) => (
         <li key={r.p.id} className="rounded-xl border border-line bg-panel p-3">
@@ -209,7 +209,7 @@ function TableView({ parts, features, tasks, base }: { parts: Entity[]; features
           <tbody>{rows.map((r) => (
             <tr key={r.p.id} className="border-t border-line hover:bg-sunken/60">
               <td className="px-3 py-2"><NameCell row={r} base={base} /></td>
-              {columns.map(([label, cell]) => <td key={label} className={cx('px-3 py-2', label === 'Info checked' && r.age.stale && 'text-warn')}>{cell(r)}</td>)}
+              {columns.map(([label, cell]) => <td key={label} className={cx('px-3 py-2', label === 'Last checked' && r.age.stale && 'text-warn')}>{cell(r)}</td>)}
             </tr>))}</tbody>
         </table>
       </div>

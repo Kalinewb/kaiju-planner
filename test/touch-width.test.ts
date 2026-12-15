@@ -87,7 +87,7 @@ const standalone: [file: string, text: string, count?: number][] = [
   ['pages-projects.tsx', '{f.title}', 2],
   ['structure.tsx', 'See all'],
   ['structure.tsx', 'Back to Structure'],
-  ['structure.tsx', 'repo ↗'],
+  ['structure.tsx', 'Code ↗'],
   ['structure.tsx', "{p.title || 'Untitled'}"],
   ['structure.tsx', '{p.title}', 2],
   ['structure.tsx', '{project.title}'],

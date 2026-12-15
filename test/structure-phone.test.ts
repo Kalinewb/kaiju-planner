@@ -46,7 +46,7 @@ test('structure phone: the table sits inside hidden sm:block and scrolls there',
 });
 
 test('structure phone: every column heading except Component is a <dt> label in the phone list', () => {
-  assert.deepEqual(labels, ['Type', 'Status', 'Version', 'Install state', 'Info checked', 'Features', 'Open tasks', 'Drafts', 'Progress']);
+  assert.deepEqual(labels, ['Type', 'Status', 'Version', 'Installed?', 'Last checked', 'Features', 'Open tasks', 'Drafts', 'Progress']);
   const list = elements.find((e) => tag(e) === 'ul' && classes(e).includes('sm:hidden'))!;
   const dls = all(list).filter((n): n is ts.JsxElement => ts.isJsxElement(n) && tag(n) === 'dl');
   assert.equal(dls.length, 1);
