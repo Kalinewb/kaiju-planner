@@ -159,11 +159,11 @@ for (const how of ['offline', 'error'] as const) {
       return new Response(JSON.stringify({ error: 'SQLITE_BUSY: database is locked' }), { status: 500 });
     }) as typeof fetch;
     await view.choose('Status of First version', 'Completed');
-    assert.match(view.text(), /Mark phase as completed\?/);
-    await view.press('Yes, completed');
+    assert.match(view.text(), /Mark as completed\?/);
+    await view.press('Yes, it is completed');
     assert.ok(confirmedSent);
     assert.deepEqual(view.alerts().map((n) => n.textContent), ['Could not mark "First version" as completed. Check your connection and try again.']);
-    assert.doesNotMatch(view.text(), /Mark phase as completed\?|SQLITE/);
+    assert.doesNotMatch(view.text(), /Mark as completed\?|SQLITE/);
     assert.notEqual(data.store.get(data.phase.id).status, 'Completed');
   });
 }

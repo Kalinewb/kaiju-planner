@@ -1,17 +1,20 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PHASE_STATUSES, TASK_STATUSES } from '../../shared/schema.ts';
+import { TASK_STATUSES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
-import { Button, Card, Confirm, Drawer, Empty, Explain, LoadState, PageError, PageHeader, FeatureBar, StatusBadge, cx, useAsync, useUnsaved, useNewest, wasDeleted, DeletedElsewhere, withHint } from './ui.tsx';
+import { Button, Card, Drawer, Empty, Explain, LoadState, PageError, PageHeader, FeatureBar, StatusBadge, cx, useAsync, useUnsaved, useNewest, wasDeleted, DeletedElsewhere, withHint } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
+import { StatusControl } from './status.tsx';
+import type { StatusPicker } from './status.tsx';
+import { topLayer } from './layers.ts';
 import { phaseDates } from './dates.ts';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { toast } from './toast.tsx';
 import { saveMessage } from './save-feedback.ts';
-import { offerOrderUndo, offerStatusUndo, offerUndo } from './undo.ts';
+import { offerOrderUndo, offerUndo } from './undo.ts';
 import { useLinkedItem, useLinkedRead } from './linked-item.ts';
 import { ADD_POSSIBLE, POSSIBLE, linkVerb } from './relationship-words.ts';
 import { LinkedNotice } from './linked-notice.tsx';
@@ -32,14 +35,12 @@ export function Kanban() {
   const linkedTask = useLinkedRead(tasks, (t) => t.id);
   const opened = useNewest(open && open !== 'new' ? open : undefined, tasks.data);
   const [filter, setFilter] = useState('');
-  const [pending, setPending] = useState<{ t: Entity; to: string } | null>(null);
   const [err, setErr] = useState('');
+  // Keyed by the task: one change at a time for each card, whether picked or dropped.
+  const { once } = useOnce();
+  // Each card's status picker, so that a drop goes through the same change, and the same question, as picking does.
+  const pickers = useRef(new Map<string, StatusPicker>());
   const approved = (feats.data ?? []).filter((f) => f.status !== 'Rejected' && (!scope.ids || scope.ids.has(f.data.part_id)));
-  async function move(t: Entity, to: string, confirmed = false) {
-    setErr('');
-    try { await api.setStatus(t.id, to, confirmed); offerStatusUndo(t, to); setPending(null); tasks.reload(); }
-    catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setPending({ t, to }); else { setPending(null); setErr((x as Error).message); } }
-  }
   const items = (tasks.data ?? []).filter((t) => (!scope.ids || scope.ids.has(taskPart(t, feats.data ?? []))) && (!filter || t.data.feature_id === filter));
   if (!tasks.data || !feats.data || !parts.data) return <LoadState error={tasks.error ?? feats.error ?? parts.error} onRetry={() => { for (const x of [tasks, feats, parts, phases]) x.reload(); }} />;
   if (!phases.data) return <LoadState error={phases.error} onRetry={phases.reload} />;
@@ -56,14 +57,16 @@ export function Kanban() {
           <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3 overflow-x-auto pb-2">
             {TASK_STATUSES.map((col) => (
               <div key={col} className="min-w-44 rounded-xl bg-sunken p-2" onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => { const t = items.find((x) => x.id === e.dataTransfer.getData('text/plain')); if (t && t.status !== col) move(t, col); }}>
+                onDrop={(e) => { const t = items.find((x) => x.id === e.dataTransfer.getData('text/plain')); if (t && t.status !== col) pickers.current.get(t.id)?.choose(col); }}>
                 <div className="mb-2 flex justify-between px-1 text-sm font-medium"><span>{col}</span><span className="text-muted">{items.filter((t) => t.status === col).length}</span></div>
                 <div className="space-y-2">
                   {items.filter((t) => t.status === col).map((t) => (
-                    <div key={t.id} draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', t.id)} className="break-words rounded-lg border border-line bg-panel p-2.5 shadow-sm">
+                    // The question about a card is drawn inside it: dragging there must not pick the card up.
+                    <div key={t.id} draggable onDragStart={(e) => { if (topLayer()) e.preventDefault(); else e.dataTransfer.setData('text/plain', t.id); }} className="break-words rounded-lg border border-line bg-panel p-2.5 shadow-sm">
                       <button className="block w-full text-left font-medium hover:text-accent" onClick={() => setOpen(t)}>{t.title}</button>
                       <div className="mt-0.5 text-xs text-muted">{(feats.data ?? []).find((f) => f.id === t.data.feature_id)?.title ?? 'No feature'}</div>
-                      <select aria-label={`Move ${t.title}`} className="mt-2 !py-0.5 text-xs" value={t.status} onChange={(e) => move(t, e.target.value)}>{TASK_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
+                      <StatusControl entity={t} label={false} name={`Move ${t.title}`} className="mt-2" selectClassName="!py-0.5 text-xs" onChanged={() => tasks.reload()} onError={setErr}
+                        request={(send) => once(t.id, null, send)} ref={(picker) => { if (picker) pickers.current.set(t.id, picker); else pickers.current.delete(t.id); }} />
                     </div>))}
                 </div>
               </div>))}
@@ -75,7 +78,6 @@ export function Kanban() {
           <EntityEditor key={open === 'new' ? 'new' : open.id} kind="task" entity={opened} initial={scope.nodeId ? { part_id: scope.nodeId } : undefined} projectId={project.id} options={{ feature: feats.data ?? [], part: parts.data ?? [], phase: phases.data ?? [] }}
             onSaved={() => { setOpen(null); tasks.reload(); }} onDeleted={() => { setOpen(null); tasks.reload(); }} />
         </Drawer>)}
-      {pending && <Confirm title="Mark task as completed?" confirmLabel="Yes, completed" body={`Please confirm that "${pending.t.title}" is really finished. Nothing is marked completed on assumption.`} onConfirm={() => move(pending.t, pending.to, true)} onCancel={() => setPending(null)} />}
     </>
   );
 }
@@ -118,7 +120,6 @@ export function Roadmap() {
   const [newTask, setNewTask] = useState<Record<string, string>>({});
   useUnsaved(Object.values(newTask).some((v) => v.trim()));
   const [err, setErr] = useState('');
-  const [askPhase, setAskPhase] = useState<{ p: Entity; to: string } | null>(null);
   const reload = () => { phases.reload(); links.reload(); };
   // Keyed by the control: 'task:<phase>' and 'feature:<phase>' add to a phase, 'link:<id>' is a feature's row, 'status:<phase>' and 'order' move phases on.
   const { off, once } = useOnce();
@@ -182,22 +183,10 @@ export function Roadmap() {
       return made;
     });
   }
-  async function changeStatus(p: Entity, to: string) {
-    await once(`status:${p.id}`, phases, async () => {
-      clearErrors();
-      try { await api.setStatus(p.id, to); } catch (x) { if (x instanceof ApiError && x.body?.needsConfirmation) setAskPhase({ p, to }); else setErr(`Could not change the status of "${p.title}". ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}`); return false; }
-      offerStatusUndo(p, to); phases.reload();
-      return true;
-    });
-  }
-  async function completePhase({ p, to }: { p: Entity; to: string }) {
-    await once(`status:${p.id}`, phases, async () => {
-      clearErrors();
-      let made = false;
-      try { await api.setStatus(p.id, to, true); made = true; offerStatusUndo(p, to); } catch { setErr(`Could not mark "${p.title}" as completed. Check your connection and try again.`); }
-      setAskPhase(null); phases.reload();
-      return made;
-    });
+  // What a phase's status picker has to say: '' when a change starts, then why it failed.
+  function statusError(text: string) {
+    clearErrors();
+    if (text) { setErr(text); phases.reload(); }
   }
   const planned = new Set((links.data ?? []).filter((l) => l.type === 'phase_feature').map((l) => l.from_id));
   const candidates = (feats.data ?? []).filter((f) => f.status !== 'Rejected' && !planned.has(f.id) && (!scope.ids || scope.ids.has(f.data.part_id)));
@@ -228,7 +217,8 @@ export function Roadmap() {
                   {p.data.goals && <p className="mt-1 whitespace-pre-wrap text-sm"><span className="text-muted">Goals:</span> {p.data.goals}</p>}
                   {phaseDates(p.data) && <p className="mt-1 text-sm text-muted">{phaseDates(p.data)}</p>}</div>
                 <div className="flex items-center gap-1">
-                  <select aria-label={`Status of ${p.title}`} className="!w-auto" disabled={off(`status:${p.id}`, phases)} value={p.status} onChange={(e) => changeStatus(p, e.target.value)}>{PHASE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
+                  <StatusControl entity={p} label={false} name={`Status of ${p.title}`} onChanged={() => phases.reload()} onError={statusError}
+                    request={(send) => once(`status:${p.id}`, phases, send)} disabled={off(`status:${p.id}`, phases)} />
                   {withHint(<Button variant="ghost" className="pointer-coarse:min-w-11" disabled={i === 0 || off('order', phases)} onClick={() => swap(i, -1)} aria-label={`Move ${moveName} up`}>↑</Button>)}
                   {withHint(<Button variant="ghost" className="pointer-coarse:min-w-11" disabled={i === list.length - 1 || off('order', phases)} onClick={() => swap(i, 1)} aria-label={`Move ${moveName} down`}>↓</Button>)}
                   <Button onClick={() => setEdit(p)}>Edit</Button>
@@ -256,7 +246,6 @@ export function Roadmap() {
             </Card>);
         })}
       </div>
-      {askPhase && <Confirm title="Mark phase as completed?" confirmLabel="Yes, completed" body={`Please confirm that "${askPhase.p.title}" is really finished.`} onConfirm={() => completePhase(askPhase)} onCancel={() => setAskPhase(null)} />}
       {edit && (
         <Drawer title={edit === 'new' ? 'New phase' : edit.title || 'Phase'} onClose={() => setEdit(null)}>
           {wasDeleted(edited, phases.data) && <DeletedElsewhere what="phase" />}

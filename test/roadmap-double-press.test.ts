@@ -144,7 +144,7 @@ const cases: Case[] = [
   { screen: 'Roadmap', page: Roadmap, what: '✕', control: 'Remove Login from phase', press: tap('Remove Login from phase') },
   { screen: 'Roadmap', page: Roadmap, what: 'Move down', control: 'Move First version down', press: tap('Move First version down') },
   { screen: 'Roadmap', page: Roadmap, what: 'the phase status', control: 'Status of First version', press: (v) => v.choose('Status of First version', 'In progress') },
-  { screen: 'Roadmap', page: Roadmap, what: 'Yes, completed', control: 'Status of First version', ready: async (v) => { v.net.needsConfirmation = true; await v.choose('Status of First version', 'Completed'); v.net.sent.length = 0; }, press: tap('Yes, completed') },
+  { screen: 'Roadmap', page: Roadmap, what: 'Yes, it is completed', control: 'Status of First version', ready: async (v) => { v.net.needsConfirmation = true; await v.choose('Status of First version', 'Completed'); v.net.sent.length = 0; }, press: tap('Yes, it is completed') },
   { screen: 'Dependencies', page: Dependencies, what: 'Confirm', control: 'Confirm', press: tap('Confirm') },
   { screen: 'Dependencies', page: Dependencies, what: 'Remove', control: 'Remove', press: tap('Remove') },
   { screen: 'Dependencies', page: Dependencies, what: 'Add', control: 'Add', ready: async (v, d) => { await v.type('First feature', d.login.id); await v.type('Second feature', d.search.id); }, press: (v) => v.submit('First feature') },

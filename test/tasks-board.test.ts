@@ -50,12 +50,13 @@ async function board(t: TestContext) {
   const from = { 'x-forwarded-for': '192.168.1.5' };
   const login = await app.request('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', ...from }, body: JSON.stringify({ password: 'correct horse battery' }) });
   const cookie = login.headers.get('set-cookie')!.split(';')[0];
-  // `sent` lists every change the screen asked for; `offline` stops changes reaching the planner.
-  const net = { offline: false, sent: [] as string[] };
+  // `sent` lists every change the screen asked for; `offline` stops changes reaching the planner, and they wait while `wait` is set.
+  const net = { offline: false, wait: null as null | Promise<void>, sent: [] as string[] };
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     if ((init?.method ?? 'GET') !== 'GET') {
       net.sent.push(`${init!.method} ${url}`);
+      await net.wait;
       if (net.offline) throw new TypeError('fetch failed');
     }
     return app.request(String(url), { ...init, headers: { ...(init?.headers as Record<string, string>), ...from, cookie } });
@@ -118,6 +119,15 @@ async function board(t: TestContext) {
       await act(async () => { props(card).onDragStart({ dataTransfer }); });
       await act(async () => { props(column(status)).onDrop({ dataTransfer, preventDefault() {} }); });
     },
+    /** Whether a card can be picked up now. */
+    async canPickUp(name: string) {
+      let refused = false;
+      await act(async () => { props(cards(box).find((c) => title(c) === name)).onDragStart({ dataTransfer: { setData() {} }, preventDefault() { refused = true; } }); });
+      return !refused;
+    },
+    /** How many elements on the page have this id. */
+    withId: (id: string) => all().filter((n) => n.attributes.id === id).length,
+    async open(name: string) { const card = cards(box).find((c) => title(c) === name); await act(async () => { props(card.childNodes[0]).onClick({}); }); },
     async press(name: string) {
       const button = dialog()?.all().find((n: any) => n.nodeName === 'BUTTON' && n.textContent === name);
       assert.ok(button, `no button "${name}" in a question: ${text()}`);
@@ -157,7 +167,7 @@ test('choosing Completed asks first: Cancel changes nothing and Yes completes it
   const ask = async () => {
     await b.choose('Move Fix the hose', 'Completed');
     await b.until('the question', () => !!b.dialog());
-    assert.match(b.dialog().textContent, /Mark task as completed\?/);
+    assert.match(b.dialog().textContent, /Mark as completed\?/);
     assert.equal(b.status(b.hose), start);
   };
   await ask();
@@ -167,7 +177,7 @@ test('choosing Completed asks first: Cancel changes nothing and Yes completes it
   assert.deepEqual(b.shown(), b.expected({ [start]: ALL }));
 
   await ask();
-  await b.press('Yes, completed');
+  await b.press('Yes, it is completed');
   await b.until('the card in Completed', () => b.in('Completed', 'Fix the hose') && !b.dialog());
   assert.equal(b.status(b.hose), 'Completed');
   assert.deepEqual(b.shown(), b.expected({ [start]: ['Fill the water butt', 'Sow the beans'], Completed: ['Fix the hose'] }));
@@ -179,7 +189,7 @@ test('a move that cannot reach the planner says so and changes nothing', async (
   b.net.offline = true;
   await b.choose('Move Fix the hose', 'In progress');
   await b.until('a message', () => b.alerts().length > 0);
-  assert.deepEqual(b.alerts(), ["Can't reach your planner right now. Check your connection, then try again."]);
+  assert.deepEqual(b.alerts(), ['The status of “Fix the hose” was not changed. Check your connection and try again.']);
   assert.equal(b.status(b.hose), start);
   assert.deepEqual(b.shown(), b.expected({ [start]: ALL }));
 });
@@ -227,8 +237,83 @@ test('a failed move is scrolled into sight, also after saying Yes to completing'
   await b.choose('Move Fix the hose', 'Completed');
   await b.until('the question', () => !!b.dialog());
   b.net.offline = true;
-  await b.press('Yes, completed');
+  await b.press('Yes, it is completed');
   await b.until('a message and no question', () => b.alerts().length > 0 && !b.dialog());
   assert.ok(b.alertsInSight(), 'the message is scrolled into sight');
   assert.equal(b.status(b.hose), start);
+});
+
+test('dropping a card on Completed asks the same question: Cancel changes nothing and Yes completes it', async (t) => {
+  const b = await board(t);
+  const start = b.status(b.hose);
+  const ask = async () => {
+    await b.drop('Fix the hose', 'Completed');
+    await b.until('the question', () => !!b.dialog());
+    assert.match(b.dialog().textContent, /Mark as completed\?.*"Fix the hose" is really finished/);
+    assert.equal(b.status(b.hose), start, 'nothing is saved before the answer');
+  };
+  await ask();
+  assert.equal(await b.canPickUp('Fix the hose'), false, 'dragging in the question does not pick the card up');
+  await b.press('Cancel');
+  assert.ok(!b.dialog());
+  assert.equal(await b.canPickUp('Fix the hose'), true);
+  assert.deepEqual(b.shown(), b.expected({ [start]: ALL }));
+
+  await ask();
+  await b.press('Yes, it is completed');
+  await b.until('the card in Completed', () => b.in('Completed', 'Fix the hose') && !b.dialog());
+  assert.equal(b.status(b.hose), 'Completed');
+  assert.equal(b.net.sent.length, 3);
+});
+
+test('while a move is being sent, picking or dropping the same card again sends nothing more', async (t) => {
+  const b = await board(t);
+  let release!: () => void;
+  b.net.wait = new Promise((done) => { release = done; });
+  await b.drop('Fix the hose', 'In progress');
+  await b.choose('Move Fix the hose', 'Testing');
+  await b.drop('Fix the hose', 'Testing');
+  assert.equal(b.net.sent.length, 1);
+  b.net.wait = null; release();
+  await b.until('the card in In progress', () => b.in('In progress', 'Fix the hose'));
+  assert.equal(b.net.sent.length, 1);
+  assert.deepEqual(b.alerts(), []);
+  // The card has a new picker in its new column, and a drop reaches that one.
+  await b.drop('Fix the hose', 'Testing');
+  await b.until('the card in Testing', () => b.in('Testing', 'Fix the hose'));
+});
+
+test('a second press of Yes while the first is being sent sends nothing more', async (t) => {
+  const b = await board(t);
+  await b.choose('Move Fix the hose', 'Completed');
+  await b.until('the question', () => !!b.dialog());
+  b.net.sent.length = 0;
+  let release!: () => void;
+  b.net.wait = new Promise((done) => { release = done; });
+  await b.press('Yes, it is completed');
+  await b.press('Yes, it is completed');
+  b.net.wait = null; release();
+  await b.until('the card in Completed', () => b.in('Completed', 'Fix the hose') && !b.dialog());
+  assert.equal(b.net.sent.length, 1);
+});
+
+test('the message about one card goes when a move of another card starts', async (t) => {
+  const b = await board(t);
+  b.net.offline = true;
+  await b.drop('Fix the hose', 'In progress');
+  await b.until('a message', () => b.alerts().length === 1);
+  b.net.offline = false;
+  let release!: () => void;
+  b.net.wait = new Promise((done) => { release = done; });
+  await b.choose('Move Sow the beans', 'In progress');
+  assert.deepEqual(b.alerts(), [], 'gone before the planner answers');
+  b.net.wait = null; release();
+  await b.until('the card in In progress', () => b.in('In progress', 'Sow the beans'));
+});
+
+test("with a task's form open over the board, the form's Status label has one picker to point at", async (t) => {
+  const b = await board(t);
+  await b.open('Fix the hose');
+  await b.until('the form', () => !!b.dialog());
+  assert.equal(b.withId(`status-${b.hose.id}`), 1);
 });
