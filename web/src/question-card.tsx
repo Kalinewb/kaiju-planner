@@ -89,7 +89,7 @@ export function QuestionCard({ card, pid, busy = false, showOpenLink, onAnswer =
 
   return (
     <Card className="min-w-0">
-      <div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted">{yours === null ? 'Question' : yours?.question ? 'Your question' : 'Question from Claude Code'}</div>
+      <div className="mb-1 text-xs font-medium text-muted">{yours === null ? 'Question' : yours?.question ? 'Your question' : 'Question from Claude Code'}</div>
       <h2 className="break-words font-semibold">{entry.title}</h2>
       {entry.question && <Said text={entry.question} className="mt-1" />}
       {suggested && <div className="mt-2 [overflow-wrap:anywhere]">{yours === null ? 'Suggested' : yours?.suggestion ? 'Your suggestion' : 'Claude suggests'}: <strong>{suggested}</strong></div>}

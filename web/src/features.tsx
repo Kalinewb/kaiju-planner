@@ -261,10 +261,10 @@ export function FeatureDetail() {
   const relationshipsCard = (
     <Card><h2 className="mb-2 font-semibold">Relationships</h2>
       {relState ?? <>
-      <div className="text-xs font-medium uppercase text-muted">Confirmed</div>
+      <div className="text-xs font-medium text-muted">Confirmed</div>
       <ul className="mb-2 text-sm">{rel.confirmed.map((x) => relationRow(x))}{!rel.confirmed.length && <li className="text-muted">None confirmed.</li>}</ul>
       {!reading && <>
-        <div className="text-xs font-medium uppercase text-muted">{POSSIBLE}</div>
+        <div className="text-xs font-medium text-muted">{POSSIBLE}</div>
         <ul className="text-sm">{rel.possible.map((x) => relationRow(x))}{!rel.possible.length && <li className="text-muted">None.</li>}</ul>
       </>}
       </>}
@@ -481,10 +481,10 @@ export function FeatureWizard({ future }: { future?: boolean }) {
             <h2 className="text-lg font-semibold">Review</h2>
             <p className="mb-3 text-sm text-muted">Here is everything you told me, sorted. Nothing has been added by the planner.</p>
             <div className="grid gap-3 md:grid-cols-2">
-              <div className="rounded-lg bg-sunken p-3"><div className="mb-1 text-xs font-semibold uppercase text-muted">What you requested (your words)</div><p className="whitespace-pre-wrap">{entity?.data.original_input || data.description || <em className="text-muted">Nothing yet</em>}</p></div>
-              <div className="rounded-lg bg-sunken p-3"><div className="mb-1 text-xs font-semibold uppercase text-muted">What is understood (your answers, organised)</div>
+              <div className="rounded-lg bg-sunken p-3"><div className="mb-1 text-xs font-semibold text-muted">What you requested (your words)</div><p className="whitespace-pre-wrap">{entity?.data.original_input || data.description || <em className="text-muted">Nothing yet</em>}</p></div>
+              <div className="rounded-lg bg-sunken p-3"><div className="mb-1 text-xs font-semibold text-muted">What is understood (your answers, organised)</div>
                 <ul className="space-y-1">{answered.filter((f) => !['original_input', 'name'].includes(f.key)).map((f) => <li key={f.key}><span className="text-muted">{f.label}:</span> <span className="whitespace-pre-wrap">{data[f.key]}</span></li>)}{!answered.length && <li className="text-muted">Nothing yet.</li>}</ul></div>
-              <div className="rounded-lg bg-warn-soft p-3 text-warn"><div className="mb-1 text-xs font-semibold uppercase">What is still unclear</div>
+              <div className="rounded-lg bg-warn-soft p-3 text-warn"><div className="mb-1 text-xs font-semibold">What is still unclear</div>
                 <ul>{unclear.map((k) => <li key={k}>{label(k)}{flags[k] ? ' (you marked it unsure)' : ' (not answered)'}</li>)}{!unclear.length && <li>Nothing marked as unclear.</li>}</ul></div>
             </div>
             <div className="mt-4 flex gap-2"><Button onClick={() => setStep(0)}>Edit my answers</Button><Button variant="primary" onClick={() => setStep(step + 1)}>Continue to approval</Button></div>

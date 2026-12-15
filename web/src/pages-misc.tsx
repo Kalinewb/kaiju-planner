@@ -62,7 +62,7 @@ export function Collection({ kind }: { kind: 'decision' | 'doc' | 'debt' }) {
       {list.length === 0 && <Empty>{items.data.length ? 'Nothing matches.' : `No ${def.plural.toLowerCase()} yet.`}</Empty>}
       {groups.map((g) => (
         <div key={g.name} className="mb-5">
-          {g.name && <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">{g.name}</h2>}
+          {g.name && <h2 className="mb-2 text-sm font-semibold text-muted">{g.name}</h2>}
           <div className="grid gap-3 md:grid-cols-2">
             {g.items.map((e) => {
               // A web address has no spaces: the card must be able to shrink to the screen and break it anywhere.

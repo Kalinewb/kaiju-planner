@@ -29,7 +29,7 @@ test('badges use text-xs', () => {
 
 test('the outline group label and the if and column badges use text-xs', () => {
   const d = src('designer.tsx');
-  assert.match(d, /'px-1 text-xs font-semibold uppercase'/);
+  assert.match(d, /'px-1 text-xs font-semibold'/);
   assert.equal((d.match(/rounded bg-sunken px-1 text-xs text-muted/g) || []).length, 2);
 });
 

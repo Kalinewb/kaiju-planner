@@ -174,7 +174,7 @@ function TableView({ parts, features, tasks, base }: { parts: Entity[]; features
       </div>
       <div className="overflow-x-auto rounded-xl border border-line bg-panel">
         <table className="w-full min-w-[820px] text-sm">
-          <thead className="bg-sunken text-left text-xs uppercase text-muted"><tr>{['Component', 'Type', 'Status', 'Version', 'Install state', 'Info checked', 'Features', 'Open tasks', 'Drafts', 'Progress'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+          <thead className="bg-sunken text-left text-xs text-muted"><tr>{['Component', 'Type', 'Status', 'Version', 'Install state', 'Info checked', 'Features', 'Open tasks', 'Drafts', 'Progress'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
           <tbody>{rows.map(({ p, trail, st, drafts, age }) => (
             <tr key={p.id} className="border-t border-line hover:bg-sunken/60">
               <td className="px-3 py-2"><Link to={`${base}/n/${p.id}`} className="tap-link font-medium hover:text-accent">{p.title}</Link>{trail.length > 1 && <div className="text-xs text-muted">{trail.slice(0, -1).map((x) => x.title).join(' › ')}</div>}
@@ -477,7 +477,7 @@ export function NodeOverview() {
         </Card>
         <Card className="min-w-0">
           <div className="mb-2 flex items-center justify-between gap-2"><h2 className="min-w-0 break-words font-semibold">About</h2><Button className="shrink-0" onClick={() => setDrawer(node)}>✎ Edit details</Button></div>
-          {details.length === 0 ? <p className="text-sm text-muted">Not described yet.</p> : <dl className="min-w-0 space-y-2 text-sm">{details.map((f) => <div key={f.key} className="min-w-0"><dt className="text-xs font-medium uppercase text-muted">{f.label}</dt>{shown(f.key).kept.trim() && <dd className="min-w-0 whitespace-pre-wrap break-words">{shown(f.key).kept}</dd>}{shown(f.key).notes.length > 0 && <EarlierImportNote notes={shown(f.key).notes} on={node.created_at} />}</div>)}</dl>}
+          {details.length === 0 ? <p className="text-sm text-muted">Not described yet.</p> : <dl className="min-w-0 space-y-2 text-sm">{details.map((f) => <div key={f.key} className="min-w-0"><dt className="text-xs font-medium text-muted">{f.label}</dt>{shown(f.key).kept.trim() && <dd className="min-w-0 whitespace-pre-wrap break-words">{shown(f.key).kept}</dd>}{shown(f.key).notes.length > 0 && <EarlierImportNote notes={shown(f.key).notes} on={node.created_at} />}</div>)}</dl>}
         </Card>
         <Card className="min-w-0 lg:col-span-2">
           <div className="mb-2 flex items-center justify-between gap-2"><h2 className="min-w-0 break-words font-semibold">Features {inside ? 'in here and inside it' : 'in here'}</h2><Link className="tap-link text-sm text-accent" to={`${base}/n/${node.id}/features`}>See all</Link></div>

@@ -566,7 +566,7 @@ export function DesignPage() {
               <input autoFocus aria-label="Search elements" placeholder="Search elements (selector, slider, card…)" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && matches[0]) addEl(matches[0].type); }} />
               <div className="mt-2 max-h-72 overflow-y-auto" role="listbox" aria-label="Elements">
                 {groups.map(({ g, items }) => (
-                  <div key={g} className="mb-2"><div className={cx('px-1 text-xs font-semibold uppercase', g === 'Not in the kit yet' ? 'text-warn' : 'text-muted')}>{g}</div>
+                  <div key={g} className="mb-2"><div className={cx('px-1 text-xs font-semibold', g === 'Not in the kit yet' ? 'text-warn' : 'text-muted')}>{g}</div>
                     {items.map((d) => <button key={d.type} role="option" aria-selected="false" onClick={() => addEl(d.type)} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sunken pointer-coarse:min-h-11 pointer-coarse:min-w-11"><span>{d.label}</span><span className={cx('text-xs', d.kit ? 'text-muted' : 'text-warn')}>{d.kit ?? 'not in kit'}</span></button>)}
                   </div>))}
                 {groups.length === 0 && <p className="p-2 text-sm text-muted">Nothing matches.</p>}
@@ -580,7 +580,7 @@ export function DesignPage() {
 
         <div className="flex min-h-0 flex-col gap-3 overflow-hidden">
           <div className="flex max-h-[34%] min-h-[120px] flex-col rounded-xl border border-line bg-panel">
-            <div className="border-b border-line px-3 py-2 text-xs font-semibold uppercase text-muted">Outline ({els.length}) <span className="normal-case font-normal">· {selectHint(currentSelectPlatform())}</span></div>
+            <div className="border-b border-line px-3 py-2 text-xs font-semibold text-muted">Outline ({els.length}) <span className="font-normal">· {selectHint(currentSelectPlatform())}</span></div>
             <ul className="flex-1 overflow-y-auto p-1">
               {els.length === 0 && <li className="p-2 text-sm text-muted">Nothing on this page yet.</li>}
               {els.map((e, i) => (

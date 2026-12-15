@@ -80,8 +80,8 @@ export function LooksPage() {
             <select aria-label="Design page" className="!w-auto max-w-full" value={comparePage?.id ?? ''} onChange={(e) => setCmpPage(e.target.value)}>{myPages.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
           </div>
           <div className="grid gap-4 md:grid-cols-2">
-            <div><div className="mb-1 text-xs font-semibold uppercase text-muted">Reality</div><div className="flex justify-center rounded-xl border border-line bg-sunken p-3">{compareShot?.data.file ? <img src={`/api/files/${compareShot.data.file}`} alt={compareShot.title} className="max-h-[520px] max-w-full object-contain" /> : null}</div></div>
-            <div><div className="mb-1 text-xs font-semibold uppercase text-muted">Plan (design)</div><div className="flex justify-center rounded-xl border border-line bg-sunken p-3">{comparePage ? <PagePreview els={safe(comparePage.data.elements)} /> : null}</div></div>
+            <div><div className="mb-1 text-xs font-semibold text-muted">Reality</div><div className="flex justify-center rounded-xl border border-line bg-sunken p-3">{compareShot?.data.file ? <img src={`/api/files/${compareShot.data.file}`} alt={compareShot.title} className="max-h-[520px] max-w-full object-contain" /> : null}</div></div>
+            <div><div className="mb-1 text-xs font-semibold text-muted">Plan (design)</div><div className="flex justify-center rounded-xl border border-line bg-sunken p-3">{comparePage ? <PagePreview els={safe(comparePage.data.elements)} /> : null}</div></div>
           </div>
         </Card>)}
 
