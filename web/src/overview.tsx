@@ -45,6 +45,9 @@ const AwayCard = lazyPage(() => import('./away-card.tsx'), 'AwayCard', null);
 /** The chat with a tab for each project (Settings → Experimental → Chat). Loaded apart from the first screen. */
 const OverviewChat = lazyPage(() => import('./overview-chat.tsx'), 'OverviewChat', null);
 
+/** The idea box (Settings → Experimental → Idea box). Loaded apart from the first screen. */
+const IdeaBox = lazyPage(() => import('./idea-box.tsx'), 'IdeaBox', null);
+
 export function Overview() {
   const ov = useAsync(() => api.overview(), []);
   const [q, setQ] = useState('');
@@ -52,6 +55,7 @@ export function Overview() {
   const ctx = useOutletContext<Pick<ProjectCtx, 'expState'> | undefined>();
   const oneList = typeof ctx?.expState === 'object' && ctx.expState.one_project_list === true;
   const oneChat = typeof ctx?.expState === 'object' && ctx.expState.chat === true;
+  const ideaBox = typeof ctx?.expState === 'object' && ctx.expState.idea_box === true;
   if (!ov.data) return <LoadState error={ov.error} onRetry={ov.reload} />;
   // With no project yet, the first steps are the whole page: one way to start, and no empty lists.
   if (ov.data.length === 0) return <><PageHeader title="Overview" /><FirstRun /></>;
@@ -59,6 +63,7 @@ export function Overview() {
     <>
       <PageHeader title="Overview" help="Where every project stands. Everything here comes from what you entered." actions={<LinkButton to="/projects/new" variant="primary">New project</LinkButton>} />
       <AwayCard projects={ov.data.map((x) => ({ id: x.project.id, name: x.project.title, waiting: x.summary.featuresAwaitingApproval }))} />
+      {ideaBox && <IdeaBox projects={ov.data.map((x) => x.project)} />}
       {oneChat && <OverviewChat projects={ov.data.map((x) => x.project)} />}
       <OverviewBody items={ov.data} recent={<RecentActivity pid={null} want={10} />} oneList={oneList} q={q} setQ={setQ} />
     </>

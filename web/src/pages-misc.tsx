@@ -521,6 +521,18 @@ export function CommentEditSwitch({ on, busy, onChange }: { on: boolean; busy: b
   );
 }
 
+export function IdeaBoxSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Idea box.</strong> Puts a box on the Overview: type a sentence, press Enter, and it is saved as a new idea. Without a connection it is kept on this device and added later. Press I on the Overview to jump to it.</span>
+      </label>
+      <SwitchMessage id="idea_box" />
+    </>
+  );
+}
+
 export function PrintPlanSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <>
@@ -589,6 +601,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <WhatChangedSwitch on={st.data.what_changed} busy={busy} onChange={(what_changed) => saveSwitch({ what_changed }, 'What changed')} />}
       {st.data && !st.error && <PhoneLinkSwitch on={st.data.phone_link} busy={busy} onChange={(phone_link) => saveSwitch({ phone_link }, 'Open on your phone')} />}
       {st.data && !st.error && <CommentEditSwitch on={st.data.comment_edit} busy={busy} onChange={(comment_edit) => saveSwitch({ comment_edit }, 'Let assistants correct their own comments')} />}
+      {st.data && !st.error && <IdeaBoxSwitch on={st.data.idea_box} busy={busy} onChange={(idea_box) => saveSwitch({ idea_box }, 'Idea box')} />}
     </Card></SwitchNoteOf.Provider>
   );
 }

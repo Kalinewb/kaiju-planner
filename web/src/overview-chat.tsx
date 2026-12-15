@@ -9,6 +9,7 @@ import { api } from './api.ts';
 import type { ProjectCtx } from './App.tsx';
 import { ChatComposer, ChatLog, ChatOff, LastRead, chatBadge, useChat } from './chat.tsx';
 import { Tabs, tabId, tabPanelId } from './tabs.tsx';
+import { setOpenProject } from './idea-box.ts';
 import { LoadState, cx, segmentClass, useUnsaved } from './ui.tsx';
 
 const REFRESH_MS = 60_000;
@@ -60,6 +61,8 @@ export function OverviewChat({ projects }: { projects: Pick<Entity, 'id' | 'titl
   const [open, setOpen] = useState<{ pid: string; n: number } | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const current = picked && ids.includes(picked) ? picked : counts ? firstTab(ids, counts) : undefined;
+  // The idea box (idea-box.tsx) saves to the project whose tab is open.
+  useEffect(() => { setOpenProject(current); return () => setOpenProject(undefined); }, [current]);
   useUnsaved(Object.values(drafts).some((t) => t.trim() !== ''));
 
   const key = ids.join(',');
