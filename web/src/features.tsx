@@ -295,7 +295,7 @@ export function FeatureDetail() {
           {relationshipsCard}
           <details className="rounded-xl border border-line bg-panel p-4" onToggle={(ev) => setHistoryOpen(ev.currentTarget.open)}>
             <summary className="cursor-pointer select-none font-semibold pointer-coarse:min-h-11">History</summary>
-            {historyOpen && <FeatureHistory entity={e} projectId={project.id} revisions={f.data!.revisions} />}
+            {historyOpen && <FeatureHistory entity={e} projectId={project.id} revisions={f.data!.revisions} parts={parts} />}
           </details>
         </div>
       </>
@@ -319,7 +319,7 @@ export function FeatureDetail() {
           <Card><h2 className="mb-2 font-semibold">Roadmap</h2>
             {roadmapState ?? (inPhases.length ? <ul>{inPhases.map((p) => <li key={p.id}>{p.title}</li>)}</ul> : <p className="text-sm text-muted">Not on the roadmap. Add it from the Roadmap page when you decide.</p>)}</Card>
           <Card><h2 className="mb-2 font-semibold">Approved versions</h2>
-            <ApprovedVersions entity={e} revisions={f.data!.revisions} />
+            <ApprovedVersions entity={e} revisions={f.data!.revisions} parts={parts} />
           </Card>
         </div>
       </div>

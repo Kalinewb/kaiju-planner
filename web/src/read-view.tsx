@@ -12,6 +12,8 @@ import { saveMessage } from './save-feedback.ts';
 import { toast } from './toast.tsx';
 import { Button, Card, fmtDate, LoadState, useAsync } from './ui.tsx';
 import { TurnedDownEdits } from './turned-down.tsx';
+import { detailValue } from '../../shared/needsPage.ts';
+import { pathTo } from '../../shared/tree.ts';
 import { ChangesToggle, describeFrom } from './what-changed.tsx';
 
 /** The first field the owner marked as unclear or not decided, in the order the form shows them. */
@@ -91,23 +93,27 @@ export function ReadView({ entity, openIssues, onChanged, compare = false, parts
 }
 
 /** What was approved before, newest first, then any edits turned down. Shown in the edit page's side card and under History on the read page. */
-export function ApprovedVersions({ entity, revisions }: { entity: Entity; revisions: { id: string; approved_at: string; data: Record<string, string> }[] }) {
+export function ApprovedVersions({ entity, revisions, parts }: { entity: Entity; revisions: { id: string; approved_at: string; data: Record<string, string> }[]; parts?: { data: Entity[] | null; error?: unknown } }) {
+  // Only a component list that arrived without an error can say that a component was removed.
+  const loaded = !!parts?.data && !parts.error;
+  const pathOf = (id: string) => pathTo(parts?.data ?? [], id).map((x) => x.title || 'Untitled').join(' › ');
+  const line = (k: string, v: string) => `${KINDS.feature.fields.find((x) => x.key === k)?.label ?? 'Other detail'}: ${detailValue(k, v, pathOf, loaded)}`;
   return (
     <>
       {entity.approved ? <p className="text-sm">Current: approved {fmtDate(entity.approved_at)}</p> : <p className="text-sm text-muted">Not approved yet.</p>}
-      {revisions.map((r) => <details key={r.id} className="mt-1 text-sm"><summary className="cursor-pointer">Earlier: {fmtDate(r.approved_at)}</summary><pre className="mt-1 whitespace-pre-wrap rounded bg-sunken p-2 text-xs">{Object.entries(r.data).filter(([, v]) => v).map(([k, v]) => `${KINDS.feature.fields.find((x) => x.key === k)?.label ?? k}: ${v}`).join('\n\n')}</pre></details>)}
+      {revisions.map((r) => <details key={r.id} className="mt-1 text-sm"><summary className="cursor-pointer">Earlier: {fmtDate(r.approved_at)}</summary><pre className="mt-1 whitespace-pre-wrap rounded bg-sunken p-2 text-xs">{Object.entries(r.data).filter(([, v]) => v).map(([k, v]) => line(k, v)).join('\n\n')}</pre></details>)}
       <TurnedDownEdits entity={entity} />
     </>
   );
 }
 
 /** Rendered only while History is open, so the list is asked for only when someone looks. */
-export function FeatureHistory({ entity, projectId, revisions }: { entity: Entity; projectId: string; revisions: { id: string; approved_at: string; data: Record<string, string> }[] }) {
+export function FeatureHistory({ entity, projectId, revisions, parts }: { entity: Entity; projectId: string; revisions: { id: string; approved_at: string; data: Record<string, string> }[]; parts?: { data: Entity[] | null; error?: unknown } }) {
   const h = useAsync(() => api.history(projectId), [projectId, entity.updated_at]);
   const mine = (h.data ?? []).filter((i) => i.entity_id === entity.id);
   return (
     <div className="mt-3 space-y-3">
-      <ApprovedVersions entity={entity} revisions={revisions} />
+      <ApprovedVersions entity={entity} revisions={revisions} parts={parts} />
       {h.data ? (
         mine.length ? <ul className="space-y-1 text-sm">{mine.map((i) => <li key={i.id} className="break-words">{i.summary} <span className="text-xs text-muted">· {i.actor} · {fmtDate(i.at)}</span></li>)}</ul>
           : <p className="text-sm text-muted">No changes recorded yet.</p>
