@@ -117,6 +117,7 @@ const PROGRESS_RULE = 'progress_percent is the share of features that are Comple
 // The statuses of each kind of record, as in shared/schema.ts (this file cannot import it; a test compares the two).
 const STATUS_RULE = `Allowed statuses, written exactly like this. project: Defining, Planning, In development, Testing, Live, On hold, Archived. component: Not started, Planned, In development, Testing, Completed, On hold. feature: Idea, Proposed, Needs clarification, Under review, Approved, Planned, In development, Testing, Completed, Rejected, On hold. task: Backlog, Planned, In progress, In review, Testing, Completed. phase: Not started, In progress, Completed, On hold. decision: Not decided, Proposed, Approved, Rejected, Superseded. debt item: Open, Planned, Resolved, Dismissed. issue: Open, Confirmed, In progress, Fixed (needs retest), Verified, Won't fix, Duplicate. Verified and Won't fix need an admin or full token (see kaiju_close_issue). Features the owner has not approved cannot be set to Approved, Planned, In development, Testing or Completed, and a decision the owner has not approved cannot be set to Approved.`;
 const PROGRESS_MAX = 50; // entries in one kaiju_record_progress call
+const IDEAS_SHOWN = 50; // ideas in one answer of kaiju_new_ideas
 const TOOLS = [
   tool('kaiju_get_schema', 'Returns every record type with its field keys, labels and allowed values, the page element types for drawing a design page ("page_elements"), plus the planner rules. Call this before importing so you use the right field names.', {}),
   tool('kaiju_list_projects', `Lists the owner\'s projects with progress counts. needs_you_questions is the number of open decisions and questions waiting on the project\'s "Needs you" page (the "decide" list of kaiju_needs_you); while Chat is on, those Chat shows are not counted. open_questions is an older, narrower count: only fields marked as unclear or not decided. ${PROGRESS_RULE}`, {}),
@@ -154,6 +155,7 @@ const TOOLS = [
   tool('kaiju_assistant_settings', 'Reads the settings of the built-in Claude planning assistant, and with "enabled" or "model" changes them. Needs an admin or full token. The API key is never sent through here: the owner pastes it in Settings.', { enabled: { type: 'boolean' }, model: { type: 'string' } }),
   tool('kaiju_get_brief', 'Builds the implementation brief for a feature or task (approved information only, with "Questions Before Implementation"). Read-only. Use it as the instructions for coding work, and ask the owner about every open question.', { id: { type: 'string' } }, ['id']),
   tool('kaiju_read_chat', 'Reads a project\'s Chat as plain lines, oldest first: the owner\'s answers to your questions, their messages, the team\'s messages and the questions still waiting. Any token. Read-only. (When the owner has turned on Read and done marks, a read also records the time you last read the chat, and the owner\'s lines end with [message <id>] and whether you have marked them.) With "since" (a date and time, for example 2026-11-30T22:40:00Z) only what came after it. To ask the owner something, add a decision with kaiju_add_item (kind "decision", data {name, question, options}) and write the options one per line: at most 8 options, each under 120 characters, so the owner can answer with one tap. To send the owner a message, use kaiju_add_comment on the project id. Chat works only when the owner has turned it on (Settings, Experimental, "Chat").', { project_id: { type: 'string' }, since: { type: 'string', description: 'Optional. Only what came after this date and time.' } }, ['project_id']),
+  tool('kaiju_new_ideas', `Lists the owner's own ideas that wait for an answer from you, oldest first, each with "owner_said": what the owner said about it that nobody has handled yet (the answer they chose, their comments on your question and on the idea). Any token. Read-only. At most ${IDEAS_SHOWN} come back; when there are more, the answer says so. Answer each idea in ONE of three ways. (1) Take it on: kaiju_set_status to "Proposed", with the reason in "note" as one plain sentence the owner will read. This comes first even when this token may approve afterwards: taking an idea on does not approve it. (2) Set it aside: kaiju_set_status to "On hold", with the reason in "note" in the same way. (3) Ask ONE question: kaiju_add_item, kind "decision", data { name, question, options, feature_id }, where feature_id is the id of the idea and the options are written one per line. Never mark the owner's idea Rejected: only the owner turns an idea down. A drafts token can ask a question but cannot set a status. Works only when the owner has turned on "Answers to your ideas" (Settings, Experimental).`, { project_id: { type: 'string', description: 'Optional. Only the ideas of this project.' } }),
   tool('kaiju_changes_since', 'Lists what changed in ONE project since a time, from its Change History, oldest first: for each change the item id, kind, name, what changed, who did it and when (UTC). Use it to catch up after a break or to see what the owner or another session changed. "since" is a date and time, for example 2026-11-30T22:40:00Z. At most 50 changes come back; when there are more, the answer says so and gives the "since" to carry on from. When nothing changed, the answer is one short sentence. Old and new copies of records are not included. Any token. Read-only.', { project_id: { type: 'string' }, since: { type: 'string', description: 'A date and time, for example 2026-11-30T22:40:00Z. Only changes after it are listed.' } }, ['project_id', 'since']),
   tool('kaiju_mark_chat', 'Marks one of the owner\'s Chat messages so they can see what you did with it. After reading one of the owner\'s messages and starting on it, mark it "working"; when finished, mark it "done" with one short sentence in "note". Use the id in [message <id>] on the line from kaiju_read_chat. Needs an admin or full token. Works only when the owner has turned on Read and done marks (Settings, Experimental) and Chat.', { message_id: { type: 'string' }, state: { type: 'string', enum: ['working', 'done'] }, note: { type: 'string', description: 'Optional. One short sentence, at most 500 characters.' } }, ['message_id', 'state']),
   tool('kaiju_pages_from_code', 'Draws a component\'s screens from its plugin\'s own code: reads LOCAL .qml files that use the omarchy-ui kit and adds one design page per file under the component, named "… (from code)", so the content never has to pass through the chat. The result is a starting point: wording worked out at run time becomes a {placeholder}. A page that already exists is never changed. Files over 300 KB are skipped. Use dry_run=true first: it reports what would be added and saves nothing. Works only when the owner has turned it on (Settings, Experimental, "Pages from code"). Needs a drafts token or stronger.', { project_id: { type: 'string' }, part: { type: 'string', description: 'Component name' }, files: { type: 'array', items: { type: 'string' }, description: 'Paths of .qml files on this computer.' }, dry_run: { type: 'boolean' } }, ['project_id', 'part', 'files']),
@@ -627,6 +629,36 @@ async function markChat(a: any): Promise<string> {
 }
 /** The oldest entry that is not a waiting question: the next older page starts there. */
 const oldest = (l: any[]): string => (l.find((e) => e.type !== 'card') ?? l[0])?.at ?? '';
+const FIND_IDEAS = 'Until then, find ideas with kaiju_list_items (kind "feature", status "Idea").';
+const IDEAS_ARE_OFF = `"Answers to your ideas" is turned off in this planner, so there is no list of new ideas. The owner can turn it on in the app: Settings, Experimental, "Answers to your ideas". ${FIND_IDEAS}`;
+const NO_IDEAS_LIST = `This planner does not have the list of new ideas yet. The owner can update the planner to get it. ${FIND_IDEAS}`;
+const IDEA_TEXT = 2000; // characters of one idea's description
+/** kaiju_new_ideas: the owner's ideas that wait for an answer, from the planner's list of every idea with a state. */
+async function newIdeas(a: any) {
+  const id = String(a.project_id ?? '').trim();
+  let all: any;
+  try { all = (await api('GET', `/api/ideas${id ? `?project=${encodeURIComponent(id)}` : ''}`))?.ideas; }
+  catch (e) {
+    const code = e instanceof ApiFail ? (e.body as any)?.code : undefined;
+    if (code === 'off') return IDEAS_ARE_OFF;
+    if (code === 'not_found' || code === 'no_project') throw new Error(`There is no project with the id "${id}". kaiju_list_projects shows the ids of the owner's projects.`);
+    // Any other 404 is a planner from before this list. It says so in its own words, or in none.
+    if (!(e instanceof ApiFail) || !/^(This address is not part of the planner|Not found$|Planner answered 404$)/.test(e.message)) throw e;
+  }
+  if (!Array.isArray(all)) return NO_IDEAS_LIST;
+  const waiting = all.filter((i) => i.state === 'waiting');
+  if (!waiting.length) return `No ideas are waiting for an answer${id ? ' in this project' : ''}.`;
+  const ideas = waiting.slice(0, IDEAS_SHOWN).map((i) => {
+    const text = String(i.description ?? '');
+    return {
+      id: i.id, project_id: i.project_id, project: i.project, title: i.title,
+      description: text.length > IDEA_TEXT ? `${text.slice(0, IDEA_TEXT)}... (cut short; kaiju_get_item gives the whole text)` : text,
+      waiting_since: i.at, owner_said: i.owner_said,
+    };
+  });
+  const left = waiting.length - ideas.length;
+  return { waiting: waiting.length, shown: ideas.length, ...(left ? { more: true, note: `There are more: ${left} not shown. Answer these first, then ask again.` } : {}), ideas };
+}
 const CHANGES_SHOWN = 50;
 /** kaiju_changes_since: the project's Change History after a time, from the history route's `since` (oldest first, without old and new copies). */
 async function changesSince(a: any) {
@@ -945,6 +977,7 @@ async function call(name: string, a: any): Promise<unknown> {
     case 'kaiju_get_brief': return api('GET', `/api/entities/${encodeURIComponent(a.id)}/brief`);
     case 'kaiju_whoami': return api('GET', '/api/whoami');
     case 'kaiju_read_chat': return readChat(a);
+    case 'kaiju_new_ideas': return newIdeas(a);
     case 'kaiju_changes_since': return changesSince(a);
     case 'kaiju_mark_chat': return markChat(a);
     case 'kaiju_needs_you': return api('GET', `/api/projects/${encodeURIComponent(a.project_id)}/attention`);

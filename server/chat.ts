@@ -18,6 +18,8 @@ export const RECEIPTS_NEED_CHAT = 'Read and done marks are turned off because Ch
 export const MARK_OWNER_ONLY = 'Claude Code sets these marks; you do not need to.';
 export const MARK_NOTE_MAX = 500;
 export const MARK_HISTORY = 'Marked one of your Chat messages as being worked on or done';
+/** How the comment of an answer picked in Chat begins. CHOSE reads it back. */
+export const chosePrefix = 'Chose: ';
 const CHOSE = /^Chose:\s*/;
 
 type Card = ChatCard;
@@ -31,10 +33,17 @@ export type ChatEntry = Card | Answered | Message;
 const seenKey = (pid: string) => `chat_seen:${pid}`;
 const readKey = (pid: string) => `chat_read:${pid}`;
 
+/** The project with this id, or the plain 404 when it is not there. */
+export function requireProject(store: Store, pid: string) {
+  const p = store.get(pid);
+  if (p.kind !== 'project') throw new HttpError(404, 'That project was not found. It may have been deleted. Check which project you chose.', { code: 'no_project' });
+  return p;
+}
+
 /** Throws the plain 404 when Chat is off, and when the project is not there. */
 function requireChat(store: Store, pid: string) {
   if (!chatIsOn(store.db)) throw new HttpError(404, CHAT_OFF, { code: 'off' });
-  if (store.get(pid).kind !== 'project') throw new HttpError(404, 'That project was not found. It may have been deleted. Check which project you chose.', { code: 'no_project' });
+  requireProject(store, pid);
 }
 
 /**
@@ -165,7 +174,7 @@ export function answerQuestion(store: Store, id: string, body: { choice?: unknow
       store.update(id, { data: { chosen: choice, decided_on: today }, prov: { chosen: 'user', decided_on: 'user' }, actor: 'You' });
       store.approve(id, 'You');
     }
-    const comment = store.addComment(id, choice ? `Chose: ${choice}${text ? `\n${text}` : ''}` : text, 'You');
+    const comment = store.addComment(id, choice ? `${chosePrefix}${choice}${text ? `\n${text}` : ''}` : text, 'You');
     store.db.exec('RELEASE answer');
     return { decision: store.get(id), comment };
   } catch (err) {

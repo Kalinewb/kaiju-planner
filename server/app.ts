@@ -29,7 +29,8 @@ import { COPIES_OWNER_ONLY } from './daily-copies.ts';
 import { asOn } from '../shared/copy-day.ts';
 import type { DailyCopies } from './daily-copies.ts';
 import type { DatabaseSync } from 'node:sqlite';
-import { experimentalSettings, saveExperimentalSettings, chatIsOn, keepMineIsOn, commentEditIsOn } from './experimental.ts';
+import { experimentalSettings, saveExperimentalSettings, chatIsOn, keepMineIsOn, commentEditIsOn, ideaRepliesOn } from './experimental.ts';
+import { ideasList } from './ideas.ts';
 import { chatFeed, markChatSeen, answerQuestion, markChatMessage, CHAT_OWNER_ONLY, MARK_OWNER_ONLY, MARK_HISTORY } from './chat.ts';
 import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage, saveTeamActivity, latestTeamActivity } from './team.ts';
 import { TEAM_REPORT_MAX_BYTES, TEAM_REPORT_HISTORY } from '../shared/teamReport.ts';
@@ -623,7 +624,7 @@ export function createApp(o: AppOptions) {
     const all = store.list({ project_id: pid });
     return c.json({ count: 1, markdown: buildIssueBrief({ issues: [i], parts: all.filter((e) => e.kind === 'part'), features: all.filter((e) => e.kind === 'feature'), comments: store.commentsFor(pid), title: `Issue: ${i.title}`, reader: c.get('agent') ? c.get('scope') : undefined }) });
   });
-  app.get('/api/projects/:id/attention', (c) => c.json(store.attention(c.req.param('id'), { chat: chatIsOn(store.db) })));
+  app.get('/api/projects/:id/attention', (c) => c.json(store.attention(c.req.param('id'), { chat: chatIsOn(store.db), ideaReplies: ideaRepliesOn(store.db) })));
   app.post('/api/projects/:id/approve-many', async (c) => {
     const b = await jsonObject(c);
     if (!Array.isArray(b.ids) || b.ids.some((x: unknown) => typeof x !== 'string')) throw new HttpError(400, 'Nothing was approved. Send "ids" as a list of record ids, each written as text.');
@@ -810,6 +811,9 @@ export function createApp(o: AppOptions) {
     if (!c.get('agent')) throw new HttpError(403, MARK_OWNER_ONLY);
     return c.json(markChatMessage(store, c.req.param('id'), await jsonObject(c)));
   });
+
+  // ---------- answers to your ideas (experimental): what the AI team said about each idea you wrote ----------
+  app.get('/api/ideas', (c) => c.json(ideasList(store, c.req.query('project'))));
 
   // ---------- AI team report (experimental) ----------
   const reportLimit = bodyLimit({ maxSize: TEAM_REPORT_MAX_BYTES, onError: (c) => c.json({ error: 'This report is over 1 MB, so it was not saved. Make it shorter, for example with fewer messages, and send it again.' }, 413) });

@@ -8,6 +8,7 @@ import type { Entity, Link } from '../shared/schema.ts';
 import { parseElements, remapPageLinks } from '../shared/uikit.ts';
 import { parseItems } from '../shared/qa.ts';
 import { questionWaiting } from '../shared/chatView.ts';
+import { statusHistoryLine, statusSentence } from '../shared/statusSentence.ts';
 import { matchesSearch } from '../shared/search.ts';
 import { featureProgress } from '../shared/progress.ts';
 import type { ImportedPicture } from './pictures.ts';
@@ -544,8 +545,8 @@ export class Store {
     this.atomic(() => {
       this.db.prepare('UPDATE entities SET status=?, updated_at=? WHERE id=?').run(status, now(), id);
       this.joinBuildOrderEnd(e, status);
-      this.log(e.project_id ?? id, id, e.kind, status === 'Completed' ? 'completed' : 'status', `${def.label} "${e.title}": ${e.status || '(none)'} → ${status}${note ? ` (reason: ${note})` : ''}`, actor);
-      if (note) this.addComment(id, `Status ${e.status || '(none)'} → ${status}. Reason: ${note}`, actor);
+      this.log(e.project_id ?? id, id, e.kind, status === 'Completed' ? 'completed' : 'status', statusHistoryLine(def.label, e.title, e.status, status, note), actor);
+      if (note) this.addComment(id, statusSentence(e.status, status, note), actor);
     });
     return this.get(id);
   }
@@ -1089,8 +1090,10 @@ export class Store {
   /**
    * With { chat: true } (the Chat setting is on), questions for Chat move from `decide` to `chat_waiting` and leave
    * `count`, and `from_claude` says how many of the counted rows are records you did not create yourself.
+   * With { ideaReplies: true } ("Answers to your ideas" is on), a feature on hold that was never approved is not a draft:
+   * it was set aside, and the idea itself says why.
    */
-  attention(project_id: string, opts: { chat?: boolean } = {}) {
+  attention(project_id: string, opts: { chat?: boolean; ideaReplies?: boolean } = {}) {
     const all = [this.get(project_id), ...this.list({ project_id })];
     const asked = this.decisionsAndQuestions(all);
     const { decide, chat_waiting } = this.splitForChat(asked, all, !!opts.chat);
@@ -1102,6 +1105,7 @@ export class Store {
       if (e.kind === 'issue' && ISSUE_RETEST.includes(e.status)) retest.push(attentionRow(e, 'Marked as fixed, not checked yet'));
       if (!def.approvable) continue;
       if (e.kind === 'feature' && e.status === 'Rejected') continue;
+      if (opts.ideaReplies && e.kind === 'feature' && e.status === 'On hold' && !e.approved) continue;
       if (setAside(e)) continue;
       // `edited`: saying No to it turns down only the edit (turnDownEdit); it is not rejected or deleted.
       // `updated_at` is the version listed, so approving can refuse text that changed since (approveMany).

@@ -179,6 +179,7 @@ export const KINDS: Record<string, KindDef> = {
       l('reason', 'Reason for the decision'),
       l('consequences', 'Consequences'),
       { key: 'decided_on', label: 'Date decided', type: 'date' },
+      { key: 'feature_id', label: 'Idea or feature it is about', type: 'ref', refKind: 'feature', hidden: true },
     ],
   },
   doc: {

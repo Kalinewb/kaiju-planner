@@ -144,7 +144,8 @@ export function bulkImport(store: Store, payload: any, opts: { dry_run?: boolean
         const refWanted: [string, string, unknown][] = [['part_id', 'part', raw.part], ['feature_id', 'feature', raw.feature], ['parent_id', 'part', raw.parent], ['phase_id', 'phase', raw.phase]];
         let bad = '';
         for (const [field, refKind, name] of refWanted) {
-          if (!name || !def.fields.some((f) => f.key === field)) continue;
+          // A hidden reference (the idea a decision is about) is never set here, so a name sent for it is ignored as ever.
+          if (!name || !def.fields.some((f) => f.key === field && !f.hidden)) continue;
           const target = find(refKind, name);
           if (!target) { bad = `${refKind} "${name}" was not found. Import it first or fix the name.`; break; }
           refs[field] = target.id;

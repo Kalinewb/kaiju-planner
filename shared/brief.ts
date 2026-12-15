@@ -72,7 +72,7 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
     const f = inp.features.find((x) => x.id === id);
     if (f && f.status !== 'Completed') questions.push(`Confirmed dependency "${f.title}" is not completed yet (status: ${f.status}).`);
   }
-  // An open decision is a question only if it is about this work: on its component, or linked to it and confirmed.
+  // An open decision is a question only if it is about this work: asked about the feature, on its component, or linked to it and confirmed.
   // Others that may matter are listed as context and do not block.
   const tasks = isTask ? [target] : inp.tasks.filter((t) => t.data.feature_id === target.id);
   const trail = part ? pathTo(inp.parts, part.id) : [];
@@ -83,9 +83,10 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   for (const d of inp.decisions) {
     if (d.status !== 'Not decided' && d.status !== 'Proposed') continue;
     const on = d.data.part_id;
-    if ((part && on === part.id) || linkedToWork(d.id, true)) { questions.push(`Decision still open: "${d.title}".`); continue; }
+    const about = d.data.feature_id;
+    if ((feature && about === feature.id) || (part && on === part.id) || linkedToWork(d.id, true)) { questions.push(`Decision still open: "${d.title}".`); continue; }
     const why = linkedToWork(d.id, false) ? 'possibly related, but the link is not confirmed'
-      : !on ? 'for the whole project'
+      : !on ? (about ? '' : 'for the whole project') // a question about another feature is not about this work
       : trail.some((p) => p.id === on) ? 'on a component that contains this one' : '';
     if (why) otherDecisions.push(`Open decision (${why}; it does not block this work): "${d.title}".`);
   }
