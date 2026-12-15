@@ -82,6 +82,21 @@ test('first screen: sw.js lists every built script, so the offline shell still w
   assert.deepEqual(missing, [], 'scripts the offline shell would lack');
 });
 
+/** Words of "Read your plans without a connection" and the file that has them: the store, and what a saved plan is made of. */
+const PLAN_COPY_MARKERS = [
+  ['This device has no room to keep your plans', 'web/src/plan-copies.ts'],
+  ['Approved, not planned yet', 'shared/readView.ts'],
+];
+
+test('first screen: the plans kept on a device are not in the entry script', () => {
+  const name = entryName(read('index.html').toString('utf8'));
+  for (const [marker, file] of PLAN_COPY_MARKERS) {
+    assert.ok(readFileSync(join(root, file), 'utf8').includes(marker), `"${marker}" is no longer in ${file}; choose another`);
+    assert.ok(!read(name).includes(marker), `"${marker}" is in the entry script`);
+    assert.ok(jsFiles().some((f) => f !== name && read(f).includes(marker)), `"${marker}" is in no script at all`);
+  }
+});
+
 /** The label of the code to scan in "Open on your phone": only the lazily loaded QR code writer has it. */
 const QR_MARKER = 'QR code for';
 const QR_BUDGET = 8_000;

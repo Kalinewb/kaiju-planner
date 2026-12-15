@@ -37,6 +37,7 @@ import { addNote, clearForgotten, deviceSwitchOn, forgetNotes, forgottenCount, r
 import { lazyPage } from './lazy-page.tsx';
 import { HeldNotesBar } from './held-notes-bar.tsx';
 import { TipsLine } from './tips-line.tsx';
+import { COPIES, KEEPING, drop, stored } from './plan-keys.ts';
 
 // Pages the first screen does not need are fetched when they open (see lazy-page.tsx).
 const Projects = lazyPage(() => import('./pages-projects.tsx'), 'Projects');
@@ -257,7 +258,7 @@ let showLogin = () => {};
 const logOut = () => unsaved.leave({ by: 'leaving the app' }, () => finishLogOut({
   logout: api.logout,
   discard: unsaved.discardAll,
-  forget: () => { qaKept.clear(); showLogin(); },
+  forget: () => { qaKept.clear(); showLogin(); drop(COPIES); },
   leave: () => { location.href = '/'; },
   fail: (message) => { toast(message, { tone: 'bad', ms: 10_000 }); },
 }));
@@ -278,6 +279,15 @@ function Shell() {
   const expState: ExpState = experimental.data ?? (experimental.error ? 'failed' : 'loading');
   // This device's copy of "Write ideas without a connection", for when the planner cannot be asked.
   useEffect(() => syncDeviceSwitch(experimental.data ? experimental.data.offline_notes === true : null), [experimental.data]);
+  // "Read your plans without a connection": while this device keeps plans, the open one is saved. Not known yet: nothing changes.
+  const planCopies = experimental.data?.plan_copies;
+  useEffect(() => {
+    if (planCopies === false) drop(COPIES, KEEPING);
+    if (!planCopies || !stored(KEEPING)) return;
+    let stop = () => {}; let left = false;
+    import('./plan-saver.ts').then((m) => { if (!left) stop = m.keepPlans(pid); }).catch(() => {});
+    return () => { left = true; stop(); };
+  }, [pid, planCopies]);
   // The number in the Chat menu item: questions waiting plus new messages. Only read while Chat is on.
   const chatOn = experimental.data?.chat === true;
   const chat = useAsync(() => (pid && chatOn ? api.chat(pid) : Promise.resolve(null)), [pid, chatOn, loc.pathname]);
@@ -477,7 +487,12 @@ export function NotFound() {
 
 export function App() {
   const [state, setState] = useState<AppState>('loading');
-  const check = async () => setState(await startState(api.authStatus));
+  const check = async () => {
+    const s = await startState(api.authStatus);
+    // The planner says this browser is logged out, so the plans kept on this device go.
+    if (s === 'out') drop(COPIES);
+    setState(s);
+  };
   const loggedOut = useRef(false);
   loggedOut.current = state === 'expired';
   useEffect(() => {
