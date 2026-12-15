@@ -6,6 +6,8 @@ import { HttpError } from './store.ts';
 
 export const PICTURES_NOT_COPIED = 'Your planner could not copy your pictures for safekeeping, so nothing was imported. Ask whoever set up your planner to check the free disk space and the "files" folder on the server, then try again.';
 
+export const DATABASE_NOT_COPIED = 'Your planner could not make a safety copy of its database, so nothing was imported. Ask whoever set up your planner to check the free disk space on the server (older safety copies in the "pre-import-copies" folder can be moved elsewhere), then try again.';
+
 // lstat, so that a link counts as taken even when it points nowhere.
 const taken = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 
@@ -26,12 +28,21 @@ function copyFolder(from: string, to: string): void {
  */
 export function safetyCopy(db: DatabaseSync, dataDir: string, filesDir: string): string {
   const dir = join(dataDir, 'pre-import-copies');
-  mkdirSync(dir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const names = (base: string) => ({ database: `${base}.db`, files: `${base}-files`, partial: `${base}-files.incomplete` });
+  const names = (base: string) => ({ database: `${base}.db`, building: `${base}.db.incomplete`, files: `${base}-files`, partial: `${base}-files.incomplete` });
   let to = names(join(dir, `kaiju-${stamp}`));
-  for (let i = 2; Object.values(to).some(taken); i++) to = names(join(dir, `kaiju-${stamp}-${i}`));
-  db.exec(`VACUUM INTO '${to.database.replace(/'/g, "''")}'`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    for (let i = 2; Object.values(to).some(taken); i++) to = names(join(dir, `kaiju-${stamp}-${i}`));
+    // Under a name no one mistakes for a finished copy; it only becomes `.db` once it is whole.
+    db.exec(`VACUUM INTO '${to.building.replace(/'/g, "''")}'`);
+    renameSync(to.building, to.database);
+  } catch (e) {
+    console.error(e);
+    // Only this attempt's unfinished file (its name was free when chosen); earlier copies are never touched.
+    try { rmSync(to.building, { force: true }); } catch (left) { console.error(left); }
+    throw new HttpError(500, DATABASE_NOT_COPIED);
+  }
   try {
     const source = lstatSync(filesDir, { throwIfNoEntry: false });
     if (!source) return to.database; // nothing has been uploaded yet
