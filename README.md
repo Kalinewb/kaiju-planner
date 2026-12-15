@@ -353,9 +353,9 @@ Open your planner in the browser, then open **Settings** and find **Install as a
 
 **Installing needs an https address** (see [Using it on the internet](#using-it-on-the-internet-https--nginx)). On a plain `http://` address, such as the one you get right after installing the planner on your home network, Settings says so and shows no Install button. An iPhone or iPad can still add the page to the Home Screen there, but it will not open without a connection.
 
-An installed Kaiju has its own icon. It still needs your planner for your projects: on an https address, without a connection the app opens and says it can't reach your planner; press **Try again** once you are connected. After an update, the app shows the new version the next time you open it. The browser's top bar follows the light or dark look you choose in the app.
+An installed Kaiju has its own icon. It still needs your planner for your projects: on an https address, without a connection the app opens and says it can't reach your planner; press **Try again** once you are connected. To read your plans there, switch on [Read your plans without a connection](#read-your-plans-without-a-connection). After an update, the app shows the new version the next time you open it. The browser's top bar follows the light or dark look you choose in the app.
 
-To get to your planner on a phone without typing its address, switch on [Open on your phone](#open-on-your-phone).
+To get to your planner on a phone without typing its address, switch on [Open on your phone](#open-on-your-phone). To read your plans when your planner can't be reached, switch on [Read your plans without a connection](#read-your-plans-without-a-connection).
 
 ## The Claude assistant (optional)
 
@@ -373,7 +373,7 @@ The **Model** list shows plain names such as *Sonnet 5.5: good balance of qualit
 
 ## Experimental settings
 
-**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. When you press a switch, a message such as “Chat switched on.” appears right under that switch (and is read out by screen readers), so you see it without scrolling; if it could not be saved, the message says so and the switch stays as it was. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first. **Pages from code** is for people whose plugin already exists and who want its screens on the Design tab without redrawing them. **Paste a list** is for people who arrive with a list already written. **Daily safety copies** is for people whose planner is not backed up by anything else. **What changed** is for people who want to see exactly what was edited before approving it again. **Open on your phone** is for people who want their planner on their phone without typing its address. **Let assistants correct their own comments** is for people whose Claude Code sometimes gets a detail wrong in a comment. **Idea box** is for people who want to write an idea down the moment they have it.
+**Settings → Experimental** holds features that are still being tried out. All are off until you switch them on. When you press a switch, a message such as “Chat switched on.” appears right under that switch (and is read out by screen readers), so you see it without scrolling; if it could not be saved, the message says so and the switch stays as it was. **Chat** is for answering your AI team's questions in one tap. **AI team page** is for people who run an AI build loop on a project and want to see what each AI helper is doing. **Read first** is for people who would rather read a feature than open its form. **Four places** is for people who find a project's menu too long. **Keep as mine** is for people who agree with what Claude wrote and want it to count as their own. **One project list** is for people who want their projects in one place. **Light or dark in Settings** is for people who want Kaiju to follow their phone or computer again. **Build order** is for people who want to say which feature is built first. **Pages from code** is for people whose plugin already exists and who want its screens on the Design tab without redrawing them. **Paste a list** is for people who arrive with a list already written. **Daily safety copies** is for people whose planner is not backed up by anything else. **What changed** is for people who want to see exactly what was edited before approving it again. **Open on your phone** is for people who want their planner on their phone without typing its address. **Read your plans without a connection** is for people who want to read a plan on a train or when the planner is down. **Let assistants correct their own comments** is for people whose Claude Code sometimes gets a detail wrong in a comment. **Idea box** is for people who want to write an idea down the moment they have it.
 
 ### Four places
 
@@ -480,6 +480,24 @@ Switch on **Open on your phone** in **Settings → Experimental**. It is off unt
 When you look at Settings on a phone, or in the installed app, you see just the address with **Copy address**, to open Kaiju on another device. The code holds only the address, never your password or a token, and nothing is asked of your planner to make it. If the code cannot be shown, type the address on your phone or reload the page.
 
 The app draws the code itself: no outside service, no network use and no added dependency. That part is downloaded only when a code is shown, and is 1.8 kB compressed (1,770 bytes gzipped).
+
+### Read your plans without a connection
+
+For when your planner can't be reached (on a train, away from home, or while the server restarts) and you still want to read a plan. It is off until you switch it on, and each phone or computer must also choose it.
+
+1. In **Settings → Experimental**, switch on **Read your plans without a connection**.
+2. On each phone or computer where you want it, open **Settings**, find the **Read your plans without a connection** card under **Install as an app**, and press **Keep my plans on this device**. The card then says how many plans the device keeps, for example **This device keeps 2 plans**.
+3. Open your projects as usual. Each project you open is saved on that device, as the same page **Print your plan** shows, and saved again at most every 10 minutes while it is open. Up to 10 projects are kept; the oldest goes first.
+
+When your planner can't be reached, the **Can't reach your planner** screen lists **Your plans on this device**, with the day and time each was saved. Press one to read it in a side panel. The panel says when it was saved and that it may be out of date, and nothing can be changed there. **Close**, the Escape key, or your phone's Back button return to the list. Text that Claude wrote and you have not approved keeps its mark.
+
+**Who can read the copies:** anyone using that phone or computer, because they are kept in its browser. Nothing is sent anywhere.
+
+**When they are removed:** when you log out, the next time the device reaches your planner after being logged out (for example after the password was changed on another device), when you press **Stop keeping them**, when you switch the setting off (each device removes its copies the next time it opens Kaiju while connected), when a project is deleted, and after 14 days. A phone that never reaches your planner again can still show its copies until then. If a plan could not be kept, because the device has no room or the plan is too long, the card says so and what to do next.
+
+**https only:** Kaiju can open without a connection only from an `https` address, once [installed as an app](#install-it-as-an-app). On a plain `http` address the card has no **Keep my plans on this device** button and says so.
+
+**iPhone and iPad:** press the button inside the installed app, not in Safari, because Safari and the app keep their own copies.
 
 ### Let assistants correct their own comments
 

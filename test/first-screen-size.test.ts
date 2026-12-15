@@ -86,6 +86,7 @@ test('first screen: sw.js lists every built script, so the offline shell still w
 const PLAN_COPY_MARKERS = [
   ['This device has no room to keep your plans', 'web/src/plan-copies.ts'],
   ['Approved, not planned yet', 'shared/readView.ts'],
+  ['It may be out of date, and nothing can be changed here.', 'web/src/saved-plans.tsx'],
 ];
 
 test('first screen: the plans kept on a device are not in the entry script', () => {

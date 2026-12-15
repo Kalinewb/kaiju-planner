@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import type { Entity } from '../../shared/schema.ts';
@@ -170,6 +170,10 @@ function KeptOnLogin() {
   );
 }
 
+// The plans kept on this device, read without a connection. A script that can't be loaded says so, and never reaches the crash screen.
+const SavedPlansMissing = () => <p role="status" className="border-t border-line pt-4 text-sm text-muted">Your saved plans can't be opened right now. Reload the page when you're connected.</p>;
+const SavedPlans = lazy(() => import('./saved-plans.tsx').then((m) => ({ default: m.SavedPlans }), () => ({ default: SavedPlansMissing })));
+
 export function Offline({ onRetry }: { onRetry: () => Promise<void> }) {
   const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false);
   const retry = async () => { setBusy(true); setFailed(false); await onRetry(); setBusy(false); setFailed(true); };
@@ -177,17 +181,20 @@ export function Offline({ onRetry }: { onRetry: () => Promise<void> }) {
   // This device's copy of "Write ideas without a connection". Notes already kept are listed even with it off.
   const [on] = useState(() => deviceSwitchOn());
   const [kept, setKept] = useState(() => readNotes().notes);
+  // This device keeps copies of plans: they are listed, and the sentence that no project can be shown goes.
+  const [plans] = useState(() => stored(COPIES));
   return (
     <main className="flex min-h-full items-center justify-center p-4">
       <div className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-sm">
         <div className="flex items-center gap-3"><Logo /><div className="text-lg font-semibold">Kaiju Planner</div></div>
         <h1 className="text-xl font-semibold tracking-tight">Can't reach your planner</h1>
-        <p className="text-muted">Your projects can't be shown until this device can connect to it.</p>
+        {!plans && <p className="text-muted">Your projects can't be shown until this device can connect to it.</p>}
         <ul className="list-disc space-y-1 pl-5">
           <li>Check that this device is online.</li>
           <li>If your planner only works on your home network or a VPN, connect to that first.</li>
           <li>Check that the computer or server running your planner is on. After an update or restart, wait a minute.</li>
         </ul>
+        {plans && <Suspense fallback={<p>Opening your saved plans…</p>}><SavedPlans /></Suspense>}
         {on && <KeepIdea onKept={() => setKept(readNotes().notes)} />}
         <Button variant="primary" className="min-h-11 w-full" disabled={busy} onClick={retry}>{busy ? 'Trying…' : 'Try again'}</Button>
         <p role="status" className="text-sm text-muted">{failed && 'Still no connection. Check the points above, then try again.'}</p>

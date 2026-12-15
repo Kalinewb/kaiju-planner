@@ -16,6 +16,7 @@ import { ConnectClaude, TOKEN_LEVELS } from './connect-claude.tsx';
 import { modelName } from './model-names.ts';
 import { freshTokenName } from './token-names.ts';
 import { InstallCard, PhoneLinkOn } from './install-card.tsx';
+import { PlanCopiesCard } from './plan-copies-card.tsx';
 import { HistoryList } from './history-list.tsx';
 import { useLinkedItem, useLinkedRead } from './linked-item.ts';
 import { LinkedNotice } from './linked-notice.tsx';
@@ -509,6 +510,18 @@ export function PhoneLinkSwitch({ on, busy, onChange }: { on: boolean; busy: boo
   );
 }
 
+export function PlanCopiesSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Read your plans without a connection.</strong> Projects you open are saved on the devices you choose, to read when your planner can't be reached. This works in Kaiju installed as an app from an https address.</span>
+      </label>
+      <SwitchMessage id="plan_copies" />
+    </>
+  );
+}
+
 export function CommentEditSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <>
@@ -600,6 +613,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <DailyCopiesSwitch on={st.data.daily_copies} busy={busy} onChange={(daily_copies) => saveSwitch({ daily_copies }, 'Daily safety copies')} />}
       {st.data && !st.error && <WhatChangedSwitch on={st.data.what_changed} busy={busy} onChange={(what_changed) => saveSwitch({ what_changed }, 'What changed')} />}
       {st.data && !st.error && <PhoneLinkSwitch on={st.data.phone_link} busy={busy} onChange={(phone_link) => saveSwitch({ phone_link }, 'Open on your phone')} />}
+      {st.data && !st.error && <PlanCopiesSwitch on={st.data.plan_copies} busy={busy} onChange={(plan_copies) => saveSwitch({ plan_copies }, 'Read your plans without a connection')} />}
       {st.data && !st.error && <CommentEditSwitch on={st.data.comment_edit} busy={busy} onChange={(comment_edit) => saveSwitch({ comment_edit }, 'Let assistants correct their own comments')} />}
       {st.data && !st.error && <IdeaBoxSwitch on={st.data.idea_box} busy={busy} onChange={(idea_box) => saveSwitch({ idea_box }, 'Idea box')} />}
     </Card></SwitchNoteOf.Provider>
@@ -618,6 +632,7 @@ export function SettingsPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <TokenSettings />
         <PhoneLinkOn.Provider value={experimental.data?.phone_link === true}><InstallCard /></PhoneLinkOn.Provider>
+        {experimental.data?.plan_copies === true && <PlanCopiesCard />}
         <Card><h2 className="mb-2 font-semibold">Change password</h2>
           <form className="space-y-2" onSubmit={async (e) => {
             e.preventDefault(); if (changeLock.current) return; // a second press while sending sends nothing
