@@ -25,6 +25,7 @@ import { counted } from './plural.ts';
 import { downloadFile, markdownFileName } from './export-file.ts';
 import { NO_COMPONENT } from './no-component.ts';
 import { POSSIBLE, relationWords } from './relationship-words.ts';
+import { IdeaCard, IdeaCopy, IdeaLine, useIdeaAsk, useIdeas } from './idea-replies.tsx';
 
 /** The note above the approval button. */
 export function unclearSummary(n: number): string {
@@ -37,10 +38,14 @@ export function FeaturesPage() {
   const feats = useAsync(() => api.list({ project: project.id, kind: 'feature' }), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const [q, setQ] = useState(''); const [st, setSt] = useState(''); const [part, setPart] = useState('');
+  // Settings → Experimental → "Answers to your ideas". Off, or not known, the page is as it always was.
+  const ideas = useIdeas(project.id, typeof expState === 'object' && expState.idea_replies === true);
   if (!feats.data || !parts.data) return <LoadState error={feats.error ?? parts.error} onRetry={() => { for (const x of [feats, parts]) x.reload(); }} />;
   // Counted over the whole project, so a filtered list shows the same numbers as Progress.
   const numbers = typeof expState === 'object' && expState.build_order === true ? buildNumbers(feats.data) : null;
   const items = feats.data.filter((f) => (!scope.ids || scope.ids.has(f.data.part_id)) && (!st || f.status === st) && (!part || f.data.part_id === part) && (!q || (f.title + f.data.description).toLowerCase().includes(q.toLowerCase())));
+  const inScope = feats.data.filter((f) => !scope.ids || scope.ids.has(f.data.part_id));
+  const waiting = ideas ? inScope.filter((f) => ideas.get(f.id)?.state === 'waiting').length : 0;
   return (
     <>
       <PageHeader title="Features" help="Things you want the application to do. An idea only becomes a requirement when you approve it." />
@@ -48,6 +53,7 @@ export function FeaturesPage() {
         <QuickAdd kinds={['feature']} className="min-w-0 grow basis-96" />
         <Link className="tap-link text-sm text-accent underline" to={`${scope.base}/features/new`}>Describe it step by step</Link>
       </div>
+      {waiting > 0 && <IdeaCopy />}
       <div className="mb-4 flex flex-wrap gap-2">
         <input aria-label="Search features" placeholder="Search…" className="max-w-56" value={q} onChange={(e) => setQ(e.target.value)} />
         <select aria-label="Filter by status" className="max-w-48" value={st} onChange={(e) => setSt(e.target.value)}><option value="">All statuses</option>{FEATURE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
@@ -57,8 +63,9 @@ export function FeaturesPage() {
         <div className="overflow-hidden rounded-xl border border-line bg-panel">
           {items.map((f) => (
             <Link key={f.id} to={`${scope.base}/features/${f.id}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 last:border-0 hover:bg-sunken">
-              <div className="min-w-0 break-words"><div className="font-medium">{f.title || 'Untitled'}</div>
-                <div className="text-xs text-muted">{parts.data!.find((p) => p.id === f.data.part_id)?.title ?? NO_COMPONENT}{numbers?.has(f.id) ? ` · Build order: ${numbers.get(f.id)}` : ''} · Priority: {f.data.priority || 'Not set'}</div></div>
+              <div className={ideas?.get(f.id) ? 'min-w-0 grow basis-48 break-words' : 'min-w-0 break-words'}><div className="font-medium">{f.title || 'Untitled'}</div>
+                <div className="text-xs text-muted">{parts.data!.find((p) => p.id === f.data.part_id)?.title ?? NO_COMPONENT}{numbers?.has(f.id) ? ` · Build order: ${numbers.get(f.id)}` : ''} · Priority: {f.data.priority || 'Not set'}</div>
+                {ideas?.get(f.id) && <IdeaLine row={ideas.get(f.id)!} rejected={f.status === 'Rejected'} />}</div>
               <div className="flex items-center gap-2">{hasUnapprovedChanges(f) && <span className="text-xs text-warn">edits not approved</span>}<StatusBadge status={f.status} /></div>
             </Link>))}
         </div>)}
@@ -184,6 +191,9 @@ export function FeatureDetail() {
   const phases = useAsync(() => api.list({ project: project.id, kind: 'phase' }), [project.id]);
   // Read first (Settings → Experimental). Off, or not known, the page is the form, as it always was.
   const exp = useAsync(() => api.experimental(), []);
+  // "Answers to your ideas": one request for the page, only while it is on.
+  const ideas = useIdeas(project.id, exp.data?.idea_replies === true);
+  const ideaAsk = useIdeaAsk(fid ?? '');
   const loc = useLocation();
   const reading = featureMode(exp.data?.read_first === true, loc.search) === 'read';
   const editingFirst = exp.data?.read_first === true && !reading;
@@ -270,6 +280,8 @@ export function FeatureDetail() {
       </>}
       <Link className="tap-link mt-2 block text-sm text-accent" to={`${scope.projectBase}/dependencies`}>Manage relationships</Link>
     </Card>);
+  // Words typed there stay on screen until they are sent or dropped, even if the switch is turned off meanwhile.
+  const ideaCard = (exp.data?.idea_replies === true || ideaAsk.text !== null) && <IdeaCard key={e.id} entity={e} row={ideas?.get(e.id)} ask={ideaAsk} onChanged={() => f.reload()} />;
   const heading = <PageHeader title={e.title || 'Untitled feature'}
     actions={<><ReportIssueButton partId={e.data.part_id ?? ''} featureId={e.id} label="Report an issue with this" />
       {reading && <LinkButton to={{ pathname: loc.pathname, search: '?edit=1' }} variant="primary">Edit</LinkButton>}
@@ -284,6 +296,7 @@ export function FeatureDetail() {
         {heading}
         {deleted && <DeletedElsewhere what="feature" />}
         <div className="max-w-3xl space-y-4">
+          {ideaCard}
           <ReadView entity={e} openIssues={openIssues.length} onChanged={() => f.reload()} compare={exp.data?.what_changed === true} parts={parts.data ?? undefined} />
           {tasksCard}
           <Card><h2 className="mb-2 font-semibold">Open issues</h2>
@@ -307,6 +320,7 @@ export function FeatureDetail() {
       {deleted && <DeletedElsewhere what="feature" />}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
+          {ideaCard}
           <Card>
             {!e.approved && <p className="mb-3 text-sm text-warn">Not approved yet. Press Approve below when the details are right.</p>}
             <EntityEditor key={e.id} entity={e} kind="feature" options={{ part: parts.data ?? [] }} onSaved={() => f.reload()} onDeleted={() => nav(`${scope.base}/features`)} />

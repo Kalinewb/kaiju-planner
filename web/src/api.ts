@@ -123,6 +123,8 @@ export interface ChatPageData { entries: ChatEntry[]; has_more: boolean; waiting
   receipts?: boolean; read_at?: string | null;
   /** The decisions whose question, or filled-in answer, you wrote yourself. */
   yours?: { questions: string[]; suggestions: string[] } }
+/** One idea you wrote and what your AI team said about it (server/ideas.ts). Only asked for while "Answers to your ideas" is on. */
+export interface IdeaRow { id: string; project_id: string; title: string; state: 'waiting' | 'question' | 'aside' | 'taken'; reason: string; at: string; decision_id: string | null }
 export interface IssueRow { issue: Entity; where: string; comment_count: number }
 
 /** The record as it is now, when a request was refused because it had changed since it was read. */
@@ -133,6 +135,7 @@ export const api = {
   issues: (pid: string, q: Record<string, string> = {}) => req<IssueRow[]>('GET', `/projects/${pid}/issues?` + new URLSearchParams(q)),
   issuesBrief: (pid: string, q: Record<string, string> = {}) => req<{ count: number; markdown: string }>('GET', `/projects/${pid}/issues-brief?` + new URLSearchParams(q)),
   issueBrief: (id: string) => req<{ count: number; markdown: string }>('GET', `/entities/${id}/issue-brief`),
+  ideas: (pid: string) => req<{ ideas: IdeaRow[] }>('GET', `/ideas?project=${pid}`),
   attention: (pid: string) => req<Attention>('GET', `/projects/${pid}/attention`),
   /** `if_updated_at` is the version of each item that was on screen: one changed since is skipped, not approved. */
   approveMany: (pid: string, ids: string[], if_updated_at?: Record<string, string>) => req<{ approved: number; ids: string[]; skipped: { id: string; title: string; reason: string }[] }>('POST', `/projects/${pid}/approve-many`, { ids, if_updated_at }),

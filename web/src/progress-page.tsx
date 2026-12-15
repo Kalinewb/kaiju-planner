@@ -3,11 +3,13 @@ import { Link } from 'react-router-dom';
 import { statusLine } from '../../shared/readView.ts';
 import { progressText } from '../../shared/progress.ts';
 import { api } from './api.ts';
+import type { IdeaRow } from './api.ts';
 import { useProject } from './App.tsx';
 import { Card, Empty, FeatureBar, LoadState, PageHeader, Button, PageError, useAsync } from './ui.tsx';
 import { QuickAdd } from './quickadd.tsx';
 import { MoreLinks } from './place-links.tsx';
 import { NextStepCard } from './next-step-card.tsx';
+import { IdeaLine, useIdeas } from './idea-replies.tsx';
 import { GROUP_LIMIT, PLACE_LINKS, buildNumbers, moveInBuildOrder, openIssuesByFeature, progressGroups, showAllLabel, visibleRows } from './places.ts';
 import type { ProgressGroup, ProgressRow } from './places.ts';
 import { offerOrderUndo } from './undo.ts';
@@ -22,7 +24,7 @@ interface Ordering { numbers: Map<string, number>; move: (feature: Entity, dir: 
  * One group of features: a heading with its count, 20 rows, then a button for the rest. Done and Not going ahead start
  * folded. With `ordered` (Next, with Build order on) the rows are numbered and can be moved.
  */
-function GroupSection({ pid, group, parts, openIssues, ordered }: { pid: string; group: ProgressGroup; parts: Map<string, string>; openIssues: Map<string, number>; ordered: Ordering | null }) {
+function GroupSection({ pid, group, parts, openIssues, ordered, ideas }: { pid: string; group: ProgressGroup; parts: Map<string, string>; openIssues: Map<string, number>; ordered: Ordering | null; ideas: Map<string, IdeaRow> | null }) {
   const [all, setAll] = useState(false);
   const more = showAllLabel(group);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
@@ -37,6 +39,7 @@ function GroupSection({ pid, group, parts, openIssues, ordered }: { pid: string;
       <>
         <Link className="tap-link break-words font-medium text-accent" to={`/p/${pid}/features/${f.id}`}>{f.title || 'Untitled'}</Link>
         <p className="break-words text-sm text-muted">{component ? `${component} · ` : ''}{statusLine(f, openIssues.get(f.id) ?? 0)}</p>
+        {ideas?.get(f.id) && <IdeaLine row={ideas.get(f.id)!} rejected={f.status === 'Rejected'} linked />}
         {working.map((w, i) => <p key={i} className="break-words text-sm">Working on: {w}</p>)}
       </>
     );
@@ -98,6 +101,8 @@ export function ProgressPage() {
   const [focus, setFocus] = useState<Ordering['focus']>(null);
   const [moveError, setMoveError] = useState('');
   const sending = useRef(false);
+  // Settings → Experimental → "Answers to your ideas". Off, or not known, the page is as it always was.
+  const ideas = useIdeas(project.id, typeof expState === 'object' && expState.idea_replies === true);
   if (!sum.data || !feats.data || !tasks.data || !issues.data || !parts.data) return <LoadState error={sum.error ?? feats.error ?? tasks.error ?? issues.error ?? parts.error} onRetry={() => { for (const x of [sum, feats, tasks, issues, parts]) x.reload(); }} />;
   const s = sum.data;
   const read = feats.data;
@@ -136,7 +141,7 @@ export function ProgressPage() {
       </Card>
       {groups.length === 0
         ? <><Empty>Nothing planned yet. Add your first idea below.</Empty><QuickAdd className="mt-4" /></>
-        : groups.map((g) => <GroupSection key={g.id} pid={project.id} group={g} parts={partNames} openIssues={openIssues} ordered={g.id === 'next' ? ordering : null} />)}
+        : groups.map((g) => <GroupSection key={g.id} pid={project.id} group={g} parts={partNames} openIssues={openIssues} ordered={g.id === 'next' ? ordering : null} ideas={ideas} />)}
       {typeof expState === 'object' && expState.next_step && <NextStepCard pid={project.id} approved={!!project.approved} />}
       <h2 className="mb-1 mt-6 font-semibold">More about progress</h2>
       <MoreLinks pid={project.id} links={PLACE_LINKS.progress} />
