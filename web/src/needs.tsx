@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
 import { DRAFTS_PER_PAGE, allPicked, detailValue, editUndo, featureUndo, hiddenWarning, noFailedMessage, pageGroup, runUndos, saidNoMessage, sayNoWords, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
-import { ApiError, BAD_ANSWER, api, newerRecord } from './api.ts';
+import { ApiError, BAD_ANSWER, api, newerRecord, readAgain } from './api.ts';
 import type { AttentionItem } from './api.ts';
 import type { NoFailure, Undo } from '../../shared/needsPage.ts';
 import { Button, Card, Confirm, Empty, PageHeader, StatusBadge, cx, useAsync, LoadState } from './ui.tsx';
@@ -204,6 +204,32 @@ export function NeedsYou() {
       setDetailErrors((s) => ({ ...s, [id]: gone ? 'This item is not here any more. It may be in the Trash.' : 'Could not load the details. Check your connection, then try again.' }));
     }
   }
+  // Coming back to this window or tab: read everything again (list, names, sidebar count). A focus and a visibility
+  // event together make one read, because readAgain waits a moment and counts once. Nothing is read while hidden.
+  useEffect(() => {
+    const back = () => { if (document.visibilityState !== 'hidden') readAgain(); };
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+    return () => { window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back); };
+  }, []);
+  // A ticked draft whose text changed since the last list is unticked: the owner has not seen the new text.
+  const lastSeen = useRef(new Map<string, string>());
+  const [unticked, setUnticked] = useState<string[]>([]);
+  // While a confirm question is open it keeps the versions it was asked with, which the planner checks; the check waits until it closes.
+  useEffect(() => {
+    if (ask || askReject) return;
+    const now = new Map<string, string>();
+    const changedNow: AttentionItem[] = [];
+    for (const d of att.data?.drafts ?? []) {
+      now.set(d.id, d.updated_at ?? '');
+      const before = lastSeen.current.get(d.id);
+      if (before !== undefined && before !== (d.updated_at ?? '') && picked.has(d.id)) changedNow.push(d);
+    }
+    lastSeen.current = now;
+    if (!changedNow.length) return;
+    setPicked((p) => { const n = new Set(p); for (const d of changedNow) n.delete(d.id); return n; });
+    setUnticked((u) => [...new Set([...u, ...changedNow.map((d) => d.title || 'Untitled')])]);
+  }, [att.data, ask, askReject]);
   // The list has been read again, so an open draft may have changed too.
   useEffect(() => { for (const d of att.data?.drafts ?? []) if (open.has(d.id)) loadDetails(d.id); }, [att.data]);
   /**
@@ -231,7 +257,7 @@ export function NeedsYou() {
     const ids = selected.items.map((d) => d.id);
     if (!start(ids, 'selected')) return;
     keep.begin(ids, 'needs-approve-selected', onScreen(), true);
-    setErr(''); setMsg(''); setWorking((w) => ({ ...w, approve: true }));
+    setErr(''); setUnticked([]); setMsg(''); setWorking((w) => ({ ...w, approve: true }));
     setProgress(`Approving ${ids.length} item${ids.length === 1 ? '' : 's'}…`);
     let done: string[] = [];
     const titles = new Map(selected.items.map((d) => [d.id, d.title]));
@@ -273,7 +299,7 @@ export function NeedsYou() {
     const ids = items.map((d) => d.id);
     if (!start(ids, press)) return;
     keep.begin(ids, press === 'reject' ? `no-${ids[0]}` : 'needs-say-no-selected', onScreen(), press === 'selected');
-    setErr(''); setMsg('');
+    setErr(''); setUnticked([]); setMsg('');
     setProgress(items.length === 1 ? `Saying no to "${items[0].title || 'Untitled'}"…` : `Saying no to ${items.length} items…`);
     if (press === 'selected') setWorking((w) => ({ ...w, reject: true }));
     const undo: NoUndo[] = []; const failed: NoFailure[] = []; const done: string[] = []; const changed: AttentionItem[] = [];
@@ -298,7 +324,7 @@ export function NeedsYou() {
     const ids = [d.id];
     if (!start(ids, 'approve')) return;
     keep.begin(ids, `approve-${d.id}`, onScreen());
-    setErr(''); setMsg(''); setProgress(`Approving "${d.title || 'Untitled'}"…`);
+    setErr(''); setUnticked([]); setMsg(''); setProgress(`Approving "${d.title || 'Untitled'}"…`);
     let done: string[] = [];
     try {
       const r = await api.approveMany(project.id, ids, versions([d]));
@@ -336,6 +362,7 @@ export function NeedsYou() {
         : 'Everything waiting for your call. Open decisions and questions come first. Fixes waiting to be checked are listed last.'} />
       {msg && <div role="status" className="mb-3 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{msg}</div>}
       {err && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
+      {unticked.length > 0 && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">Changed while you were away, so no longer ticked: {unticked.join(', ')}. Open each one to read the new text, then tick it again.</div>}
       {att.error && <ReloadNotice onRetry={att.reload}>{LIST_STALE}</ReloadNotice>}
       {parts.error && <ReloadNotice onRetry={parts.reload}>{NAMES_MISSING}</ReloadNotice>}
 
