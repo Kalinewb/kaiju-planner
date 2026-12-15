@@ -13,6 +13,7 @@ import { toast, aboveBar } from './toast.tsx';
 import { openUrl } from './item-url.ts';
 import { ChatWaitingLine } from './chat.tsx';
 import { WhatChanged } from './what-changed.tsx';
+import { HEADING_ID, rowId, tickId, useKeepPlace } from './needs-focus.ts';
 
 const KIND_ORDER = ['project', 'part', 'feature', 'decision'];
 const KIND_LABEL: Record<string, string> = { project: 'Project definition', part: 'Components', feature: 'Features', decision: 'Decisions' };
@@ -139,6 +140,9 @@ export function NeedsYou() {
   // While "Approve selected" asks to be confirmed: the versions that were on screen when it was pressed.
   const [ask, setAsk] = useState<Record<string, string> | null>(null); const [askReject, setAskReject] = useState<Record<string, string> | null>(null); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const { busy, start, finish } = useBusyDrafts(att.data, att.error);
+  const keep = useKeepPlace();
+  // What is running now, said in the status line of the bar below the list for screen readers.
+  const [progress, setProgress] = useState('');
   // Which of the two buttons for the ticked drafts is working.
   const [working, setWorking] = useState({ approve: false, reject: false });
   const P = parts.data ?? [];
@@ -152,11 +156,13 @@ export function NeedsYou() {
   const selected = selection(picked, att.data?.drafts ?? [], groups.flatMap((g) => g.shown));
   const rejectable = selection(picked, (att.data?.drafts ?? []).filter((d) => d.kind !== 'project'), groups.flatMap((g) => g.shown));
 
+  // The drafts on screen in order, for the keyboard to know which one comes next.
+  const onScreen = () => groups.flatMap((g) => g.shown).map((d) => d.id);
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   // The keyboard moves to the first new row, because the button moves down or disappears.
   function showMore(kind: string, firstNew: string) {
     flushSync(() => setLimits((l) => ({ ...l, [kind]: (l[kind] ?? DRAFTS_PER_PAGE) + DRAFTS_PER_PAGE })));
-    document.getElementById(`pick-${firstNew}`)?.focus();
+    document.getElementById(tickId(firstNew))?.focus();
   }
   function expand(id: string) {
     setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -205,7 +211,9 @@ export function NeedsYou() {
     setAsk(null);
     const ids = selected.items.map((d) => d.id);
     if (!start(ids, 'selected')) return;
+    keep.begin(ids, 'needs-approve-selected', onScreen(), true);
     setErr(''); setMsg(''); setWorking((w) => ({ ...w, approve: true }));
+    setProgress(`Approving ${ids.length} item${ids.length === 1 ? '' : 's'}…`);
     let done: string[] = [];
     try {
       const r = await api.approveMany(project.id, selected.items.map((d) => d.id), seen);
@@ -214,7 +222,7 @@ export function NeedsYou() {
       setMsg(`Approved ${r.approved}.${r.skipped.length ? ' Not approved: ' + r.skipped.map((s) => `${s.title || 'Untitled'} (${s.reason})`).join('; ') : ''}`);
       setPicked(new Set()); att.reload();
     } catch (x) { setErr((x as Error).message); }
-    finish(ids, done); setWorking((w) => ({ ...w, approve: false }));
+    finish(ids, done); keep.end(ids, done); setProgress(''); setWorking((w) => ({ ...w, approve: false }));
   }
 
   /**
@@ -244,7 +252,9 @@ export function NeedsYou() {
     setAskReject(null);
     const ids = items.map((d) => d.id);
     if (!start(ids, press)) return;
+    keep.begin(ids, press === 'reject' ? `no-${ids[0]}` : 'needs-say-no-selected', onScreen(), press === 'selected');
     setErr(''); setMsg('');
+    setProgress(items.length === 1 ? `Saying no to "${items[0].title || 'Untitled'}"…` : `Saying no to ${items.length} items…`);
     if (press === 'selected') setWorking((w) => ({ ...w, reject: true }));
     const undo: NoUndo[] = []; const failed: NoFailure[] = []; const done: string[] = []; const changed: AttentionItem[] = [];
     for (const d of items) {
@@ -254,7 +264,7 @@ export function NeedsYou() {
       }
     }
     forget(changed.map((d) => d.id), true);
-    finish(ids, done);
+    finish(ids, done); keep.end(ids, done); setProgress('');
     if (press === 'selected') setWorking((w) => ({ ...w, reject: false }));
     setPicked((s) => { const n = new Set(s); for (const d of items) n.delete(d.id); return n; }); att.reload();
     const said = undo.length === 1 && undo[0].how === 'edit' ? `Turned down the edit to "${undo[0].title}". The approved version is back.` : saidNoMessage(undo.map((u) => u.title));
@@ -265,18 +275,20 @@ export function NeedsYou() {
     if (problems.length) setErr(problems.join('. '));
   }
   async function approveOne(d: AttentionItem) {
-    if (!start([d.id], 'approve')) return;
-    setErr(''); setMsg('');
+    const ids = [d.id];
+    if (!start(ids, 'approve')) return;
+    keep.begin(ids, `approve-${d.id}`, onScreen());
+    setErr(''); setMsg(''); setProgress(`Approving "${d.title || 'Untitled'}"…`);
     let done: string[] = [];
     try {
-      const r = await api.approveMany(project.id, [d.id], versions([d]));
+      const r = await api.approveMany(project.id, ids, versions([d]));
       done = r.ids;
       // A record that is not there any more comes back without a name ("?"), so only the reason is said.
-      if (r.skipped.length) { forget([d.id]); setErr(`Not approved: ${r.skipped.map((s) => (s.title === '?' ? s.reason : `${s.title || 'Untitled'} (${s.reason})`)).join('; ')}`); }
+      if (r.skipped.length) { forget(ids); setErr(`Not approved: ${r.skipped.map((s) => (s.title === '?' ? s.reason : `${s.title || 'Untitled'} (${s.reason})`)).join('; ')}`); }
       else toast(`Approved "${d.title || 'Untitled'}"`);
       att.reload();
     } catch (x) { setErr((x as Error).message); }
-    finish([d.id], done);
+    finish(ids, done); keep.end(ids, done); setProgress('');
   }
 
   /** Everything an opened draft says now. */
@@ -295,12 +307,12 @@ export function NeedsYou() {
   const a = att.data;
   const barParts = (
     <>
-      <span role="status" className="text-sm text-muted">{selected.items.length ? `${selected.items.length} selected${selected.hidden ? `, including ${selected.hidden} not shown in the list right now` : ''}.` : 'Tick drafts to approve or say no to several at once.'}</span>
-      <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button variant="danger" disabled={working.reject || !rejectable.items.length || rejectable.items.some((d) => busy.has(d.id))} onClick={() => setAskReject(versions(rejectable.items))}>{working.reject ? 'Saying no…' : 'Say no to selected'}</Button><Button variant="primary" disabled={working.approve || !selected.items.length || selected.items.some((d) => busy.has(d.id))} onClick={() => setAsk(versions(selected.items))}>{working.approve ? 'Approving…' : 'Approve selected'}</Button></div>
+      <span role="status" className="text-sm text-muted">{progress || (selected.items.length ? `${selected.items.length} selected${selected.hidden ? `, including ${selected.hidden} not shown in the list right now` : ''}.` : 'Tick drafts to approve or say no to several at once.')}</span>
+      <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={!selected.items.length} onClick={() => setPicked(new Set())}>Clear</Button><Button id="needs-say-no-selected" variant="danger" disabled={working.reject || !rejectable.items.length || rejectable.items.some((d) => busy.has(d.id))} onClick={() => setAskReject(versions(rejectable.items))}>{working.reject ? 'Saying no…' : 'Say no to selected'}</Button><Button id="needs-approve-selected" variant="primary" disabled={working.approve || !selected.items.length || selected.items.some((d) => busy.has(d.id))} onClick={() => setAsk(versions(selected.items))}>{working.approve ? 'Approving…' : 'Approve selected'}</Button></div>
     </>);
   return (
     <>
-      <PageHeader title="Needs you" help={a.drafts.length > 0
+      <PageHeader title="Needs you" headingId={HEADING_ID} help={a.drafts.length > 0
         ? 'Everything waiting for your call. Approve what is right, say No to what you do not want (features are kept as Rejected, the rest goes to the Trash; for something edited after you approved it, only the edit is turned down). All of it can be undone. Tick several to do them at once. Fixes waiting to be checked are listed last.'
         : 'Everything waiting for your call. Open decisions and questions come first. Fixes waiting to be checked are listed last.'} />
       {msg && <div role="status" className="mb-3 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{msg}</div>}
@@ -336,18 +348,18 @@ export function NeedsYou() {
               </div>
               {g.kind !== 'project' && <p id={`no-help-${g.kind}`} className="border-b border-line px-4 py-1.5 text-xs text-muted"><span className="font-medium">✕ No:</span> {g.items.some((d) => !d.edited) && (g.kind === 'feature' ? NO_FEATURE : NO_OTHER)}{g.items.some((d) => d.edited) && <>{g.items.some((d) => !d.edited) && ` ${NO_EDIT_SOME} `}{NO_EDIT}</>}</p>}
               <ul className="divide-y divide-line">{g.shown.map((d) => (
-                <li key={d.id} className={cx('px-4 py-1.5', picked.has(d.id) && 'bg-accent-soft/50')}>
+                <li key={d.id} id={rowId(d.id)} tabIndex={-1} className={cx('px-4 py-1.5', picked.has(d.id) && 'bg-accent-soft/50')}>
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="-my-1 -ml-2 flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 cursor-pointer items-center self-stretch rounded-lg px-2 hover:bg-sunken" title="Select">
-                      <input id={`pick-${d.id}`} type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={`Select ${d.title}`} checked={picked.has(d.id)} onChange={() => toggle(d.id)} /></label>
+                      <input id={tickId(d.id)} type="checkbox" className="!h-5 !w-5 cursor-pointer" aria-label={`Select ${d.title}`} checked={picked.has(d.id)} onChange={() => toggle(d.id)} /></label>
                     {/* On a phone the name takes the whole row beside the tick box (44px on touch), so the badge and buttons wrap below it. */}
                     <button className="min-w-[calc(100%-max(2.75rem,44px))] flex-1 break-words text-left sm:min-w-0" onClick={() => expand(d.id)} aria-expanded={open.has(d.id)}>
                       <span className="font-medium">{d.title || 'Untitled'}</span>
                       <span className="block text-xs text-muted sm:ml-2 sm:inline">{where(d.part_id) || ''}{where(d.part_id) ? ' · ' : ''}{d.why}</span>
                     </button>
                     <StatusBadge status={d.status} />
-                    <Button className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => approveOne(d)} aria-label={busy.get(d.id) === 'approve' ? `Approving… ${d.title}` : `Approve ${d.title}`}>{busy.get(d.id) === 'approve' ? 'Approving…' : '✓ Approve'}</Button>
-                    {d.kind !== 'project' && <Button variant="ghost" className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => reject([d], 'reject', versions([d]))} aria-label={busy.get(d.id) === 'reject' ? `Saying no… ${d.title}` : `Say no to ${d.title}`} aria-describedby={`no-help-${g.kind}`}>{busy.get(d.id) === 'reject' ? 'Saying no…' : '✕ No'}</Button>}
+                    <Button id={`approve-${d.id}`} className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => approveOne(d)} aria-label={busy.get(d.id) === 'approve' ? `Approving… ${d.title}` : `Approve ${d.title}`}>{busy.get(d.id) === 'approve' ? 'Approving…' : '✓ Approve'}</Button>
+                    {d.kind !== 'project' && <Button id={`no-${d.id}`} variant="ghost" className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => reject([d], 'reject', versions([d]))} aria-label={busy.get(d.id) === 'reject' ? `Saying no… ${d.title}` : `Say no to ${d.title}`} aria-describedby={`no-help-${g.kind}`}>{busy.get(d.id) === 'reject' ? 'Saying no…' : '✕ No'}</Button>}
                     <Link className="tap-link px-1 text-xs text-accent" to={pathOf(d)}>Open</Link>
                   </div>
                   {open.has(d.id) && (!details[d.id] || detailErrors[d.id]) && (

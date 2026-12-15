@@ -86,15 +86,16 @@ export function linkAssistant(help: string, projectBase: string): ReactNode {
   return <>{help.slice(0, at)}<Link className="text-accent underline" to={`${projectBase}/assistant`}>{ASSISTANT_NAME}</Link>{help.slice(at + ASSISTANT_NAME.length)}</>;
 }
 
-export function PageHeader({ title, help, actions }: { title: string; help?: string; actions?: ReactNode }) {
+/** `headingId` makes the heading a place the keyboard can be sent to (focus() works, Tab does not stop on it). */
+export function PageHeader({ title, help, actions, headingId }: { title: string; help?: string; actions?: ReactNode; headingId?: string }) {
   const scope = useScope();
   const inComponent = scope.nodeId !== null;
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         {inComponent
-          ? <div role="heading" aria-level={2} className="break-words text-xl font-semibold tracking-tight">{title}</div>
-          : <h1 className="break-words text-xl font-semibold tracking-tight">{title}</h1>}
+          ? <div id={headingId} tabIndex={headingId ? -1 : undefined} role="heading" aria-level={2} className="break-words text-xl font-semibold tracking-tight">{title}</div>
+          : <h1 id={headingId} tabIndex={headingId ? -1 : undefined} className="break-words text-xl font-semibold tracking-tight">{title}</h1>}
         {help && <p className="mt-1 max-w-2xl text-muted">{linkAssistant(help, scope.projectBase)}</p>}
       </div>
       <div className="flex flex-wrap gap-2">{actions}</div>
