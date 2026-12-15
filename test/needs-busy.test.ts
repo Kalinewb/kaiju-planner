@@ -221,7 +221,7 @@ test('needs busy: a draft that is not approved can be pressed again at once', as
   s.store.remove(s.pond.id, false);
   await s.press(s.button('Approve Pond'));
   await s.answer();
-  assert.match(s.text(), /Not approved: not found/);
+  assert.match(s.text(), /Not approved: Pond \(it is not here any more\. Look in the Trash if you want it back\)/);
   assert.ok(!s.off('Approve Pond'));
 });
 

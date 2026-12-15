@@ -92,6 +92,25 @@ type Press = 'approve' | 'reject' | 'selected';
  * busy until the list has been read again (new `list`), or that failed (`listError`), because its row is on
  * screen until then.
  */
+/**
+ * One plain sentence for a reason the planner gave for not approving a draft. The sentences the planner already words
+ * for people (changed somewhere else, set aside, brief) are kept; an unknown reason gets a safe fallback, never raw text.
+ */
+export function skippedReason(reason: string): string {
+  if (reason === 'not found') return 'it is not here any more. Look in the Trash if you want it back';
+  if (reason === 'not in this project') return 'it belongs to another project. Open that project to approve it there';
+  if (reason === 'has no name') return 'it has no name. Open it and give it a name, then approve it';
+  if (reason.startsWith('no chosen solution')) return 'no solution is chosen yet. Open it, choose one, then approve it';
+  if (reason.startsWith('cannot be approved together')) return reason;
+  if (reason.startsWith('cannot be approved')) return 'it cannot be approved. Open it to see what it is';
+  if (reason.startsWith('was changed somewhere else') || reason.startsWith('is marked ')) return reason;
+  return 'it could not be approved. Open it to check it, then try again';
+}
+/** "Name (what to do)" for each skipped draft. The name is the one on screen when the button was pressed, never an id. */
+function skippedText(skipped: { id: string; reason: string }[], titles: Map<string, string>) {
+  return skipped.map((s) => `${titles.get(s.id)?.trim() || 'Untitled'} (${skippedReason(s.reason)})`).join('; ');
+}
+
 function useBusyDrafts(list: unknown, listError: string | null) {
   const [busy, setBusy] = useState<ReadonlyMap<string, Press>>(new Map());
   // Also kept outside the state: a second press can arrive before the screen is drawn again.
@@ -215,11 +234,12 @@ export function NeedsYou() {
     setErr(''); setMsg(''); setWorking((w) => ({ ...w, approve: true }));
     setProgress(`Approving ${ids.length} item${ids.length === 1 ? '' : 's'}…`);
     let done: string[] = [];
+    const titles = new Map(selected.items.map((d) => [d.id, d.title]));
     try {
       const r = await api.approveMany(project.id, selected.items.map((d) => d.id), seen);
       done = r.ids;
       forget(r.skipped.map((s) => s.id));
-      setMsg(`Approved ${r.approved}.${r.skipped.length ? ' Not approved: ' + r.skipped.map((s) => `${s.title || 'Untitled'} (${s.reason})`).join('; ') : ''}`);
+      setMsg(`Approved ${r.approved}.${r.skipped.length ? ' Not approved: ' + skippedText(r.skipped, titles) : ''}`);
       setPicked(new Set()); att.reload();
     } catch (x) { setErr((x as Error).message); }
     finish(ids, done); keep.end(ids, done); setProgress(''); setWorking((w) => ({ ...w, approve: false }));
@@ -283,8 +303,7 @@ export function NeedsYou() {
     try {
       const r = await api.approveMany(project.id, ids, versions([d]));
       done = r.ids;
-      // A record that is not there any more comes back without a name ("?"), so only the reason is said.
-      if (r.skipped.length) { forget(ids); setErr(`Not approved: ${r.skipped.map((s) => (s.title === '?' ? s.reason : `${s.title || 'Untitled'} (${s.reason})`)).join('; ')}`); }
+      if (r.skipped.length) { forget(ids); setErr(`Not approved: ${skippedText(r.skipped, new Map([[d.id, d.title]]))}`); }
       else toast(`Approved "${d.title || 'Untitled'}"`);
       att.reload();
     } catch (x) { setErr((x as Error).message); }
