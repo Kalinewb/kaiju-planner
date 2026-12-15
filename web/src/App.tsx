@@ -10,7 +10,7 @@ import { KeepUnderLogin } from './keep-under-login.tsx';
 import { Button, DeletedElsewhere, Empty, LinkButton, LoadState, Logo, cx, tabStops, useAsync, useTabTitle } from './ui.tsx';
 import { topLayer } from './layers.ts';
 import { Overview } from './overview.tsx';
-import { ChatPage, chatBadge } from './chat.tsx';
+import { chatBadge } from '../../shared/chatView.ts';
 import { placeLinks, projectHome } from './places.ts';
 import type { ExpState } from './places.ts';
 import { ProjectNav } from './project-nav.tsx';
@@ -53,6 +53,8 @@ const FeatureWizard = lazyPage(() => import('./features.tsx'), 'FeatureWizard');
 const Kanban = lazyPage(() => import('./planning.tsx'), 'Kanban');
 const Roadmap = lazyPage(() => import('./planning.tsx'), 'Roadmap');
 const Dependencies = lazyPage(() => import('./planning.tsx'), 'Dependencies');
+/** Chat is loaded when it is first opened. The Overview's chat (overview-chat.tsx) shares its script. */
+const ChatPage = lazyPage(() => import('./chat.tsx'), 'ChatPage');
 const Assistant = lazyPage(() => import('./assistant.tsx'), 'Assistant');
 const NeedsYou = lazyPage(() => import('./needs.tsx'), 'NeedsYou');
 const IssuesPage = lazyPage(() => import('./issues.tsx'), 'IssuesPage');

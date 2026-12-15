@@ -13,6 +13,7 @@ import { useProject } from './App.tsx';
 import { MoreLinks, useAttention } from './place-links.tsx';
 import { PLACE_LINKS, needsRow } from './places.ts';
 import { timeAgo, timeOf } from '../../shared/teamSummary.ts';
+import { chatBadge } from '../../shared/chatView.ts';
 
 export const CHAT_INTRO = 'Messages between you and Claude Code. Claude reads them the next time it checks in. To brainstorm with the built-in assistant, use Planning assistant.';
 export const NOT_SENT = 'Not sent. Check your connection, then press Send again.';
@@ -46,11 +47,8 @@ export async function loadChat(get: (before?: string) => Promise<ChatPageData>, 
   }
 }
 
-/** The number in the menu: questions waiting plus new messages. Nothing when it is 0 or did not load. */
-export function chatBadge(c: Pick<ChatPageData, 'waiting' | 'unread'> | null | undefined): number | undefined {
-  const n = c ? c.waiting + c.unread : 0;
-  return n > 0 ? n : undefined;
-}
+// The number in the menu (questions waiting plus new messages) is shared/chatView.ts, so the menu does not need this page's script.
+export { chatBadge };
 
 /** The one line Needs you and the Dashboard show in place of the questions that moved to Chat. */
 export function ChatWaitingLine({ pid, count }: { pid: string; count: number }) {
@@ -150,19 +148,26 @@ export function ChatOff() {
   );
 }
 
-export function ChatPage() {
-  const { project, expState } = useProject();
-  const attn = useAttention();
-  const pid = project.id;
+/**
+ * Everything one project's conversation does: reading it (now, when the page shows again and every minute), marking it
+ * seen, answering a question, sending a message and reading earlier ones. The Chat page and the Overview's chat both use it,
+ * so a question is answered by the same code and under the same rules wherever it is answered.
+ * `draft` keeps the unsent text outside, for a screen that shows one project at a time. `scrollBox` scrolls the list
+ * itself to the newest message, not the whole page.
+ */
+export function useChat(pid: string, { draft, scrollBox = false }: { draft?: [string, (t: string) => void]; scrollBox?: boolean } = {}) {
   const [view, setView] = useState<ChatView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
-  const [text, setText] = useState(''); const [sending, setSending] = useState(false); const [notSent, setNotSent] = useState<string | null>(null);
+  const own = useState('');
+  const [text, setText] = draft ?? own;
+  const [sending, setSending] = useState(false); const [notSent, setNotSent] = useState<string | null>(null);
   const [older, setOlder] = useState(false);
   const oldest = useRef<string | undefined>(undefined);
   const latest = useRef(0);
   const opened = useRef(false);
   const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const scroll = useRef(true);
   useUnsaved(!!text.trim());
 
@@ -192,7 +197,12 @@ export function ChatPage() {
   }, [load]);
 
   const count = view?.state === 'chat' ? view.entries.length : 0;
-  useEffect(() => { if (scroll.current && count) { scroll.current = false; end.current?.scrollIntoView?.({ block: 'end' }); } }, [count]);
+  useEffect(() => {
+    if (!scroll.current || !count) return;
+    scroll.current = false;
+    if (scrollBox && box.current) box.current.scrollTop = box.current.scrollHeight;
+    else end.current?.scrollIntoView?.({ block: 'end' });
+  }, [count, scrollBox]);
 
   async function answer(id: string, a: { choice?: string; text?: string }) {
     setWorking(id);
@@ -233,9 +243,58 @@ export function ChatPage() {
     finally { setOlder(false); }
   }
 
-  const quick = typeof expState === 'object' && expState.chat === true && expState.quick_answers === true;
   // The request you sent is a new message at the bottom, so go there.
   const asked = () => { scroll.current = true; load(); };
+  return { pid, view, error, load, working, text, setText, sending, notSent, setNotSent, older, end, box, answer, send, showEarlier, asked };
+}
+export type ChatState = ReturnType<typeof useChat>;
+
+/** The messages and questions of a conversation that has been read, with the line that says when it could not be read again. */
+export function ChatLog({ c, view, quick = false, className }: { c: ChatState; view: Extract<ChatView, { state: 'chat' }>; quick?: boolean; className?: string }) {
+  const { pid, working, asked, answer } = c;
+  return (
+    <>
+      {c.error && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">The latest messages could not be read. {c.error} They load again in a minute, or <button type="button" className="underline" onClick={c.load}>try again now</button>.</div>}
+      <div ref={c.box} className={cx(className, 'space-y-3')} aria-live="polite">
+        {view.has_more && <div className="text-center"><Button className="min-h-11" disabled={c.older} onClick={c.showEarlier}>Show earlier messages</Button></div>}
+        {view.entries.length === 0 && <Card><p className="text-muted">Nothing here yet. When Claude Code has a question, it shows up here. You can also write to it below.</p></Card>}
+        {view.entries.map((e, i) => e.type === 'comment'
+          ? <Bubble key={`${e.at}-${i}`} entry={e} receipts={view.receipts} />
+          : <QuestionCard key={`${e.decision_id}-${e.type}-${e.at}`} entry={e} pid={pid} busy={working === e.decision_id} receipts={view.receipts} quick={quick} onAsked={asked} onAnswer={answer} yours={view.yours} />)}
+        <div ref={c.end} />
+      </div>
+    </>
+  );
+}
+
+/**
+ * The box to write to Claude Code. On the Chat page (`page`) it stays at the bottom of the screen above the places bar;
+ * `id` is the box's own, as the Overview can hold the box of any one project.
+ */
+export function ChatComposer({ c, id = 'chat-message', page = false }: { c: ChatState; id?: string; page?: boolean }) {
+  const submit = (e: { preventDefault: () => void }) => { e.preventDefault(); c.send(); };
+  const fields = (
+    <>
+      <label className="mb-1 block text-sm font-medium" htmlFor={id}>Message to Claude Code</label>
+      <textarea id={id} className="min-h-20 w-full" value={c.text} onChange={(e) => { c.setText(e.target.value); c.setNotSent(null); }} />
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <Button type="submit" variant="primary" className="min-h-11" disabled={c.sending || !c.text.trim()}>{c.sending ? 'Sending…' : 'Send'}</Button>
+        {c.notSent && <span role="alert" className="min-w-0 text-sm text-bad [overflow-wrap:anywhere]">{c.notSent}</span>}
+      </div>
+    </>
+  );
+  return page
+    ? <form className="sticky bottom-0 !bottom-[var(--places-bar,0px)] mt-4 border-t border-line bg-bg pb-2 pt-3" ref={aboveBar} onSubmit={submit}>{fields}</form>
+    : <form className="mt-3 border-t border-line pt-3" onSubmit={submit}>{fields}</form>;
+}
+
+export function ChatPage() {
+  const { project, expState } = useProject();
+  const attn = useAttention();
+  const pid = project.id;
+  const c = useChat(pid);
+  const { view, error, load } = c;
+  const quick = typeof expState === 'object' && expState.chat === true && expState.quick_answers === true;
 
   // With Four places on, the way to Needs you is always here, whether or not the conversation or the numbers could be read.
   const needsLink = typeof expState === 'object' && expState.four_places === true && <div className="mb-4"><MoreLinks pid={pid} links={PLACE_LINKS.chat} badges={{ needs: needsRow(attn).badge }} /></div>;
@@ -248,23 +307,8 @@ export function ChatPage() {
       <PageHeader title="Chat" help={CHAT_INTRO} />
       {needsLink}
       {view.receipts && <LastRead at={view.read_at} />}
-      {error && <div role="alert" className="mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">The latest messages could not be read. {error} They load again in a minute, or <button type="button" className="underline" onClick={load}>try again now</button>.</div>}
-      <div className="grow space-y-3" aria-live="polite">
-        {view.has_more && <div className="text-center"><Button className="min-h-11" disabled={older} onClick={showEarlier}>Show earlier messages</Button></div>}
-        {view.entries.length === 0 && <Card><p className="text-muted">Nothing here yet. When Claude Code has a question, it shows up here. You can also write to it below.</p></Card>}
-        {view.entries.map((e, i) => e.type === 'comment'
-          ? <Bubble key={`${e.at}-${i}`} entry={e} receipts={view.receipts} />
-          : <QuestionCard key={`${e.decision_id}-${e.type}-${e.at}`} entry={e} pid={pid} busy={working === e.decision_id} receipts={view.receipts} quick={quick} onAsked={asked} onAnswer={answer} yours={view.yours} />)}
-        <div ref={end} />
-      </div>
-      <form className="sticky bottom-0 !bottom-[var(--places-bar,0px)] mt-4 border-t border-line bg-bg pb-2 pt-3" ref={aboveBar} onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <label className="mb-1 block text-sm font-medium" htmlFor="chat-message">Message to Claude Code</label>
-        <textarea id="chat-message" className="min-h-20 w-full" value={text} onChange={(e) => { setText(e.target.value); setNotSent(null); }} />
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="primary" className="min-h-11" disabled={sending || !text.trim()}>{sending ? 'Sending…' : 'Send'}</Button>
-          {notSent && <span role="alert" className="min-w-0 text-sm text-bad [overflow-wrap:anywhere]">{notSent}</span>}
-        </div>
-      </form>
+      <ChatLog c={c} view={view} quick={quick} className="grow" />
+      <ChatComposer c={c} page />
     </div>
   );
 }

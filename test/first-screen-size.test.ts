@@ -113,3 +113,14 @@ test('first screen: the script holding the QR code writer is at most 8,000 bytes
   const size = gzipSync(read(holding[0])).length;
   assert.ok(size <= QR_BUDGET, `${holding[0]} is ${size} bytes gzipped, over ${QR_BUDGET}`);
 });
+
+/** The heading only the Overview's chat (web/src/overview-chat.tsx) has. */
+const OVERVIEW_CHAT_MARKER = 'Chat with Claude Code';
+
+test('first screen: the Overview chat and the Chat page are not in the entry script', () => {
+  assert.ok(readFileSync(join(root, 'web/src/overview-chat.tsx'), 'utf8').includes(OVERVIEW_CHAT_MARKER), 'the marker text is no longer in overview-chat.tsx; choose another');
+  const name = entryName(read('index.html').toString('utf8'));
+  assert.ok(!read(name).includes(OVERVIEW_CHAT_MARKER), 'the Overview chat is in the entry script');
+  assert.ok(jsFiles().some((f) => f !== name && read(f).includes(OVERVIEW_CHAT_MARKER)), 'the Overview chat is in no script at all');
+  assert.ok(!read(name).includes('Message to Claude Code'), 'the Chat page is in the entry script');
+});

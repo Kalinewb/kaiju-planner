@@ -68,3 +68,9 @@ export function receiptFor(entry: { at: string }, read_at: string | null | undef
   if (read_at && entry.at <= read_at) return { mark: 'read', mark_at: read_at, mark_note: '' };
   return { mark: 'sent', mark_at: entry.at, mark_note: '' };
 }
+
+/** The number in the menu: questions waiting plus new messages. Nothing when it is 0 or did not load. */
+export function chatBadge(c: { waiting: number; unread: number } | null | undefined): number | undefined {
+  const n = c ? c.waiting + c.unread : 0;
+  return n > 0 ? n : undefined;
+}

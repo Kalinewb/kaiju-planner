@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 
 /** Where the arrow keys take a tab list: Left/Right step (and wrap round), Home and End jump. Null for any other key. */
 export function nextTab(key: string, index: number, count: number): number | null {
@@ -20,7 +20,7 @@ interface TabsProps<V extends string> {
   label: string;
   /** From React's useId, so each list has its own ids. */
   idBase: string;
-  items: { value: V; label: string }[];
+  items: { value: V; label: ReactNode }[];
   value: V;
   onChange: (value: V) => void;
   className?: string;
