@@ -8,6 +8,17 @@ export const NODE_NEEDED = 24;
 export const CONNECTOR_START = '// Kaiju Planner MCP server';
 export const CONNECTOR_END = '// End of the Kaiju connector';
 
+/**
+ * The connector sends this header with every request. Its value is CONNECTOR_REVISION as written in mcp/server.ts
+ * (test/connector-version.test.ts keeps the two equal). Bump both when a connector change makes an older saved copy
+ * miss something (a new answer field, say): Settings then tells the owner to save the connector again.
+ * An older connector sends no header at all. The header is optional: a request without it works as it always did.
+ */
+export const CONNECTOR_HEADER = 'x-kaiju-connector';
+export const CONNECTOR_REVISION = 1;
+/** A connector counts as "connected recently" when its token was used in the last this-many days. */
+export const CONNECTOR_RECENT_DAYS = 7;
+
 export type Shell = 'posix' | 'powershell';
 
 /** A first guess from the browser. The person can switch: Claude Code may be on another computer. */
@@ -28,9 +39,18 @@ export const sendsUnencrypted = (protocol: string, hostname: string): boolean =>
  * connector (not, say, a sign-in page answered with 200). Anything else stops the line before Claude Code is touched,
  * so an earlier connector and connection survive it.
  */
-export function connectCommand(shell: Shell, origin: string, token: string): string {
+export function connectCommand(shell: Shell, origin: string, token: string): string { return build(shell, origin, token); }
+
+/**
+ * The same download and checks as connectCommand, but it only replaces the saved connector file and leaves the
+ * Claude Code connection (and so the token) alone. For a connector that is out of date: the saved file is the one
+ * the connection already points to, so no token is needed. Claude Code reads it again when it next starts.
+ */
+export const updateCommand = (shell: Shell, origin: string): string => build(shell, origin, null);
+
+function build(shell: Shell, origin: string, token: string | null): string {
   const url = `'${origin}${CONNECTOR_PATH}'`;
-  const add = `claude mcp add --scope user kaiju-planner --env 'KAIJU_URL=${origin}' --env 'KAIJU_TOKEN=${token}'`;
+  const add = `claude mcp add --scope user kaiju-planner --env 'KAIJU_URL=${origin}' --env 'KAIJU_TOKEN=${token ?? ''}'`;
   const remove = 'claude mcp remove --scope user kaiju-planner';
   const start = 'claude mcp get kaiju-planner';
   const noClaude = 'Claude Code was not found. Install it on this computer and paste this command again.';
@@ -39,13 +59,13 @@ export function connectCommand(shell: Shell, origin: string, token: string): str
   const notConnector = 'What arrived was not the complete Kaiju connector: the download was cut off, or another page (such as a sign-in page) answered instead of your planner. Check that this computer reaches your planner without an extra sign-in, then paste this command again. Claude Code was not changed.';
   const noReplace = 'Could not save the connector in the .kaiju-planner folder in your home folder. Read the message above, fix that and paste this command again. Claude Code was not changed.';
   const noAdd = 'Claude Code could not save the connection. Read the message above.';
-  const done = 'Done. Go back to your planner: it shows Connected when this worked.';
+  const done = token === null ? 'Done. Close Claude Code and open it again so it uses the new connector.' : 'Done. Go back to your planner: it shows Connected when this worked.';
   const tooOld = `Kaiju needs Node.js ${NODE_NEEDED} or newer. Get it from https://nodejs.org and paste this command again.`;
   if (shell === 'powershell') {
     // Works in Windows PowerShell 5.1 (no "&&"). '--' is quoted so PowerShell passes it on to claude.
     const discard = 'Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath $t';
     return [
-      `if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw '${noClaude}' }`,
+      ...(token === null ? [] : [`if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw '${noClaude}' }`]),
       '$v = 0', '$v = [int](node -p "parseInt(process.versions.node)")', `if ($v -lt ${NODE_NEEDED}) { throw '${tooOld}' }`,
       '$d = "$HOME\\.kaiju-planner"', '$t = "$d\\server.mts.download"', discard,
       // A failed cmdlet does not end a ";" line by itself, even with -ErrorAction Stop: only "throw" does.
@@ -53,24 +73,28 @@ export function connectCommand(shell: Shell, origin: string, token: string): str
       // [string] turns a missing or empty file into '', which does not match.
       `if ([string](Get-Content -Raw -ErrorAction SilentlyContinue -LiteralPath $t) -notmatch '\\A${CONNECTOR_START}[\\s\\S]*\\n${CONNECTOR_END}\\s*\\z') { ${discard}; throw '${notConnector}' }`,
       `try { Move-Item -Force -ErrorAction Stop -LiteralPath $t -Destination "$d\\server.mts" } catch { Write-Host $_; ${discard}; throw '${noReplace}' }`,
+      ...(token === null ? [`Write-Host '${done}'`] : [
       // If "claude mcp add" cannot even start, the exit code must not be left over from the Node.js check.
       `${remove} *> $null`, '$global:LASTEXITCODE = 1', `${add} '--' node "$d\\server.mts"`,
       `if ($LASTEXITCODE -ne 0) { throw '${noAdd}' }`,
       'Push-Location $d', "$env:KAIJU_CHECK = '1'", `${start} | Out-Null`, 'Remove-Item Env:KAIJU_CHECK', 'Pop-Location', `Write-Host '${done}'`,
+      ]),
     ].join('; ');
   }
   const file = '"$HOME/.kaiju-planner/server.mts"';
   const fresh = '"$HOME/.kaiju-planner/server.mts.download"';
   return [
-    `{ command -v claude >/dev/null || { echo '${noClaude}'; false; }; }`,
+    ...(token === null ? [] : [`{ command -v claude >/dev/null || { echo '${noClaude}'; false; }; }`]),
     `{ node -e 'process.exit(parseInt(process.versions.node) >= ${NODE_NEEDED} ? 0 : 1)' || { echo '${tooOld}'; false; }; }`,
     `{ command -v curl >/dev/null || { echo '${noCurl}'; false; }; }`,
     'mkdir -p "$HOME/.kaiju-planner"',
     `{ rm -f ${fresh}; curl -fsSL ${url} -o ${fresh} || { rm -f ${fresh}; echo '${noDownload}'; false; }; }`,
     `{ { head -n 1 ${fresh} | grep -q '^${CONNECTOR_START}' && tail -n 1 ${fresh} | grep -q '^${CONNECTOR_END}'; } 2>/dev/null || { rm -f ${fresh}; echo '${notConnector}'; false; }; }`,
     `{ mv -f ${fresh} ${file} || { rm -f ${fresh}; echo '${noReplace}'; false; }; }`,
+    ...(token === null ? [`echo '${done}'`] : [
     `{ ${remove} >/dev/null 2>&1; ${add} -- node ${file} || { echo '${noAdd}'; false; }; }`,
     `(cd "$HOME/.kaiju-planner" && KAIJU_CHECK=1 ${start} >/dev/null)`,
     `echo '${done}'`,
+    ]),
   ].join(' && ');
 }

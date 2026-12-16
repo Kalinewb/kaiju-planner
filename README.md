@@ -653,6 +653,8 @@ On the computer that has Claude Code you need **Node.js 24 or newer** ([nodejs.o
 
 **After the planner is updated**, create a new token and paste its command again to get new Claude tools.
 
+**Settings tells you when the connection is out of date.** Every time Claude Code reaches your planner, it says which version of the small connector file it is running. If a connection you used in the last 7 days runs an older file than this planner expects (a file saved before this existed counts as older), **Settings → Claude Code access** shows a yellow notice with its token's name and one command to paste on the computer that has Claude Code. That command only replaces the saved connector file, so you do not need a new token; then close Claude Code and open it again. Nothing is shown when no connection has been used yet, and the older connector keeps working until you update it. Something that talks to your planner without the connector (a script, for example) is never counted.
+
 **Use https over the internet.** Over plain http the token (and the downloaded program) travel unencrypted, so keep plain http to your home network.
 
 **Four power levels.** You choose one when you create a token. The recommended level, *Read and add drafts only*, is already chosen; *Admin* and *Full* are listed under **Advanced (rarely needed)** in the same list. Existing tokens keep the level they had. Pick the weakest one that does the job.

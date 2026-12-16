@@ -96,6 +96,7 @@ export interface LinkSuggestion { from_id: string; to_id: string; type: string; 
 
 export interface TrashRow { id: string; entity_id: string; kind: string; title: string; project_id: string | null; deleted_at: string; deleted_by: string; reason: string; /** The whole text of a removed comment (the title is cut short). */ full_text?: string }
 export interface TokenInfo { id: string; name: string; scope: string; created_at: string; last_used: string | null }
+export interface OldConnectors { expected: number; old: { id: string; name: string; last_used: string; version: number | null }[] }
 export interface CommentRow { id: string; entity_id: string; author: string; body: string; at: string; /** Only on a comment Claude Code corrected. */ edited_at?: string }
 
 /** `edited`: a draft row that was approved before and edited since. Saying No to it turns down only the edit. */
@@ -140,6 +141,7 @@ export const api = {
   /** `if_updated_at` is the version of each item that was on screen: one changed since is skipped, not approved. */
   approveMany: (pid: string, ids: string[], if_updated_at?: Record<string, string>) => req<{ approved: number; ids: string[]; skipped: { id: string; title: string; reason: string }[] }>('POST', `/projects/${pid}/approve-many`, { ids, if_updated_at }),
   tokens: () => req<TokenInfo[]>('GET', '/tokens'),
+  oldConnectors: () => req<OldConnectors>('GET', '/tokens/connector'),
   createToken: (name: string, scope = 'drafts') => req<{ id: string; token: string; scope: string }>('POST', '/tokens', { name, scope }),
   comments: (id: string) => req<CommentRow[]>('GET', `/entities/${id}/comments`),
   addComment: (id: string, body: string) => req<CommentRow>('POST', `/entities/${id}/comments`, { body }),

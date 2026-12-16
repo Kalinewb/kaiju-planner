@@ -14,6 +14,9 @@ import { createHash } from 'node:crypto';
 const BASE = (process.env.KAIJU_URL ?? '').replace(/\/+$/, '');
 const TOKEN = process.env.KAIJU_TOKEN ?? '';
 const VERSION = '1.0.0';
+/** Sent with every request so the planner can tell the owner when this saved copy is out of date. Keep equal to CONNECTOR_REVISION in shared/connect.ts (a test does). */
+const CONNECTOR_REVISION = 1;
+const CONNECTOR_HEADER = 'x-kaiju-connector';
 const IMPORT_BATCH_BYTES = 3_500_000; // the planner refuses more than 5 MB in one request; stay well under
 const IMPORT_BATCH_ITEMS = 400; // and more than 500 items
 const REPORT_MAX_BYTES = 1024 * 1024; // the same limit as the planner (shared/teamReport.ts)
@@ -442,7 +445,7 @@ async function api(method: string, path: string, body?: unknown, signal?: AbortS
   if (!BASE || !TOKEN) throw new Error('KAIJU_URL and KAIJU_TOKEN must be set for this MCP server.');
   let res: Response; let text: string;
   try {
-    res = await fetch(BASE + path, { method, signal, headers: { authorization: `Bearer ${TOKEN}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(BASE + path, { method, signal, headers: { authorization: `Bearer ${TOKEN}`, [CONNECTOR_HEADER]: String(CONNECTOR_REVISION), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
     text = await res.text(); // a connection can also drop or stall partway through the answer
   } catch (e) { throw failure(e, method); }
   let json: any = null; try { json = text ? JSON.parse(text) : null; } catch { /* not json */ }
@@ -595,7 +598,7 @@ async function upload(bytes: Buffer, name: string) {
   // A header cannot carry every character (macOS puts a narrow space in screenshot names), and fetch throws on those. Same rule as web/src/api.ts.
   const filename = name.replace(/[^\x20-\x7e\xa0-\xff]/g, '_');
   try {
-    res = await fetch(BASE + '/api/files', { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'x-filename': filename }, body: new Uint8Array(bytes) });
+    res = await fetch(BASE + '/api/files', { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, [CONNECTOR_HEADER]: String(CONNECTOR_REVISION), 'x-filename': filename }, body: new Uint8Array(bytes) });
     text = await res.text(); // a connection can also drop partway through the answer
   } catch (e) { throw uploadFailure(e); }
   let j: any = {}; try { j = JSON.parse(text); } catch { /* not json */ }

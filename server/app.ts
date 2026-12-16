@@ -8,6 +8,7 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID, createHash } from 'node:crypto';
 import { join, relative } from 'node:path';
+import { noteConnector, oldConnectors, forgetConnector } from './connector.ts';
 import { Auth, ApiTokens, LoginLimiter, isPrivateIp, MIN_PASSWORD, tokenMay, scopeNeeded } from './auth.ts';
 import { BUSY_WORDS, isBusy } from './db.ts';
 import { bulkImport } from './bulk.ts';
@@ -23,7 +24,7 @@ import { pictureCounts } from '../shared/issue-pictures.ts';
 import { buildDesignSpec, pageElementTypes, parseElements, specPage } from '../shared/uikit.ts';
 import { descendantIds, pathTo } from '../shared/tree.ts';
 import { parseItems } from '../shared/qa-items.ts';
-import { CONNECTOR_PATH } from '../shared/connect.ts';
+import { CONNECTOR_HEADER, CONNECTOR_PATH, CONNECTOR_REVISION } from '../shared/connect.ts';
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
 import { COPIES_OWNER_ONLY } from './daily-copies.ts';
@@ -288,6 +289,9 @@ export function createApp(o: AppOptions) {
         limiter.fail(badTokenKey(ip));
         return c.json({ error: 'This access token is not valid. It may have been revoked or mistyped. Make a new one in Settings → Claude Code access and give it to Claude Code.' }, 401);
       }
+      // Remember which connector version this token came from (an optional header; a request without it is not refused).
+      // A note that cannot be saved right now must never fail the request itself.
+      try { noteConnector(store.db, tok.id, c.req.header(CONNECTOR_HEADER), c.req.header('user-agent')); } catch { /* the next request tries again */ }
       const m = c.req.method; const path = c.req.path;
       if (!tokenMay(tok.scope, m, path)) {
         const need = scopeNeeded(m, path);
@@ -647,6 +651,8 @@ export function createApp(o: AppOptions) {
 
   // Access tokens (owner only)
   app.get('/api/tokens', (c) => c.json(tokens.list()));
+  // Connectors that were used lately and are older than this server expects (owner only, like the rest of /api/tokens).
+  app.get('/api/tokens/connector', (c) => c.json({ expected: CONNECTOR_REVISION, old: oldConnectors(store.db) }));
   app.post('/api/tokens', async (c) => {
     // A token locked out for guessing the password may not make fresh tokens to keep guessing with.
     // While the address is locked, every token here is also refused when two or more of the tokens that guessed from
@@ -683,7 +689,7 @@ export function createApp(o: AppOptions) {
     // A full token may revoke other tokens, but not the one it is using: that would cut the agent off halfway through
     // its work. You revoke it in Settings (or with another full token).
     if (c.get('agent') && c.req.param('id') === c.get('tokenId')) throw new HttpError(409, 'This is the token making this request, so it cannot revoke itself. Revoke it in the app under Settings → Claude Code access.');
-    tokens.revoke(c.req.param('id')); tokenSignIn.delete(c.req.param('id')); return c.json({ ok: true });
+    tokens.revoke(c.req.param('id')); forgetConnector(store.db, c.req.param('id')); tokenSignIn.delete(c.req.param('id')); return c.json({ ok: true });
   });
   app.post('/api/links/:id/confirm', (c) => { store.confirmLink(c.req.param('id')); return c.json({ ok: true }); });
   app.delete('/api/links/:id', (c) => c.json({ ok: true, trash_id: store.removeLink(c.req.param('id'), c.get('actor')) }));

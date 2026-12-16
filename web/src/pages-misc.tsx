@@ -13,6 +13,7 @@ import { DecisionPanel, decisionMode } from './read-decision.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { ConnectClaude, TOKEN_LEVELS } from './connect-claude.tsx';
+import { ConnectorNotice } from './connector-notice.tsx';
 import { modelName } from './model-names.ts';
 import { freshTokenName } from './token-names.ts';
 import { InstallCard, PhoneLinkOn } from './install-card.tsx';
@@ -199,6 +200,7 @@ function TokenSettings() {
           <label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} /> I understand and I trust the tool I am giving this to</label>
         </div>)}
       {err && <div ref={alert} role="alert" className="mb-2 break-words text-bad">{err}</div>}
+      <ConnectorNotice />
       {fresh && <ConnectClaude key={fresh.id} tokenId={fresh.id} token={fresh.token} name={fresh.name} scope={fresh.scope} onConnected={spent} onRevoked={spent} onSaved={saved} onDone={() => setFresh(null)} />}
       {t.data && t.data.length > 0 && (
         <ul className="divide-y divide-line text-sm">{t.data.map((x) => (
