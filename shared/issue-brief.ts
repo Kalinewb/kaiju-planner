@@ -10,6 +10,8 @@ export interface IssueBriefInput {
   title?: string;
   /** The power level of the token that asked for the brief. Anything else (the owner copying it) gets the cautious text. */
   reader?: string;
+  /** How many pictures each issue has (pictureCounts). Left out, no issue shows a Pictures line. */
+  pictures?: Record<string, number>;
 }
 
 const clean = (s: string | undefined) => (s ?? '').trim();
@@ -53,6 +55,7 @@ export function buildIssueBrief(inp: IssueBriefInput): string {
       part?.data.repo && `- **Repository:** ${part.data.repo}`,
       i.data.found_in && `- **Found in:** ${i.data.found_in}`,
       i.prov.problem === 'ai' && '- **Reported by:** Claude (not yet confirmed by the owner)',
+      (inp.pictures?.[i.id] ?? 0) > 0 && `- **Pictures:** ${inp.pictures![i.id]} (look at them with kaiju_see_pictures)`,
     ].filter(Boolean).join('\n') + '\n');
     out.push(`**What is wrong**\n\n${clean(i.data.problem) || '_Not described._'}\n`);
     if (clean(i.data.steps)) out.push(`**How to see it**\n\n${clean(i.data.steps)}\n`);

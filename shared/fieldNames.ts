@@ -6,7 +6,7 @@ import type { Field } from './schema.ts';
 export interface IgnoredField { field: string; did_you_mean?: string }
 
 // Real fields that a token cannot write, so pointing someone to them would lose the text a second time.
-const NEVER_SUGGEST = ['original_input', 'origin'];
+const NEVER_SUGGEST = ['original_input', 'origin', 'issue_id']; // issue_id: a hidden link that kaiju_get_schema does not list
 
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 

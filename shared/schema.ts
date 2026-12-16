@@ -260,6 +260,7 @@ export const KINDS: Record<string, KindDef> = {
       l('caption', 'What to look at'),
       { key: 'file', label: 'Image', type: 'text', hidden: true },
       t('taken_on', 'Taken on (date)'),
+      { key: 'issue_id', label: 'Issue it shows', type: 'ref', refKind: 'issue', hidden: true },
     ],
   },
   brief: {

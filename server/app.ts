@@ -19,6 +19,7 @@ import { buildBrief } from '../shared/brief.ts';
 import { KINDS, SEVERITIES, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
 import type { Entity } from '../shared/schema.ts';
 import { buildIssueBrief } from '../shared/issue-brief.ts';
+import { pictureCounts } from '../shared/issue-pictures.ts';
 import { buildDesignSpec, pageElementTypes, parseElements, specPage } from '../shared/uikit.ts';
 import { descendantIds, pathTo } from '../shared/tree.ts';
 import { parseItems } from '../shared/qa-items.ts';
@@ -29,7 +30,7 @@ import { COPIES_OWNER_ONLY } from './daily-copies.ts';
 import { asOn } from '../shared/copy-day.ts';
 import type { DailyCopies } from './daily-copies.ts';
 import type { DatabaseSync } from 'node:sqlite';
-import { experimentalSettings, saveExperimentalSettings, chatIsOn, keepMineIsOn, commentEditIsOn, ideaRepliesOn } from './experimental.ts';
+import { experimentalSettings, saveExperimentalSettings, chatIsOn, keepMineIsOn, commentEditIsOn, ideaRepliesOn, issuePicturesOn } from './experimental.ts';
 import { ideasList } from './ideas.ts';
 import { chatFeed, markChatSeen, answerQuestion, markChatMessage, CHAT_OWNER_ONLY, MARK_OWNER_ONLY, MARK_HISTORY } from './chat.ts';
 import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage, saveTeamActivity, latestTeamActivity } from './team.ts';
@@ -611,18 +612,20 @@ export function createApp(o: AppOptions) {
     const counts = store.commentCounts(pid);
     return c.json(issues.map((i) => ({ issue: i, where: i.data.part_id ? pathTo(parts, i.data.part_id).map((p) => p.title).join(' > ') : '', comment_count: counts[i.id] ?? 0 })));
   });
+  // How many pictures each issue has, read only while "Pictures on issues" is on. Off, the briefs are as they were.
+  const picturesIn = (pid: string) => (issuePicturesOn(store.db) ? pictureCounts(store.list({ project_id: pid, kind: 'shot' })) : undefined);
   // An issue brief fetched with a token is worded for its power level; the owner's own copy keeps the cautious text.
   app.get('/api/projects/:id/issues-brief', (c) => {
     const pid = c.req.param('id');
     const { issues, parts, features } = issuesFor(pid, c.req.query());
-    return c.json({ count: issues.length, markdown: buildIssueBrief({ issues, parts, features, comments: store.commentsFor(pid), title: c.req.query('title'), reader: c.get('agent') ? c.get('scope') : undefined }) });
+    return c.json({ count: issues.length, markdown: buildIssueBrief({ issues, parts, features, comments: store.commentsFor(pid), title: c.req.query('title'), reader: c.get('agent') ? c.get('scope') : undefined, pictures: picturesIn(pid) }) });
   });
   app.get('/api/entities/:id/issue-brief', (c) => {
     const i = store.get(c.req.param('id'));
     if (i.kind !== 'issue') throw new HttpError(400, 'That is not an issue, so no issue brief was made. Use the id of an issue (kaiju_list_issues shows them).');
     const pid = i.project_id!;
     const all = store.list({ project_id: pid });
-    return c.json({ count: 1, markdown: buildIssueBrief({ issues: [i], parts: all.filter((e) => e.kind === 'part'), features: all.filter((e) => e.kind === 'feature'), comments: store.commentsFor(pid), title: `Issue: ${i.title}`, reader: c.get('agent') ? c.get('scope') : undefined }) });
+    return c.json({ count: 1, markdown: buildIssueBrief({ issues: [i], parts: all.filter((e) => e.kind === 'part'), features: all.filter((e) => e.kind === 'feature'), comments: store.commentsFor(pid), title: `Issue: ${i.title}`, reader: c.get('agent') ? c.get('scope') : undefined, pictures: picturesIn(pid) }) });
   });
   app.get('/api/projects/:id/attention', (c) => c.json(store.attention(c.req.param('id'), { chat: chatIsOn(store.db), ideaReplies: ideaRepliesOn(store.db) })));
   app.post('/api/projects/:id/approve-many', async (c) => {

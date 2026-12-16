@@ -5,7 +5,7 @@ import { getS, setS } from './settings.ts';
 import { BUILD_ORDER_KEY } from './build-order.ts';
 
 /** The known switches: the name in the API, and the settings key that stores it. */
-export const EXPERIMENTAL_KEYS = { team_page: 'exp_team_page', chat: 'exp_chat', read_first: 'exp_read_first', four_places: 'exp_four_places', one_project_list: 'exp_one_project_list', chat_receipts: 'exp_chat_receipts', quick_answers: 'exp_quick_answers', team_live: 'exp_team_live', team_spend: 'exp_team_spend', keep_mine: 'exp_keep_mine', theme_choice: 'exp_theme_choice', offline_notes: 'exp_offline_notes', brief_page: 'exp_brief_page', next_step: 'exp_next_step', away_summary: 'exp_away_summary', print_plan: 'exp_print_plan', build_order: BUILD_ORDER_KEY, pages_from_code: 'exp_pages_from_code', paste_list: 'exp_paste_list', daily_copies: 'exp_daily_copies', what_changed: 'exp_what_changed', phone_link: 'exp_phone_link', comment_edit: 'exp_comment_edit', plan_copies: 'exp_plan_copies', idea_box: 'exp_idea_box', idea_replies: 'exp_idea_replies' } as const;
+export const EXPERIMENTAL_KEYS = { team_page: 'exp_team_page', chat: 'exp_chat', read_first: 'exp_read_first', four_places: 'exp_four_places', one_project_list: 'exp_one_project_list', chat_receipts: 'exp_chat_receipts', quick_answers: 'exp_quick_answers', team_live: 'exp_team_live', team_spend: 'exp_team_spend', keep_mine: 'exp_keep_mine', theme_choice: 'exp_theme_choice', offline_notes: 'exp_offline_notes', brief_page: 'exp_brief_page', next_step: 'exp_next_step', away_summary: 'exp_away_summary', print_plan: 'exp_print_plan', build_order: BUILD_ORDER_KEY, pages_from_code: 'exp_pages_from_code', paste_list: 'exp_paste_list', daily_copies: 'exp_daily_copies', what_changed: 'exp_what_changed', phone_link: 'exp_phone_link', comment_edit: 'exp_comment_edit', plan_copies: 'exp_plan_copies', idea_box: 'exp_idea_box', idea_replies: 'exp_idea_replies', issue_pictures: 'exp_issue_pictures' } as const;
 type Switch = keyof typeof EXPERIMENTAL_KEYS;
 const SWITCHES = Object.keys(EXPERIMENTAL_KEYS) as Switch[];
 
@@ -22,6 +22,8 @@ export const keepMineIsOn = (db: DatabaseSync) => getS(db, EXPERIMENTAL_KEYS.kee
 export const commentEditIsOn = (db: DatabaseSync) => getS(db, EXPERIMENTAL_KEYS.comment_edit) === '1';
 /** "Answers to your ideas": what the AI team said about each idea you wrote. */
 export const ideaRepliesOn = (db: DatabaseSync) => getS(db, EXPERIMENTAL_KEYS.idea_replies) === '1';
+/** "Pictures on issues": a screenshot may belong to an issue, and briefs and Claude Code can use that. */
+export const issuePicturesOn = (db: DatabaseSync) => getS(db, EXPERIMENTAL_KEYS.issue_pictures) === '1';
 
 export function saveExperimentalSettings(db: DatabaseSync, b: Partial<Record<Switch, unknown>>) {
   const sent = SWITCHES.filter((k) => Object.hasOwn(b, k));
