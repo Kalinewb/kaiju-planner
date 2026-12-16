@@ -719,6 +719,12 @@ function FullComment({ text }: { text: string }) {
   );
 }
 
+/** What the message says after a restore: that it worked and, if a connection has to wait for another deleted record, which one. */
+export function restoredSentence(title: string | null | undefined, waiting?: string[]): string {
+  const done = `Restored "${title || 'Untitled'}".`;
+  return waiting?.length ? `${done} Still waiting: ${waiting.join(' ')} Restore that from this page too.` : done;
+}
+
 export function TrashPage() {
   const rows = useAsync(() => api.trash(), []);
   const ps = useAsync(() => api.list({ kind: 'project' }), []);
@@ -730,7 +736,10 @@ export function TrashPage() {
   const restore = async (t: { id: string; title?: string | null }) => {
     if (restoring.current.has(t.id)) return;
     restoring.current.add(t.id); setRestoringNow(new Set(restoring.current)); setErr('');
-    try { await api.restore(t.id); toast(`Restored "${t.title || 'Untitled'}".`); }
+    try {
+      const back = await api.restore(t.id);
+      toast(restoredSentence(t.title, back.waiting), back.waiting?.length ? { ms: 20000 } : {});
+    }
     catch (x) { setErr((x as Error).message); restoring.current.delete(t.id); setRestoringNow(new Set(restoring.current)); }
   };
   const [forGood] = useState(() => deleteForGood({ ask: setAsking, fail: setErr, reload: rows.reload }));

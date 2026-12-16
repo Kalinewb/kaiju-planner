@@ -178,7 +178,7 @@ export const api = {
   turnedDown: (id: string) => req<TurnedDown[]>('GET', `/entities/${id}/turned-down`),
   remove: (id: string, force = false, reason = '', if_updated_at?: string) => req<{ ok: true; trash_id: string }>('DELETE', `/entities/${id}?${new URLSearchParams({ ...(force ? { force: '1' } : {}), ...(reason ? { reason } : {}) })}`, if_updated_at === undefined ? undefined : { if_updated_at }),
   trash: (project?: string) => req<TrashRow[]>('GET', `/trash${project ? `?project=${project}` : ''}`),
-  restore: (trashId: string) => req<Entity>('POST', `/trash/${trashId}/restore`, {}),
+  restore: (trashId: string) => req<Entity & { waiting?: string[] }>('POST', `/trash/${trashId}/restore`, {}),
   purge: (trashId: string) => req('DELETE', `/trash/${trashId}`),
   emptyTrash: () => req('POST', '/trash/empty', {}),
   upload: async (file: File | Blob, name = '') => {

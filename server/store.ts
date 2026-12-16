@@ -734,16 +734,29 @@ export class Store {
    * Keeps a connection that cannot be made yet in the trash entry of the record it is waiting for, so that restoring
    * that record makes it. If the record was deleted for good there is nothing to wait for, and the connection is dropped.
    */
-  private waitFor(id: string, keep: (payload: TrashPayload) => void) {
+  private waitFor(id: string, keep: (payload: TrashPayload) => void): boolean {
     const t = this.db.prepare("SELECT id, payload FROM trash WHERE entity_id = ? AND kind NOT IN ('comment','link','chat') AND restored_at IS NULL ORDER BY deleted_at DESC LIMIT 1").get(id) as { id: string; payload: string } | undefined;
-    if (!t) return;
+    if (!t) return false;
     const payload = JSON.parse(t.payload) as TrashPayload;
     keep(payload);
     this.db.prepare('UPDATE trash SET payload = ? WHERE id = ?').run(J(payload), t.id);
+    return true;
   }
 
-  private waitForReference(missing: string, a: TrashPayload['affected'][number]) {
-    this.waitFor(missing, (p) => { p.affected = [...p.affected.filter((x) => x.id !== a.id || x.key !== a.key), a]; });
+  private waitForReference(missing: string, a: TrashPayload['affected'][number]): boolean {
+    return this.waitFor(missing, (p) => { p.affected = [...p.affected.filter((x) => x.id !== a.id || x.key !== a.key), a]; });
+  }
+
+  /** A record as a person knows it, such as `task "Add login"`, whether it is here or in the trash. */
+  private called(id: string): string {
+    const r = (this.db.prepare('SELECT kind, title FROM entities WHERE id = ?').get(id)
+      ?? this.db.prepare("SELECT kind, title FROM trash WHERE entity_id = ? AND kind NOT IN ('comment','link','chat') AND restored_at IS NULL ORDER BY deleted_at DESC LIMIT 1").get(id)) as Row | undefined;
+    return `${KINDS[r?.kind]?.label.toLowerCase() ?? 'record'} "${r?.title?.trim() || 'Untitled'}"`;
+  }
+
+  /** What a field is called on the screen, for a sentence about a reference that is waiting. */
+  private fieldName(kind: string | undefined, key: string): string {
+    return KINDS[kind ?? '']?.fields.find((f) => f.key === key)?.label ?? key;
   }
 
   /** Forgets older values waiting to be put back into these references, because a newer value is known. */
@@ -758,19 +771,21 @@ export class Store {
 
   /**
    * Puts a deleted record back with its comments, revisions, relationships, the references that pointed at it and, for a
-   * project, its assistant chat. A relationship or reference whose other record is still in the trash waits there.
+   * project, its assistant chat. A relationship or reference whose other record is still in the trash waits there, and
+   * the returned record then has `waiting`: one plain sentence for each, naming the record that has to be restored.
    */
-  restore(trashId: string, actor = 'You'): Entity {
+  restore(trashId: string, actor = 'You'): Entity & { waiting?: string[] } {
     const t = this.db.prepare('SELECT * FROM trash WHERE id = ?').get(trashId) as Row | undefined;
     if (!t) throw new HttpError(404, 'That item is not in the trash.');
     if (t.restored_at) throw new HttpError(409, 'That item was already restored.');
     const payload = JSON.parse(t.payload) as TrashPayload;
     if (t.kind === 'comment' || t.kind === 'link') return this.restoreOne(t, payload, actor);
     if (t.kind === 'chat') return this.restoreChat(t, payload, actor);
-    if (this.db.prepare('SELECT 1 FROM entities WHERE id = ?').get(t.entity_id)) throw new HttpError(409, 'Something with that id exists again. Nothing was changed.');
+    if (this.db.prepare('SELECT 1 FROM entities WHERE id = ?').get(t.entity_id)) throw new HttpError(409, `The ${this.called(t.entity_id)} is already back, so there is nothing to restore. You can delete this entry from the trash.`);
     if (t.kind !== 'project' && t.project_id && !this.db.prepare("SELECT 1 FROM entities WHERE id = ? AND kind = 'project'").get(t.project_id))
       throw new HttpError(409, 'Its project was deleted too. Restore the project first.');
     const exists = (id: string) => !!this.db.prepare('SELECT 1 FROM entities WHERE id = ?').get(id);
+    const waiting = new Set<string>();
     this.db.exec('BEGIN');
     try {
       // references saved on the restored records themselves that have to wait: newer than anything else waiting for that field
@@ -780,7 +795,8 @@ export class Store {
         const data = JSON.parse(r.data) as Record<string, string>;
         for (const f of KINDS[r.kind]?.fields ?? []) if (f.type === 'ref' && data[f.key] && data[f.key] !== r.id && !exists(data[f.key]) && !payload.entities.some((x) => x.id === data[f.key])) {
           this.stopWaiting(r.project_id, r.id, [f.key]);
-          this.waitForReference(data[f.key], { id: r.id, key: f.key, value: data[f.key] });
+          if (this.waitForReference(data[f.key], { id: r.id, key: f.key, value: data[f.key] }))
+            waiting.add(`Its "${f.label}" is empty for now. It comes back once the ${this.called(data[f.key])} is restored.`);
           ownWaiting.add(`${r.id} ${f.key}`);
           data[f.key] = '';
         }
@@ -791,14 +807,17 @@ export class Store {
       for (const v of payload.revisions) this.db.prepare('INSERT INTO revisions (id,entity_id,approved_at,data) VALUES (?,?,?,?)').run(v.id, v.entity_id, v.approved_at, v.data);
       for (const l of payload.links) {
         const missing = [l.from_id, l.to_id].find((x) => !exists(x));
-        if (missing) this.waitFor(missing, (p) => { p.links.push(l); });
+        if (missing) { if (this.waitFor(missing, (p) => { p.links.push(l); })) waiting.add(`Its relationship with the ${this.called(missing)} comes back once that is restored.`); }
         else this.db.prepare('INSERT OR IGNORE INTO links (id,project_id,from_id,to_id,type,confirmed,source,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(l.id, l.project_id, l.from_id, l.to_id, l.type, l.confirmed, l.source, l.note, l.created_at);
       }
       for (const m of payload.chat ?? []) this.db.prepare('INSERT INTO ai_messages (id,project_id,role,content,at) VALUES (?,?,?,?,?)').run(m.id, m.project_id, m.role, m.content, m.at);
       for (const a of payload.affected) {
         if (ownWaiting.has(`${a.id} ${a.key}`)) continue;
         const missing = [a.id, a.value].find((x) => !exists(x));
-        if (missing) { this.waitForReference(missing, a); continue; }
+        if (missing) {
+          if (this.waitForReference(missing, a)) waiting.add(`The "${this.fieldName(this.kindOf(a.id), a.key)}" link from the ${this.called(a.id)} to the ${this.called(a.value)} comes back once the ${this.called(missing)} is restored.`);
+          continue;
+        }
         const data = JSON.parse((this.db.prepare('SELECT data FROM entities WHERE id = ?').get(a.id) as { data: string }).data) as Record<string, string>;
         if (data[a.key]) continue; // something else was chosen since
         // components may have been moved since: never put one inside itself. The depth limit does not apply here, because
@@ -812,7 +831,14 @@ export class Store {
     } catch (err) { this.db.exec('ROLLBACK'); throw err; }
     const back = this.get(t.entity_id);
     this.log(back.project_id ?? back.id, back.id, back.kind, 'restored', `Restored ${KINDS[back.kind].label.toLowerCase()} "${back.title}" from the trash`, actor);
-    return back;
+    return waiting.size ? { ...back, waiting: [...waiting] } : back;
+  }
+
+  /** The kind of a record that is here or in the trash. */
+  private kindOf(id: string): string | undefined {
+    const r = (this.db.prepare('SELECT kind FROM entities WHERE id = ?').get(id)
+      ?? this.db.prepare("SELECT kind FROM trash WHERE entity_id = ? AND kind NOT IN ('comment','link','chat') AND restored_at IS NULL ORDER BY deleted_at DESC LIMIT 1").get(id)) as Row | undefined;
+    return r?.kind;
   }
 
   /** Puts back a single removed comment or relationship. Returns the record it belongs to (for a relationship, its first end). */
