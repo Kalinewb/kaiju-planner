@@ -125,6 +125,18 @@ test('only a connector used in the last days counts, and a revoked token takes i
   assert.equal(s.noted(), 0);
 });
 
+test('by hand: a new token on a current connector does not clear the old token, revoking it does', async () => {
+  const s = setup();
+  const laptop = await s.token('drafts', 'Laptop');
+  await s.as(laptop, s.OLD)('GET', LIST); // the old by-hand connection, running the cloned copy
+  const fresh = await s.token('drafts', 'Laptop again');
+  await s.as(fresh, { ...s.OLD, [CONNECTOR_HEADER]: String(CONNECTOR_REVISION) })('GET', LIST); // its full connect command, pasted
+  assert.deepEqual((await s.old()).json.old.map((o: { name: string }) => o.name), ['Laptop'], 'the old token is still named, so the notice must say to revoke it');
+  assert.equal((await s.owner('DELETE', `/api/tokens/${laptop.id}`)).status, 200);
+  assert.deepEqual((await s.old()).json.old, [], 'revoking the old token, as the notice says, clears the notice');
+  assert.equal((await s.as(fresh, { [CONNECTOR_HEADER]: String(CONNECTOR_REVISION) })('GET', LIST)).status, 200, 'the new connection keeps working');
+});
+
 test('a request without the header, or with a junk one, is answered exactly as before and leaves no history', async () => {
   const s = setup();
   const t = await s.token('drafts');
@@ -224,7 +236,10 @@ test('Settings tells a connection set up by hand what to do when the notice stay
   assert.match(text, /full connect command/);
   assert.ok(text.includes('claude mcp remove kaiju-planner --scope local'), 'the command that removes the old by-hand connection is on screen');
   assert.match(text, /mcp\/server\.ts/, 'updating the downloaded copy is the other way out');
-  assert.match(text, /goes away as soon as a current connector connects/);
+  // A new token gets a note of its own, so the old one stays listed until it is revoked: the notice must say so.
+  assert.match(text, /press Revoke next to “Laptop” in the list below/);
+  assert.match(text, /that token stops working, and this notice goes away/);
+  assert.doesNotMatch(text, /goes away as soon as a current connector connects/, 'not true on the by-hand path');
   // The normal path is unchanged: the pasted command still ends "Done" and still points at the saved file.
   assert.ok(text.includes('Done. Close Claude Code and open it again so it uses the new connector.'));
 });
@@ -233,6 +248,7 @@ test('the README and the update command say what a by-hand connection needs', ()
   const readme = readFileSync('README.md', 'utf8');
   assert.ok(readme.includes('claude mcp remove kaiju-planner --scope local'));
   assert.match(readme, /set up by hand/);
-  assert.match(readme, /goes away as soon as a current connector connects/);
+  assert.match(readme, /press \*\*Revoke\*\* next to the old token/);
+  assert.match(readme, /goes away as soon as a current connector connects with that token, or when you revoke it/);
   assert.doesNotMatch(readFileSync('shared/connect.ts', 'utf8'), /the saved file is the one\s+the connection already points to/);
 });
