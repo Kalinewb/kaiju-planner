@@ -303,11 +303,14 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
       {askApprove && entity && <ApproveConfirm label={def.label} onConfirm={approve} onCancel={() => setAskApprove(false)} />}
       {askDelete && entity && (
         <Confirm danger title={`Delete "${entity.title}"?`} confirmLabel={askDelete.references.length ? 'Delete anyway' : 'Delete'}
-          body={askDelete.references.length ? (
-            <div>
-              <p>These records use it. If you delete it, they stay but lose the connection:</p>
-              <UsedByList references={askDelete.references} />
-            </div>) : <p>It moves to the trash, and you can undo it right after or restore it later from the Trash page.{kind === 'project' && ' Everything inside this project goes with it.'}</p>}
+          body={(
+            <div className="space-y-2">
+              {askDelete.references.length > 0 && (<>
+                <p>These records use it. If you delete it, they stay but lose the connection:</p>
+                <UsedByList references={askDelete.references} />
+              </>)}
+              <p>It moves to the trash, and you can undo it right after or restore it later from the Trash page.{kind === 'project' && ' Everything inside this project goes with it.'}</p>
+            </div>)}
           onConfirm={() => del(askDelete.references.length > 0)} onCancel={() => setAskDelete(null)} />
       )}
     </form>
