@@ -43,8 +43,10 @@ export function connectCommand(shell: Shell, origin: string, token: string): str
 
 /**
  * The same download and checks as connectCommand, but it only replaces the saved connector file and leaves the
- * Claude Code connection (and so the token) alone. For a connector that is out of date: the saved file is the one
- * the connection already points to, so no token is needed. Claude Code reads it again when it next starts.
+ * Claude Code connection (and so the token) alone. For a connector that is out of date and was connected with the
+ * connect command: that connection runs this saved file, so no token is needed and Claude Code reads the new file
+ * when it next starts. A connection made by hand (`claude mcp add ... -- node <clone>/mcp/server.ts`) runs the cloned
+ * copy instead and ignores this file: the Settings notice says so in plain words (web/src/connector-notice.tsx).
  */
 export const updateCommand = (shell: Shell, origin: string): string => build(shell, origin, null);
 

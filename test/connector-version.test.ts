@@ -211,3 +211,28 @@ test('Settings tells an old connector in plain words with the command to paste',
   assert.ok(text.includes('https://planner.example/mcp/server.ts'), 'the command is on screen');
   assert.doesNotMatch(text.split('Copy command')[0], /abc123|undefined|null|revision/i, 'no internal ids or raw values');
 });
+
+test('Settings tells a connection set up by hand what to do when the notice stays after a restart', async (t) => {
+  visit();
+  const { createElement } = await import('react');
+  const { ConnectorNotice } = await import('../web/src/connector-notice.tsx');
+  const shown = await draw(t, createElement(ConnectorNotice), () => ({ expected: CONNECTOR_REVISION, old: [{ id: 'abc123', name: 'Laptop', last_used: '2026-12-10T09:00:00.000Z', version: null }] }));
+  const text = shown.textContent;
+  assert.match(text, /Still showing after you opened Claude Code again\?/);
+  assert.match(text, /set up by hand/);
+  assert.match(text, /new token/);
+  assert.match(text, /full connect command/);
+  assert.ok(text.includes('claude mcp remove kaiju-planner --scope local'), 'the command that removes the old by-hand connection is on screen');
+  assert.match(text, /mcp\/server\.ts/, 'updating the downloaded copy is the other way out');
+  assert.match(text, /goes away as soon as a current connector connects/);
+  // The normal path is unchanged: the pasted command still ends "Done" and still points at the saved file.
+  assert.ok(text.includes('Done. Close Claude Code and open it again so it uses the new connector.'));
+});
+
+test('the README and the update command say what a by-hand connection needs', () => {
+  const readme = readFileSync('README.md', 'utf8');
+  assert.ok(readme.includes('claude mcp remove kaiju-planner --scope local'));
+  assert.match(readme, /set up by hand/);
+  assert.match(readme, /goes away as soon as a current connector connects/);
+  assert.doesNotMatch(readFileSync('shared/connect.ts', 'utf8'), /the saved file is the one\s+the connection already points to/);
+});

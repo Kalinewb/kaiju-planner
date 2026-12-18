@@ -38,6 +38,8 @@ export function OldConnectorNotice({ old }: { old: OldConnectors['old'] }) {
       <p className="mb-2">Open <strong>{SHELLS.find((s) => s.id === shell)!.app}</strong>, paste the command and press Enter. It needs <strong>Node.js {NODE_NEEDED} or newer</strong> and replaces only the saved connector file in the <code>.kaiju-planner</code> folder in your home folder.</p>
       <CopyButton key={shell} className="mb-2 min-h-11" load={() => cmd}>Copy command</CopyButton>
       <pre tabIndex={0} role="group" aria-label="The command to update the connector" className="max-h-32 select-all overflow-y-auto whitespace-pre-wrap break-all rounded bg-panel p-2 text-xs">{cmd}</pre>
+      <p className="mt-2 mb-1 font-medium">Still showing after you opened Claude Code again?</p>
+      <p>Then the connection was set up by hand, and Claude Code keeps running the copy inside the folder you downloaded, not the file above. Create a new token further down on this page and paste its full connect command. Then remove the old connection: open {SHELLS.find((s) => s.id === shell)!.app} in the folder where you first set it up and run <code className="break-all">claude mcp remove kaiju-planner --scope local</code> (a connection made for one folder is used before the pasted one). Or update the downloaded copy of <code>mcp/server.ts</code> instead. This notice goes away as soon as a current connector connects.</p>
     </div>
   );
 }
