@@ -186,7 +186,7 @@ test('a component that records use lists them and offers Delete anyway, which ca
   const { box } = await draw();
   await press(button(await ask(box, 'Lock'), 'Delete')!);
   const anyway = await until(() => { const d = dialog(box); return d && button(d, 'Delete anyway') && d; }, 'Delete anyway');
-  assert.deepEqual(anyway.all().filter((n) => n.nodeName === 'LI').map((n) => n.textContent).sort(), ['Key is stiff (Which component?)', 'Turn the key (Component it belongs to)']);
+  assert.deepEqual(anyway.all().filter((n) => n.nodeName === 'LI').map((n) => n.textContent).sort(), ['Feature: Turn the key', 'Issue: Key is stiff']);
   assert.ok(exists(store, lock.id), 'nothing is deleted before the second answer');
 
   await press(button(anyway, 'Delete anyway')!);

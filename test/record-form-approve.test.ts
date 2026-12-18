@@ -172,7 +172,7 @@ test("deleting a feature that has a task asks first; Cancel keeps it, 'Delete an
     const question = view.dialog();
     assert.match(question.textContent, /Delete "Login"\?/);
     assert.match(question.textContent, /they stay but lose the connection/);
-    assert.deepEqual(question.all().filter((n: any) => n.nodeName === 'LI').map((n: any) => n.textContent), ['Draw the sign-in page (Related feature)']);
+    assert.deepEqual(question.all().filter((n: any) => n.nodeName === 'LI').map((n: any) => n.textContent), ['Task: Draw the sign-in page']);
     assert.equal(view.named('Delete anyway', question).length, 1);
   };
 

@@ -21,6 +21,8 @@ import { useProject } from './App.tsx';
 import { ScopeContext } from './scope.tsx';
 import { Tabs, tabId, tabPanelId } from './tabs.tsx';
 import { unsaved } from './unsaved.ts';
+import { UsedByList } from './delete-list.tsx';
+import type { Reference } from './delete-list.ts';
 import { pageName } from './page-title.ts';
 import { componentTabs } from './component-tabs.ts';
 import { componentCounts, featuresInsideNote } from './plural.ts';
@@ -448,7 +450,7 @@ export function NodeLayout() {
 
 /** A visible way to delete something inside a component, with the usual confirmation. */
 function RemoveChild({ part, onDone }: { part: Entity; onDone: () => void }) {
-  const [ask, setAsk] = useState<null | { references: { title: string; field: string }[] }>(null); const [err, setErr] = useState('');
+  const [ask, setAsk] = useState<null | { references: Reference[] }>(null); const [err, setErr] = useState('');
   async function del(force: boolean) {
     try { await removeWithUndo(part.id, part.title, force); setAsk(null); onDone(); }
     catch (x) { if (x instanceof ApiError && x.status === 409 && x.body?.references) setAsk({ references: x.body.references }); else { setErr((x as Error).message); setAsk(null); } }
@@ -458,7 +460,7 @@ function RemoveChild({ part, onDone }: { part: Entity; onDone: () => void }) {
       <Button variant="ghost" aria-label={`Delete ${part.title}`} onClick={() => setAsk({ references: [] })}>Delete</Button>
       {err && <span role="alert" className="text-xs text-bad">{err}</span>}
       {ask && <Confirm danger title={`Delete "${part.title}"?`} confirmLabel={ask.references.length ? 'Delete anyway' : 'Delete'}
-        body={ask.references.length ? <div><p>These records use it. They stay, but lose the connection:</p><ul className="mt-2 list-disc pl-5">{ask.references.map((r, i) => <li key={i}>{r.title || 'Untitled'} ({r.field})</li>)}</ul></div> : <p>It moves to the trash and you can undo it. Anything inside it moves to the top level meanwhile.</p>}
+        body={ask.references.length ? <div><p>These records use it. They stay, but lose the connection:</p><UsedByList references={ask.references} /></div> : <p>It moves to the trash and you can undo it. Anything inside it moves to the top level meanwhile.</p>}
         onConfirm={() => del(ask.references.length > 0)} onCancel={() => setAsk(null)} />}
     </>
   );

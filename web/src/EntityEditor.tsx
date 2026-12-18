@@ -14,6 +14,8 @@ import { saveMessage } from './save-feedback.ts';
 import { TurnedDownEdits } from './turned-down.tsx';
 import { emptyRefLabel } from './no-component.ts';
 import { ChangesToggle, describeFrom } from './what-changed.tsx';
+import { UsedByList } from './delete-list.tsx';
+import type { Reference } from './delete-list.ts';
 
 interface Props {
   entity?: Entity;           // existing record; omit to create
@@ -49,7 +51,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
   // Only for a save or create of its own, so the main button does not say 'Saving…' during an approval.
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
-  const [askDelete, setAskDelete] = useState<null | { references: { kind: string; title: string; field: string }[] }>(null);
+  const [askDelete, setAskDelete] = useState<null | { references: Reference[] }>(null);
   const [askApprove, setAskApprove] = useState(false);
   // What is saved, to compare with what is on screen: typing something and then undoing it is not a change.
   const [stored, setStored] = useState(() => ({ data, flags }));
@@ -302,7 +304,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
           body={askDelete.references.length ? (
             <div>
               <p>These records use it. If you delete it, they stay but lose the connection:</p>
-              <ul className="mt-2 list-disc pl-5">{askDelete.references.map((r, i) => <li key={i}>{r.title || 'Untitled'} ({r.field})</li>)}</ul>
+              <UsedByList references={askDelete.references} />
             </div>) : <p>It moves to the trash, and you can undo it right after or restore it later from the Trash page.{kind === 'project' && ' Everything inside this project goes with it.'}</p>}
           onConfirm={() => del(askDelete.references.length > 0)} onCancel={() => setAskDelete(null)} />
       )}
