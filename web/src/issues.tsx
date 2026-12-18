@@ -6,6 +6,7 @@ import { api } from './api.ts';
 import type { IssueRow } from './api.ts';
 import { Button, Card, Drawer, Empty, LoadState, PageHeader, StatusBadge, cx, segmentClass, useAsync, useNewest, wasDeleted, DeletedElsewhere } from './ui.tsx';
 import { EntityEditor } from './EntityEditor.tsx';
+import { IssuePictures, PictureViewer } from './issue-pictures.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
 import { CopyButton } from './copy-button.tsx';
@@ -13,15 +14,19 @@ import { QuickAdd } from './quickadd.tsx';
 import { openLinked, useLinkedRead, useReloadForLink } from './linked-item.ts';
 import { LinkedNotice } from './linked-notice.tsx';
 import { counted } from './plural.ts';
+import type { ExpState } from './places.ts';
 
 const SEV_TONE: Record<string, string> = { Blocker: 'bg-bad-soft text-bad', High: 'bg-bad-soft text-bad', Medium: 'bg-warn-soft text-warn', Low: 'bg-sunken text-muted', 'Not set': 'bg-sunken text-muted' };
+/** Pictures on issues (Settings → Experimental): off while the setting is unknown or still loading. */
+const picturesOn = (exp: ExpState | undefined) => typeof exp === 'object' && exp.issue_pictures === true;
+
 function SeverityBadge({ s }: { s?: string }) {
   return <span className={cx('inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium', SEV_TONE[s || 'Not set'])}>{s && s !== 'Not set' ? s : 'No severity'}</span>;
 }
 
 /** Opens the "report an issue" form with where it happened already filled in. */
 export function ReportIssueButton({ partId = '', featureId = '', label = 'Report an issue', onDone }: { partId?: string; featureId?: string; label?: string; onDone?: () => void }) {
-  const { project } = useProject();
+  const { project, expState } = useProject();
   const [open, setOpen] = useState(false);
   const parts = useAsync(() => (open ? api.list({ project: project.id, kind: 'part' }) : Promise.resolve([] as Entity[])), [open, project.id]);
   const feats = useAsync(() => (open ? api.list({ project: project.id, kind: 'feature' }) : Promise.resolve([] as Entity[])), [open, project.id]);
@@ -31,8 +36,10 @@ export function ReportIssueButton({ partId = '', featureId = '', label = 'Report
       {open && (
         <Drawer title="Report an issue" onClose={() => setOpen(false)}>
           <p className="mb-3 text-sm text-muted">Say what is wrong and, if you have an idea, a suggested fix. You can leave the fix empty and ask Claude to suggest one.</p>
-          <EntityEditor kind="issue" projectId={project.id} initial={{ part_id: partId, feature_id: featureId, type: 'Bug', severity: 'Not set' }} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
-            onSaved={() => { setOpen(false); onDone?.(); }} />
+          <IssuePictures pictures={picturesOn(expState)}>{(pictures) => (
+            <EntityEditor kind="issue" projectId={project.id} initial={{ part_id: partId, feature_id: featureId, type: 'Bug', severity: 'Not set' }} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
+              beforeActions={pictures.part} onSaved={pictures.saved(() => { setOpen(false); onDone?.(); })} />)}
+          </IssuePictures>
         </Drawer>)}
     </>
   );
@@ -47,7 +54,7 @@ const EMPTY_TAB = { open: 'No open issues.', retest: 'No issues need a retest.',
 const TAB_HOLDS = { open: ['is open', 'are open'], retest: ['needs a retest', 'need a retest'], closed: ['is closed', 'are closed'] };
 
 export function IssuesPage() {
-  const { project } = useProject();
+  const { project, expState } = useProject();
   const scope = useScope();
   const params = useMemo<Record<string, string>>(() => (scope.nodeId ? { part: scope.nodeId, ...(scope.includeInside ? { inside: '1' } : {}) } : {}), [scope.nodeId, scope.includeInside]);
   const rows = useAsync(() => api.issues(project.id, params), [project.id, params.part, params.inside]);
@@ -58,6 +65,10 @@ export function IssuesPage() {
   const [tab, setTab] = useState<'open' | 'retest' | 'closed' | 'all'>('open');
   const [sev, setSev] = useState(''); const [q, setQ] = useState('');
   const [drawer, setDrawer] = useState<null | IssueRow | 'new'>(null);
+  // The picture open in the viewer, over the open issue. It closes with the issue.
+  const [viewing, setViewing] = useState<Entity | null>(null);
+  const drawerId = drawer === 'new' ? 'new' : drawer?.issue.id;
+  useEffect(() => setViewing(null), [drawerId]);
   const chosenTab = useRef<HTMLButtonElement>(null);
   const all = rows.data ?? [];
   const opened = useNewest(drawer && drawer !== 'new' ? drawer.issue : undefined, all.map((r) => r.issue));
@@ -122,11 +133,15 @@ export function IssuesPage() {
       {drawer && (
         <Drawer key={drawer === 'new' ? 'new' : drawer.issue.id} title={drawer === 'new' ? 'Report an issue' : drawer.issue.title || 'Issue'} onClose={() => setDrawer(null)}>
           {wasDeleted(opened, known) && <DeletedElsewhere what="issue" />}
+          <IssuePictures key={drawer === 'new' ? 'new' : drawer.issue.id} pictures={picturesOn(expState)} entity={opened} onView={setViewing}>{(pictures) => (
           <EntityEditor key={drawer === 'new' ? 'new' : drawer.issue.id} kind="issue" projectId={project.id} entity={opened}
             initial={drawer === 'new' ? { part_id: scope.nodeId ?? '', type: 'Bug', severity: 'Not set' } : undefined} options={{ part: parts.data ?? [], feature: feats.data ?? [] }}
-            extraActions={drawer !== 'new' ? <CopyButton load={async () => (await api.issueBrief(drawer.issue.id)).markdown}>Copy for Claude Code</CopyButton> : undefined}
-            onSaved={(e) => { if (drawer === 'new') done(); else { rows.reload(); every.reload(); setDrawer({ ...drawer, issue: e }); } }} onDeleted={done} />
+            extraActions={drawer !== 'new' ? <CopyButton load={async () => (await api.issueBrief(drawer.issue.id)).markdown}>Copy for Claude Code</CopyButton> : undefined} beforeActions={pictures.part}
+            onSaved={pictures.saved((e) => { if (drawer === 'new') done(); else { rows.reload(); every.reload(); setDrawer({ ...drawer, issue: e }); } })} onDeleted={done} />)}
+          </IssuePictures>
         </Drawer>)}
+      {/* After the side panel, outside the issue's form: inside it, the viewer's Save, Close and Delete would also save the issue. */}
+      {drawer && drawer !== 'new' && viewing && <PictureViewer shot={viewing} parts={parts.data} onClose={() => setViewing(null)} />}
       <p className="mt-3 text-xs text-muted">{KINDS.issue.help}</p>
     </>
   );

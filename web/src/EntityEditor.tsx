@@ -26,6 +26,7 @@ interface Props {
   onSaved: (e: Entity) => void;
   onDeleted?: () => void;
   extraActions?: React.ReactNode;
+  beforeActions?: React.ReactNode; // drawn just above the Save row, inside the form
 }
 
 /** The question asked before approving a record. The edit form and the read page ask it in the same words. */
@@ -37,7 +38,7 @@ export function ApproveConfirm({ label, onConfirm, onCancel }: { label: string; 
   );
 }
 
-export function EntityEditor({ entity: given, kind, projectId, options = {}, initial, onSaved, onDeleted, extraActions }: Props) {
+export function EntityEditor({ entity: given, kind, projectId, options = {}, initial, onSaved, onDeleted, extraActions, beforeActions }: Props) {
   const def = KINDS[kind];
   // A status change, "Keep as mine", a save and a refused approval answer with the record, shown at once. A status change
   // is not passed to `onSaved`, which closes some panels: the lists behind the form read themselves again after any change.
@@ -277,6 +278,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
           <div className="mt-3 space-y-4">{advanced.map((f) => <div key={f.key}>{renderField(f)}</div>)}</div>
         </details>
       )}
+      {beforeActions}
 
       {entity && clashing.length > 0 && (
         <div role="alert" className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">

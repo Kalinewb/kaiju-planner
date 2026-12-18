@@ -3,7 +3,7 @@ import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { parseElements } from '../../shared/uikit.ts';
 import { api } from './api.ts';
-import { Button, Card, Confirm, Empty, LoadState, PageHeader, cx, fmtDate, fmtDay, tabStops, useAsync, useLayer, useUnsaved } from './ui.tsx';
+import { Button, Card, Confirm, Empty, LoadState, PageHeader, cx, fmtDate, fmtDay, tabStops, useAsync, useBackCloses, useLayer, useUnsaved } from './ui.tsx';
 import { holdFocus, keepTabInside } from './panel.ts';
 import { isOnTop, topLayer } from './layers.ts';
 import { hasChanges, unsaved } from './unsaved.ts';
@@ -15,14 +15,20 @@ import { removeWithUndo } from './undo.ts';
 import { PagePreview } from './designer.tsx';
 import { useLinkedItem } from './linked-item.ts';
 import { NO_COMPONENT } from './no-component.ts';
-import { addEach, addMessage } from './add-pictures.ts';
+
+/** Said when the code that adds pictures could not be fetched. */
+const PART_NOT_LOADED = 'The pictures were not added, because part of the page did not load. Reload the page, then add them again.';
 
 const SOURCES = KINDS.shot.fields.find((f) => f.key === 'source')!.options!;
 
 export function LooksPage() {
-  const { project } = useProject();
+  const { project, expState } = useProject();
   const scope = useScope();
   const shots = useAsync(() => api.list({ project: project.id, kind: 'shot' }), [project.id]);
+  // Pictures on issues: the issues are read only while the setting is on, to name the one a picture shows.
+  const issuePictures = typeof expState === 'object' && expState.issue_pictures === true;
+  const issues = useAsync(() => (issuePictures ? api.list({ project: project.id, kind: 'issue' }) : Promise.resolve(null)), [project.id, issuePictures]);
+  const issueOf = (s: Entity) => (issuePictures && s.data.issue_id ? issues.data?.find((i) => i.id === s.data.issue_id) : undefined);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const pages = useAsync(() => api.list({ project: project.id, kind: 'page' }), [project.id]);
   const [open, setOpen] = useState<Entity | null>(null);
@@ -37,6 +43,10 @@ export function LooksPage() {
     if (!imgs.length) { toast('Those are not pictures. PNG, JPEG, GIF and WEBP work.', { tone: 'bad' }); return; }
     setBusy(true);
     try {
+      // Fetched when pictures are added, so the first screen does not carry it.
+      let code: typeof import('./add-pictures.ts');
+      try { code = await import('./add-pictures.ts'); } catch { toast(PART_NOT_LOADED, { tone: 'bad' }); return; }
+      const { addEach, addMessage } = code;
       const r = await addEach(imgs, async (f) => {
         const up = await api.upload(f, f.name);
         await api.create({ kind: 'shot', project_id: project.id, data: { name: (f.name || 'Screenshot').replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ') || 'Screenshot', part_id: scope.nodeId ?? '', file: up.id, source, taken_on: new Date().toISOString().slice(0, 10) } });
@@ -67,7 +77,8 @@ export function LooksPage() {
           <button key={s.id} onClick={() => setOpen(s)} className="flex min-w-0 flex-col items-stretch overflow-hidden rounded-xl border border-line bg-panel text-left hover:border-accent">
             <div className="flex aspect-video items-center justify-center bg-sunken">{s.data.file ? <img src={`/api/files/${s.data.file}`} alt={s.title} loading="lazy" className="max-h-full max-w-full object-contain" /> : <span className="text-muted">No image</span>}</div>
             <div className="p-2.5 wrap-anywhere"><div className="font-medium">{s.title}</div>
-              <div className="text-xs text-muted">{s.data.source || 'Real screenshot'}{(parts.data ?? []).find((p) => p.id === s.data.part_id) ? ` · ${(parts.data ?? []).find((p) => p.id === s.data.part_id)!.title}` : ''}</div></div>
+              <div className="text-xs text-muted">{s.data.source || 'Real screenshot'}{(parts.data ?? []).find((p) => p.id === s.data.part_id) ? ` · ${(parts.data ?? []).find((p) => p.id === s.data.part_id)!.title}` : ''}</div>
+              {issueOf(s) && <div className="text-xs text-muted">Issue: {issueOf(s)!.title || 'Untitled'}</div>}</div>
           </button>))}
       </div>
 
@@ -108,6 +119,8 @@ function Lightbox({ shot, parts, onClose }: { shot: Entity; parts: Entity[]; onC
   // Read while drawing, so the picture that opened the viewer gets the keyboard back when it closes.
   const [before] = useState(() => document.activeElement as HTMLElement | null);
   useLayer(dialog, before);
+  // The phone's Back button closes the picture, and whatever it was opened over stays.
+  useBackCloses(dialog, close);
   useEffect(() => holdFocus<HTMLElement>({ contains: () => false, focus: () => (titleField.current ?? dialog.current?.querySelector<HTMLElement>('button'))?.focus() }, before), [before]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -135,3 +148,4 @@ function Lightbox({ shot, parts, onClose }: { shot: Entity; parts: Entity[]; onC
     </div>
   );
 }
+export { Lightbox };
