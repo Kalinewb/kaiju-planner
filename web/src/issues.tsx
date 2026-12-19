@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ISSUE_CLOSED, ISSUE_OPEN, ISSUE_RETEST, KINDS, SEVERITIES } from '../../shared/schema.ts';
+import { ISSUE_CLOSED, ISSUE_OPEN, ISSUE_RETEST, SEVERITIES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { IssueRow } from './api.ts';
@@ -142,7 +142,6 @@ export function IssuesPage() {
         </Drawer>)}
       {/* After the side panel, outside the issue's form: inside it, the viewer's Save, Close and Delete would also save the issue. */}
       {drawer && drawer !== 'new' && viewing && <PictureViewer shot={viewing} parts={parts.data} onClose={() => setViewing(null)} />}
-      <p className="mt-3 text-xs text-muted">{KINDS.issue.help}</p>
     </>
   );
 }
