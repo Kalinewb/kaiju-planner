@@ -393,10 +393,24 @@ export function createApp(o: AppOptions) {
   };
   app.get('/api/kinds', (c) => c.json(KINDS));
   app.get('/api/page-elements', (c) => c.json(pageElementTypes()));
+  /**
+   * A token that retries must not add the same task twice: an unfinished task with the same name (trimmed, any capitals)
+   * under the same feature is refused, and the answer names it. Finished, rejected and deleted tasks do not count, and a
+   * task with no feature is not compared. The signed-in owner is not held to this.
+   */
+  const refuseTaskTwice = (b: Record<string, any>) => {
+    const name = typeof b.data?.name === 'string' ? b.data.name.trim().toLowerCase() : '';
+    const feature = typeof b.data?.feature_id === 'string' ? b.data.feature_id : '';
+    if (!name || !feature || typeof b.project_id !== 'string') return;
+    const same = store.list({ project_id: b.project_id, kind: 'task' })
+      .find((t) => t.data.feature_id === feature && t.status !== 'Completed' && t.status !== 'Rejected' && String(t.data.name ?? '').trim().toLowerCase() === name);
+    if (same) throw new HttpError(409, `This task already exists under that feature (id ${same.id}, "${same.title}", status ${same.status}), so nothing was saved. To change it, use kaiju_update_item with that id.`, { id: same.id, existing_id: same.id });
+  };
   app.get('/api/entities', (c) => c.json(store.list({ project_id: c.req.query('project'), kind: c.req.query('kind'), q: c.req.query('q') })));
   app.post('/api/entities', async (c) => {
     const b = await jsonObject(c);
     requireDataObject(b);
+    if (c.get('agent') && b.kind === 'task') refuseTaskTwice(b);
     if (c.get('principal') === 'claude') {
       if (b.kind === 'brief') throw new HttpError(403, `Briefs are made and approved in the app (or with an "admin" or "full" token; this one is "${c.get('scope')}").`, { needs_scope: 'admin', token_scope: c.get('scope') });
       const data: Record<string, unknown> = { ...(b.data ?? {}) };
