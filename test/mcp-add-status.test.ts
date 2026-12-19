@@ -115,11 +115,11 @@ test('without a status the call is as before: one write, same answer, and other 
   // An empty status counts as none.
   const empty = await tool({ project_id: pid, kind: 'issue', data: { name: 'Empty', status: '' } });
   assert.ok(!empty.err, empty.text);
-  // Only an issue takes a status here: on another kind the planner reports the field as not saved, as it always did.
-  const debt = await tool({ project_id: pid, kind: 'debt', data: { name: 'Old hinge', status: 'Resolved', status_note: 'Replaced it.' } });
-  assert.ok(!debt.err, debt.text);
-  assert.match(JSON.stringify(debt.json.ignored_fields), /status/);
-  assert.notEqual(debt.json.status, 'Resolved');
+  // A feature always starts as Proposed: the planner reports a status on it as not saved, as it always did.
+  const feature = await tool({ project_id: pid, kind: 'feature', data: { name: 'Old hinge', status: 'Planned' } });
+  assert.ok(!feature.err, feature.text);
+  assert.match(JSON.stringify(feature.json.ignored_fields), /status/);
+  assert.equal(feature.json.status, 'Proposed');
 });
 
 test('the tool still has the same arguments and now describes status and status_note', async (t) => {
