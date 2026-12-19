@@ -10,6 +10,7 @@ import { Auth, DEFAULT_SESSION_DAYS, sessionDaysNotice } from './auth.ts';
 import { createApp } from './app.ts';
 import { safetyCopy as copyBeforeImport } from './backup.ts';
 import { dailyCopies } from './daily-copies.ts';
+import { roomReader } from './room.ts';
 import { PASSWORD_HELP_TEXT } from '../shared/passwordHelp.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,7 +47,7 @@ const auth = new Auth(db, Number(process.env.KAIJU_SESSION_DAYS ?? DEFAULT_SESSI
 const sessionNotice = sessionDaysNotice(process.env.KAIJU_SESSION_DAYS);
 if (sessionNotice) console.warn(sessionNotice);
 const copies = dailyCopies({ db, dataDir });
-const app = createApp({ store, auth, trustedProxies: (process.env.KAIJU_TRUSTED_PROXIES ?? '').split(',').map((x) => x.trim().replace(/^::ffff:/, '')).filter(Boolean), webDir: join(root, 'dist', 'web'), filesDir, safetyCopy, dailyCopies: copies, version, commit: runningCommit() });
+const app = createApp({ store, auth, trustedProxies: (process.env.KAIJU_TRUSTED_PROXIES ?? '').split(',').map((x) => x.trim().replace(/^::ffff:/, '')).filter(Boolean), webDir: join(root, 'dist', 'web'), filesDir, safetyCopy, dailyCopies: copies, room: roomReader({ dataDir }), version, commit: runningCommit() });
 
 const port = portFrom(process.env.PORT);
 const host = process.env.HOST ?? '0.0.0.0';

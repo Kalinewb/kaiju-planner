@@ -28,10 +28,12 @@ import { CONNECTOR_HEADER, CONNECTOR_PATH, CONNECTOR_REVISION } from '../shared/
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
 import { COPIES_OWNER_ONLY } from './daily-copies.ts';
+import { ROOM_NOT_AVAILABLE, ROOM_OFF, ROOM_OWNER_ONLY } from './room.ts';
+import type { RoomReader } from './room.ts';
 import { asOn } from '../shared/copy-day.ts';
 import type { DailyCopies } from './daily-copies.ts';
 import type { DatabaseSync } from 'node:sqlite';
-import { experimentalSettings, saveExperimentalSettings, chatIsOn, keepMineIsOn, commentEditIsOn, ideaRepliesOn, issuePicturesOn } from './experimental.ts';
+import { experimentalSettings, saveExperimentalSettings, chatIsOn, keepMineIsOn, commentEditIsOn, ideaRepliesOn, issuePicturesOn, plannerRoomOn } from './experimental.ts';
 import { ideasList } from './ideas.ts';
 import { chatFeed, markChatSeen, answerQuestion, markChatMessage, CHAT_OWNER_ONLY, MARK_OWNER_ONLY, MARK_HISTORY } from './chat.ts';
 import { saveTeamReport, latestTeamReport, saveLoopUsage, latestLoopUsage, saveTeamActivity, latestTeamActivity } from './team.ts';
@@ -51,6 +53,7 @@ export interface AppOptions {
   filesDir?: string;            // where uploaded screenshots are kept
   safetyCopy?: () => string; // copies the database and uploads without overwriting, returns the database copy's path; throws to stop an import
   dailyCopies?: DailyCopies;    // the copy made every day while its experimental switch is on
+  room?: RoomReader;            // reads the free room and the old copies while "Room on your planner" is on
   version?: string;             // app version shown by /api/health
   commit?: string;              // the code commit that is running, shown by /api/health
 }
@@ -745,6 +748,21 @@ export function createApp(o: AppOptions) {
     // Switched on: make the first copy now rather than at the next hour. The reply does not wait for it.
     if (body.daily_copies === true) void o.dailyCopies?.run().catch(() => {});
     return c.json(saved);
+  });
+
+  // ---------- room on your planner (experimental): for the owner, signed in. No token sees it; the handlers refuse every token ----------
+  // Off: nothing is read from the disk.
+  app.get('/api/room', (c) => {
+    if (c.get('agent')) throw new HttpError(403, ROOM_OWNER_ONLY);
+    if (!plannerRoomOn(store.db)) return c.json({ on: false, free: null, low: false });
+    // Without a reader the room is not known, which the card says in plain words.
+    return c.json({ on: true, ...(o.room?.room() ?? { free: null, low: false }) });
+  });
+  app.get('/api/old-copies', async (c) => {
+    if (c.get('agent')) throw new HttpError(403, ROOM_OWNER_ONLY);
+    if (!plannerRoomOn(store.db)) throw new HttpError(409, ROOM_OFF);
+    if (!o.room) throw new HttpError(503, ROOM_NOT_AVAILABLE);
+    return c.json(await o.room.oldCopies());
   });
 
   // ---------- daily safety copies (experimental): for the owner, signed in. They hold logins, so no token sees them ----------

@@ -48,6 +48,9 @@ const OverviewChat = lazyPage(() => import('./overview-chat.tsx'), 'OverviewChat
 /** The idea box (Settings → Experimental → Idea box). Loaded apart from the first screen. */
 const IdeaBox = lazyPage(() => import('./idea-box.tsx'), 'IdeaBox', null);
 
+/** "Your planner is running out of room" (Settings → Experimental → Room on your planner). Loaded apart from the first screen, and only while the switch is on. */
+const RoomLine = lazyPage(() => import('./room-card.tsx'), 'RoomLine', null);
+
 export function Overview() {
   const ov = useAsync(() => api.overview(), []);
   const [q, setQ] = useState('');
@@ -56,12 +59,14 @@ export function Overview() {
   const oneList = typeof ctx?.expState === 'object' && ctx.expState.one_project_list === true;
   const oneChat = typeof ctx?.expState === 'object' && ctx.expState.chat === true;
   const ideaBox = typeof ctx?.expState === 'object' && ctx.expState.idea_box === true;
+  const roomOn = typeof ctx?.expState === 'object' && ctx.expState.planner_room === true;
   if (!ov.data) return <LoadState error={ov.error} onRetry={ov.reload} />;
   // With no project yet, the first steps are the whole page: one way to start, and no empty lists.
-  if (ov.data.length === 0) return <><PageHeader title="Overview" /><FirstRun /></>;
+  if (ov.data.length === 0) return <><PageHeader title="Overview" />{roomOn && <RoomLine />}<FirstRun /></>;
   return (
     <>
       <PageHeader title="Overview" help="Where every project stands. Everything here comes from what you entered." actions={<LinkButton to="/projects/new" variant="primary">New project</LinkButton>} />
+      {roomOn && <RoomLine />}
       <AwayCard projects={ov.data.map((x) => ({ id: x.project.id, name: x.project.title, waiting: x.summary.featuresAwaitingApproval }))} />
       {ideaBox && <IdeaBox projects={ov.data.map((x) => x.project)} />}
       {oneChat && <OverviewChat projects={ov.data.map((x) => x.project)} />}

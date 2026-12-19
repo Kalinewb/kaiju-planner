@@ -460,6 +460,16 @@ Switch on **Daily safety copies** in **Settings → Experimental**. It is off un
 
 **To bring a project back as it was:** in the **Safety copies** card, press **Bring a project back** under the day you want. It lists the projects in that day's copy. Press **Add as a new project** next to one, and answer the question: Kaiju adds the project as it was that day as a *new* project, named for example *My app (as on 9 Dec)*, beside your current one. Nothing is replaced: copy what you need from it, then delete the project you don't want (the Trash can undo that). The message that follows has **Open it**, which opens the new project. Screenshots come back with their pictures while your planner still has them; the message says how many came back without one. As with every import, a safety copy of everything is kept first (see **The safety copy before an import** under [Backups](#backups)). Going back to a whole copy, replacing everything, still needs whoever set up your planner, and loses what you wrote since unless you **Export** it first.
 
+### Room on your planner
+
+Switch on **Room on your planner** in **Settings → Experimental**. It is off until you switch it on. A **Room on your planner** card in Settings then says in one sentence how much room is left on the disk your planner keeps its data on, for example *Your planner has 2.1 GB of room left.*, and how much the old copies take: Kaiju makes a copy of your data before each update and each import, so you can go back, and nothing removes those copies by itself.
+
+- **Running low:** when less than 500 MB is left, or less than three times the size of your database, the card says *Your planner is running out of room* and what to do, and the **Overview** shows one line with **See what you can do**, which opens Settings. An update or a safety copy may fail when room is this short. Ask whoever set up your planner to give it more room, or free some space if Kaiju runs on your own computer.
+- **It only looks:** this version removes nothing and changes no file. It reads two folders in the data folder, `pre-update-copies` and `pre-import-copies`, and counts only the copies Kaiju itself made there. A copy with its pictures folder counts as one. Anything else in those folders, a link, `daily-copies`, and the copy of text saved when an update failed (the card tells you if there is one) are never counted as old copies.
+- **When it cannot tell:** if the disk cannot be asked, the card says *Kaiju could not find out how much room is left* and still lists the copies. If a folder cannot be read, the card says so in plain words and does not count it.
+- **Private:** only you, signed in to the app, can see it. Access tokens for Claude Code are refused, whatever their level.
+- **Switching it off** hides the card and the Overview line, and nothing is read from the disk.
+
 ### What changed
 
 Switch on **What changed** in **Settings → Experimental**. It is off until you switch it on. Then open **Needs you** and press the name of something you approved before that was edited since. **What changed since you approved it** comes first:

@@ -24,6 +24,10 @@ import { LinkedNotice } from './linked-notice.tsx';
 import { importChosenFile, importFailed } from './import-message.ts';
 import { ExportButtons } from './export-buttons.tsx';
 import { DailyCopiesCard } from './daily-copies.tsx';
+import { lazyPage } from './lazy-page.tsx';
+
+/** Loaded apart from Settings and the first screen, because the Overview loads the same file; both fetch it only while the switch is on. */
+const RoomCard = lazyPage(() => import('./room-card.tsx'), 'RoomCard', null);
 import { IMPORT_MAX_MB } from '../../shared/importLimit.ts';
 import { matchesSearch } from '../../shared/search.ts';
 import { applyChoice, subscribeTheme, themeChoice } from './theme.ts';
@@ -603,6 +607,18 @@ export function TryItSwitch({ on, busy, onChange }: { on: boolean; busy: boolean
   );
 }
 
+export function PlannerRoomSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Room on your planner.</strong> Settings shows how much room your planner has left and how much its old copies take, and the Overview warns you when room runs low. It only looks: nothing is removed.</span>
+      </label>
+      <SwitchMessage id="planner_room" />
+    </>
+  );
+}
+
 export function PrintPlanSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <>
@@ -676,6 +692,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <IdeaRepliesSwitch on={st.data.idea_replies} busy={busy} onChange={(idea_replies) => saveSwitch({ idea_replies }, 'Answers to your ideas')} />}
       {st.data && !st.error && <IssuePicturesSwitch on={st.data.issue_pictures} busy={busy} onChange={(issue_pictures) => saveSwitch({ issue_pictures }, 'Pictures on issues')} />}
       {st.data && !st.error && <TryItSwitch on={st.data.try_it} busy={busy} onChange={(try_it) => saveSwitch({ try_it }, 'Try it')} />}
+      {st.data && !st.error && <PlannerRoomSwitch on={st.data.planner_room} busy={busy} onChange={(planner_room) => saveSwitch({ planner_room }, 'Room on your planner')} />}
     </Card></SwitchNoteOf.Provider>
   );
 }
@@ -731,6 +748,7 @@ export function SettingsPage() {
         <ThemeChoiceCard settings={experimental} />
         <ExperimentalSettings />
         <DailyCopiesCard settings={experimental} />
+        {experimental.data?.planner_room === true && <RoomCard settings={experimental} />}
       </div>
     </>
   );
