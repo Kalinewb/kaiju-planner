@@ -87,7 +87,7 @@ export function ReadView({ entity, openIssues, onChanged, compare = false, parts
           <summary className="cursor-pointer select-none text-sm font-medium text-muted pointer-coarse:min-h-11">Details ({view.details.length})</summary>
           <div className="mt-3 space-y-3">{view.details.map((d) => <div key={d.key}><div className="text-sm font-medium">{d.label}</div>{d.text && <p className={TEXT}>{d.text}</p>}{d.earlier && <EarlierImportNote notes={d.earlier} on={d.earlierOn} />}</div>)}</div>
         </details>)}
-      {ask && <ApproveConfirm label={KINDS.feature.label} onConfirm={approve} onCancel={() => setAsk('')} />}
+      {ask && <ApproveConfirm label={KINDS.feature.label} approvedBefore={!!entity.approved} onConfirm={approve} onCancel={() => setAsk('')} />}
     </Card>
   );
 }

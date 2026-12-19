@@ -29,11 +29,12 @@ interface Props {
   beforeActions?: React.ReactNode; // drawn just above the Save row, inside the form
 }
 
-/** The question asked before approving a record. The edit form and the read page ask it in the same words. */
-export function ApproveConfirm({ label, onConfirm, onCancel }: { label: string; onConfirm: () => void; onCancel: () => void }) {
+/** The question asked before approving a record. The edit form and the read page ask it in the same words.
+ *  `approvedBefore` is true when the record already has an approved version: only then is there an earlier one to keep. */
+export function ApproveConfirm({ label, approvedBefore, onConfirm, onCancel }: { label: string; approvedBefore: boolean; onConfirm: () => void; onCancel: () => void }) {
   return (
     <Confirm title={`Approve this ${label.toLowerCase()}?`} confirmLabel="Yes, approve"
-      body="Approving means you confirm the text above is correct. Only approved information is used as instructions for Claude Code. Your earlier approved version is kept in the history."
+      body={`Approving means you confirm the text above is correct. Only approved information is used as instructions for Claude Code.${approvedBefore ? ' Your earlier approved version is kept in the history.' : ''}`}
       onConfirm={onConfirm} onCancel={onCancel} />
   );
 }
@@ -336,7 +337,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
       {entity && kind !== 'feature' && <TurnedDownEdits entity={entity} />}
       {entity && <Comments key={dropped} entityId={entity.id} onTyped={setCommentTyped} />}
 
-      {askApprove && entity && <ApproveConfirm label={def.label} onConfirm={approve} onCancel={() => setAskApprove(false)} />}
+      {askApprove && entity && <ApproveConfirm label={def.label} approvedBefore={!!entity.approved} onConfirm={approve} onCancel={() => setAskApprove(false)} />}
       {askDelete && entity && (
         <Confirm danger title={`Delete "${entity.title}"?`} confirmLabel={askDelete.references.length ? 'Delete anyway' : 'Delete'}
           body={(
