@@ -47,6 +47,17 @@ export function needsPath(pid: string, it: Pick<AttentionItem, 'id' | 'kind' | '
 }
 
 /** One row under "Decisions and questions", here and on the Dashboard. The title opens the record itself. */
+/** The empty list of decisions and questions. Questions that wait in Chat are answered there, so this never says nothing is waiting. */
+export function NoDecisions({ chatWaiting }: { chatWaiting: number }) {
+  return (
+    <Card className="mb-6">
+      <p className="text-muted">{chatWaiting > 0
+        ? (chatWaiting === 1 ? 'The question that is waiting is answered in Chat. Use Open Chat above.' : 'The questions that are waiting are answered in Chat. Use Open Chat above.')
+        : 'Nothing is waiting on a decision.'}</p>
+    </Card>
+  );
+}
+
 export function DecideRow({ d, to, where }: { d: AttentionItem; to: string; where: (partId: string) => string }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
@@ -391,7 +402,7 @@ function NeedsList() {
 
       {(a.chat_waiting?.length ?? 0) > 0 && <div className="mb-4"><ChatWaitingLine pid={project.id} count={a.chat_waiting!.length} /></div>}
       <h2 className="mb-2 font-semibold">Decisions and questions <span className="text-muted">({a.decide.length})</span></h2>
-      {a.decide.length === 0 ? <Card className="mb-6"><p className="text-muted">Nothing is waiting on a decision.</p></Card> : (
+      {a.decide.length === 0 ? <NoDecisions chatWaiting={a.chat_waiting?.length ?? 0} /> : (
         <Card className="mb-6 !p-0">
           <ul className="divide-y divide-line">{a.decide.map((d) => <DecideRow key={d.id + d.why} d={d} to={pathOf(d)} where={where} />)}</ul>
         </Card>)}

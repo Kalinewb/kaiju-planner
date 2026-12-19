@@ -94,3 +94,45 @@ test('needs page: the screen uses these rules for what it lists, approves and re
   assert.match(src, /hiddenWarning\(rejectable\.hidden\)/);
   assert.match(src, /<Button [^\n]*min-h-11[^\n]*>Show more \(\{g\.hidden\} hidden\)<\/Button>/);
 });
+
+test('needs page: a question waiting in Chat is not called nothing waiting on a decision', async () => {
+  const { registerHooks } = await import('node:module');
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { MemoryRouter } = await import('react-router-dom');
+  const ts = (await import('typescript')).default;
+  const { openDb } = await import('../server/db.ts');
+  const { Store } = await import('../server/store.ts');
+  registerHooks({
+    load(url, context, nextLoad) {
+      if (!url.endsWith('.tsx')) return nextLoad(url, context);
+      const source = ts.transpileModule(readFileSync(new URL(url), 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023 } }).outputText;
+      return { format: 'module', source, shortCircuit: true };
+    },
+  });
+  const file: string = '../web/src/needs.tsx';
+  const { NoDecisions } = await import(file);
+  const text = (n: number) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(NoDecisions, { chatWaiting: n }))).replace(/<[^>]*>/g, '');
+
+  // The server side: with Chat on, an undecided decision leaves `decide` and is listed in `chat_waiting`.
+  const store = new Store(openDb(':memory:'));
+  const pid = store.create({ kind: 'project', data: { name: 'P' } }).id;
+  const d = store.create({ kind: 'decision', project_id: pid, data: { name: 'Which database?' } });
+  store.setStatus(d.id, 'Not decided');
+  const on = store.attention(pid, { chat: true }) as { decide: unknown[]; chat_waiting?: unknown[] };
+  assert.equal(on.decide.length, 0);
+  assert.equal(on.chat_waiting!.length, 1);
+  assert.match(text(on.chat_waiting!.length), /answered in Chat/);
+  assert.ok(!text(on.chat_waiting!.length).includes('Nothing is waiting'));
+  assert.match(text(2), /questions that are waiting are answered in Chat/);
+
+  // Chat off: the question stays in `decide`, and with nothing waiting the page still says so.
+  const off = store.attention(pid) as { decide: unknown[]; chat_waiting?: unknown[] };
+  assert.equal(off.decide.length, 1);
+  assert.equal(off.chat_waiting, undefined);
+  assert.equal(text(0), 'Nothing is waiting on a decision.');
+
+  // The screen uses it only for the empty list.
+  const src = readFileSync(new URL('../web/src/needs.tsx', import.meta.url), 'utf8');
+  assert.match(src, /a\.decide\.length === 0 \? <NoDecisions chatWaiting=\{a\.chat_waiting\?\.length \?\? 0\} \/>/);
+});
