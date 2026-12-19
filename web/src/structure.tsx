@@ -163,10 +163,12 @@ function MoveDialog({ part, parts, onMove, onCancel }: { part: Entity; parts: En
 
 type TableRow = { p: Entity; trail: Entity[]; st: ReturnType<typeof nodeStats>; drafts: number; age: ReturnType<typeof checkedAge> };
 
-function NameCell({ row: { p, trail }, base }: { row: TableRow; base: string }) {
+/** `capped` is the table: one line, a long name cut with an ellipsis (the full name is the title), so it cannot squeeze the other columns. */
+function NameCell({ row: { p, trail }, base, capped }: { row: TableRow; base: string; capped?: boolean }) {
+  const path = trail.slice(0, -1).map((x) => x.title).join(' › ');
   return (
     <>
-      <Link to={`${base}/n/${p.id}`} className="tap-link font-medium hover:text-accent">{p.title}</Link>{trail.length > 1 && <div className="text-xs text-muted">{trail.slice(0, -1).map((x) => x.title).join(' › ')}</div>}
+      <Link to={`${base}/n/${p.id}`} title={capped ? p.title : undefined} className={cx('tap-link font-medium hover:text-accent', capped && 'block truncate')}>{p.title}</Link>{trail.length > 1 && <div title={capped ? path : undefined} className={cx('text-xs text-muted', capped && 'truncate')}>{path}</div>}
       {p.data.repo && /^https?:\/\//.test(p.data.repo) && <a className="tap-link text-xs text-accent" href={p.data.repo} target="_blank" rel="noopener noreferrer" aria-label={`Open code for ${p.title}`}>Code ↗</a>}
     </>
   );
@@ -210,8 +212,8 @@ function TableView({ parts, features, tasks, base }: { parts: Entity[]; features
           <thead className="bg-sunken text-left text-xs text-muted"><tr>{['Component', ...columns.map(([label]) => label)].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.p.id} className="border-t border-line hover:bg-sunken/60">
-              <td className="px-3 py-2"><NameCell row={r} base={base} /></td>
-              {columns.map(([label, cell]) => <td key={label} className={cx('px-3 py-2', label === 'Last checked' && r.age.stale && 'text-warn')}>{cell(r)}</td>)}
+              <td className="max-w-[16rem] px-3 py-2"><NameCell row={r} base={base} capped /></td>
+              {columns.map(([label, cell]) => <td key={label} className={cx('whitespace-nowrap px-3 py-2', label === 'Last checked' && r.age.stale && 'text-warn')}>{cell(r)}</td>)}
             </tr>))}</tbody>
         </table>
       </div>
