@@ -70,3 +70,43 @@ test('Search finds words spread over a screen page, and never its element types 
   assert.equal(matchesSearch(page, 'continue primary'), false);
   assert.equal(matchesSearch(page, 'welcome el-xyz1'), false);
 });
+
+// The words in the Search box: what it says it finds, and which keys the hint names.
+import { searchNote, searchPlaceholder } from '../web/src/search-note.ts';
+import { selectPlatform } from '../web/src/select-hint.ts';
+
+const idle = { query: '', busy: false, failed: false, count: 0 };
+
+test('Search box says it finds issues and projects, on a computer and on a phone', () => {
+  for (const touch of [false, true]) {
+    const words = searchPlaceholder(touch);
+    assert.match(words, /issues/);
+    assert.match(words, /projects/);
+  }
+  assert.ok(searchPlaceholder(true).length < searchPlaceholder(false).length);
+});
+
+test('Search hint keeps the arrow keys and Enter for a keyboard', () => {
+  const hint = 'Type at least two letters. Arrow keys to choose, Enter to open.';
+  assert.equal(searchNote(idle), hint);
+  assert.equal(searchNote({ ...idle, touch: false }), hint);
+  assert.equal(searchNote({ ...idle, query: 'a' }), hint);
+});
+
+test('Search hint on a touch screen says to tap and names no keys', () => {
+  for (const query of ['', 'a', '  ']) {
+    const hint = searchNote({ ...idle, query, touch: true });
+    assert.match(hint ?? '', /tap a result/i);
+    assert.doesNotMatch(hint ?? '', /arrow|enter|key/i);
+  }
+  assert.equal(selectPlatform({ coarse: true, userAgent: 'Mozilla/5.0 (Linux; Android 14)' }), 'touch');
+});
+
+test('Search notes other than the hint are the same on touch and keyboard', () => {
+  for (const touch of [false, true]) {
+    assert.equal(searchNote({ query: 'ab', busy: true, failed: false, count: 0, touch }), 'Searching…');
+    assert.match(searchNote({ query: 'ab', busy: false, failed: true, count: 0, touch }) ?? '', /not working/);
+    assert.equal(searchNote({ query: 'ab', busy: false, failed: false, count: 0, touch }), 'Nothing found.');
+    assert.equal(searchNote({ query: 'ab', busy: false, failed: false, count: 3, touch }), null);
+  }
+});
