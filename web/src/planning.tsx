@@ -65,7 +65,7 @@ export function Kanban() {
                     <div key={t.id} draggable onDragStart={(e) => { if (topLayer()) e.preventDefault(); else e.dataTransfer.setData('text/plain', t.id); }} className="break-words rounded-lg border border-line bg-panel p-2.5 shadow-sm">
                       <button className="block w-full text-left font-medium hover:text-accent" onClick={() => setOpen(t)}>{t.title}</button>
                       <div className="mt-0.5 text-xs text-muted">{(feats.data ?? []).find((f) => f.id === t.data.feature_id)?.title ?? 'No feature'}</div>
-                      <StatusControl entity={t} label={false} name={`Move ${t.title}`} className="mt-2" selectClassName="!py-0.5 text-xs" onChanged={() => tasks.reload()} onError={setErr}
+                      <StatusControl entity={t} label={false} name={`Move ${t.title}`} className="mt-2" selectClassName="pointer-coarse:min-h-11 pointer-fine:!py-0.5 pointer-fine:text-xs" onChanged={() => tasks.reload()} onError={setErr}
                         request={(send) => once(t.id, null, send)} ref={(picker) => { if (picker) pickers.current.set(t.id, picker); else pickers.current.delete(t.id); }} />
                     </div>))}
                 </div>
