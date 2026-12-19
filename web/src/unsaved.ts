@@ -139,13 +139,15 @@ export const unsaved = createUnsaved();
 
 interface Place { pathname: string; search?: string }
 interface Move { currentLocation: Place; nextLocation: Place; historyAction?: string }
-const editing = (p: Place) => new URLSearchParams(p.search ?? '').get('edit') === '1';
+/** A form that the part after "?" opens on the same page: ?edit=1 (edit mode) or ?try=1 (the Try it cards on Needs you). */
+const formOpen = (p: Place, k: string) => new URLSearchParams(p.search ?? '').get(k) === '1';
+const formGoes = (from: Place, to: Place) => ['edit', 'try'].some((k) => formOpen(from, k) && !formOpen(to, k));
 /**
  * For the router: whether a link, the Back button or any other move inside the app is held back. Back is, while it has a dialog
  * to close instead; any move is, until an answer, when it would lose unsaved changes.
  */
 export const blocksPage = ({ currentLocation, nextLocation, historyAction }: Move) =>
-  holdBack(historyAction === 'POP') || unsaved.mustAsk(currentLocation.pathname === nextLocation.pathname && editing(currentLocation) && !editing(nextLocation)
+  holdBack(historyAction === 'POP') || unsaved.mustAsk(currentLocation.pathname === nextLocation.pathname && formGoes(currentLocation, nextLocation)
     ? { by: 'leaving edit mode' }
     : { by: 'opening a page', from: currentLocation.pathname, to: nextLocation.pathname });
 

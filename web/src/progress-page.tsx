@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useLayoutEffect, useRef, useState } from 'react';
+import type { ComponentType } from 'react';
 import { Link } from 'react-router-dom';
 import { statusLine } from '../../shared/readView.ts';
 import { progressText } from '../../shared/progress.ts';
@@ -16,6 +17,10 @@ import { offerOrderUndo } from './undo.ts';
 import type { Entity } from '../../shared/schema.ts';
 
 type Direction = -1 | 1;
+
+// "Try it" (Settings → Experimental): the line "5 things are ready to try" comes with the cards' code, loaded only while it is on.
+// It draws nothing while it loads, and nothing if it cannot be loaded.
+const ReadyToTry = lazy<ComponentType<{ pid: string; issues: Entity[]; features: Entity[] }>>(() => import('./try-it.tsx').then((m) => ({ default: m.ReadyToTry }), () => ({ default: () => null })));
 
 /** Build order: the numbers of the rows, what a press does, which button should have the keyboard, and why a move failed. */
 interface Ordering { numbers: Map<string, number>; move: (feature: Entity, dir: Direction) => void; focus: { id: string; dir: Direction } | null; error: string }
@@ -139,6 +144,7 @@ export function ProgressPage() {
         <p className="mb-1"><span className="font-medium">{progressText(s.featuresCompleted, s.features)}</span> · <Link className="tap-link text-accent" to={`/p/${project.id}/issues`}>{s.issuesOpen} open issue{s.issuesOpen === 1 ? '' : 's'}</Link></p>
         {s.features > 0 && <FeatureBar stats={s} />}
       </Card>
+      {typeof expState === 'object' && expState.try_it === true && <Suspense fallback={null}><ReadyToTry pid={project.id} issues={issues.data} features={read} /></Suspense>}
       {groups.length === 0
         ? <><Empty>Nothing planned yet. Add your first idea below.</Empty><QuickAdd className="mt-4" /></>
         : groups.map((g) => <GroupSection key={g.id} pid={project.id} group={g} parts={partNames} openIssues={openIssues} ordered={g.id === 'next' ? ordering : null} ideas={ideas} />)}

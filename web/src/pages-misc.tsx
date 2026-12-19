@@ -591,6 +591,18 @@ export function IssuePicturesSwitch({ on, busy, onChange }: { on: boolean; busy:
   );
 }
 
+export function TryItSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Try it.</strong> Needs you gets a button that shows the fixes and features Claude Code has finished one at a time, each with what to try. Press “It works”, “Something is wrong” or “Not now”. What you send back waits under Issues for Claude Code.</span>
+      </label>
+      <SwitchMessage id="try_it" />
+    </>
+  );
+}
+
 export function PrintPlanSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <>
@@ -663,6 +675,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <IdeaBoxSwitch on={st.data.idea_box} busy={busy} onChange={(idea_box) => saveSwitch({ idea_box }, 'Idea box')} />}
       {st.data && !st.error && <IdeaRepliesSwitch on={st.data.idea_replies} busy={busy} onChange={(idea_replies) => saveSwitch({ idea_replies }, 'Answers to your ideas')} />}
       {st.data && !st.error && <IssuePicturesSwitch on={st.data.issue_pictures} busy={busy} onChange={(issue_pictures) => saveSwitch({ issue_pictures }, 'Pictures on issues')} />}
+      {st.data && !st.error && <TryItSwitch on={st.data.try_it} busy={busy} onChange={(try_it) => saveSwitch({ try_it }, 'Try it')} />}
     </Card></SwitchNoteOf.Provider>
   );
 }

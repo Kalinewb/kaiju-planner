@@ -5,7 +5,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import { couldNot } from './could-not.ts';
 import { Confirm, cx } from './ui.tsx';
-import { offerStatusUndo } from './undo.ts';
+import { completedQuestion, offerStatusUndo } from './undo.ts';
 
 /** Lets a page start the same change another way, such as a card dropped on a column. */
 export interface StatusPicker { choose: (to: string) => void }
@@ -59,7 +59,7 @@ export function StatusControl({ entity, onChanged, className, selectClassName = 
       </div>
       {anyLocked && <p className="text-xs text-muted">Some statuses unlock once you approve this {def.label.toLowerCase()}. Nothing is approved automatically.</p>}
       {err && <div role="alert" className="text-sm text-bad">{err}</div>}
-      {askDone && <Confirm title="Mark as completed?" confirmLabel="Yes, it is completed" body={`Nothing is marked completed automatically. Please confirm that "${entity.title || 'this'}" is really finished.`} onConfirm={() => change(askDone, true)} onCancel={() => setAskDone(null)} />}
+      {askDone && <Confirm {...completedQuestion(entity.title)} onConfirm={() => change(askDone, true)} onCancel={() => setAskDone(null)} />}
     </div>
   );
 }

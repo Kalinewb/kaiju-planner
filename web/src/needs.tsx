@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
 import { DRAFTS_PER_PAGE, allPicked, detailValue, editUndo, featureUndo, hiddenWarning, noFailedMessage, pageGroup, runUndos, saidNoMessage, sayNoWords, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
@@ -14,6 +15,12 @@ import { openUrl } from './item-url.ts';
 import { ChatWaitingLine } from './chat.tsx';
 import { WhatChanged } from './what-changed.tsx';
 import { HEADING_ID, rowId, tickId, useKeepPlace } from './needs-focus.ts';
+import { lazyPage } from './lazy-page.tsx';
+
+// "Try it" (Settings → Experimental): its code loads only while it is on. The cards open with ?try=1. The way in, in
+// "Fixes to retest", draws nothing while it loads, and nothing if it cannot be loaded: the section is then as before.
+const TryIt = lazyPage(() => import('./try-it.tsx'), 'TryIt');
+const TryStart = lazy<ComponentType<{ pid: string }>>(() => import('./try-it.tsx').then((m) => ({ default: m.TryStart }), () => ({ default: () => null })));
 
 const KIND_ORDER = ['project', 'part', 'feature', 'decision'];
 const KIND_LABEL: Record<string, string> = { project: 'Project definition', part: 'Components', feature: 'Features', decision: 'Decisions' };
@@ -50,12 +57,13 @@ export function DecideRow({ d, to, where }: { d: AttentionItem; to: string; wher
   );
 }
 
-/** Fixes nobody has checked yet. Each row opens the issue, where the status is changed. */
-export function RetestList({ items, to, where }: { items: AttentionItem[]; to: (it: AttentionItem) => string; where: (partId: string) => string }) {
+/** Fixes nobody has checked yet. Each row opens the issue, where the status is changed. `start` is the way into the Try it cards, while that is on. */
+export function RetestList({ items, to, where, start }: { items: AttentionItem[]; to: (it: AttentionItem) => string; where: (partId: string) => string; start?: ReactNode }) {
   return (
     <section className="mt-8" aria-labelledby="retest-heading">
       <h2 id="retest-heading" className="font-semibold">Fixes to retest <span className="text-muted">({items.length})</span></h2>
       <p className="mb-2 mt-1 max-w-2xl text-sm text-muted">These problems are marked as fixed, but not checked yet. To check one, open it and try again what went wrong. Anyone who has tried it can set its status to Verified if it works now, or back to Open if it does not. Nothing else waits on this.</p>
+      {start}
       {items.length === 0 ? <Card><p className="text-muted">No fixes are waiting to be checked.</p></Card> : (
         <Card className="!p-0">
           <ul className="divide-y divide-line">{items.map((d) => (
@@ -141,9 +149,24 @@ function useBusyDrafts(list: unknown, listError: string | null) {
   };
 }
 
+/**
+ * Needs you. With Try it on, ?try=1 shows the cards instead; while the setting is still loading it shows "Loading…".
+ * Off, not known or not read, the page is the usual one, also with ?try=1.
+ */
 export function NeedsYou() {
+  const { expState } = useProject();
+  const [search] = useSearchParams();
+  if (search.get('try') === '1') {
+    if (expState === 'loading') return <LoadState error={null} />;
+    if (typeof expState === 'object' && expState.try_it === true) return <TryIt />;
+  }
+  return <NeedsList />;
+}
+
+function NeedsList() {
   const { project, expState } = useProject();
   const compare = typeof expState === 'object' && expState.what_changed === true;
+  const tryOn = typeof expState === 'object' && expState.try_it === true;
   const att = useAsync(() => api.attention(project.id), [project.id]);
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
   const pathOf = (it: AttentionItem) => needsPath(project.id, it);
@@ -426,7 +449,7 @@ export function NeedsYou() {
           ) : (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-3">{barParts}</div>)}
         </>)}
-      <RetestList items={a.retest} to={pathOf} where={where} />
+      <RetestList items={a.retest} to={pathOf} where={where} start={tryOn && <Suspense fallback={null}><TryStart pid={project.id} /></Suspense>} />
       {ask && <Confirm title={`Approve ${selected.items.length} item${selected.items.length === 1 ? '' : 's'}?`} confirmLabel={`Yes, approve ${selected.items.length}`}
         body={<>{selected.hidden > 0 && <p className="mb-2 font-medium text-fg">{hiddenWarning(selected.hidden)}</p>}Approving means you confirm their text is correct. Only approved text is given to Claude Code as instructions. Decisions without a chosen solution are skipped. You can still edit later; approved versions are kept in the history.</>}
         onConfirm={approve} onCancel={() => setAsk(null)} />}

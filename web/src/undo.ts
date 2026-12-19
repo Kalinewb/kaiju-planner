@@ -33,6 +33,16 @@ function offerStep(key: string, text: string, step: UndoStep | null) {
   if (step) offered.set(key, toast(text, { action: { label: 'Undo', run: () => runStep(step) } }));
 }
 
+/**
+ * The question asked before anything is marked Completed, in its one set of words: by the status picker (status.tsx) and
+ * by the Try it cards (try-it.tsx). It lives beside the Undo message that follows a status change, which both use too.
+ */
+export const completedQuestion = (title: string) => ({
+  title: 'Mark as completed?',
+  confirmLabel: 'Yes, it is completed',
+  body: `Nothing is marked completed automatically. Please confirm that "${title || 'this'}" is really finished.`,
+});
+
 /** Call after a status change worked. `item` is the record as it was just before. */
 export function offerStatusUndo(item: { id: string; kind: string; title: string; status: string }, to: string) {
   offerStep(`status:${item.id}`, `"${item.title || 'Untitled'}" is now ${to}.`, statusUndo(api, item, item.status, to));
