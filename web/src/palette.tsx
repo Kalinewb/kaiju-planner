@@ -64,7 +64,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       // Escape closes Search wherever in the box the keyboard is, unless a question opened over it: that one takes the key.
       onKeyDown={(e) => { if (e.nativeEvent.isComposing || !isOnTop(dialog.current)) return; if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="enter-question w-full max-w-xl overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <input ref={input} aria-label="Search everything" placeholder={searchPlaceholder(touch)} className="!rounded-none !border-0 !border-b !border-line !py-3" value={q}
+        <input ref={input} aria-label="Search everything" placeholder={searchPlaceholder(touch)} className="!rounded-none !border-0 !border-b !border-line !px-4 !py-3" value={q}
           role="combobox" aria-expanded={rows.length > 0} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={chosen ? optionId(chosen) : undefined} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); choose(sel + 1); }
