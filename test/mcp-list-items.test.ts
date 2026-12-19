@@ -69,7 +69,9 @@ test('MCP list items: the tool is listed with its arguments, and every earlier t
   const tool = tools.find((x: any) => x.name === 'kaiju_list_items');
   assert.deepEqual(tool.inputSchema.required, ['project_id']);
   assert.deepEqual(Object.keys(tool.inputSchema.properties), ['project_id', 'kind', 'status']);
-  assert.deepEqual(tool.inputSchema.properties.kind.enum, ['feature', 'task', 'phase']);
+  assert.deepEqual(tool.inputSchema.properties.kind.enum, ['feature', 'task', 'phase', 'part']);
+  assert.match(tool.description, /parent_kind/);
+  assert.match(tool.description, /kind "part"/);
   assert.match(tool.description, /Read-only/);
   assert.deepEqual(requests, []);
 });
@@ -78,15 +80,15 @@ test('MCP list items: one short row per feature, task and phase of that project,
   const { store, tokens, connect, requests } = await planner(t);
   const p = fill(store);
   const rows = await connect(tokens.create('loop', 'drafts').token).list({ project_id: p.pid });
-  const row = (id: string, kind: string, name: string, approved: boolean, parent: string | null) => ({ id, kind, name, status: store.get(id).status, approved, parent });
+  const row = (id: string, kind: string, name: string, approved: boolean, parent: string | null, parent_kind: string | null) => ({ id, kind, name, status: store.get(id).status, approved, parent, parent_kind });
   const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
   assert.deepEqual([...rows].sort(byId), [
-    row(p.feature, 'feature', 'Search', true, p.part),
-    row(p.loose, 'feature', 'Export', false, null),
-    row(p.task, 'task', 'Index names', false, p.feature),
-    row(p.partTask, 'task', 'Tidy up', false, p.part),
-    row(p.looseTask, 'task', 'Write notes', false, null),
-    row(p.phase, 'phase', 'First release', false, p.part),
+    row(p.feature, 'feature', 'Search', true, p.part, 'component'),
+    row(p.loose, 'feature', 'Export', false, null, null),
+    row(p.task, 'task', 'Index names', false, p.feature, 'feature'),
+    row(p.partTask, 'task', 'Tidy up', false, p.part, 'component'),
+    row(p.looseTask, 'task', 'Write notes', false, null, null),
+    row(p.phase, 'phase', 'First release', false, p.part, 'component'),
   ].sort(byId));
   assert.deepEqual(rows.map((r) => r.kind), ['feature', 'feature', 'task', 'task', 'task', 'phase']);
   assert.deepEqual(requests, [`GET /api/projects/${p.pid}/snapshot`]);
@@ -110,7 +112,7 @@ test('MCP list items: filtered by kind, by status, and by both', async (t) => {
   assert.deepEqual(await ids({ kind: 'phase', status: 'Completed' }), [], 'a real status nothing has is an empty list');
 
   const badKind = await tool('kaiju_list_items', { project_id: p.pid, kind: 'issue' });
-  assert.deepEqual(badKind, { err: true, text: '"kind" must be "feature", "task" or "phase". Leave it out to list all three.' });
+  assert.deepEqual(badKind, { err: true, text: '"kind" must be "feature", "task", "phase" or "part". Leave it out to list features, tasks and phases.' });
   const badStatus = await tool('kaiju_list_items', { project_id: p.pid, kind: 'task', status: 'Finished' });
   assert.ok(badStatus.err);
   assert.match(badStatus.text, /^No task can have the status "Finished"\. Use one of: .*Completed/);
@@ -126,7 +128,7 @@ test('MCP list items: the reply for a large project stays short', async (t) => {
   const rows = JSON.parse(short.text) as any[];
   assert.equal(rows.length, 300, 'nothing is left out');
   assert.equal(short.text.split('\n').length, 300, 'one line per row');
-  for (const r of rows) assert.deepEqual(Object.keys(r), ['id', 'kind', 'name', 'status', 'approved', 'parent']);
+  for (const r of rows) assert.deepEqual(Object.keys(r), ['id', 'kind', 'name', 'status', 'approved', 'parent', 'parent_kind']);
   assert.ok(!short.text.includes('long description'));
   assert.ok(short.text.length < 300 * 200, `${short.text.length} characters`);
   const whole = await tool('kaiju_get_project', { project_id: pid });
