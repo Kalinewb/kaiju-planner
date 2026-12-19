@@ -1,6 +1,13 @@
 /* How tall the bar of four places is while it shows (web/src/places-bar.tsx), for what is pinned to the bottom of a phone screen. 0 without the bar and from md up. */
 .has-places-bar { --places-bar: calc(3.5rem + env(safe-area-inset-bottom)); }
 @media (min-width: 48rem) { .has-places-bar { --places-bar: 0px; } }
+/* The calendar button in a date box is drawn by the browser in the colour of the box's colour scheme, so the box names its scheme with the theme: dark when dark is chosen, or when the device is dark and no choice was made; light otherwise. */
+input[type="date"] { color-scheme: light; }
+:root[data-theme="dark"] input[type="date"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) input[type="date"] { color-scheme: dark; }
+}
+input[type="date"]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; }
 /* On paper, or in a saved PDF: black on white with no shadows, whichever theme the screen uses, and no row of the printed plan split between two pages. */
 @media print {
   html, body, #root { height: auto; background: #fff !important; }
