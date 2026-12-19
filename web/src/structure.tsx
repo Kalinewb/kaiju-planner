@@ -339,7 +339,7 @@ export function Structure() {
                 onAdd={() => setDrawer({ initial: { parent_id: n.part.id } })} onEdit={() => setDrawer(n.part)} onMove={() => setMoving(n.part)}
                 dnd={{ start: setDragId, end: () => setDragId(null), drop: (target) => { if (dragId) move(dragId, target); setDragId(null); } }} />))}
           </Card>
-          <p className="mt-3 text-xs text-muted">Counts include everything inside each component. Drag a row onto another to move it inside that one, or press Move.</p>
+          <p className="mt-3 text-xs text-muted">Counts include everything inside each component. Drag a row onto another to move it inside that one, or choose Actions, then Move.</p>
         </>)}
       {d.P.length > 0 && view === 'table' && <TableView parts={d.P} features={d.F} tasks={d.T} base={base} />}
       {d.P.length > 0 && view === 'map' && <MapView parts={d.P} features={d.F} links={links.data} base={base} />}
