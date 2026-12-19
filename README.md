@@ -686,7 +686,7 @@ On the computer that has Claude Code you need **Node.js 24 or newer** ([nodejs.o
 
 **Use https over the internet.** Over plain http the token (and the downloaded program) travel unencrypted, so keep plain http to your home network.
 
-**Four power levels.** You choose one when you create a token. The recommended level, *Read and add drafts only*, is already chosen; *Admin* and *Full* are listed under **Advanced (rarely needed)** in the same list. Existing tokens keep the level they had. Pick the weakest one that does the job.
+**Four power levels.** You choose one when you create a token. The recommended level, *Read and add drafts only*, is already chosen; *Admin* and *Full* are listed under **Advanced (rarely needed)** in the same list. On a narrow phone the closed list can cut a long level short, so the whole name of the level you chose, such as *Full: everything, including password and tokens*, is also written under the list after **Chosen level:**. Existing tokens keep the level they had. Pick the weakest one that does the job.
 
 | Power level | In plain words | It can | It cannot |
 | --- | --- | --- | --- |

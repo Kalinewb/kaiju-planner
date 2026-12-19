@@ -194,6 +194,7 @@ function TokenSettings() {
         </select>
         <Button variant="primary" disabled={sending || !name.trim() || (strong && !understood)}>{sending ? 'Creating token…' : 'Create token'}</Button>
       </form>
+      <p id="token-level-chosen" className="mb-3 break-words text-sm">Chosen level: <strong>{TOKEN_LEVELS.find((l) => l.scope === scope)?.label}</strong></p>
       <p className="mb-3 text-sm text-muted">The recommended level, “{DRAFTS_LEVEL}”, is already chosen. A token with the level “{DRAFTS_LEVEL}” cannot change statuses, comment or delete; one with “{MANAGER_LEVEL}” can. Only an {ADMIN_LEVEL} or {FULL_LEVEL} token can approve or change settings: they are under Advanced in the list, and you should rarely need one.</p>
       {scope === 'manager' && <p className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">With this power Claude can mark things completed, comment, and delete records (including approved ones, never whole projects) and restore them from the Trash. Every status change and deletion needs a stated reason and shows as Claude Code in the history. It still cannot approve, set an issue to Verified or Won't fix, or touch settings, passwords, keys or tokens.</p>}
       {strong && (
