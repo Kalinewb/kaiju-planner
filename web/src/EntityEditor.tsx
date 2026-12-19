@@ -86,7 +86,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
   // one `onSaved`, after both worked. So the panel stays open when either half is refused.
   async function save(approving = false): Promise<Entity | null> {
     // Save is greyed out without a name; however the form is sent, nothing is written and nothing says it was.
-    if (nameMissing) return null;
+    if (nameMissing || (!approving && approvingNow.current)) return null;
     setBusy(true); setSending(!approving); setErr('');
     try {
       let e: Entity;
@@ -108,7 +108,15 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
     } finally { setBusy(false); setSending(false); }
   }
 
+  // From the confirmation until the planner answers: Approve, Save and Delete stay greyed out, and a second press sends nothing.
+  const [approving, setApproving] = useState(false);
+  const approvingNow = useRef(false);
   async function approve() {
+    if (approvingNow.current) return;
+    approvingNow.current = true; setApproving(true);
+    try { await approveOnce(); } finally { approvingNow.current = false; setApproving(false); }
+  }
+  async function approveOnce() {
     setAskApprove(false);
     // The server refuses to approve a record with no name, but by then the save below would have stored the empty one.
     setErr(nameMissing ? 'Give it a name before approving.' : '');
@@ -298,15 +306,16 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
           <p className="break-words">Also changed somewhere else while you were editing: {clashing.join(', ')}. What you typed is still here, and saving it replaces the newer text.</p>
           <Button type="button" className="mt-2 min-h-11" onClick={() => unsaved.leave({ by: 'replacing a form', form }, () => show(entity))}>Show the newer version</Button>
         </div>)}
+      {approving && <p role="status" className="text-sm text-muted">Approving… please wait until the planner answers.</p>}
       {err && <div role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{err}</div>}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-        <Button variant="primary" type="submit" disabled={busy || nameMissing} aria-describedby={nameMissing ? nameHint : undefined}>{sending ? (entity ? 'Saving…' : 'Creating…') : entity ? 'Save' : 'Create'}</Button>
+        <Button variant="primary" type="submit" disabled={busy || approving || nameMissing} aria-describedby={nameMissing ? nameHint : undefined}>{sending ? (entity ? 'Saving…' : 'Creating…') : entity ? 'Save' : 'Create'}</Button>
         {def.approvable && entity && (entity.approved && !unapproved && !dirty
           ? <span className="inline-flex min-h-11 items-center text-sm text-ok"><span aria-hidden="true">✓&nbsp;</span>Approved {fmtDate(entity.approved_at)}</span>
-          : <Button type="button" disabled={busy} onClick={() => unsaved.keepComment(commentTyped, 'approve', () => setAskApprove(true))}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>)}
+          : <Button type="button" disabled={busy || approving} onClick={() => unsaved.keepComment(commentTyped, 'approve', () => setAskApprove(true))}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>)}
         {extraActions}
-        {entity && <Button type="button" variant="danger" className="ml-auto" onClick={() => setAskDelete({ references: [] })}>Delete</Button>}
+        {entity && <Button type="button" variant="danger" className="ml-auto" disabled={approving} onClick={() => setAskDelete({ references: [] })}>Delete</Button>}
         {nameMissing && <p id={nameHint} className={cx('w-full text-sm', nameErased ? 'text-bad' : 'text-muted')}>{askFor}. Everything else can be left empty.</p>}
       </div>
       {/* A feature lists these with its approved versions (read-view.tsx). */}
