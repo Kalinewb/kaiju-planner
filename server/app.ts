@@ -15,7 +15,7 @@ import { bulkImport } from './bulk.ts';
 import { ignoredFields } from '../shared/fieldNames.ts';
 import type { IgnoredField } from '../shared/fieldNames.ts';
 import { MAX_PICTURE_BYTES, PICTURE_ID, pictureType, MISSING_PICTURES_HEADER, picturesWithMissing, readPictures, screenshotsWithoutPicture } from './pictures.ts';
-import { Store, HttpError, attribution, checkImportFile, COMMENT_NOT_FOUND, NOT_FOUND_EXTRA } from './store.ts';
+import { Store, HttpError, attribution, checkImportFile, COMMENT_NOT_FOUND, LINK_ENDS_NEEDED, NOT_FOUND_EXTRA } from './store.ts';
 import { buildBrief } from '../shared/brief.ts';
 import { KINDS, SEVERITIES, ISSUE_OPEN, ISSUE_RETEST, ISSUE_CLOSED, ISSUE_OWNER_ONLY } from '../shared/schema.ts';
 import type { Entity } from '../shared/schema.ts';
@@ -531,7 +531,7 @@ export function createApp(o: AppOptions) {
 
   app.post('/api/links', async (c) => {
     const b = await jsonObject(c);
-    if (typeof b.from_id !== 'string' || typeof b.to_id !== 'string') throw new HttpError(400, 'Say which two records to connect: "from_id" and "to_id" must each be a record\'s id, written as text. Nothing was saved.');
+    if (typeof b.from_id !== 'string' || typeof b.to_id !== 'string') throw new HttpError(400, LINK_ENDS_NEEDED);
     if (c.get('principal') === 'claude') return c.json(store.addLink({ project_id: b.project_id, from_id: b.from_id, to_id: b.to_id, type: b.type, note: typeof b.note === 'string' ? b.note : '', source: 'ai', confirmed: false, actor: 'Claude Code' }), 201);
     // An admin or full token saves a possible relationship unless it asks for a confirmed one in so many words.
     // Connectors from before 'source' was sent leave both out, and what they suggest must not count as agreed.

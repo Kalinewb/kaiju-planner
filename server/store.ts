@@ -127,6 +127,7 @@ const notAStatus = (def: { label: string; statuses?: string[] }, status: unknown
 const J = (v: unknown) => JSON.stringify(v);
 
 /** The answer for an id that is not there. `code: 'not_found'` lets the app and the connector tell it from other 404s without reading the words. */
+export const LINK_ENDS_NEEDED = 'Say which two records to connect: "from_id" and "to_id" must each be a record\'s id, written as text. Nothing was saved.';
 export const RECORD_NOT_FOUND = 'That record was not found. It may have been deleted. Check the id and try again.';
 export const RELATIONSHIP_NOT_FOUND = 'That relationship was not found. It may have been deleted. Read the project\'s relationships again to find it.';
 export const NOT_FOUND_EXTRA = { code: 'not_found' };
@@ -1024,6 +1025,8 @@ export class Store {
     // Text such as "false" must never save a confirmed relationship by accident.
     if (input.confirmed != null && typeof input.confirmed !== 'boolean')
       throw new HttpError(400, 'Nothing was saved: "confirmed" must be true or false, without quotes. Send true if you are sure about this relationship, false to save it as a possible one, or leave it out (it is then saved as confirmed).');
+    // A missing, empty or non-text id is a mistake in the request; only a well-formed id that names no record is a 404.
+    for (const id of [input.from_id, input.to_id]) if (typeof id !== 'string' || !id.trim()) throw new HttpError(400, LINK_ENDS_NEEDED);
     const a = this.get(input.from_id); const b = this.get(input.to_id);
     if (a.project_id !== input.project_id || b.project_id !== input.project_id)
       throw new HttpError(400, 'Both records must be in the same project, so nothing was saved. Choose two records from this project.');
