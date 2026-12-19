@@ -81,6 +81,8 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
 
   const set = (k: string, v: string) => setData((d) => ({ ...d, [k]: v }));
   const setFlag = (k: string, v: string) => setFlags((f) => { const n = { ...f }; if (v) n[k] = v; else delete n[k]; return n; });
+  // The field just marked from the one list for the whole form: its mark box takes the keyboard, since the list goes back to its first line.
+  const markedNext = useRef<string | null>(null);
 
   // `approving` is for saving as the first half of Approve: only over the version on screen, and with one message and
   // one `onSaved`, after both worked. So the panel stays open when either half is refused.
@@ -186,6 +188,10 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
   const advanced = fields.filter((f) => f.advanced && !f.futureOnly);
   const advancedHasContent = advanced.some((f) => (data[f.key] ?? '').trim() || flags[f.key]);
 
+  // "Mark a field as unclear" is offered once for the whole form and lists the fields that can be marked and are not yet.
+  const canFlagField = (f: (typeof fields)[number]) => f.type !== 'select' && f.type !== 'ref' && f.type !== 'date';
+  const unmarked = fields.filter((f) => canFlagField(f) && !flags[f.key]);
+
   const category = (key: string) => live ? fieldCategory(live, key) : flags[key] === 'clarify' ? 'clarify' : flags[key] === 'undecided' ? 'undecided' : 'user';
   // Text Claude wrote gets a dashed outline, which one line above the fields explains, so no field repeats a label.
   const byClaude = (key: string) => category(key) === 'ai' && !!(data[key] ?? '').trim();
@@ -216,7 +222,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
     const ai = byClaude(f.key);
     const empty = !(data[f.key] ?? '').trim();
     const id = `f-${f.key}`;
-    const canFlag = f.type !== 'select' && f.type !== 'ref' && f.type !== 'date';
+    const canFlag = canFlagField(f);
     const needed = f.key === def.titleField && nameErased;
     // The Project definition page says an empty question reads 'Not answered yet'.
     const mark = { placeholder: kind === 'project' ? 'Not answered yet' : undefined, className: cx(ai && 'ai-suggestion'), 'aria-invalid': needed || undefined, 'aria-describedby': cx(needed && `${id}-need`, ai && `${id}-ai ${claudeNote}`) || undefined };
@@ -258,16 +264,15 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
             {keepErr?.key === f.key && <p role="alert" className="mt-1 break-words text-sm text-bad">{keepErr.message}</p>}
           </div>
         )}
-        {canFlag && (flags[f.key] ? (
+        {canFlag && flags[f.key] && (
           <div className="mt-1 flex items-center gap-2 text-xs">
-            <select aria-label={`Mark ${f.label}`} className="!w-auto !py-0.5 text-xs" value={flags[f.key]} onChange={(e) => setFlag(f.key, e.target.value)}>
+            <select aria-label={`Mark ${f.label}`} className="!w-auto !py-0.5 text-xs" value={flags[f.key]} onChange={(e) => setFlag(f.key, e.target.value)}
+              ref={(el) => { if (el && markedNext.current === f.key) { markedNext.current = null; el.focus?.(); } }}>
               <option value="clarify">Needs clarification</option><option value="undecided">Not decided</option>
             </select>
             <button type="button" className="text-muted underline" onClick={() => setFlag(f.key, '')}>Clear mark</button>
           </div>
-        ) : (
-          <button type="button" className="mt-1 text-xs text-muted hover:text-fg" onClick={() => setFlag(f.key, 'clarify')}>+ Mark as unclear</button>
-        ))}
+        )}
       </>
     );
   }
@@ -293,6 +298,15 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
         </p>
       )}
       {essential.map((f) => <div key={f.key}>{renderField(f)}</div>)}
+      {unmarked.length > 0 && (
+        <div>
+          <select id="mark-unclear" aria-label="Mark a field as unclear" className="min-h-11 !w-auto max-w-full text-sm text-muted" value=""
+            onChange={(e) => { const key = e.target.value; if (!key) return; markedNext.current = key; setFlag(key, 'clarify'); }}>
+            <option value="">+ Mark a field as unclear…</option>
+            {unmarked.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+          </select>
+        </div>
+      )}
       {advanced.length > 0 && (
         <details open={advancedHasContent} className="rounded-lg border border-line p-3">
           <summary className="cursor-pointer select-none text-sm font-medium text-muted">{kind === 'project' ? 'Optional questions' : 'More fields'} ({advanced.length}){!advancedHasContent && ' · all empty'}</summary>
