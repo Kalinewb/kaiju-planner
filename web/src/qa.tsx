@@ -168,6 +168,8 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
   const held = deleted || saved === 'conflict';
   const [copying, setCopying] = useState(false);
   const save = (patch: Record<string, string>) => { qaSaves.save(qa.id, { data: patch }, 500); };
+  // An emptied name is never sent: the box says so and the saved name stays as it was.
+  const nameMissing = !name.trim();
   const unsentBlocks = (what: string, button: string) => setFailed(held
     ? `${what}, because your latest change to this checklist is not saved. Press “Save as a new checklist” above to keep it first.`
     : `${what}, because your latest change to this checklist is not saved. Fix what the message above names, or check your connection and press “Try again”. Once it is saved, press “${button}” again.`);
@@ -321,10 +323,12 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
     <div className="space-y-4">
       <Card>
         <div className="flex flex-wrap items-center gap-2">
-          <input aria-label="Checklist name" className="min-w-48 flex-1 !text-base font-semibold" value={name} onChange={(e) => { setName(e.target.value); save({ name: e.target.value }); }} />
-          <span role="status" className="text-xs text-muted">{saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved ✓' : ''}</span>
+          <input aria-label="Checklist name" className="min-w-48 flex-1 !text-base font-semibold" value={name} aria-invalid={nameMissing || undefined} aria-describedby={nameMissing ? 'qa-name-need' : undefined}
+            onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) save({ name: e.target.value }); else qaSaves.unsave(qa.id, 'name'); }} />
+          <span role="status" className="text-xs text-muted">{nameMissing ? '' : saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved ✓' : ''}</span>
           <Button variant="danger" onClick={() => setAskDelete(true)}>Delete</Button>
         </div>
+        {nameMissing && <p id="qa-name-need" className="mt-1 text-sm text-bad">Give the checklist a name. An empty name is not saved.</p>}
         {held && (
           <div role="alert" className="mt-2 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
             <p className="break-words">{qaChangedElsewhere(qa.title, deleted)}</p>

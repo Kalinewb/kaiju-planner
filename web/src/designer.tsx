@@ -397,6 +397,9 @@ export function DesignPage() {
     try { const p = await api.create({ kind: 'page', project_id: project.id, data: { name: `${page.title} copy`, part_id: partId, elements: JSON.stringify(cleanConditions(copy)), ...sizeFields(size), surface, samples } }); all.reload(); setSel(p.id); toast('Page duplicated.'); } catch (x) { setErr(couldNot(`Could not duplicate the page “${page.title || 'Untitled'}”.`, x)); }
   }
   const nameBefore = useRef(''); // the name when you started typing a new one
+  // Which of the two name boxes (the page's tab, or Rename in the Page menu) was left empty. An empty name is never sent.
+  const [nameNeed, setNameNeed] = useState<null | 'tab' | 'menu'>(null);
+  const blankName = (box: HTMLInputElement, where: 'tab' | 'menu') => { if (box.value.trim()) return false; setNameNeed(where); return true; };
   async function rename(name: string) {
     if (!page || !name.trim() || name === page.title || name === nameBefore.current) return;
     if (page.title !== nameBefore.current) { setErr(`This page was renamed to “${page.title}” somewhere else while you were typing, so “${name}” was not saved. Rename it again if you still want your name.`); return; }
@@ -497,15 +500,17 @@ export function DesignPage() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex w-full min-w-0 items-center gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]" role="tablist" aria-label="Pages">
           {pages.map((p) => renaming === p.id
-            ? <input key={p.id} autoFocus aria-label="Page name" className="!w-36 !py-1" defaultValue={p.title} onFocus={(e) => { nameBefore.current = p.title; e.currentTarget.select(); }} onBlur={(e) => { rename(e.target.value); setRenaming(null); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setRenaming(null); }} />
+            ? <input key={p.id} autoFocus aria-label="Page name" className="!w-36 !py-1" defaultValue={p.title} aria-invalid={nameNeed === 'tab' || undefined} aria-describedby={nameNeed === 'tab' ? 'page-tab-need' : undefined} onFocus={(e) => { nameBefore.current = p.title; setNameNeed(null); e.currentTarget.select(); }} onBlur={(e) => { if (blankName(e.target as HTMLInputElement, 'tab')) return; rename(e.target.value); setRenaming(null); }} onKeyDown={(e) => { if (e.key === 'Enter' && !blankName(e.target as HTMLInputElement, 'tab')) (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setNameNeed(null); setRenaming(null); } }} />
             : <button key={p.id} role="tab" aria-selected={p.id === page?.id} title="Double-click to rename" onClick={() => { setSel(p.id); setStack([]); }} onDoubleClick={() => { setSel(p.id); setRenaming(p.id); }} className={cx('whitespace-nowrap rounded-lg px-3 py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11', p.id === page?.id ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-sunken')}>{p.title || 'Untitled'}</button>)}
           <Button variant="ghost" onClick={addPage} aria-label="Add page">+ Page</Button>
         </div>
+        {nameNeed === 'tab' && <p id="page-tab-need" role="alert" className="w-full text-sm text-bad">Give the page a name. An empty name is not saved, so the page keeps its name until you type one.</p>}
         <div className="relative">
           <Button onClick={(e) => { pageButton.current = e?.currentTarget ?? null; setMenu(menu === 'page' ? null : 'page'); }} aria-haspopup="menu" aria-expanded={menu === 'page'}>Page ▾</Button>
           <Popover open={menu === 'page'} onClose={() => setMenu(null)} className="right-0 top-full mt-1 w-60">
             <label htmlFor="page-name" className="mb-1 block text-xs text-muted">Rename this page (or double-click its tab)</label>
-            <input id="page-name" key={page!.id} defaultValue={page!.title} onFocus={(e) => { e.currentTarget.value = nameBefore.current = page!.title; }} onBlur={(e) => rename(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+            <input id="page-name" key={page!.id} defaultValue={page!.title} aria-invalid={nameNeed === 'menu' || undefined} aria-describedby={nameNeed === 'menu' ? 'page-name-need' : undefined} onFocus={(e) => { e.currentTarget.value = nameBefore.current = page!.title; setNameNeed(null); }} onBlur={(e) => { if (!blankName(e.target as HTMLInputElement, 'menu')) rename(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter' && !blankName(e.target as HTMLInputElement, 'menu')) (e.target as HTMLInputElement).blur(); }} />
+            {nameNeed === 'menu' && <p id="page-name-need" role="alert" className="mt-1 text-xs text-bad">Give the page a name. An empty name is not saved, so the page keeps its name until you type one.</p>}
             <div className="mt-2 grid gap-1">
               {unreadable && <p className="text-xs text-muted">This page’s design could not be read, so it cannot be duplicated or copied.</p>}
               <Button onClick={duplicatePage} disabled={unreadable}>Duplicate page</Button>

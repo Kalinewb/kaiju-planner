@@ -180,7 +180,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
   const nameLabel = def.fields.find((f) => f.key === def.titleField)!.label;
   // A saved record whose name was erased also says so at the name box, which can be far above the buttons.
   const nameErased = !!entity && nameMissing;
-  const erasedWord = /name$/i.test(nameLabel) ? 'name' : nameLabel === 'Title' ? 'title' : '';
+  const erasedWord = /name$/i.test(nameLabel) ? 'name' : /title$/i.test(nameLabel) ? 'title' : '';
   const askFor = nameErased && erasedWord ? `Give the ${def.label.toLowerCase()} a ${erasedWord}`
     : nameLabel === 'Name' || nameLabel === 'Title' ? `Give it a ${nameLabel.toLowerCase()} first` : `Fill in ${nameLabel} first`;
 

@@ -201,6 +201,14 @@ export function createPageSaves(send: (id: string, body: Body) => Promise<Entity
       if (wait) { p.timer = setTimeout(() => flush(id), wait); changed(); } else { flush(id); changed(); }
     },
     flush,
+    /** Takes back a change that is still waiting (a name emptied before its turn to be sent). One already on its way cannot be called back. */
+    unsave(id: string, key: string) {
+      const p = pages.get(id);
+      if (!p || !(key in p.edits)) return;
+      delete p.edits[key];
+      if (!unsent(p)) clearTimeout(p.timer);
+      changed();
+    },
     /** Sends what is waiting and says whether the server now has everything. */
     async finish(id: string) {
       flush(id);
