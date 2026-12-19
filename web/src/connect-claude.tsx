@@ -84,7 +84,7 @@ export function ConnectClaude({ tokenId, token, name, scope, onConnected, onRevo
       </>}
       {(!saved || connected || revoked) && (
         <div className="mt-2 flex flex-wrap gap-2">
-          <Button className="min-h-11" variant="ghost" onClick={connected || revoked ? onDone : onSaved}>{connected || revoked ? 'Done' : 'I have saved it'}</Button>
+          <Button className="min-h-11" onClick={connected || revoked ? onDone : onSaved}>{connected || revoked ? 'Done' : 'I have saved it'}</Button>
         </div>)}
       <div role="status" className="mt-3 rounded bg-panel p-2">
         {revoked
