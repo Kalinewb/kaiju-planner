@@ -89,7 +89,7 @@ test('MCP list parts: every power level can read it, and a wrong kind names part
   const p = fill(store);
   for (const scope of TOKEN_SCOPES) assert.equal((await connect(tokens.create(scope, scope).token).list({ project_id: p.pid, kind: 'part' })).length, 3, scope);
   const bad = await connect(tokens.create('loop', 'drafts').token).tool('kaiju_list_items', { project_id: p.pid, kind: 'component' });
-  assert.deepEqual(bad, { err: true, text: '"kind" must be "feature", "task", "phase" or "part". Leave it out to list features, tasks and phases.' });
+  assert.deepEqual(bad, { err: true, text: '"kind" must be "feature", "task", "phase", "part" or "decision". Leave it out to list features, tasks and phases.' });
   const revoked = tokens.create('gone', 'full');
   tokens.revoke(revoked.id);
   const refused = await connect(revoked.token).tool('kaiju_list_items', { project_id: p.pid, kind: 'part' });

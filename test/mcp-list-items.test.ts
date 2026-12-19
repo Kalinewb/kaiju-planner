@@ -69,7 +69,7 @@ test('MCP list items: the tool is listed with its arguments, and every earlier t
   const tool = tools.find((x: any) => x.name === 'kaiju_list_items');
   assert.deepEqual(tool.inputSchema.required, ['project_id']);
   assert.deepEqual(Object.keys(tool.inputSchema.properties), ['project_id', 'kind', 'status']);
-  assert.deepEqual(tool.inputSchema.properties.kind.enum, ['feature', 'task', 'phase', 'part']);
+  assert.deepEqual(tool.inputSchema.properties.kind.enum, ['feature', 'task', 'phase', 'part', 'decision']);
   assert.match(tool.description, /parent_kind/);
   assert.match(tool.description, /kind "part"/);
   assert.match(tool.description, /Read-only/);
@@ -112,7 +112,7 @@ test('MCP list items: filtered by kind, by status, and by both', async (t) => {
   assert.deepEqual(await ids({ kind: 'phase', status: 'Completed' }), [], 'a real status nothing has is an empty list');
 
   const badKind = await tool('kaiju_list_items', { project_id: p.pid, kind: 'issue' });
-  assert.deepEqual(badKind, { err: true, text: '"kind" must be "feature", "task", "phase" or "part". Leave it out to list features, tasks and phases.' });
+  assert.deepEqual(badKind, { err: true, text: '"kind" must be "feature", "task", "phase", "part" or "decision". Leave it out to list features, tasks and phases.' });
   const badStatus = await tool('kaiju_list_items', { project_id: p.pid, kind: 'task', status: 'Finished' });
   assert.ok(badStatus.err);
   assert.match(badStatus.text, /^No task can have the status "Finished"\. Use one of: .*Completed/);
