@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
-import { cx, useBackCloses, useLayer, useTabInside } from './ui.tsx';
+import { Button, cx, useBackCloses, useLayer, useTabInside } from './ui.tsx';
 import { isOnTop } from './layers.ts';
 import { holdFocus } from './panel.ts';
 import { itemUrl, openUrl } from './item-url.ts';
@@ -64,7 +64,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       // Escape closes Search wherever in the box the keyboard is, unless a question opened over it: that one takes the key.
       onKeyDown={(e) => { if (e.nativeEvent.isComposing || !isOnTop(dialog.current)) return; if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="enter-question w-full max-w-xl overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <input ref={input} aria-label="Search everything" placeholder={searchPlaceholder(touch)} className="!rounded-none !border-0 !border-b !border-line !px-4 !py-3" value={q}
+        <div className="flex items-center gap-2 border-b border-line pr-2">
+        <input ref={input} aria-label="Search everything" placeholder={searchPlaceholder(touch)} className="min-w-0 flex-1 !rounded-none !border-0 !px-4 !py-3" value={q}
           role="combobox" aria-expanded={rows.length > 0} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={chosen ? optionId(chosen) : undefined} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); choose(sel + 1); }
@@ -75,6 +76,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             // Uncancelled, Enter would then press that button and open Search again.
             if (e.key === 'Enter') e.preventDefault();
           }} />
+        {/* A phone has no Escape key, so the way out is on the screen. It is a Tab stop after the box. */}
+        <Button type="button" className="min-h-11 min-w-11 shrink-0" onClick={onClose}>Close</Button>
+        </div>
         <ul ref={list} id={listId} className="max-h-[50vh] overflow-y-auto" role="listbox" aria-label="Search results">
           {rows.map((e, i) => (
             <li key={e.id} id={optionId(e)} role="option" aria-selected={i === sel}>

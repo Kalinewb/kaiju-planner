@@ -289,6 +289,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
   - If a question such as *Delete?* is showing, Escape or Back answers it with *Cancel* and the panel stays open.
   - **Back** closes whichever of a side panel, a question or Search is on top, and leaves you on the same page. Press it again to go to the page before. If something you typed in the panel is not saved, Back asks first, as *Close* does. If you opened Kaiju straight onto this page, there is no page before it and Back may leave Kaiju.
   - When two windows are open, the one you can see on top is the one that has the keyboard. For example, press Ctrl+K (⌘K on a Mac) over a *Delete?* question and Tab, Enter and Escape work in Search until you close it, and then the question has them again.
+  - **Search** has a **Close** button beside its box, so a phone can leave it without the Escape key. Escape and a tap outside still close it. With a keyboard, Tab moves from the box to **Close** and back.
   - When one question leads straight to another, closing the last one puts the keyboard back on the button you started from.
   - Search, *Quick add* and *Copy by hand* work the same way: Tab stays inside them, and closing puts the keyboard back on the button that opened them.
   - Escape closes those three wherever you are in them, unless a question is showing over them, which gets the key first.
