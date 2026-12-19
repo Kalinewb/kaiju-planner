@@ -165,7 +165,7 @@ export function DeletedElsewhere({ what }: { what: string }) {
 
 export function Progress({ value, label }: { value: number; label?: string }) {
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-sunken" role="progressbar" aria-label="Progress" aria-valuetext={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-track" role="progressbar" aria-label="Progress" aria-valuetext={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
       <div className="h-full rounded-full bg-accent" style={{ width: `${value}%` }} />
     </div>
   );
