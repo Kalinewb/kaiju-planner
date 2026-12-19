@@ -359,9 +359,14 @@ export function createApp(o: AppOptions) {
   });
 
   // Who is asking: lets an agent see its own power level before it tries something. Never shows the token itself.
-  app.get('/api/whoami', (c) => c.json(c.get('agent')
-    ? { via: 'token', name: c.get('tokenName'), scope: c.get('scope') }
-    : { via: 'login', name: 'You', scope: 'owner' }));
+  // team_page ('on' or 'off') says whether the experimental AI team page is on, so a session knows before it tries
+  // kaiju_send_team_report, which is refused while the page is off.
+  app.get('/api/whoami', (c) => {
+    const team_page = experimentalSettings(store.db).team_page ? 'on' : 'off';
+    return c.json(c.get('agent')
+      ? { via: 'token', name: c.get('tokenName'), scope: c.get('scope'), team_page }
+      : { via: 'login', name: 'You', scope: 'owner', team_page });
+  });
 
   // ---------- records ----------
   // "data" holds the fields. Text, a number, true/false or a list there (a stringified object, say) would be spread into

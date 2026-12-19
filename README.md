@@ -633,7 +633,7 @@ Only the latest is kept, it is not part of **Export** or the trash, and switchin
 
 ### Sending the AI team report
 
-Turn **AI team page** on first. Then have your build loop write its status to a `.json` file and send it: ask Claude Code, for example, *"Send team-report.json to my planner project as the team report"* (the tool is `kaiju_send_team_report`). This needs an **admin** or **full** token. If Claude Code says it has no such tool, connect it again: create a new **Admin** token in **Settings → Claude Code access** and paste its command. The reply says what arrived, for example *Sent: 9 roles, 15 tasks, 42 messages*. If it is refused, the message says why and what to do; the earlier report stays.
+Turn **AI team page** on first. Then have your build loop write its status to a `.json` file and send it: ask Claude Code, for example, *"Send team-report.json to my planner project as the team report"* (the tool is `kaiju_send_team_report`). This needs an **admin** or **full** token. If Claude Code says it has no such tool, connect it again: create a new **Admin** token in **Settings → Claude Code access** and paste its command. The reply says what arrived, for example *Sent: 9 roles, 15 tasks, 42 messages*. If it is refused, the message says why and what to do; the earlier report stays. Claude Code can check first: the answer of `kaiju_whoami` has `team_page` set to `on` or `off`, so it does not try to send a report while the page is off.
 
 A short example (only `generated_at` is required):
 
