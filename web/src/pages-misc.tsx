@@ -612,7 +612,7 @@ export function PlannerRoomSwitch({ on, busy, onChange }: { on: boolean; busy: b
     <>
       <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
         <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-        <span><strong>Room on your planner.</strong> Settings shows how much room your planner has left and how much its old copies take, and the Overview warns you when room runs low. It only looks: nothing is removed.</span>
+        <span><strong>Room on your planner.</strong> Settings shows how much room your planner has left and how much its old copies take, and the Overview warns you when room runs low. You can remove old copies there; Kaiju always asks first and keeps the newest.</span>
       </label>
       <SwitchMessage id="planner_room" />
     </>

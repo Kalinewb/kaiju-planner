@@ -28,7 +28,7 @@ import { CONNECTOR_HEADER, CONNECTOR_PATH, CONNECTOR_REVISION } from '../shared/
 import { aiStatus, saveAiSettings, chat, chatHistory, clearChat, suggestLinks, acceptProposal } from './ai.ts';
 import type { FetchLike } from './ai.ts';
 import { COPIES_OWNER_ONLY } from './daily-copies.ts';
-import { ROOM_NOT_AVAILABLE, ROOM_OFF, ROOM_OWNER_ONLY } from './room.ts';
+import { ROOM_NOT_AVAILABLE, ROOM_OFF, ROOM_OWNER_ONLY, ROOM_REMOVE_NAMES, ROOM_REMOVE_NOT_AVAILABLE, ROOM_REMOVE_OFF, ROOM_REMOVE_OWNER_ONLY } from './room.ts';
 import type { RoomReader } from './room.ts';
 import { asOn } from '../shared/copy-day.ts';
 import type { DailyCopies } from './daily-copies.ts';
@@ -762,7 +762,17 @@ export function createApp(o: AppOptions) {
     if (c.get('agent')) throw new HttpError(403, ROOM_OWNER_ONLY);
     if (!plannerRoomOn(store.db)) throw new HttpError(409, ROOM_OFF);
     if (!o.room) throw new HttpError(503, ROOM_NOT_AVAILABLE);
-    return c.json(await o.room.oldCopies());
+    // A reader that cannot remove offers nothing for removal, so the answer then has no "removable".
+    return c.json(o.room.oldCopiesAndRemovable ? await o.room.oldCopiesAndRemovable() : await o.room.oldCopies());
+  });
+  // Removes only names that are removable when it runs: the list is worked out again, and no path is built from what was sent.
+  app.post('/api/old-copies/remove', async (c) => {
+    if (c.get('agent')) throw new HttpError(403, ROOM_REMOVE_OWNER_ONLY);
+    if (!plannerRoomOn(store.db)) throw new HttpError(409, ROOM_REMOVE_OFF);
+    const names: unknown = (await c.req.json().catch(() => null))?.names;
+    if (!Array.isArray(names) || !names.every((n) => typeof n === 'string')) throw new HttpError(400, ROOM_REMOVE_NAMES);
+    if (!o.room?.remove) throw new HttpError(503, ROOM_REMOVE_NOT_AVAILABLE);
+    return c.json(await o.room.remove(names));
   });
 
   // ---------- daily safety copies (experimental): for the owner, signed in. They hold logins, so no token sees them ----------

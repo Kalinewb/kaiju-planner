@@ -150,6 +150,13 @@ test('token history: no write route a token may call leaves a raw web address', 
     assert.equal(r.status, 403);
     assert.deepEqual(r.entries, []);
   }
+  // Removing old copies (Room on your planner) refuses every token too, so it writes no history for one.
+  for (const tok of [admin, full]) {
+    const r = await s.added(tok, 'POST', '/api/old-copies/remove', { names: [] });
+    assert.equal(r.status, 403);
+    assert.deepEqual(r.entries, []);
+  }
+  tried.add('POST /api/old-copies/remove');
 
   // A route added later must be tried above too. Login and logout take no token; chat/seen, answer and the safety-copy restore refuse every token.
   const noToken = ['POST /api/auth/login', 'POST /api/auth/logout', 'POST /api/projects/:id/chat/seen', 'POST /api/entities/:id/answer', 'POST /api/daily-copies/:name/restore'];

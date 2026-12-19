@@ -211,3 +211,141 @@ test('overview line: it is a lazy piece, loaded apart from the first screen, on 
   assert.ok(settings.includes("lazyPage(() => import('./room-card.tsx'), 'RoomCard', null)"));
   assert.doesNotMatch(settings, /import \{[^}]*\} from '\.\/room-card/);
 });
+
+// ---- removing old copies ----
+
+const TWO = { ...NONE, copies: 46, bytes: 1.3 * GB, removable: { names: ['pre-update-copies/kaiju-a', 'pre-import-copies/kaiju-b'], bytes: 1.19 * GB } };
+const button = (box: FakeNode, text: string) => named(box, 'BUTTON').find((b) => b.textContent === text);
+type Sent = { url: string; method: string; body: unknown };
+/** Answers the card's requests from here on: `post` is what POST /api/old-copies/remove does (a Response, an object, or a promise of one). */
+function serve(sent: Sent[], info: () => object, post: () => unknown) {
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    sent.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const answer = url === '/api/old-copies/remove' ? await post() : info();
+    return answer instanceof Response ? answer : new Response(JSON.stringify(answer));
+  }) as typeof fetch;
+}
+const posts = (sent: Sent[]) => sent.filter((s) => s.method === 'POST');
+const settleAll = async () => { for (let i = 0; i < 20; i++) await tick(); };
+
+test('remove: the button shows only when something can be removed, at least 44 px tall', async (t) => {
+  const box = await card(t, TWO);
+  const b = button(box, 'Remove old copies…');
+  assert.ok(b, box.textContent);
+  assert.match(b.attributes.class ?? '', /\bmin-h-11\b/);
+  for (const info of [{ ...NONE, copies: 3, bytes: GB, removable: { names: [], bytes: 0 } }, { ...NONE, copies: 3, bytes: GB }]) {
+    assert.equal(button(await card(t, info), 'Remove old copies…'), undefined, JSON.stringify(info));
+  }
+});
+
+test('remove: the question says how many, how much, what is kept and that it cannot be undone; Cancel removes nothing', async (t) => {
+  const box = await card(t, TWO);
+  const sent: Sent[] = [];
+  serve(sent, () => TWO, () => ({ removed: 2, bytes: GB, failed: 0, free: 3.2 * GB }));
+  await press(button(box, 'Remove old copies…')!);
+  const dialog = box.all().find((n) => n.attributes.role === 'dialog');
+  assert.ok(dialog, box.textContent);
+  assert.equal(named(dialog, 'H2')[0].textContent, 'Remove 2 old copies?');
+  assert.ok(dialog.textContent.includes('This gives back about 1.1 GB. Kaiju keeps the 3 newest of each kind and one from each of the last 7 days. Your projects and pictures are not touched. Removed copies cannot be brought back.'), dialog.textContent);
+  assert.ok(button(dialog, 'Remove them') && button(dialog, 'Cancel'));
+  await press(button(dialog, 'Cancel')!);
+  await settleAll();
+  assert.equal(box.all().find((n) => n.attributes.role === 'dialog'), undefined);
+  assert.deepEqual(posts(sent), []);
+  assert.ok(button(box, 'Remove old copies…'), 'still there to press again');
+});
+
+test('remove: a double press sends one request, says Removing… meanwhile, then how much room there is, and reads the card again', async (t) => {
+  const box = await card(t, TWO);
+  const sent: Sent[] = [];
+  let answer!: (v: unknown) => void;
+  let now: object = TWO;
+  serve(sent, () => now, () => new Promise((done) => { answer = done; }));
+  await press(button(box, 'Remove old copies…')!);
+  const yes = button(box, 'Remove them')!;
+  await act(async () => {
+    const click = (yes as any)[Object.keys(yes).find((k) => k.startsWith('__reactProps'))!].onClick;
+    click({ preventDefault() {} }); click({ preventDefault() {} });
+  });
+  await tick();
+  assert.equal(posts(sent).length, 1);
+  assert.deepEqual(posts(sent)[0], { url: '/api/old-copies/remove', method: 'POST', body: { names: TWO.removable.names } });
+  const working = button(box, 'Removing…');
+  assert.ok(working, box.textContent);
+  assert.equal(working.attributes.disabled, '');
+  await press(working);
+  assert.equal(posts(sent).length, 1, 'pressing Removing… does nothing');
+  now = { ...NONE, free: 3.2 * GB, copies: 6, bytes: 0.2 * GB, removable: { names: [], bytes: 0 } };
+  const readsBefore = sent.filter((s) => s.method === 'GET').length;
+  await act(async () => answer({ removed: 2, bytes: 1.1 * GB, failed: 0, free: 3.29 * GB }));
+  await settleAll();
+  assert.ok(box.textContent.includes('Removed 2 copies. Your planner now has 3.2 GB of room.'), box.textContent);
+  assert.ok(sent.filter((s) => s.method === 'GET' && s.url === '/api/old-copies').length > readsBefore, 'the card is read again');
+  assert.ok(box.textContent.includes('6 old copies take 205 MB.'), box.textContent);
+  assert.equal(button(box, 'Remove old copies…'), undefined, 'nothing left to remove');
+  assert.equal(posts(sent).length, 1);
+});
+
+test('remove: one copy is said in the singular, and a free room that is not known is left out', async (t) => {
+  const one = { ...NONE, copies: 4, bytes: GB, removable: { names: ['pre-update-copies/kaiju-a'], bytes: 20 * MB } };
+  const box = await card(t, one);
+  const sent: Sent[] = [];
+  serve(sent, () => one, () => ({ removed: 1, bytes: 20 * MB, failed: 0, free: null }));
+  await press(button(box, 'Remove old copies…')!);
+  assert.equal(named(box, 'H2').at(-1)!.textContent, 'Remove 1 old copy?');
+  assert.ok(box.textContent.includes('This gives back about 20 MB.'), box.textContent);
+  await press(button(box, 'Remove them')!);
+  await settleAll();
+  assert.ok(box.textContent.includes('Removed 1 copy.'), box.textContent);
+  assert.doesNotMatch(box.textContent, /now has/);
+});
+
+test('remove: part failure says how many were removed and who to ask about the rest', async (t) => {
+  const box = await card(t, TWO);
+  const sent: Sent[] = [];
+  serve(sent, () => TWO, () => ({ removed: 35, bytes: GB, failed: 3, free: 3 * GB }));
+  await press(button(box, 'Remove old copies…')!);
+  await press(button(box, 'Remove them')!);
+  await settleAll();
+  const alert = box.all().find((n) => n.attributes.role === 'alert' && n.textContent.includes('removed'));
+  assert.ok(alert, box.textContent);
+  assert.equal(alert.textContent, '35 removed. 3 could not be removed: ask whoever set up your planner to look at them.');
+  assert.doesNotMatch(box.textContent, /Removed 35 copies/);
+  serve(sent, () => TWO, () => ({ removed: 0, bytes: 0, failed: 1, free: 3 * GB }));
+  await press(button(box, 'Remove old copies…')!);
+  await press(button(box, 'Remove them')!);
+  await settleAll();
+  assert.ok(box.textContent.includes('0 removed. 1 could not be removed: ask whoever set up your planner to look at it.'), box.textContent);
+});
+
+test('remove: refusals and a lost connection are said in plain words with what to do next', async (t) => {
+  const cases: [() => unknown, RegExp][] = [
+    [() => new Response(JSON.stringify({ error: 'Old copies are already being removed.' }), { status: 409 }), /^Old copies are already being removed\. Wait a moment, then look at this card again to see what is left\.$/],
+    [() => new Response(JSON.stringify({ error: 'Room on your planner is switched off, so nothing was removed. To use it, turn it on in Settings, under Experimental.' }), { status: 409 }), /^Could not remove the old copies\. Room on your planner is switched off, so nothing was removed\. To use it, turn it on in Settings, under Experimental\.$/],
+    [() => { throw new TypeError('fetch failed'); }, /^Could not reach your planner, so Kaiju cannot tell what was removed\. Check your connection, then look at this card again\.$/],
+  ];
+  for (const [post, said] of cases) {
+    const box = await card(t, TWO);
+    serve([], () => TWO, post);
+    await press(button(box, 'Remove old copies…')!);
+    await press(button(box, 'Remove them')!);
+    await settleAll();
+    const alert = box.all().find((n) => n.attributes.role === 'alert' && n.nodeName === 'P');
+    assert.ok(alert, box.textContent);
+    assert.match(alert.textContent, said);
+    assert.doesNotMatch(box.textContent, /TypeError|fetch failed/);
+    assert.ok(button(box, 'Remove old copies…'), 'it can be pressed again');
+  }
+});
+
+test('remove: low room with nothing to remove says so and what to do; with copies to remove the button is the help', async (t) => {
+  const low = { ...NONE, free: 180 * MB, low: true, copies: 3, bytes: GB, removable: { names: [], bytes: 0 } };
+  const box = await card(t, low);
+  assert.ok(box.textContent.includes('There are no old copies to remove. Ask whoever set up your planner to give it more room. If Kaiju runs on this computer, free some space on it.'), box.textContent);
+  assert.equal(button(box, 'Remove old copies…'), undefined);
+  const lowWithCopies = (await card(t, { ...TWO, free: 180 * MB, low: true })).textContent;
+  assert.doesNotMatch(lowWithCopies, /There are no old copies to remove/);
+  assert.ok(lowWithCopies.includes('Your planner is running out of room: 180 MB left.'), lowWithCopies);
+  assert.doesNotMatch((await card(t, { ...low, low: false, free: 5 * GB })).textContent, /There are no old copies to remove/);
+});
