@@ -494,10 +494,11 @@ export function NodeOverview() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="min-w-0">
           <div className="mb-2 flex items-center justify-between gap-2"><h2 className="min-w-0 break-words font-semibold">Inside {node.title}</h2></div>
-          {kids.length === 0 ? <p className="text-sm text-muted">Nothing inside yet.</p> : (
+          {/* One row per part: name and counts take the free width (the counts never split; on a phone they drop under the name); the bar and Delete stay together on the right. test/inside-list.test.ts */}
+          {kids.length === 0 ? <p className="mb-3 text-sm text-muted">Nothing inside yet.</p> : (
             <ul className="mb-3 divide-y divide-line">{kids.map((k) => { const s = nodeStats(parts, features, tasks, k.id, true); return (
-              <li key={k.id} className="flex min-w-0 flex-wrap items-center gap-2 py-2"><TypeBadge type={k.data.type} /><Link className="tap-link min-w-0 break-words font-medium hover:text-accent" to={`${base}/n/${k.id}`}>{k.title}</Link>
-                <span className="text-xs text-muted">{componentCounts(s.features, s.tasksOpen)}</span><div className="ml-auto flex items-center gap-2"><div className="w-20"><FeatureBar stats={s} /></div><RemoveChild part={k} onDone={reloadStructure} /></div></li>); })}</ul>)}
+              <li key={k.id} className="flex min-w-0 items-center gap-2 py-2"><div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2"><TypeBadge type={k.data.type} /><Link className="tap-link min-w-0 break-words font-medium hover:text-accent" to={`${base}/n/${k.id}`}>{k.title}</Link>
+                <span className="whitespace-nowrap text-xs text-muted">{componentCounts(s.features, s.tasksOpen)}</span></div><div className="flex shrink-0 items-center gap-2"><div className="w-16 sm:w-20"><FeatureBar stats={s} /></div><RemoveChild part={k} onDone={reloadStructure} /></div></li>); })}</ul>)}
           <div className="flex flex-wrap gap-2">{quick.map((t) => <Button key={t} onClick={() => setDrawer({ initial: { parent_id: node.id, type: t } })}>+ {t}</Button>)}<Button variant="ghost" onClick={() => setDrawer({ initial: { parent_id: node.id } })}>+ Other</Button></div>
         </Card>
         <Card className="min-w-0">
