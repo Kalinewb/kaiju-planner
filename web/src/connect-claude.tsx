@@ -54,11 +54,11 @@ export function ConnectClaude({ tokenId, token, name, scope, onConnected, onRevo
   }, [tokenId]); // one watch per token
 
   return (
-    <div ref={box} tabIndex={-1} role="group" aria-labelledby="connect-new-token" aria-describedby="connect-token-for" className="mb-3 scroll-mt-16 rounded-lg bg-warn-soft p-3 text-sm">
+    <div ref={box} tabIndex={-1} role="group" aria-labelledby="connect-new-token" aria-describedby="connect-token-for" className="mb-3 scroll-mt-16 rounded-lg border border-line bg-sunken p-3 text-sm">
       {saved
         ? <p id="connect-new-token" className="mb-2 break-words">The command for your token <strong id="connect-token-for">“{name}”</strong> is now hidden.</p>
         : <>
-        <p id="connect-new-token" className="mb-2 text-warn"><strong>Copy this now. It is shown only once</strong> and cannot be read back later.</p>
+        <p id="connect-new-token" className="mb-2 rounded bg-warn-soft p-2 text-warn"><strong>Copy this now. It is shown only once</strong> and cannot be read back later.</p>
         <p id="connect-token-for" className="mb-2 break-words">This command is for your new token <strong>“{name}”</strong>, with the level <strong>“{TOKEN_LEVELS.find((l) => l.scope === scope)?.label}”</strong>.</p>
         </>}
       {!saved && <>
@@ -70,7 +70,7 @@ export function ConnectClaude({ tokenId, token, name, scope, onConnected, onRevo
             </label>))}
         </fieldset>
         <p className="mb-2">On that computer, open <strong>{SHELLS.find((s) => s.id === shell)!.app}</strong>, paste this command and press Enter. It needs Claude Code and <strong>Node.js {NODE_NEEDED} or newer</strong> (from nodejs.org). It saves one small file from this planner in a <code>.kaiju-planner</code> folder in your home folder and connects Claude Code to it, replacing an earlier connection made this way.</p>
-        {sendsUnencrypted(location.protocol, location.hostname) && <p className="mb-2 text-warn">This page uses plain http, so your token travels unencrypted: use https if you reach your planner over the internet.</p>}
+        {sendsUnencrypted(location.protocol, location.hostname) && <p className="mb-2 rounded bg-warn-soft p-2 text-warn">This page uses plain http, so your token travels unencrypted: use https if you reach your planner over the internet.</p>}
         {/* Above the command, and the command box is short, so a phone shows the button without scrolling past it. */}
         <CopyButton key={shell} className="mb-2 min-h-11" load={() => cmd}>Copy command</CopyButton>
         <p className="mb-2">This command contains a secret key, so do not share it. If you did, press <strong>Revoke</strong> next to this token below, then create a new one.</p>
