@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { KINDS, fieldCategory, hasUnapprovedChanges } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
 import type { Entity } from '../../shared/schema.ts';
@@ -128,10 +128,23 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
     } finally { setBusy(false); }
   }
 
+  // One delete at a time: a second press of the question's button, before the first is answered, sends nothing.
+  const deleting = useRef(false);
   async function del(force = false) {
-    if (!entity) return;
+    if (!entity || deleting.current) return;
+    deleting.current = true; setErr('');
     try { await removeWithUndo(entity.id, entity.title, force); form.dirty = false; setGone(true); setAskDelete(null); onDeleted?.(); }
-    catch (x) { if (x instanceof ApiError && x.status === 409 && x.body?.references) setAskDelete({ references: x.body.references }); else setErr((x as Error).message); }
+    catch (x) {
+      if (x instanceof ApiError && x.status === 409 && x.body?.references) setAskDelete({ references: x.body.references });
+      else {
+        // Close the question so the message is not hidden behind it.
+        setAskDelete(null);
+        const name = `"${entity.title || 'Untitled'}"`;
+        setErr(x instanceof ApiError && x.status === 404
+          ? `${name} was already deleted somewhere else, so there is nothing left to delete. If you need it back, open the Trash page.`
+          : `${name} was not deleted. ${(x as Error).message} Press Delete to try again.`);
+      }
+    } finally { deleting.current = false; }
   }
 
   // Choices for a "points to" field. A component cannot be placed inside itself or its own contents.
