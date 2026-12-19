@@ -185,8 +185,8 @@ function TokenSettings() {
       <p id="token-where" className="mb-3 text-sm text-muted">Easiest on the computer that has Claude Code: open your planner there and create the token.</p>
       <form className="mb-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); unsaved.leave({ by: 'replacing a form', form: unsavedCommand }, create); }}>
         <label htmlFor="token-name" className="w-full font-medium">Token name</label>
-        <input id="token-name" aria-label="Token name" className="max-w-xs" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Laptop" />
-        <select aria-label="What this token may do" className="max-w-sm" value={scope} onChange={(e) => { setScope(e.target.value); setUnderstood(false); }}>
+        <input id="token-name" aria-label="Token name" className="w-full" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Laptop" />
+        <select aria-label="What this token may do" className="w-full" value={scope} onChange={(e) => { setScope(e.target.value); setUnderstood(false); }}>
           {TOKEN_LEVELS.filter((l) => !ADVANCED_SCOPES.includes(l.scope)).map((l) => <option key={l.scope} value={l.scope}>{l.label}</option>)}
           <optgroup label="Advanced (rarely needed)">
             {TOKEN_LEVELS.filter((l) => ADVANCED_SCOPES.includes(l.scope)).map((l) => <option key={l.scope} value={l.scope}>{l.label}</option>)}
