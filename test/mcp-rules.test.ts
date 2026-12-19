@@ -53,6 +53,8 @@ const TOOLS: Record<string, string[]> = {
 };
 const DELEGATION = /A STANDING DELEGATION from the owner also counts as the owner asking[^\n]*only when the owner gave it explicitly[^\n]*clearly covers those items[^\n]*Never infer one from this token's power level/;
 const CAUTIOUS = /THIS TOKEN's power level is not known yet[^\n]*act as a "drafts" token[^\n]*do not change a status, comment, delete, restore, approve, close an issue/;
+// Admin and full tokens can confirm relationships, so their own line says that one they add is only possible until confirmed.
+const LINK_COUNTS = /THIS TOKEN has the "(admin|full)" power level\.[^\n]* A relationship you add through this token counts only when confirmed: it is saved as a possible one until you confirm it with kaiju_confirm_link or send it with confirmed true\./;
 
 /** A home folder of its own, so what the connector remembers never touches yours. */
 function home(t: test.TestContext) {
@@ -126,6 +128,7 @@ test('MCP rules for a "drafts" token: what it cannot do, and only the owner clos
   assert.match(brief, /Do not mark an issue Verified: only the owner can\./);
   assert.match(brief, /This token cannot change an issue's status/);
   assert.doesNotMatch(brief, /delegation/i);
+  assert.doesNotMatch(rules, /counts only when confirmed/);
 });
 
 test('MCP rules for a "manager" token: statuses and comments yes, approving and closing issues no', async (t) => {
@@ -136,6 +139,7 @@ test('MCP rules for a "manager" token: statuses and comments yes, approving and 
   assert.match(brief, /Do not mark an issue Verified: only the owner can\./);
   assert.match(brief, /set "Fixed \(needs retest\)" with the commit/);
   assert.doesNotMatch(brief, /delegation/i);
+  assert.doesNotMatch(rules, /counts only when confirmed/);
 });
 
 test('MCP rules for an "admin" token: it can approve, only on the owner\'s say-so, and an explicit standing delegation counts', async (t) => {
@@ -145,6 +149,8 @@ test('MCP rules for an "admin" token: it can approve, only on the owner\'s say-s
   assert.match(rules, DELEGATION);
   assertBefore(rules, 'Do that ONLY when the owner asked you to', 'A STANDING DELEGATION', 'the delegation follows the rule it widens');
   assert.match(rules, /Without one, the rule above stands: never approve your own drafts on your own initiative\./);
+  assert.match(rules, LINK_COUNTS);
+  assert.equal(rules.split('counts only when confirmed').length, 2, 'said once, on the token\'s own line');
   assert.match(brief, /only the owner decides that\. This token can close issues, but only on the owner's say-so for these issues[^\n]*standing delegation the owner gave explicitly[^\n]*The token's power level alone is never that say-so\./);
 });
 
@@ -154,6 +160,8 @@ test('MCP rules for a "full" token: everything, the same say-so rule, and no pas
   assert.match(rules, /Never change the password or the tokens unless the owner asked you to, in this session\./);
   assert.match(rules, DELEGATION);
   assert.match(brief, /The token's power level alone is never that say-so\./);
+  assert.match(rules, LINK_COUNTS);
+  assert.equal(rules.split('counts only when confirmed').length, 2, 'said once, on the token\'s own line');
 });
 
 test('MCP rules when the power level cannot be read: the cautious drafts wording, and startup is never held up', async (t) => {
@@ -173,6 +181,7 @@ test('MCP rules when the power level cannot be read: the cautious drafts wording
     keepsEveryEarlierRule(rules);
     assert.match(rules, CAUTIOUS);
     assert.doesNotMatch(rules, /THIS TOKEN has the|STANDING DELEGATION/);
+    assert.doesNotMatch(rules, /counts only when confirmed/);
   };
   const c = connector(t, env);
   cautiousEverywhere(await c.instructions());
