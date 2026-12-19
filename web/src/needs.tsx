@@ -427,9 +427,11 @@ function NeedsList() {
                       <span className="block text-xs text-muted sm:ml-2 sm:inline">{where(d.part_id) || ''}{where(d.part_id) ? ' · ' : ''}{d.why}</span>
                     </button>
                     <StatusBadge status={d.status} />
-                    <Button id={`approve-${d.id}`} className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => approveOne(d)} aria-label={busy.get(d.id) === 'approve' ? `Approving… ${d.title}` : `Approve ${d.title}`}>{busy.get(d.id) === 'approve' ? 'Approving…' : '✓ Approve'}</Button>
-                    {d.kind !== 'project' && <Button id={`no-${d.id}`} variant="ghost" className="!px-2 !py-1 text-xs" disabled={busy.has(d.id)} onClick={() => reject([d], 'reject', versions([d]))} aria-label={busy.get(d.id) === 'reject' ? `Saying no… ${d.title}` : `Say no to ${d.title}`} aria-describedby={`no-help-${g.kind}`}>{busy.get(d.id) === 'reject' ? 'Saying no…' : '✕ No'}</Button>}
-                    <Link className="tap-link px-1 text-xs text-accent" to={pathOf(d)}>Open</Link>
+                    <div className="flex items-center gap-2 pointer-coarse:gap-3">
+                      <Button id={`approve-${d.id}`} className="pointer-coarse:min-h-11 pointer-fine:!px-2 pointer-fine:!py-1 pointer-fine:text-xs" disabled={busy.has(d.id)} onClick={() => approveOne(d)} aria-label={busy.get(d.id) === 'approve' ? `Approving… ${d.title}` : `Approve ${d.title}`}>{busy.get(d.id) === 'approve' ? 'Approving…' : '✓ Approve'}</Button>
+                      {d.kind !== 'project' && <Button id={`no-${d.id}`} variant="ghost" className="pointer-coarse:min-h-11 pointer-fine:!px-2 pointer-fine:!py-1 pointer-fine:text-xs" disabled={busy.has(d.id)} onClick={() => reject([d], 'reject', versions([d]))} aria-label={busy.get(d.id) === 'reject' ? `Saying no… ${d.title}` : `Say no to ${d.title}`} aria-describedby={`no-help-${g.kind}`}>{busy.get(d.id) === 'reject' ? 'Saying no…' : '✕ No'}</Button>}
+                      <Link className="tap-link px-1 text-xs text-accent pointer-coarse:px-2" to={pathOf(d)}>Open</Link>
+                    </div>
                   </div>
                   {open.has(d.id) && (!details[d.id] || detailErrors[d.id]) && (
                     <div className="mt-2 text-sm"><LoadState error={detailErrors[d.id] || null} onRetry={() => loadDetails(d.id)} /></div>)}
