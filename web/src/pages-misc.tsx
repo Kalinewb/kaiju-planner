@@ -182,6 +182,7 @@ function TokenSettings() {
   return (
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Claude Code access (import and manage from your computer)</h2>
       <p className="mb-3 text-sm text-muted">Lets Claude Code on your computer read your projects and add drafts for you to approve: create a token here, then paste the one command it gives you on that computer.</p>
+      <p id="token-where" className="mb-3 text-sm text-muted">Easiest on the computer that has Claude Code: open your planner there and create the token.</p>
       <form className="mb-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); unsaved.leave({ by: 'replacing a form', form: unsavedCommand }, create); }}>
         <label htmlFor="token-name" className="w-full font-medium">Token name</label>
         <input id="token-name" aria-label="Token name" className="max-w-xs" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Laptop" />
