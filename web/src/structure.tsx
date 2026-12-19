@@ -168,7 +168,7 @@ function NameCell({ row: { p, trail }, base, capped }: { row: TableRow; base: st
   const path = trail.slice(0, -1).map((x) => x.title).join(' › ');
   return (
     <>
-      <Link to={`${base}/n/${p.id}`} title={capped ? p.title : undefined} className={cx('tap-link font-medium hover:text-accent', capped && 'block truncate')}>{p.title}</Link>{trail.length > 1 && <div title={capped ? path : undefined} className={cx('text-xs text-muted', capped && 'truncate')}>{path}</div>}
+      <Link to={`${base}/n/${p.id}`} title={p.title} className={cx('tap-link font-medium hover:text-accent', capped && 'block truncate')}>{p.title}</Link>{trail.length > 1 && <div title={path} className={cx('text-xs text-muted', capped && 'truncate')}>{path}</div>}
       {p.data.repo && /^https?:\/\//.test(p.data.repo) && <a className="tap-link text-xs text-accent" href={p.data.repo} target="_blank" rel="noopener noreferrer" aria-label={`Open code for ${p.title}`}>Code ↗</a>}
     </>
   );
