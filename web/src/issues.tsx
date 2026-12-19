@@ -105,8 +105,8 @@ export function IssuesPage() {
       <LinkedNotice state={linkedState} what="issue" onRetry={rows.reload} />
       <QuickAdd kinds={['issue']} className="mb-3" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex w-full flex-wrap gap-1 rounded-lg bg-sunken p-1 sm:w-auto" role="tablist" aria-label="State">
-          {TABS.map((t) => <button key={t.key} ref={tab === t.key ? chosenTab : undefined} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={cx('flex-auto rounded-md px-3 py-1 text-sm sm:flex-none', segmentClass(tab === t.key))}>{t.label} <span className={cx('text-xs', tab !== t.key && 'text-muted')}>{all.filter((r) => inTab(r, t.key)).length}</span></button>)}
+        <div className="flex w-full flex-wrap gap-1 rounded-lg bg-sunken p-1 sm:w-auto" role="group" aria-label="Show issues that are">
+          {TABS.map((t) => <button key={t.key} ref={tab === t.key ? chosenTab : undefined} aria-pressed={tab === t.key} onClick={() => setTab(t.key)} className={cx('flex-auto rounded-md px-3 py-1 text-sm sm:flex-none', segmentClass(tab === t.key))}>{t.label} <span className={cx('text-xs', tab !== t.key && 'text-muted')}>{all.filter((r) => inTab(r, t.key)).length}</span></button>)}
         </div>
         <select aria-label="Severity" className="max-w-full sm:!w-auto" value={sev} onChange={(e) => setSev(e.target.value)}><option value="">Any severity</option>{SEVERITIES.map((s) => <option key={s} value={s}>{s === 'Not set' ? 'No severity' : s}</option>)}</select>
         <input aria-label="Search issues" placeholder="Search…" className="sm:!w-48" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -126,7 +126,7 @@ export function IssuesPage() {
                 <SeverityBadge s={r.issue.data.severity} />
                 <span className="order-first min-w-0 basis-full break-words font-medium sm:order-none sm:basis-auto">{r.issue.title || 'Untitled'}</span>
                 <span className="text-xs text-muted">{r.issue.data.type || 'Bug'}{r.where ? ` · ${r.where}` : ''}</span>
-                <span className="ml-auto flex items-center gap-2">{r.comment_count > 0 && <span className="text-xs text-muted" title="Comments">💬 {r.comment_count}</span>}<StatusBadge status={r.issue.status} /></span>
+                <span className="ml-auto flex items-center gap-2">{r.comment_count > 0 && <span className="text-xs text-muted" title="Comments"><span aria-hidden="true">💬 {r.comment_count}</span><span className="sr-only">{r.comment_count === 1 ? '1 comment' : `${r.comment_count} comments`}</span></span>}<StatusBadge status={r.issue.status} /></span>
               </button>
             </li>))}</ul>
         </Card>)}

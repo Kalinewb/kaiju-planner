@@ -63,7 +63,7 @@ test('Clear filters stays on the chosen tab', async (t) => {
   await page.press('Closed');
   await page.choose('Search issues', 'door');
   await page.press('Clear filters');
-  assert.equal(props(page.button('Closed'))['aria-selected'], true);
+  assert.equal(props(page.button('Closed'))['aria-pressed'], true);
   assert.equal(page.listed(), 1);
 });
 

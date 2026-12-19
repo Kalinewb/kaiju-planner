@@ -38,15 +38,15 @@ test('issues phone: the search box and severity filter set no fixed width on a p
 });
 
 test('issues phone: the state tabs share the row on a phone and wrap instead of running off it', () => {
-  const list = classesOf(at('role="tablist"'), 'role="tablist"');
-  for (const c of ['w-full', 'flex-wrap', 'sm:w-auto']) assert.ok(list.includes(c), `tab list lacks ${c}`);
+  const list = classesOf(at('role="group"'), 'role="group"');
+  for (const c of ['w-full', 'flex-wrap', 'sm:w-auto']) assert.ok(list.includes(c), `filter group lacks ${c}`);
   // The tab's classes are built with cx(), so read them out of its string.
-  const tab = /cx\('([^']*)'/.exec(lines[at('role="tab"')])?.[1].split(/\s+/) ?? [];
+  const tab = /cx\('([^']*)'/.exec(lines[at('aria-pressed=')])?.[1].split(/\s+/) ?? [];
   assert.ok(tab.includes('flex-auto') && tab.includes('sm:flex-none'), 'each tab grows to fill its row on a phone');
 });
 
 test('issues phone: no fixed width remains in the filter row', () => {
-  const row = lines.slice(at('role="tablist"') - 1, at('aria-label="Search issues"') + 1).join('\n');
+  const row = lines.slice(at('role="group"') - 1, at('aria-label="Search issues"') + 1).join('\n');
   assert.ok(!/(?<![:\w!-])!?w-\d/.test(row), 'a plain w-<number> class would fix the width on a phone');
 });
 
