@@ -61,6 +61,14 @@ textarea { resize: vertical; min-height: 84px; }
   .design-preview :is(button, input, select) { min-height: 0; }
   .design-preview :is(input, select, textarea) { font-size: revert-layer; }
 }
+/* A button that cannot be pressed yet. Half opacity made every label too faint to read, so it keeps full colour:
+   muted text on the sunken colour (the pair test/contrast.test.ts checks), a dashed outline and no colour of its own.
+   It is keyed on the class buttonClass() in ui.tsx gives every Button and LinkButton, and is unlayered so it beats
+   the variant's colours and hover. test/disabled-button-contrast.test.ts pins both ends. */
+button.disabled\:opacity-50:disabled {
+  opacity: 1; background-color: var(--sunken); color: var(--muted);
+  border-color: transparent; outline: 1px dashed var(--field); outline-offset: -1px;
+}
 /* Suggestions are visibly different from things you wrote or approved */
 .ai-suggestion { border: 1px dashed var(--ai) !important; background: var(--ai-soft) !important; }
 /* Entrances: one short motion each, ease-out, 150 ms, opacity and transform only. Closing stays instant.

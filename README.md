@@ -235,6 +235,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
 - **Switches look the same everywhere:** in every switch (such as *What to add*, the Issues tabs or *Tree / Table / Map*), the chosen option is shown in the accent colour in light and dark.
 - **Light or dark:** Kaiju starts with your device's look, and follows it if your device switches while Kaiju is open. Press **Light** or **Dark** to choose one yourself; Kaiju then keeps your choice on that device.
   - The empty part of every progress bar (Overview, project cards, Dashboard, Roadmap phases) is a clearly visible grey in both light and dark, so you can see how much is left.
+  - A button that cannot be pressed yet (for example *Send* before you have typed anything) keeps a readable label in light and dark. It is drawn grey with a dashed outline and shows a "not allowed" pointer, so you can tell it is switched off.
   - In dark, tick boxes and round choice buttons are drawn dark with a visible border, and are filled only when ticked. Light is unchanged.
   - Scroll bars follow the same choice: in dark they are dark (no white strip down the sidebar), in light they are light.
 - **Needs you** (sidebar, with a count): everything waiting for your call. Open it, read each item, then decide.
