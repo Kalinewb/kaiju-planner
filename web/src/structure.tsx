@@ -267,7 +267,7 @@ function MapView({ parts, features, links, base }: { parts: Entity[]; features: 
           {[...layout.pos.values()].flatMap(({ n }) => n.children.map((c) => {
             const a = layout.pos.get(n.part.id)!; const b = layout.pos.get(c.part.id)!;
             const x1 = a.x + BW, y1 = a.y + BH / 2, x2 = b.x, y2 = b.y + BH / 2, mx = (x1 + x2) / 2;
-            return <path key={n.part.id + c.part.id} d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`} fill="none" stroke="var(--line)" strokeWidth="1.5" />;
+            return <path key={n.part.id + c.part.id} d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`} fill="none" stroke="var(--map-line)" strokeWidth="1.5" />;
           }))}
           {showDeps && deps.map((d, i) => {
             const a = layout.pos.get(d.a)!; const b = layout.pos.get(d.b)!;
@@ -282,7 +282,7 @@ function MapView({ parts, features, links, base }: { parts: Entity[]; features: 
               <g key={id} transform={`translate(${x},${y})`} tabIndex={0} role="link" aria-label={full} style={{ cursor: 'pointer' }}
                 onClick={() => nav(`${base}/n/${id}`)} onKeyDown={(e) => { if (e.key === 'Enter') nav(`${base}/n/${id}`); }}>
                 <title>{full}</title>
-                <rect width={BW} height={BH} rx="8" fill="var(--panel)" stroke="var(--line)" />
+                <rect width={BW} height={BH} rx="8" fill="var(--panel)" stroke="var(--map-line)" />
                 <rect width="5" height={BH} rx="2" fill={DOT_FILL[p.status] ?? 'var(--idle)'} />
                 <text x="14" y="15" fontSize="12.5" fontWeight="600" fill="var(--fg)" clipPath="url(#map-clip)">{p.title.length > 24 ? p.title.slice(0, 23) + '…' : p.title}</text>
                 <text x="14" y="29" fontSize="10.5" fill="var(--muted)" clipPath="url(#map-clip)">{mapLine(p.data.type, p.data.version, drafts)}</text>
