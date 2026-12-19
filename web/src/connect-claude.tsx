@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NODE_NEEDED, connectCommand, guessShell, sendsUnencrypted } from '../../shared/connect.ts';
 import type { Shell } from '../../shared/connect.ts';
-import { api } from './api.ts';
+import { ApiError, api } from './api.ts';
 import { CopyButton } from './copy-button.tsx';
 import { Button } from './ui.tsx';
 
@@ -12,6 +12,11 @@ const SHELLS: { id: Shell; label: string; app: string }[] = [
   { id: 'powershell', label: 'Windows', app: 'PowerShell (not Command Prompt)' },
 ];
 const CHECK_EVERY_MS = 3000;
+/** The planner's own words for what went wrong, ready to put before the next step. Anything else (a raw exception) is left out. */
+export function reason(x: unknown): string {
+  const said = x instanceof ApiError ? x.message.trim() : '';
+  return said && !/[.!?]$/.test(said) ? `${said}.` : said;
+}
 /** What each power level is called: in the list where you choose it, and on the box of the token made with it. */
 export const TOKEN_LEVELS = [
   { scope: 'drafts', label: 'Read and add drafts only' },
@@ -24,7 +29,7 @@ export function ConnectClaude({ tokenId, token, name, scope, onConnected, onRevo
   const [shell, setShell] = useState<Shell>(() => guessShell(navigator.userAgent));
   const [connected, setConnected] = useState(false);
   const [revoked, setRevoked] = useState(false);
-  const [checkError, setCheckError] = useState('');
+  const [checkError, setCheckError] = useState<string | null>(null);
   const saved = !token; // the caller forgets the token once the command is marked as saved
   const cmd = connectCommand(shell, location.origin, token);
   // A new box can start below the screen, under the long admin or full warning: bring its top into view
@@ -43,10 +48,10 @@ export function ConnectClaude({ tokenId, token, name, scope, onConnected, onRevo
       try {
         const mine = (await api.tokens()).find((t) => t.id === tokenId);
         if (!live) return;
-        setCheckError('');
+        setCheckError(null);
         if (!mine) { setRevoked(true); onRevoked?.(); return; } // revoked somewhere else
         if (mine.last_used) { setConnected(true); onConnected(); return; }
-      } catch (x) { if (live) setCheckError((x as Error).message); }
+      } catch (x) { if (live) setCheckError(reason(x)); }
       if (live) timer = setTimeout(check, CHECK_EVERY_MS);
     };
     timer = setTimeout(check, CHECK_EVERY_MS);
@@ -90,7 +95,7 @@ export function ConnectClaude({ tokenId, token, name, scope, onConnected, onRevo
               {saved && <p>Run the command you saved, if you have not yet. Stay on this page to see it connect.</p>}
               <p className="text-muted">Still waiting after a minute? Look for an error where you pasted the command, check that computer can open <span className="break-all">{location.origin}</span>, then start Claude Code and ask it to “list my Kaiju projects”.</p></>}
       </div>
-      {!connected && checkError && <p role="alert" className="mt-2 text-bad">Could not check the connection. {checkError}</p>}
+      {!connected && checkError !== null && <p role="alert" className="mt-2 text-bad">Could not check the connection. {checkError && `${checkError} `}It keeps checking on its own. Check that this computer can reach <span className="break-all">{location.origin}</span>, then start Claude Code again, or make a new token.</p>}
     </div>
   );
 }

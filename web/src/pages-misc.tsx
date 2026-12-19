@@ -12,7 +12,7 @@ import { EntityEditor } from './EntityEditor.tsx';
 import { DecisionPanel, decisionMode } from './read-decision.tsx';
 import { useProject } from './App.tsx';
 import { useScope } from './scope.tsx';
-import { ConnectClaude, TOKEN_LEVELS } from './connect-claude.tsx';
+import { ConnectClaude, TOKEN_LEVELS, reason } from './connect-claude.tsx';
 import { ConnectorNotice } from './connector-notice.tsx';
 import { modelName } from './model-names.ts';
 import { freshTokenName } from './token-names.ts';
@@ -168,7 +168,7 @@ function TokenSettings() {
     if (creating.current) return;
     creating.current = true; setSending(true); setErr('');
     try { const r = await api.createToken(name, scope); setFresh({ ...r, name: name.trim().slice(0, 60) }); setUnderstood(false); setTyped(null); if (strong) setScope('drafts'); t.reload(); }
-    catch (x) { setErr((x as Error).message); }
+    catch (x) { setErr(`Could not create the token, so nothing was made. ${reason(x) && `${reason(x)} `}Press “Create token” to try again. If it keeps failing, check that this computer can reach your planner, then reload this page.`); }
     finally { creating.current = false; setSending(false); }
   }
   // The message is above the list of tokens; bring it into view when the button pressed was far below it.
