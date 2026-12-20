@@ -15,6 +15,7 @@ import { clearShare, readShare, shareNotKept, sharePending, watchShare } from '.
 import type { SharedWords } from './share-slot.ts';
 
 export const LOST_SHARE = 'Kaiju could not pick up what you shared. Open Kaiju once while connected, then share again.';
+const PURPOSE = 'Write down an idea. It is saved in the project you choose, and you can turn it into a feature later.';
 const STAYS = 'Until you save or discard it, this stays on this device, and anyone using it can see it.';
 const NOT_KEPT = 'This device could not keep these words. They are only on this screen, so copy them before you leave.';
 const SWITCH_OFF = '“Send to Kaiju from other apps” is turned off in Settings, so nothing new will arrive from other apps. You can still save, copy or discard these words.';
@@ -54,7 +55,7 @@ export function IdeaPage() {
   const nameField = useRef<HTMLInputElement>(null);
   const id = useId();
   const typedAnything = !done && (name !== made.name || details !== made.details);
-  useUnsaved(typedAnything, () => setTyped(null));
+  useUnsaved(typedAnything || (notKept && !!words && !done), () => setTyped(null));
 
   const projects = projectsRead.data?.map((x) => x.project);
   const projectId = projects ? pickProject(projects, picked, undefined, last) : undefined;
@@ -72,7 +73,9 @@ export function IdeaPage() {
         <PageHeader title="New idea" />
         <Card>
           <p role="alert">{LOST_SHARE}</p>
-          {!off && <LinkButton to="/idea" replace variant="primary" className="mt-3 min-h-11">Write an idea here</LinkButton>}
+          {off
+            ? <LinkButton to="/settings#experimental" variant="primary" className="mt-3 min-h-11">Go to Settings</LinkButton>
+            : <LinkButton to="/idea" replace variant="primary" className="mt-3 min-h-11">Write an idea here</LinkButton>}
         </Card>
       </>
     );
@@ -141,6 +144,7 @@ export function IdeaPage() {
   return (
     <>
       <PageHeader title="New idea" />
+      {!words && <p className="mb-3 text-sm text-muted">{PURPOSE}</p>}
       {words && off && <p className="mb-3 text-sm text-muted">{SWITCH_OFF}</p>}
       <Card>
         <form onSubmit={(e) => { e.preventDefault(); save(); }} aria-label="New idea" className="space-y-3">
@@ -176,7 +180,7 @@ export function IdeaPage() {
             <>
               <p className="text-sm text-muted">
                 {!projects ? 'Looking for your projects…' : project ? <>It goes to <strong>{project.title}</strong>. </> : <>Choose a project for this idea. You only need to do this once. </>}
-                {projects && projects.length > 1 && !changing && project && <button type="button" className="min-h-11 px-1 underline" onClick={() => setChanging(true)}>Change</button>}
+                {projects && projects.length > 1 && !changing && project && <button type="button" className="min-h-11 min-w-11 px-3 underline" onClick={() => setChanging(true)}>Change</button>}
               </p>
               {projects && (changing || !project) && projects.length > 1 && (
                 <label className="block text-sm text-muted">Project for your ideas
