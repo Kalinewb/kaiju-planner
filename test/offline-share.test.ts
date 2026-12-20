@@ -12,7 +12,7 @@ import ts from 'typescript';
 import { FakeNode, draw } from './fake-page.ts';
 import { connection } from '../web/src/connection.ts';
 import { addNote, readNotes } from '../web/src/held-notes.ts';
-import { clearShare, readShare } from '../web/src/share-slot.ts';
+import { clearShare, pickUp, readShare } from '../web/src/share-slot.ts';
 
 registerHooks({
   load(url, context, nextLoad) {
@@ -71,7 +71,7 @@ async function open(t: TestContext, address: string) {
   return { page, router, box, details, status, press };
 }
 
-test('offline share: ?from=share shows one filled box with the details under it, with the switch off', async (t) => {
+test('offline share: ?from=share-kept shows one filled box with the details under it, with the switch off', async (t) => {
   share(RACK);
   const s = await open(t, '/idea?from=share-kept');
   assert.equal(local.getItem(SWITCH), null, 'the switch is off');
@@ -79,6 +79,88 @@ test('offline share: ?from=share shows one filled box with the details under it,
   assert.equal(props(s.box()!).value, 'Spice rack');
   assert.equal(props(s.details()!).value, RACK_DETAILS);
   assert.ok(s.page.all().indexOf(s.details()!) > s.page.all().indexOf(s.box()!), 'the details are under the box');
+});
+
+test('offline share: ?from=share itself, the address while the words are being picked up, shows the box with the switch off', async (t) => {
+  share(RACK);
+  const s = await open(t, '/idea?from=share');
+  assert.equal(s.page.all().filter((n) => n.nodeName === 'INPUT').length, 1);
+  assert.equal(props(s.box()!).value, 'Spice rack');
+  assert.equal(props(s.details()!).value, RACK_DETAILS);
+  await s.press();
+  assert.equal(readNotes().notes[0]?.details, RACK_DETAILS);
+  assert.equal(readShare(), null);
+  assert.equal(s.router.state.location.pathname + s.router.state.location.search, '/idea');
+});
+
+/** A service worker that answers only when told to. */
+function fakeWorker() {
+  const heard = new Set<(e: MessageEvent) => void>();
+  return {
+    send: (data: object) => act(async () => { for (const f of heard) f({ data } as MessageEvent); }),
+    worker: { ready: Promise.resolve(), controller: { postMessage() {} }, addEventListener: (_: string, f: any) => heard.add(f), removeEventListener: (_: string, f: any) => heard.delete(f) } as any,
+  };
+}
+const LOST = /The words you shared did not reach this screen\. When you are connected again, open Kaiju, then share them again\./;
+
+test('offline share: with the switch off, waiting for the words says so, and when none come it says they did not arrive', async (t) => {
+  let giveUp = () => {};
+  const asked = pickUp({ worker: fakeWorker().worker, later: (fn) => { giveUp = fn; return () => {}; } });
+  const s = await open(t, '/idea?from=share');
+  assert.match(s.status(), /Picking up what you shared…/);
+  assert.doesNotMatch(s.page.textContent, LOST, 'not lost while still waiting');
+  assert.equal(s.box(), undefined, 'no box to write in with the switch off');
+  await act(async () => { giveUp(); assert.equal(await asked, 'lost'); });
+  assert.doesNotMatch(s.status(), /Picking up/);
+  assert.match(s.page.textContent, LOST);
+  assert.match(s.page.all().find((n) => n.attributes.role === 'alert')?.textContent ?? '', LOST, 'read out as an alert');
+});
+
+test('offline share: words that arrive while the screen waits fill the box', async (t) => {
+  const w = fakeWorker();
+  const asked = pickUp({ worker: w.worker, later: () => () => {}, replace: () => {} });
+  const s = await open(t, '/idea?from=share');
+  assert.equal(s.box(), undefined);
+  await w.send({ type: 'share', ...RACK });
+  assert.equal(await asked, 'kept');
+  assert.equal(props(s.box()!).value, 'Spice rack');
+  assert.equal(props(s.details()!).value, RACK_DETAILS);
+  assert.doesNotMatch(s.page.textContent, LOST);
+});
+
+test('offline share: words this device would not store stay in the box, say so, and can still be kept', async (t) => {
+  const w = fakeWorker();
+  const full = { getItem: () => null, setItem() { throw new Error('full'); }, removeItem() {} };
+  const asked = pickUp({ worker: w.worker, storage: full, later: () => () => {}, replace: () => {} });
+  await w.send({ type: 'share', ...RACK });
+  assert.equal(await asked, 'unkept');
+  const s = await open(t, '/idea?from=share');
+  assert.equal(props(s.box()!).value, 'Spice rack');
+  assert.match(s.page.textContent, /This device could not store these words\. They are only on this screen until you press Keep, so copy them before you leave\./);
+  assert.doesNotMatch(s.page.textContent, LOST);
+  await s.press();
+  assert.deepEqual(readNotes().notes.map((n) => [n.text, n.details]), [['Spice rack', RACK_DETAILS]]);
+  assert.equal(readShare(), null);
+});
+
+test('offline share: with the switch off, once the shared words are kept there is no box left to write new ones', async (t) => {
+  share(RACK);
+  const s = await open(t, '/idea?from=share');
+  await s.press();
+  assert.equal(s.box(), undefined, 'no box once the share is kept');
+  assert.equal(s.page.all().find((n) => n.nodeName === 'FORM'), undefined);
+  assert.match(s.status(), /Kept\. Add it when you're connected again\./);
+  assert.doesNotMatch(s.page.textContent, LOST, 'kept words are not missing');
+});
+
+test('offline share: with the switch on, the box stays for a new idea after the shared words are kept', async (t) => {
+  local.setItem(SWITCH, '1');
+  share(RACK);
+  const s = await open(t, '/idea?from=share');
+  await s.press();
+  assert.equal(props(s.box()!).value, '');
+  assert.equal(s.details(), undefined);
+  assert.doesNotMatch(s.page.textContent, LOST);
 });
 
 test('offline share: no shared words and the switch off leaves no box', async (t) => {

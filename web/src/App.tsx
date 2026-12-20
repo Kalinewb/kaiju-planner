@@ -222,7 +222,8 @@ const noWatch = () => () => {};
 /** One string that changes whenever the shared words, or waiting for them, do. */
 const shareStamp = () => JSON.stringify([sharePending(), readShare(), shareNotKept()]);
 const noShare = () => 'null';
-const NOT_ON_DEVICE = 'This device could not store these words. They are only on this screen until you press Keep, so copy them before you leave.';
+const LOST_HERE = 'The words you shared did not reach this screen. When you are connected again, open Kaiju, then share them again.';
+const NOT_ON_DEVICE ='This device could not store these words. They are only on this screen until you press Keep, so copy them before you leave.';
 
 /**
  * The Offline screen's box: an idea written here stays on this device until it is added to a project.
@@ -241,16 +242,31 @@ function KeepIdea({ on, onKept }: { on: boolean; onKept: () => void }) {
   const mine = typed?.for === key ? typed : null;
   const text = mine?.name ?? made.name; const details = mine?.details ?? made.details;
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
-  const edit = (change: { name?: string; details?: string }) => { setTyped({ for: key, name: text, details, ...change }); setSaid(null); };
+  /** The shared words were kept here: the address no longer says something was shared, so nothing is missing. */
+  const [keptShare, setKeptShare] = useState(false);
+  const edit =(change: { name?: string; details?: string }) => { setTyped({ for: key, name: text, details, ...change }); setSaid(null); };
   const keep = () => {
     const r = addNote({ text, kind: 'feature', ...(details ? { details } : {}) });
     if (!r.ok) { setSaid({ ok: false, text: r.message }); return; }
     // The words are a note now: the slot is emptied and the address stops saying something was shared.
     setTyped(null); setSaid({ ok: true, text: "Kept. Add it when you're connected again." });
-    if (words) { clearShare(); if (navigator) navigator.replace('/idea'); else try { history.replaceState(history.state, '', '/idea'); } catch { /* the address stays as it is */ } }
+    if (words) { setKeptShare(true); clearShare(); if (navigator) navigator.replace('/idea'); else try { history.replaceState(history.state, '', '/idea'); } catch { /* the address stays as it is */ } }
     onKept();
   };
-  if (!on && !words && !said) return null;
+  const waiting = fromShare && pending && !words;
+  // Words were shared, picking them up has ended, and none are here: say so, whatever the switch says.
+  const lost = fromShare && !pending && !words && !keptShare;
+  const lostLine = lost && <p role="alert" className="text-sm text-bad">{LOST_HERE}</p>;
+  // With the switch off the box is only for shared words: once they are kept, only what happened stays.
+  if (!on && !words) {
+    if (!waiting && !lost && !said) return null;
+    return (
+      <section className="space-y-2 border-t border-line pt-4" aria-label="What you shared">
+        {lostLine}
+        <p role="status" className={cx('text-sm', said && !said.ok ? 'text-bad' : 'text-muted')}>{said?.text ?? (waiting ? 'Picking up what you shared…' : '')}</p>
+      </section>
+    );
+  }
   return (
     <form className="space-y-2 border-t border-line pt-4" aria-labelledby="write-idea" onSubmit={(e) => { e.preventDefault(); keep(); }}>
       <h2 id="write-idea" className="font-semibold">{words ? 'Keep what you shared' : 'Write down an idea'}</h2>
@@ -259,7 +275,8 @@ function KeepIdea({ on, onKept }: { on: boolean; onKept: () => void }) {
       <Button className="min-h-11 w-full">Keep on this device</Button>
       <p id="keep-note" className="text-sm text-muted">It stays on this phone or computer until you add it to a project. Nothing is sent until then. Anyone using this device can see it.</p>
       {words && notKept && <p className="text-sm text-bad">{NOT_ON_DEVICE}</p>}
-      <p role="status" className={cx('text-sm', said && !said.ok ? 'text-bad' : 'text-muted')}>{said?.text ?? (pending && !words ? 'Picking up what you shared…' : '')}</p>
+      {lostLine}
+      <p role="status" className={cx('text-sm', said && !said.ok ? 'text-bad' : 'text-muted')}>{said?.text ?? (waiting ? 'Picking up what you shared…' : '')}</p>
     </form>
   );
 }
