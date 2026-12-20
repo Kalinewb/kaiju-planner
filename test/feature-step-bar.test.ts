@@ -1,5 +1,6 @@
 // The step bar above the new-feature questions is a progress bar for screen readers: it says "Step N of M" and
 // moves on with every step, on both the "Describe a new feature" and the "Plan a future feature" pages.
+import { until as showsUp } from './settle.ts';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,11 +60,7 @@ async function open(t: TestContext, future: boolean) {
     const button = leave >= 0 ? buttons()[leave - 1] : buttons().find((n) => n.textContent === 'Continue to approval'); // the Review step
     assert.ok(button, `no way on from "${before}"`);
     await act(async () => { props(button).onClick({}); });
-    const giveUp = Date.now() + 5000;
-    while (headings()[0] === before) {
-      assert.ok(Date.now() < giveUp, `never moved on from "${before}". On screen: ${box.textContent}`);
-      await act(async () => new Promise<void>((done) => setTimeout(done, 5)));
-    }
+    await showsUp(() => headings()[0] !== before, `a step after "${before}"`, { screen: box });
   };
   return { bars, headings, type, next, text: () => box.textContent as string };
 }

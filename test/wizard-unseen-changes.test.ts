@@ -1,5 +1,6 @@
 // The idea is changed somewhere else while the new-feature questions are open. Saving or approving from the questions
 // must then change nothing, keep what was typed and show the newer text. Real server, fake page.
+import { until as showsUp } from './settle.ts';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -58,11 +59,7 @@ async function open(t: TestContext) {
   const all = (): any[] => box.all();
   const props = (n: any) => n[Object.keys(n).find((k) => k.startsWith('__reactProps'))!];
   const until = async (shown: () => unknown, what: string) => {
-    const giveUp = Date.now() + 5000;
-    while (!shown()) {
-      assert.ok(Date.now() < giveUp, `never happened: ${what}. On screen: ${box.textContent}`);
-      await act(async () => new Promise<void>((done) => setTimeout(done, 5)));
-    }
+    await showsUp(shown, what, { screen: box });
   };
   const buttons = () => all().filter((n) => n.nodeName === 'BUTTON');
   const press = async (label: string) => {

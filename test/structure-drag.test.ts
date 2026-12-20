@@ -1,5 +1,6 @@
 // Moving a component in Structure by dragging its row. The real page is drawn by React into just enough of a page, talks
 // to a real server, and the row handlers are fired the way the browser fires them.
+import { until as showsUp } from './settle.ts';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,11 +60,7 @@ async function show(t: TestContext) {
   const props = (n: any) => n[Object.keys(n).find((k) => k.startsWith('__reactProps'))!];
   /** Lets the page work until it shows what is expected. */
   async function until(what: string, shown: () => boolean) {
-    const end = Date.now() + 5000;
-    while (!shown()) {
-      assert.ok(Date.now() < end, `never saw ${what} on screen: ${box.textContent}`);
-      await act(async () => { await new Promise((done) => setTimeout(done, 5)); });
-    }
+    await showsUp(shown, what, { screen: box });
   }
   const rows = () => box.all().filter((n) => n.nodeName === 'DIV' && n.attributes.class?.includes('border-b') && n.attributes.class.includes('flex-wrap'));
   const name = (row: FakeNode) => row.all().find((c) => c.nodeName === 'A')?.textContent;

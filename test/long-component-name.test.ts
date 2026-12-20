@@ -2,6 +2,7 @@
 // on the component page, instead of pushing the page wider than the screen. The test page cannot measure a layout, so this
 // checks what lets the browser wrap it: the text may break inside a word, and every box around it, up to its card, may be
 // narrower than that word (a flex or grid item is as wide as its longest word unless it has min-w-0).
+import { until as showsUp } from './settle.ts';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -85,11 +86,7 @@ async function setUp(t: TestContext) {
     const root = createRoot(box as unknown as Element);
     t.after(async () => { await act(async () => root.unmount()); globalThis.fetch = realFetch; });
     await act(async () => root.render(createElement(RouterProvider, { router })));
-    const end = Date.now() + 10_000;
-    while (!ready(box)) {
-      assert.ok(Date.now() < end, `never appeared: ${box.textContent}`);
-      await act(async () => { await new Promise((done) => setTimeout(done, 10)); });
-    }
+    await showsUp(() => ready(box), 'the page', { screen: box });
     return box;
   };
   return { gate, base, draw };

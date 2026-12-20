@@ -136,7 +136,7 @@ test('assistant marker: what the owner typed, and the same words in the middle o
   const typed = 'Why does it say [Proposal shown: Bench]?';
   await s.send(typed);
   s.store.db.prepare('INSERT INTO ai_messages (id,project_id,role,content,at) VALUES (?,?,?,?,?)')
-    .run('mid', s.project.id, 'assistant', `See${NOTE('Bench')} here.`, new Date(Date.now() + 5000).toISOString());
+    .run('mid', s.project.id, 'assistant', `See${NOTE('Bench')} here.`, new Date(Date.now() + 5_000).toISOString());
   s.store.db.prepare('INSERT INTO ai_messages (id,project_id,role,content,at) VALUES (?,?,?,?,?)')
     .run('typed', s.project.id, 'user', `Typed${NOTE('Bench')}`, new Date(Date.now() + 6000).toISOString());
   await s.show(s.other);

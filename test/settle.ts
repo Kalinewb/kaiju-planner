@@ -38,3 +38,19 @@ export function screenSettler(screen: Screen, { quietMs = 100, limitMs = 15000, 
     }
   });
 }
+
+/**
+ * Waits until `shown()` gives something back (and returns it), polling the way `screenSettler` does:
+ * every poll runs inside act(), so the screen gets to render between looks. The deadline is generous
+ * on purpose, because a loaded machine renders slowly; a screen that really never shows it still
+ * fails, only later. Pass `screen` so the failure says what was on screen instead.
+ */
+export async function until<T>(shown: () => T, what: string, { limitMs = 30000, pollMs = 10, screen }: { limitMs?: number; pollMs?: number; screen?: Screen } = {}): Promise<NonNullable<T>> {
+  const end = Date.now() + limitMs;
+  for (;;) {
+    const got = shown();
+    if (got) return got as NonNullable<T>;
+    if (Date.now() > end) throw new Error(`never saw ${what} on screen${screen ? `: ${screen.textContent}` : ` (gave up after ${limitMs} ms)`}`);
+    await act(async () => { await new Promise<void>((done) => setTimeout(done, pollMs)); });
+  }
+}

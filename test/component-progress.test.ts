@@ -1,5 +1,6 @@
 // A component page shows one progress measure, worded as on the Dashboard (shared/progress.ts), and says plainly
 // when it has no features. The real screen is drawn by React and talks to a real server holding its records in memory.
+import { until as showsUp } from './settle.ts';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,15 +42,7 @@ const { ToastHost, dismiss } = await import('../web/src/toast.tsx');
 const { createRoot } = await import('react-dom/client');
 
 /** Waits until `ready` gives something back, so that nothing here depends on how fast the machine is. */
-async function until<T>(ready: () => T | undefined | null | false, what: string): Promise<T> {
-  const end = Date.now() + 10_000;
-  for (;;) {
-    const got = ready();
-    if (got) return got;
-    assert.ok(Date.now() < end, `never appeared: ${what}`);
-    await act(async () => { await new Promise((done) => setTimeout(done, 10)); });
-  }
-}
+const until = <T,>(ready: () => T | undefined | null | false, what: string) => showsUp(ready, what) as Promise<T>;
 
 
 

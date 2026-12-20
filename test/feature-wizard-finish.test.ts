@@ -1,5 +1,6 @@
 // How the new-feature questions end: the Review step, then Approve (with or without a roadmap phase), Save as an
 // idea for later and Reject. The wizard is drawn into a fake page, on a real server, and every change it sends is noted.
+import { until as showsUp } from './settle.ts';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -67,11 +68,7 @@ async function open(t: TestContext, { future = false } = {}) {
   const props = (n: any) => n[Object.keys(n).find((k) => k.startsWith('__reactProps'))!];
   /** Waits until the screen (or the address) shows what is expected. */
   const until = async (shown: () => unknown, what: string) => {
-    const giveUp = Date.now() + 5000;
-    while (!shown()) {
-      assert.ok(Date.now() < giveUp, `never happened: ${what}. On screen: ${box.textContent}`);
-      await act(async () => new Promise<void>((done) => setTimeout(done, 5)));
-    }
+    await showsUp(shown, what, { screen: box });
   };
   const buttons = () => all().filter((n) => n.nodeName === 'BUTTON');
   const click = async (button: any) => { await act(async () => { props(button).onClick({}); }); };

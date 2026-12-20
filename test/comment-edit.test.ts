@@ -1,6 +1,7 @@
 // "Let assistants correct their own comments" (experimental, off by default): an access token may correct a comment
 // it wrote itself, never the owner's, another token's or one from before comments kept their token. The earlier text
 // stays in the Change History and the app marks the comment as edited.
+import { until as showsUp } from './settle.ts';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -388,8 +389,7 @@ test('Comments: a corrected comment shows "edited"; the others do not', async (t
   t.after(async () => { await act(async () => root.unmount()); Object.assign(globalThis, saved); });
   await act(async () => root.render(createElement(Comments, { entityId: 'f1' })));
   const items = () => box.all().filter((n: any) => n.nodeName === 'LI');
-  const end = Date.now() + 5000;
-  while (items().length < 2) { assert.ok(Date.now() < end, 'the comments never showed'); await act(async () => new Promise<void>((done) => setImmediate(done))); }
+  await showsUp(() => items().length >= 2, 'the comments', { screen: box });
   const [first, second] = items();
   assert.doesNotMatch(first.textContent, /edited/);
   assert.match(second.textContent, /· edited/);

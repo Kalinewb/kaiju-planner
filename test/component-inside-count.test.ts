@@ -1,6 +1,7 @@
 // A component page whose features are all in the components inside it: it says so, and points to the "Also show what is
 // in the components inside this one" box. The real screens are drawn by React into just enough of a page and talk to a
 // real server holding its records in memory.
+import { until as showsUp } from './settle.ts';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,15 +42,7 @@ const { ToastHost, dismiss } = await import('../web/src/toast.tsx');
 const { createRoot } = await import('react-dom/client');
 
 /** Waits until `ready` gives something back, so that nothing here depends on how fast the machine is. */
-async function until<T>(ready: () => T | undefined | null | false, what: string): Promise<T> {
-  const end = Date.now() + 10_000;
-  for (;;) {
-    const got = ready();
-    if (got) return got;
-    assert.ok(Date.now() < end, `never appeared: ${what}`);
-    await act(async () => { await new Promise((done) => setTimeout(done, 10)); });
-  }
-}
+const until = <T,>(ready: () => T | undefined | null | false, what: string) => showsUp(ready, what) as Promise<T>;
 
 const props = (n: FakeNode) => (n as any)[Object.keys(n).find((k) => k.startsWith('__reactProps$'))!];
 const button = (within: FakeNode, text: string) => within.all().find((n) => n.nodeName === 'BUTTON' && n.textContent === text);

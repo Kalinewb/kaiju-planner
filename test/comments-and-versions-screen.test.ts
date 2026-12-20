@@ -1,4 +1,5 @@
 // A comment added on screen, and the earlier approved versions read on screen.
+import { until as showsUp } from './settle.ts';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,11 +41,7 @@ async function draw(t: TestContext, screen: ReactElement, fetcher: (path: string
     all,
     named: (name: string) => all().filter((n) => n.nodeName === name),
     async until(what: string, there: () => boolean) {
-      const end = Date.now() + 5000;
-      while (!there()) {
-        assert.ok(Date.now() < end, `never on screen: ${what}`);
-        await act(async () => new Promise<void>((done) => setImmediate(done)));
-      }
+      await showsUp(there, what, { screen: { get textContent() { return all().map((n) => n.textContent).join(' ').slice(0, 300); } } });
     },
   };
 }

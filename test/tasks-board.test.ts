@@ -1,5 +1,6 @@
 // Moving, completing and filtering tasks on the Tasks board. The real screen is drawn by React into just enough of a
 // page and talks to a real server holding its records in memory.
+import { until as showsUp } from './settle.ts';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -82,11 +83,7 @@ async function board(t: TestContext) {
   const text = () => box.textContent as string;
   /** Lets the screen work until it shows what is expected. */
   async function until(what: string, shown: () => boolean) {
-    const end = Date.now() + 5000;
-    while (!shown()) {
-      assert.ok(Date.now() < end, `never saw ${what} on screen: ${text()}`);
-      await act(async () => { await new Promise((done) => setTimeout(done, 5)); });
-    }
+    await showsUp(shown, what, { screen: box });
   }
   const columns = () => all().filter((n) => props(n)?.onDrop);
   const column = (status: string) => columns().find((n) => n.childNodes[0].childNodes[0].textContent === status)!;

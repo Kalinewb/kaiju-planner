@@ -1,5 +1,6 @@
 // Typed text in the other forms (guided questions, quick add, briefs, pictures, QA and the rest) is not lost to
 // leaving, reloading or a record changing underneath, and a QA edit still waiting to be saved is sent.
+import { until as showsUp } from './settle.ts';
 import { afterEach, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -113,13 +114,9 @@ const mounted: (() => Promise<void>)[] = [];
 afterEach(async () => { await act(async () => unsaved.pending()?.stay()); for (const unmount of mounted.splice(0)) await unmount(); });
 
 const wait = (ms = 20) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
-/** Waits until `done` is true, then lets the screen settle. Gives up after about 5 s and says what never came. */
+/** Waits until `done` is true, then lets the screen settle. Gives up after 30 s and says what never came. */
 async function until(done: () => unknown, missing: string) {
-  const end = Date.now() + 5000;
-  while (!done()) {
-    if (Date.now() > end) throw new Error(`Gave up after 5 s waiting for ${missing}.`);
-    await wait();
-  }
+  await showsUp(done, missing);
   await wait();
 }
 const { mutations } = await load('api.ts');
