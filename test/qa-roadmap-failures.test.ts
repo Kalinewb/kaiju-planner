@@ -147,7 +147,7 @@ test('Roadmap: a phase that cannot be moved still says what happened and what to
   assert.deepEqual(ui.phases(), ['One', 'Two']);
   ui.net.faults.reorder = 'offline';
   await ui.moveTwoUp();
-  assert.equal(ui.alert(), 'Could not move the phase "Two". Check your connection and try again.');
+  assert.equal(ui.alert(), 'Could not move the phase “Two”. Check your connection and try again.');
   const sent = ui.net.asked.indexOf('POST /api/reorder');
   assert.ok(sent >= 0 && ui.net.asked.slice(sent + 1).some((a) => a.startsWith('GET /api/entities?') && a.includes('kind=phase')), 'the list was not read again');
   assert.deepEqual(ui.phases(), ['One', 'Two']);

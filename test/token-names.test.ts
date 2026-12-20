@@ -75,5 +75,5 @@ test('Revoke asks with the token level and the day it was made', async (t) => {
   const question = text.slice(at);
   assert.match(question, /Admin: almost everything you can do/);
   assert.match(question, /Created [^.]*2026/);
-  assert.match(question, /Anything using 'Build machine' stops working at once/);
+  assert.match(question, /Anything using “Build machine” stops working at once/);
 });

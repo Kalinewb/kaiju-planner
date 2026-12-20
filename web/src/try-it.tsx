@@ -235,7 +235,7 @@ function TryCard({ entity, pid, heading, place, onAnswered, onNotNow, onNewer }:
   });
   const complete = () => { setAsk(false); void run(async () => {
     try { const changed = await api.setStatus(entity.id, 'Completed', true, held.updated_at); offerStatusUndo(held, 'Completed'); onAnswered({ outcome: 'works', at: changed.updated_at }); }
-    catch (x) { failed(`Could not mark "${name}" as completed.`, x); }
+    catch (x) { failed(`Could not mark “${name}” as completed.`, x); }
   }); };
   const somethingWrong = () => { if (!busyNow.current) { setBox(true); setFocusBox((n) => n + 1); } };
   const notNow = () => leaveWords(() => (opened ? onAnswered({ outcome: 'back', at: opened.updated_at }) : onNotNow()));

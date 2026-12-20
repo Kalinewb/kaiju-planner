@@ -150,7 +150,7 @@ test('the Dependencies page shows a saved unknown type as an ordinary link and d
   const before = store.db.prepare('SELECT * FROM links').all();
   const box = await showDependencies(t, store, project);
   const text = box.textContent;
-  assert.ok(text.includes('"Payment" is connected to "Basket"'), text);
+  assert.ok(text.includes('“Payment” is connected to “Basket”'), text);
   assert.doesNotMatch(text, /undefined/);
   assert.deepEqual(store.db.prepare('SELECT * FROM links').all(), before, 'the stored type is not rewritten');
 });

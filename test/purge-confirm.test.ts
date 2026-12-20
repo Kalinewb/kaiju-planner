@@ -25,7 +25,7 @@ test('delete for good: asking names the item and deletes nothing', () => {
   flow.ask(item);
   assert.deepEqual(sent, []);
   assert.equal(seen.question?.title, 'Delete for good?');
-  assert.equal(seen.question?.body, 'The feature "Dark mode" will be deleted for good. It cannot be restored.');
+  assert.equal(seen.question?.body, 'The feature “Dark mode” will be deleted for good. It cannot be restored.');
   assert.equal(seen.question?.confirmLabel, 'Delete for good');
 });
 
@@ -72,7 +72,7 @@ test('empty trash: confirming empties it once', async () => {
 });
 
 test('delete for good: a failure is explained and the list is read again', async () => {
-  for (const [what, says] of [[item, /^Could not delete "Dark mode" for good\./], ['everything', /^Could not empty the trash\./]] as const) {
+  for (const [what, says] of [[item, /^Could not delete “Dark mode” for good\./], ['everything', /^Could not empty the trash\./]] as const) {
     const { flow, seen } = setup(() => new Response('{"error":"Something went wrong on the server."}', { status: 500 }));
     flow.ask(what);
     await flow.confirm();
@@ -100,12 +100,12 @@ test('delete for good: asking again clears the old failure', async () => {
 });
 
 test('delete for good: a raw error is never shown', () => {
-  assert.equal(failureMessage(item, new TypeError('x is undefined')), 'Could not delete "Dark mode" for good. Wait a moment, then try again.');
+  assert.equal(failureMessage(item, new TypeError('x is undefined')), 'Could not delete “Dark mode” for good. Wait a moment, then try again.');
 });
 
 test('delete for good: a project says its contents go too; no empty names or internal kinds', () => {
-  assert.match(question({ id: 't', kind: 'project', title: 'Shop' }).body, /^The project "Shop" and everything in it /);
-  assert.match(question({ id: 't', kind: 'zzz', title: '  ' }).body, /^The item "Untitled" will /);
+  assert.match(question({ id: 't', kind: 'project', title: 'Shop' }).body, /^The project “Shop” and everything in it /);
+  assert.match(question({ id: 't', kind: 'zzz', title: '  ' }).body, /^The item “Untitled” will /);
 });
 
 test('trash page: deletes only through the question', () => {

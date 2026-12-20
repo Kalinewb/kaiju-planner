@@ -41,7 +41,7 @@ export function importDone(r: Imported): string {
 /** What Settings says when a project came back from a daily safety copy: the same report as an import, with its new name. */
 export function broughtBack(name: string, r: Imported): string {
   const pictures = r.pictures ? ` and ${r.pictures} ${r.pictures === 1 ? 'picture' : 'pictures'}` : '';
-  return `Added "${name}" as a new project, with ${r.imported} ${r.imported === 1 ? 'record' : 'records'}${pictures}. Safety copy kept on the server.${pictureAgain(r.without_picture ?? 0)}${leftOutWords(r)}`;
+  return `Added “${name}” as a new project, with ${r.imported} ${r.imported === 1 ? 'record' : 'records'}${pictures}. Safety copy kept on the server.${pictureAgain(r.without_picture ?? 0)}${leftOutWords(r)}`;
 }
 
 /** What Settings says when a project could not be brought back: the planner's reason, and what to do next. */

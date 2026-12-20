@@ -93,7 +93,7 @@ const comment = (id: string, body: string) => ({ id, entity_id: 'f1', author: 'Y
 const cases = [
   {
     what: 'a token', press: 'Revoke', confirm: 'Revoke', path: '/api/tokens/t2', kept: 'Old laptop', other: 'Desk computer',
-    failed: (why: string) => `Could not revoke 'Old laptop'. ${why} Press Revoke to try again.`,
+    failed: (why: string) => `Could not revoke “Old laptop”. ${why} Press Revoke to try again.`,
     async open(t: TestContext) {
       const { SettingsPage } = await import('../web/src/pages-misc.tsx' as string);
       return draw(t, createElement(SettingsPage), '/api/tokens', '/api/tokens', [token('t1', 'Desk computer'), token('t2', 'Old laptop')]);

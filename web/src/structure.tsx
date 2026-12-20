@@ -148,14 +148,14 @@ function MoveDialog({ part, parts, onMove, onCancel }: { part: Entity; parts: En
   // The question puts the keyboard on its button; the choice comes first.
   useEffect(() => { pick.current?.focus(); }, []);
   return (
-    <Confirm title={`Move "${name}"`} confirmLabel="Move" onCancel={onCancel} onConfirm={() => (to === (targets.find((t) => t.here)?.id ?? '') ? onCancel() : onMove(to))}
+    <Confirm title={`Move “${name}”`} confirmLabel="Move" onCancel={onCancel} onConfirm={() => (to === (targets.find((t) => t.here)?.id ?? '') ? onCancel() : onMove(to))}
       body={(
         <label className="block text-sm">
           <span className="mb-1 block">Move it inside:</span>
           <select ref={pick} value={to} onChange={(e) => setTo(e.target.value)}>
             {targets.map((t) => <option key={t.id} value={t.id}>{t.label}{t.here ? ' (where it is now)' : ''}</option>)}
           </select>
-          <span className="mt-1 block text-xs text-muted">Everything inside "{name}" moves with it.</span>
+          <span className="mt-1 block text-xs text-muted">Everything inside “{name}” moves with it.</span>
         </label>
       )} />
   );
@@ -315,7 +315,7 @@ export function Structure() {
     if (id === parent) return;
     const part = d.P.find((p) => p.id === id);
     const name = part?.title || 'Untitled';
-    try { await api.update(id, { data: { parent_id: parent } }); if (part) offerPlaceUndo(part, part.data.parent_id || '', parent); d.reload(); } catch (x) { setErr(`Could not move "${name}". ${(x as Error).message}`); d.reload(); }
+    try { await api.update(id, { data: { parent_id: parent } }); if (part) offerPlaceUndo(part, part.data.parent_id || '', parent); d.reload(); } catch (x) { setErr(`Could not move “${name}”. ${(x as Error).message}`); d.reload(); }
   }
   const viewId = useId();
   if (!d.loaded || !links.data) return <LoadState error={d.error ?? links.error} onRetry={() => { d.reload(); links.reload(); }} />;
@@ -461,7 +461,7 @@ function RemoveChild({ part, onDone }: { part: Entity; onDone: () => void }) {
     <>
       <Button variant="ghost" aria-label={`Delete ${part.title}`} onClick={() => setAsk({ references: [] })}>Delete</Button>
       {err && <span role="alert" className="text-xs text-bad">{err}</span>}
-      {ask && <Confirm danger title={`Delete "${part.title}"?`} confirmLabel={ask.references.length ? 'Delete anyway' : 'Delete'}
+      {ask && <Confirm danger title={`Delete “${part.title}”?`} confirmLabel={ask.references.length ? 'Delete anyway' : 'Delete'}
         body={ask.references.length ? <div><p>These records use it. They stay, but lose the connection:</p><UsedByList references={ask.references} /></div> : <p>It moves to the trash and you can undo it. Anything inside it moves to the top level meanwhile.</p>}
         onConfirm={() => del(ask.references.length > 0)} onCancel={() => setAsk(null)} />}
     </>

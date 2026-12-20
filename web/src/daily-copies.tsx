@@ -53,14 +53,14 @@ function DayProjects({ copy }: { copy: DailyCopy }) {
             {st.data.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sunken px-3 py-2">
                 <span className="min-w-0 [overflow-wrap:anywhere]"><strong>{p.title}</strong> <span className="text-sm text-muted">· {p.features === 1 ? '1 feature' : `${p.features} features`}</span></span>
-                <Button type="button" className="min-h-11" disabled={busy} aria-label={`Add "${p.title}" as a new project`} onClick={() => setAsking(p)}>Add as a new project</Button>
+                <Button type="button" className="min-h-11" disabled={busy} aria-label={`Add “${p.title}” as a new project`} onClick={() => setAsking(p)}>Add as a new project</Button>
               </li>
             ))}
           </ul>
         )}
       {asking && (
         <Confirm title="Add as a new project?" confirmLabel="Add it" onCancel={() => setAsking(null)} onConfirm={() => void add(asking)}
-          body={<p className="[overflow-wrap:anywhere]">This adds "{newName(asking)}" as a new project. {asking.now === null ? 'Nothing else is changed.' : <>Your current "{asking.now}" is not changed.</>}</p>} />
+          body={<p className="[overflow-wrap:anywhere]">This adds “{newName(asking)}” as a new project. {asking.now === null ? 'Nothing else is changed.' : <>Your current “{asking.now}” is not changed.</>}</p>} />
       )}
     </div>
   );

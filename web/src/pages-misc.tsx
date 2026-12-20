@@ -179,7 +179,7 @@ function TokenSettings() {
   async function revoke({ id, name }: TokenInfo) {
     setRevoking(null); setErr(''); // close first, so a second tap cannot send it twice
     try { await api.revokeToken(id); if (fresh?.id === id) setFresh(null); t.reload(); }
-    catch (x) { setErr(`Could not revoke '${name}'. ${x instanceof ApiError ? `${x.message} ` : ''}Press Revoke to try again.`); }
+    catch (x) { setErr(`Could not revoke “${name}”. ${x instanceof ApiError ? `${x.message} ` : ''}Press Revoke to try again.`); }
   }
   return (
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Claude Code access (import and manage from your computer)</h2>
@@ -222,7 +222,7 @@ function TokenSettings() {
       {revoking && (
         <Confirm danger title="Revoke this token?" confirmLabel="Revoke"
           body={<>
-            <p className="break-words">Anything using '{revoking.name}' stops working at once. To connect it again you will need a new token.</p>
+            <p className="break-words">Anything using “{revoking.name}” stops working at once. To connect it again you will need a new token.</p>
             <p className="mt-2 break-words text-sm text-muted">Level: {TOKEN_LEVELS.find((l) => l.scope === revoking.scope)?.label ?? revoking.scope}. Created {fmtDate(revoking.created_at)}.</p>
           </>}
           onConfirm={() => revoke(revoking)} onCancel={() => setRevoking(null)} />
@@ -787,7 +787,7 @@ function FullComment({ text }: { text: string }) {
 
 /** What the message says after a restore: that it worked and, if a connection has to wait for another deleted record, which one. */
 export function restoredSentence(title: string | null | undefined, waiting?: string[]): string {
-  const done = `Restored "${title || 'Untitled'}".`;
+  const done = `Restored “${title || 'Untitled'}”.`;
   return waiting?.length ? `${done} Still waiting: ${waiting.join(' ')} Restore that from this page too.` : done;
 }
 
@@ -825,7 +825,7 @@ export function TrashPage() {
         <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <div className="min-w-0"><div className="font-medium [overflow-wrap:anywhere]">{t.title || 'Untitled'} <span className="text-xs font-normal text-muted">{trashLabel(t.kind)}{t.kind !== 'project' && name(t.project_id) ? ` · ${name(t.project_id)}` : ''}</span></div>
             <div className="text-xs text-muted">Deleted by {t.deleted_by} · {fmtDate(t.deleted_at)}{t.reason ? ` · ${t.reason}` : ''}</div>
-            {t.full_text && !t.title.includes(`"${t.full_text.replace(/\s+/g, ' ').trim()}"`) && <FullComment text={t.full_text} />}</div>
+            {t.full_text && !t.title.includes(`“${t.full_text.replace(/\s+/g, ' ').trim()}”`) && <FullComment text={t.full_text} />}</div>
           <div className="flex gap-2"><Button variant="primary" disabled={restoringNow.has(t.id)} aria-busy={restoringNow.has(t.id) || undefined} onClick={() => restore(t)}>{restoringNow.has(t.id) ? 'Restoring…' : 'Restore'}</Button>
             <Button variant="ghost" onClick={() => forGood.ask(t)}>Delete for good</Button></div>
         </li>))}</ul></Card>}

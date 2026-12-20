@@ -87,13 +87,13 @@ async function screen(t: TestContext) {
 const AGAIN = 'Check your connection, then press ✕ No again';
 
 test('one failure names the item and gives a next step', () => {
-  for (const status of [0, 500, 503]) assert.equal(noFailedMessage([{ title: 'Shed', status, reason: 'Something went wrong.' }]), `Did not say no to "Shed". ${AGAIN}`);
+  for (const status of [0, 500, 503]) assert.equal(noFailedMessage([{ title: 'Shed', status, reason: 'Something went wrong.' }]), `Did not say no to “Shed”. ${AGAIN}`);
   assert.equal(noFailedMessage([]), '');
 });
 
 test('several failures name every item and give a next step', () => {
   const failed = ['Shed', 'Pond', 'Gate'].map((title) => ({ title, status: 0, reason: '' }));
-  assert.equal(noFailedMessage(failed), `Did not say no to "Shed", "Pond" and "Gate". ${AGAIN}`);
+  assert.equal(noFailedMessage(failed), `Did not say no to “Shed”, “Pond” and “Gate”. ${AGAIN}`);
 });
 
 test('a refusal gives its own reason, not connection advice', () => {
@@ -102,17 +102,17 @@ test('a refusal gives its own reason, not connection advice', () => {
     { title: 'Pond', status: 404, reason: 'That record was not found.' },
     { title: 'Gate', status: 409, reason: 'x', usedBy: ['A', 'B', 'C', 'D', 'E'] },
   ]);
-  assert.equal(said, 'Did not say no to "Shed". Move it first, then try again. "Pond" is not here any more, so there was nothing to say no to. If you want it back, look in the Trash. Did not say no to "Gate", because it is still used by "A", "B", "C" and 2 more. Open those items and remove the link to "Gate", then press ✕ No again');
+  assert.equal(said, 'Did not say no to “Shed”. Move it first, then try again. “Pond” is not here any more, so there was nothing to say no to. If you want it back, look in the Trash. Did not say no to “Gate”, because it is still used by “A”, “B”, “C” and 2 more. Open those items and remove the link to “Gate”, then press ✕ No again');
 });
 
 test('a refusal without words falls back to the connection step', () => {
-  assert.equal(noFailedMessage([{ title: 'Shed', status: 400, reason: '' }]), `Did not say no to "Shed". ${AGAIN}`);
+  assert.equal(noFailedMessage([{ title: 'Shed', status: 400, reason: '' }]), `Did not say no to “Shed”. ${AGAIN}`);
 });
 
 test('screen: No on a component that a feature is in says what still uses it', async (t) => {
   const s = await screen(t);
   await s.press('Say no to Shed');
-  assert.ok(s.text().includes('Did not say no to "Shed", because it is still used by "Lamp". Open that item and remove the link to "Shed", then press ✕ No again'), s.text());
+  assert.ok(s.text().includes('Did not say no to “Shed”, because it is still used by “Lamp”. Open that item and remove the link to “Shed”, then press ✕ No again'), s.text());
   assert.ok(!s.text().includes('Check your connection'), s.text());
   assert.equal(s.store.get(s.shed.id).title, 'Shed');
 });

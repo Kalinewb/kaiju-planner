@@ -9,7 +9,7 @@ export interface UndoStep { run: () => Promise<void>; done: string }
 type Get = (id: string) => Promise<{ entity: Entity }>;
 
 const GONE = 'It is not here any more. If it was deleted, restore it from the Trash.';
-const name = (title: string) => `"${title || 'Untitled'}"`;
+const name = (title: string) => `“${title || 'Untitled'}”`;
 
 async function now(get: Get, id: string): Promise<Entity> {
   try { return (await get(id)).entity; }

@@ -103,11 +103,11 @@ async function record(t: TestContext) {
   const before = stored();
   return {
     ...s, view, stored, before,
-    message: 'Deleted "Water the beds"', restored: 'Restored "Water the beds".',
+    message: 'Deleted “Water the beds”', restored: 'Restored “Water the beds”.',
     async remove() {
       await view.press('Water the beds');
       await view.press('Delete');
-      assert.match(view.dialog().textContent, /Delete "Water the beds"\?/);
+      assert.match(view.dialog().textContent, /Delete “Water the beds”\?/);
       await view.press('Delete');
     },
     onScreen: () => view.named('Water the beds').length,
@@ -156,7 +156,7 @@ async function relationship(t: TestContext) {
     message: 'Relationship moved to the trash.', restored: 'Relationship restored.',
     async remove() { await view.press('Remove'); },
     onScreen: () => view.named('Remove').length,
-    async backWithText(v: View) { assert.match(v.text(), /"Search" needs "Login"/); },
+    async backWithText(v: View) { assert.match(v.text(), /“Search” needs “Login”/); },
   };
 }
 

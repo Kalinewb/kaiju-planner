@@ -9,7 +9,7 @@ export type ForGood = Pick<TrashRow, 'id' | 'kind' | 'title'> | 'everything';
 
 export interface Question { title: string; body: string; confirmLabel: string }
 
-const named = (item: { title: string }) => `"${item.title.trim() || 'Untitled'}"`;
+const named = (item: { title: string }) => `“${item.title.trim() || 'Untitled'}”`;
 
 /** A single removed comment or relationship. Its trash title already names it, quotes included. */
 const ONE_ROW: Record<string, string> = { comment: 'Comment', link: 'Relationship', chat: 'Conversation' };

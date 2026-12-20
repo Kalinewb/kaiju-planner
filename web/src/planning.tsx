@@ -157,7 +157,7 @@ export function Roadmap() {
     const a = ids.indexOf(list[i].id), b = ids.indexOf(list[i + d].id); [ids[a], ids[b]] = [ids[b], ids[a]];
     await once('order', phases, async () => {
       clearErrors();
-      try { await api.reorder(ids); } catch (x) { setErr(`Could not move the phase "${list[i].title}". ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}`); phases.reload(); return false; }
+      try { await api.reorder(ids); } catch (x) { setErr(`Could not move the phase “${list[i].title}”. ${x instanceof ApiError && x.status === 400 ? x.message : 'Check your connection and try again.'}`); phases.reload(); return false; }
       offerOrderUndo(project.id, 'phase', list[i].title, before, ids);
       phases.reload();
       return true;
@@ -268,7 +268,7 @@ export function Dependencies() {
   const [sugg, setSugg] = useState<{ suggestions: import('./api.ts').LinkSuggestion[]; note: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const F = feats.data ?? [];
-  const name = (id: string) => { const f = F.find((x) => x.id === id); return f ? `"${f.title}"` : 'a feature that was deleted'; };
+  const name = (id: string) => { const f = F.find((x) => x.id === id); return f ? `“${f.title}”` : 'a feature that was deleted'; };
   const rel = (links.data ?? []).filter((l) => l.type !== 'phase_feature');
   const sentence = (l: { from_id: string; to_id: string; type: string }) => `${name(l.from_id)} ${linkVerb(l.type)} ${name(l.to_id)}`.replace(/^a/, 'A');
   const tf = F.find((f) => f.id === target);

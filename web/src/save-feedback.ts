@@ -6,6 +6,6 @@ export type SaveAction = 'save' | 'create' | 'approve';
 
 export function saveMessage(action: SaveAction, record: { kind: string; title: string }): string {
   if (action === 'save') return 'Saved.';
-  const name = `"${record.title.trim() || 'Untitled'}"`;
+  const name = `“${record.title.trim() || 'Untitled'}”`;
   return action === 'create' ? `Created ${KINDS[record.kind].label.toLowerCase()} ${name}.` : `Approved ${name}.`;
 }

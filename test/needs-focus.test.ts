@@ -129,7 +129,7 @@ test('focus: while Approve runs the keyboard stays on the row, and after it work
   await s.press('Approve Draft A');
   assert.equal(s.at(), `row-${s.a.id}`);
   // Said to screen readers in the status line.
-  assert.match(s.said('status'), /Approving "Draft A"…/);
+  assert.match(s.said('status'), /Approving “Draft A”…/);
   await s.answer();
   assert.equal(s.at(), `pick-${s.b.id}`);
   assert.ok(!s.text().includes('Approving'));
@@ -163,7 +163,7 @@ test('focus: No moves the keyboard the same way, to the next draft', async (t) =
   s.server.hold = true;
   await s.press('Say no to Draft A');
   assert.equal(s.at(), `row-${s.a.id}`);
-  assert.match(s.said('status'), /Saying no to "Draft A"…/);
+  assert.match(s.said('status'), /Saying no to “Draft A”…/);
   await s.answer();
   assert.equal(s.at(), `pick-${s.b.id}`);
 });

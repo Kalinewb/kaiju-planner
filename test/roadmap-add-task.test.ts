@@ -115,7 +115,7 @@ test('Roadmap: an added task is listed under its phase and counted without a rel
   await view.submit();
   assert.match(view.text(), /Tasks in this phase.*Choose the soil/);
   assert.match(view.text(), /No features yet · 0 of 1 task done/);
-  assert.match(view.text(), /Created task "Choose the soil"\./);
+  assert.match(view.text(), /Created task “Choose the soil”\./);
   assert.equal(view.typed(), '');
 });
 

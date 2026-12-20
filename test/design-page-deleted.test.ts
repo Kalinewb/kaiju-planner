@@ -197,7 +197,7 @@ test('deleting the page here says nothing about somewhere else', async (t) => {
   await ui.confirmDelete();
   await ui.find(tab('Two'));
   await comeBack();
-  assert.match(ui.text(), /Deleted "One"/);
+  assert.match(ui.text(), /Deleted “One”/);
   assert.doesNotMatch(ui.text(), /deleted somewhere else/);
 });
 

@@ -188,6 +188,6 @@ test('the Trash page names removed comments and relationships in plain words', (
   assert.equal(trashLabel('something-new'), 'Item');
   assert.equal(question({ id: 't', kind: 'comment', title: '"Looks good" by you on "Login"' }).body, 'The comment "Looks good" by you on "Login" will be deleted for good. It cannot be restored.');
   assert.equal(question({ id: 't', kind: 'link', title: '"Search" needs "Login"' }).body, 'The relationship "Search" needs "Login" will be deleted for good. It cannot be restored.');
-  assert.equal(question({ id: 't', kind: 'feature', title: 'Dark mode' }).body, 'The feature "Dark mode" will be deleted for good. It cannot be restored.');
+  assert.equal(question({ id: 't', kind: 'feature', title: 'Dark mode' }).body, 'The feature “Dark mode” will be deleted for good. It cannot be restored.');
   assert.equal(failureMessage({ id: 't', kind: 'link', title: '"A" needs "B"' }, new Error('x')), 'Could not delete this relationship for good. Wait a moment, then try again.');
 });

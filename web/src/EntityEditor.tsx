@@ -150,7 +150,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
       else {
         // Close the question so the message is not hidden behind it.
         setAskDelete(null);
-        const name = `"${entity.title || 'Untitled'}"`;
+        const name = `“${entity.title || 'Untitled'}”`;
         setErr(x instanceof ApiError && x.status === 404
           ? `${name} was already deleted somewhere else, so there is nothing left to delete. If you need it back, open the Trash page.`
           : `${name} was not deleted. ${(x as Error).message} Press Delete to try again.`);
@@ -339,7 +339,7 @@ export function EntityEditor({ entity: given, kind, projectId, options = {}, ini
 
       {askApprove && entity && <ApproveConfirm label={def.label} approvedBefore={!!entity.approved} onConfirm={approve} onCancel={() => setAskApprove(false)} />}
       {askDelete && entity && (
-        <Confirm danger title={`Delete "${entity.title}"?`} confirmLabel={askDelete.references.length ? 'Delete anyway' : 'Delete'}
+        <Confirm danger title={`Delete “${entity.title}”?`} confirmLabel={askDelete.references.length ? 'Delete anyway' : 'Delete'}
           body={(
             <div className="space-y-2">
               {askDelete.references.length > 0 && (<>

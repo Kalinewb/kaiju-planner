@@ -56,6 +56,6 @@ test('Dependencies: the heading, and an Impact check that marks what a token con
   const known = box.all().find((n) => n.textContent === 'Known (confirmed)')!.parentNode!;
   const [, ...listed] = known.childNodes.map((n) => n.textContent);
   assert.equal(listed.length, 2);
-  assert.ok(!listed.find((l) => l.startsWith('"Login" needs "Search"'))!.includes(LABEL), listed.join(' | '));
-  assert.ok(listed.find((l) => l.startsWith('"Login" needs "Checkout"'))!.includes(LABEL), listed.join(' | '));
+  assert.ok(!listed.find((l) => l.startsWith('“Login” needs “Search”'))!.includes(LABEL), listed.join(' | '));
+  assert.ok(listed.find((l) => l.startsWith('“Login” needs “Checkout”'))!.includes(LABEL), listed.join(' | '));
 });

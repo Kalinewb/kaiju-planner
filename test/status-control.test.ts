@@ -22,7 +22,7 @@ registerHooks({
 const statusFile: string = '../web/src/status.tsx';
 const { StatusControl } = await import(statusFile);
 
-const MESSAGE = 'Could not mark "Login" as completed. Check your connection and try again.';
+const MESSAGE = 'Could not mark “Login” as completed. Check your connection and try again.';
 
 /** A real in-memory planner with one feature called Login (approved or not). */
 function setup(approved: boolean, kind = 'feature') {
@@ -72,7 +72,7 @@ test('choosing Completed asks first: the request is not confirmed and nothing ch
   await v.choose('Completed');
   assert.deepEqual(v.net.sent, [{ status: 'Completed', confirmed: false }]);
   assert.ok(v.asking());
-  assert.match(v.text(), /Please confirm that "Login" is really finished/);
+  assert.match(v.text(), /Please confirm that “Login” is really finished/);
   assert.deepEqual(v.net.changed, []);
   assert.deepEqual(v.alerts(), []);
   assert.notEqual(v.store.get(v.feature.id).status, 'Completed');

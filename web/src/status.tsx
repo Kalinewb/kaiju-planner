@@ -39,7 +39,7 @@ export function StatusControl({ entity, onChanged, className, selectClassName = 
       say(''); setBusy(true);
       try { const changed = await api.setStatus(entity.id, to, confirmed); offerStatusUndo(entity, to); onChanged(changed); setAskDone(null); return true; }
       catch (x) {
-        if (confirmed) { setAskDone(null); say(couldNot(`Could not mark "${entity.title || 'this'}" as completed.`, x)); } // the question is answered; say what happened
+        if (confirmed) { setAskDone(null); say(couldNot(`Could not mark “${entity.title || 'this'}” as completed.`, x)); } // the question is answered; say what happened
         else if (x instanceof ApiError && x.body?.needsConfirmation) setAskDone(to);
         else say(couldNot(`The status of “${entity.title || 'this'}” was not changed.`, x));
         return false;

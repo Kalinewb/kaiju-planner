@@ -109,7 +109,7 @@ for (const mode of ['offline', 'fault'] as const) {
     await view.press('Delete');
     assert.equal(view.dialog(), undefined, 'no question is left open');
     const said = view.alert();
-    assert.match(said, /"Login" was not deleted\./);
+    assert.match(said, /“Login” was not deleted\./);
     assert.match(said, /Press Delete to try again\./);
     assert.match(said, mode === 'offline' ? /Can't reach your planner/ : /Something went wrong on the planner/);
     assert.equal(text(), 'Login page, still drafting', 'what was typed is still there');
@@ -118,7 +118,7 @@ for (const mode of ['offline', 'fault'] as const) {
     await view.press('Delete');
     await view.press('Delete');
     assert.equal(view.state.deletes, 2, 'one request per confirmed delete: the failed one and the one that worked');
-    assert.ok(view.box.textContent.includes('Deleted "Login"'), 'the success message is shown');
+    assert.ok(view.box.textContent.includes('Deleted “Login”'), 'the success message is shown');
     assert.ok(view.named('Undo').length === 1, 'Undo is offered');
   });
 }
@@ -161,6 +161,6 @@ test('the question for a record that others use still opens, and Delete anyway s
   assert.equal(view.alert(), '');
   await view.press('Delete anyway');
   assert.equal(view.dialog(), undefined);
-  assert.ok(view.box.textContent.includes('Deleted "Login"'));
+  assert.ok(view.box.textContent.includes('Deleted “Login”'));
   assert.equal(view.named('Undo').length, 1);
 });

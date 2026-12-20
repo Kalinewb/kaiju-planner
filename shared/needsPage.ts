@@ -134,10 +134,10 @@ export function sayNoWords(items: { kind: string; edited?: boolean }[]): string 
 }
 
 /** Said after saying no. `titles` are the items that were said no to, not all that were asked. */
-export const saidNoMessage = (titles: string[]) => (titles.length === 1 ? `Said no to "${titles[0]}"` : `Said no to ${titles.length} items`);
+export const saidNoMessage = (titles: string[]) => (titles.length === 1 ? `Said no to “${titles[0]}”` : `Said no to ${titles.length} items`);
 
 const named = (titles: string[]) => {
-  const q = titles.map((t) => `"${t}"`);
+  const q = titles.map((t) => `“${t}”`);
   return q.length > 1 ? `${q.slice(0, -1).join(', ')} and ${q[q.length - 1]}` : q[0];
 };
 
@@ -154,7 +154,7 @@ export function undoProblem(trashed: string[], rejected: string[], edits: string
   const steps: string[] = [];
   if (trashed.length) steps.push(`restore ${these(trashed)} from the Trash`);
   if (rejected.length) steps.push(`open ${these(rejected)} in Features and change the status back from Rejected`);
-  if (edits.length) steps.push(`open ${these(edits)} and copy the text back from "${TURNED_DOWN_HEADING}"`);
+  if (edits.length) steps.push(`open ${these(edits)} and copy the text back from “${TURNED_DOWN_HEADING}”`);
   return `Could not bring back ${named(all)}. Check your connection, then ${steps.join(', and ')}.`;
 }
 
@@ -178,7 +178,7 @@ export function noFailedMessage(failed: NoFailure[]): string {
     if (f.status === 404) messages.push(`${item} is not here any more, so there was nothing to say no to. If you want it back, look in the Trash`);
     else if (refused && f.usedBy?.length) {
       const more = f.usedBy.length - 3;
-      const users = more > 0 ? `${f.usedBy.slice(0, 3).map((t) => `"${t}"`).join(', ')} and ${more} more` : named(f.usedBy);
+      const users = more > 0 ? `${f.usedBy.slice(0, 3).map((t) => `“${t}”`).join(', ')} and ${more} more` : named(f.usedBy);
       messages.push(`Did not say no to ${item}, because it is still used by ${users}. Open ${f.usedBy.length === 1 ? 'that item' : 'those items'} and remove the link to ${item}, then press ✕ No again`);
     } else if (refused && f.reason) messages.push(`Did not say no to ${item}. ${f.reason.replace(/\.+$/, '')}`);
     else retry.push(f.title);

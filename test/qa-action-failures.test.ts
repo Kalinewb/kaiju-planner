@@ -124,7 +124,7 @@ for (const { name, fail, says, next } of FAILS) {
     // Pressing again once it works creates the issue and says so, as before.
     view.net.fail = null;
     await view.press('Report issue');
-    assert.match(view.text(), /Created issue "Opens"/);
+    assert.match(view.text(), /Created issue “Opens”/);
     assert.equal(view.issues().length, 1);
   });
 

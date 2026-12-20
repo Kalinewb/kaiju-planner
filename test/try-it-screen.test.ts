@@ -223,7 +223,7 @@ test('try it: a fix: the card says what was wrong, how to see it and what Claude
   assert.equal(p.store.get(crash.id).status, 'Verified');
   await v.until(() => v.heading()?.textContent === 'Typo on login');
   assert.equal(focused.at(-1), v.heading(), 'the keyboard goes to the next card\'s heading');
-  assert.match(v.text(), /"Crash on start" is now Verified\./);
+  assert.match(v.text(), /“Crash on start” is now Verified\./);
   assert.ok(v.button('Undo'), 'Undo is offered');
   assert.match(v.text(), /Card 2 of 2/);
   void typo;
@@ -247,7 +247,7 @@ test('try it: Something is wrong on a fix sends Open, then the words, in that or
   ]);
   assert.equal(p.store.get(crash.id).status, 'Open');
   await v.until(() => v.text().includes('You tried 1 thing. It went back to be fixed.'));
-  assert.match(v.text(), /"Crash on start" is now Open\./);
+  assert.match(v.text(), /“Crash on start” is now Open\./);
   assert.ok(v.button('Undo'));
 });
 
@@ -282,7 +282,7 @@ test('try it: a feature: It works asks first in the usual words, Cancel sends no
   for (const words of ['A feature', 'What it should do', 'The new name shows everywhere.', 'How you know it works', 'Menu shows it', 'Tab title shows it', 'How to test it', 'Rename, then reload.']) assert.ok(v.text().includes(words), words);
   await v.press('It works');
   assert.match(v.text(), /Mark as completed\?/);
-  assert.match(v.text(), /Nothing is marked completed automatically\. Please confirm that "Rename a project" is really finished\./);
+  assert.match(v.text(), /Nothing is marked completed automatically\. Please confirm that “Rename a project” is really finished\./);
   await v.press('Cancel');
   assert.deepEqual(v.posts(), []);
   assert.equal(p.store.get(f.id).status, 'Testing');

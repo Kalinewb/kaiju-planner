@@ -249,7 +249,7 @@ test('dropping a card on Completed asks the same question: Cancel changes nothin
   const ask = async () => {
     await b.drop('Fix the hose', 'Completed');
     await b.until('the question', () => !!b.dialog());
-    assert.match(b.dialog().textContent, /Mark as completed\?.*"Fix the hose" is really finished/);
+    assert.match(b.dialog().textContent, /Mark as completed\?.*“Fix the hose” is really finished/);
     assert.equal(b.status(b.hose), start, 'nothing is saved before the answer');
   };
   await ask();

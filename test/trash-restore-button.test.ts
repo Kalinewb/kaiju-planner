@@ -103,7 +103,7 @@ test('a restore says which item came back', async (t) => {
   const p = await trashPage(t, (s) => { feature(s, 'Gift cards'); });
   await p.until(() => p.button('Gift cards'));
   await act(async () => { await props(p.button('Gift cards')).onClick(); });
-  await p.until(() => p.corner.textContent.includes('Restored "Gift cards".'));
+  await p.until(() => p.corner.textContent.includes('Restored “Gift cards”.'));
   const message = p.corner.all().find((n) => n.attributes.role === 'status');
   assert.ok(message, 'the confirmation is a status message');
 });

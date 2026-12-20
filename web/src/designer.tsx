@@ -242,7 +242,7 @@ function DrawFromCode({ component, project, repo, opener, onClose }: { component
   useTabInside(dialog);
   // The keyboard goes into the panel now, and back to where it was on the way out.
   useEffect(() => holdFocus<HTMLElement>({ contains: () => false, focus: () => dialog.current?.focus() }, opener), [opener]);
-  const text = `Use kaiju_pages_from_code to draw the screens of the component "${component}" in the project "${project}" from the .qml files of ${repo || 'its code folder'}. Run it with dry_run first and tell me what it will add.`;
+  const text = `Use kaiju_pages_from_code to draw the screens of the component “${component}” in the project “${project}” from the .qml files of ${repo || 'its code folder'}. Run it with dry_run first and tell me what it will add.`;
   return (
     <div ref={dialog} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 text-left outline-none enter-layer" role="dialog" aria-modal="true" aria-label="Draw from your code" tabIndex={-1}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing && isOnTop(dialog.current)) { e.stopPropagation(); onClose(); } }}>
@@ -450,7 +450,7 @@ export function DesignPage() {
     if (!there) { setErr(`Nothing was copied. The design of the page “${tp.title || 'Untitled'}” could not be read, so it was not changed. Update the planner, then reload this page and copy again.`); return; }
     pageSaves.save(tp.id, { data: { elements: JSON.stringify([...there, ...add]) } });
     // If it cannot be saved, the message above the preview says so and offers "Try again".
-    if (await pageSaves.finish(tp.id)) toast(`Copied ${add.length} element${add.length === 1 ? '' : 's'} to "${tp.title}".`);
+    if (await pageSaves.finish(tp.id)) toast(`Copied ${add.length} element${add.length === 1 ? '' : 's'} to “${tp.title}”.`);
   }
   async function copyPageTo(partTarget: string) {
     if (!page || unreadable || !partTarget) return; setMenu(null);
@@ -463,10 +463,10 @@ export function DesignPage() {
       const parts = await api.list({ project: project.id, kind: 'part' });
       const kit = parts.find((p) => p.data.type === 'Library') ?? parts.find((p) => /ui kit|omarchy-ui/i.test(p.title));
       const title = `The UI kit has no ${g.element.toLowerCase()}`;
-      if ((issues.data ?? []).some((i) => i.title.toLowerCase() === title.toLowerCase())) { toast(`Already tracked: "${title}".`); return; }
+      if ((issues.data ?? []).some((i) => i.title.toLowerCase() === title.toLowerCase())) { toast(`Already tracked: “${title}”.`); return; }
       const seen = ELEMENTS.find((e) => e.label === g.element)?.seenIn;
       await api.create({ kind: 'issue', project_id: project.id, data: { name: title, part_id: kit?.id ?? '', type: 'Visual / UX', severity: 'Medium', problem: `Used in the UI design of ${comp.data?.entity.title}: ${g.where.join('; ')}. The UI kit has no ${g.element.toLowerCase()}.${seen?.length ? ` It is already built by hand in: ${seen.join(', ')}.` : ''}`, fix: `Add a ${g.element.toLowerCase()} to the UI kit, then mark it as part of the kit in the UI builder.` } });
-      issues.reload(); toast(`Added an issue: "${title}".`);
+      issues.reload(); toast(`Added an issue: “${title}”.`);
     } catch (x) { setErr(couldNot('Could not add the issue.', x)); }
   }
 
@@ -567,7 +567,7 @@ export function DesignPage() {
           <div className="relative flex items-center gap-2 border-b border-line bg-panel px-3 py-2">
             <Button variant="primary" onClick={() => { setMenu(menu === 'add' ? null : 'add'); setQuery(''); }} aria-haspopup="listbox" aria-expanded={menu === 'add'}>+ Add element</Button>
             <Button onClick={undo} disabled={!undoRef.current.length} aria-label="Undo" title="Undo (Ctrl+Z)">↶</Button><Button onClick={redo} disabled={!redoRef.current.length} aria-label="Redo" title="Redo (Ctrl+Shift+Z)">↷</Button>
-            <span className="text-xs text-muted">{selected ? `Adds after "${nameOf(selected)}"` : 'Adds at the end'}</span>
+            <span className="text-xs text-muted">{selected ? `Adds after “${nameOf(selected)}”` : 'Adds at the end'}</span>
             <Popover open={menu === 'add'} onClose={() => setMenu(null)} className="left-3 top-full mt-1 w-[min(420px,90%)]">
               <input autoFocus aria-label="Search elements" placeholder="Search elements (selector, slider, card…)" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && matches[0]) addEl(matches[0].type); }} />
               <div className="mt-2 max-h-72 overflow-y-auto" role="listbox" aria-label="Elements">
@@ -613,7 +613,7 @@ export function DesignPage() {
           </div>
         </div>
       </div>}
-      {askDelete && page && <Confirm danger title={`Delete the page "${page.title}"?`} confirmLabel="Delete page" body="The page and everything on it go to the trash. You can undo it right after." onConfirm={deletePage} onCancel={() => setAskDelete(false)} />}
+      {askDelete && page && <Confirm danger title={`Delete the page “${page.title}”?`} confirmLabel="Delete page" body="The page and everything on it go to the trash. You can undo it right after." onConfirm={deletePage} onCancel={() => setAskDelete(false)} />}
     </div>{drawPanel}</>
   );
 }

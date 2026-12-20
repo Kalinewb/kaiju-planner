@@ -42,7 +42,7 @@ test('needs undo: a feature without a name is called Untitled', () => {
 
 test('needs undo: the message names what was said no to, not what was asked first', () => {
   // "First" failed, so only "Second" is in the list of things that can be undone.
-  assert.equal(saidNoMessage(['Second']), 'Said no to "Second"');
+  assert.equal(saidNoMessage(['Second']), 'Said no to “Second”');
   assert.equal(saidNoMessage(['Second', 'Third']), 'Said no to 2 items');
 });
 

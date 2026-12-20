@@ -122,7 +122,7 @@ for (const sure of [false, true]) {
     const data = planner();
     const view = await show(t, data);
     await view.add(data.payment.id, data.basket.id, sure);
-    await view.until(() => view.box.textContent.includes('"Payment" needs "Basket"'));
+    await view.until(() => view.box.textContent.includes('“Payment” needs “Basket”'));
     assert.equal(view.sent.length, 1);
     assert.equal(view.sent[0].body.confirmed, sure);
     assert.deepEqual(data.links(), [{ from_id: data.payment.id, to_id: data.basket.id, type: 'depends_on', confirmed: sure, source: 'user' }]);
@@ -154,9 +154,9 @@ test('the impact check lists confirmed and possible relationships, tasks and unl
   await view.choose('Feature to check', data.payment.id);
 
   const known = view.section(/^Known/), possible = view.section(/^Possible/), component = view.section(/^Component/), tasks = view.section(/^Tasks/);
-  assert.match(known, /"Payment" needs "Accounts"/);
+  assert.match(known, /“Payment” needs “Accounts”/);
   assert.doesNotMatch(known, /Basket/);
-  assert.match(possible, /"Payment" needs "Basket"/);
+  assert.match(possible, /“Payment” needs “Basket”/);
   assert.doesNotMatch(possible, /Accounts/);
   assert.match(component, /Checkout/);
   assert.match(component, /no recorded link: (Coupons, Receipts|Receipts, Coupons)\./);

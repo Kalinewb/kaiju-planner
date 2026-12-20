@@ -76,7 +76,7 @@ async function design(t: { after(f: () => unknown): void }, { on = true, pages =
   return { box, button, dialog, press };
 }
 
-const request = (from: string) => `Use kaiju_pages_from_code to draw the screens of the component "Corners" in the project "OLED corners" from the .qml files of ${from}. Run it with dry_run first and tell me what it will add.`;
+const request = (from: string) => `Use kaiju_pages_from_code to draw the screens of the component “Corners” in the project “OLED corners” from the .qml files of ${from}. Run it with dry_run first and tell me what it will add.`;
 
 test('with the setting off the Design tab offers nothing new, empty or with pages', async (t) => {
   const empty = await design(t, { on: false });

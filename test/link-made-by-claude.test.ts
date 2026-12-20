@@ -188,7 +188,7 @@ test('Dependencies: "Made by Claude. Check it." is on the confirmed relationship
   const view = await draw(t, s);
   const rows = view.rows();
   assert.equal(rows.length, 3);
-  const row = (name: string) => rows.find((r) => r.startsWith(`"${name}"`))!;
+  const row = (name: string) => rows.find((r) => r.startsWith(`“${name}”`))!;
   assert.ok(row('Login').includes(LABEL), row('Login'));
   assert.ok(row('Login').includes('Confirmed'));
   assert.ok(!row('Checkout').includes(LABEL), row('Checkout'));
@@ -206,7 +206,7 @@ test('Dependencies: the label needs both "confirmed" and "made by Claude"', asyn
   const rows = view.rows();
   assert.equal(rows.length, 3);
   assert.equal(rows.filter((r) => r.includes(LABEL)).length, 1);
-  assert.ok(rows.find((r) => r.includes(LABEL))!.startsWith('"Login"'));
+  assert.ok(rows.find((r) => r.includes(LABEL))!.startsWith('“Login”'));
   // And an answer from an older server, with no mark at all, shows no label.
   const old = await draw(t, s, (links) => links.map(({ made_by_claude, ...l }) => l));
   assert.ok(!old.text().includes(LABEL));

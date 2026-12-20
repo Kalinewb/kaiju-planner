@@ -155,7 +155,7 @@ for (const how of ['offline', 'error'] as const) {
     assert.match(view.text(), /Sign in works/);
     await view.press('Delete');
     view.net.broken = how;
-    await view.press('Delete', 'Delete "Login checks"?');
+    await view.press('Delete', 'Delete “Login checks”?');
     assert.equal(view.net.sent.filter((s) => s.startsWith('DELETE')).length, 1);
     assert.match(view.text(), /The checklist was not deleted\. Check your connection and try again\./);
     assert.doesNotMatch(view.text(), plain);

@@ -119,7 +119,7 @@ for (const { where, props, button } of places) {
     const summary = view.store.summary(view.project.id);
     assert.equal(summary.issuesOpen, 0);
     assert.equal(summary.featuresIdeas, 1);
-    assert.match(view.text(), /Added idea "Remind me to water the plants"/);
+    assert.match(view.text(), /Added idea “Remind me to water the plants”\./);
   });
 }
 

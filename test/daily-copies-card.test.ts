@@ -105,7 +105,7 @@ test('daily copies card: a project comes back only after a question that names b
   const question = box.all().find((n) => n.attributes.role === 'dialog');
   assert.ok(question, box.textContent);
   assert.equal(question.attributes['aria-label'], 'Add as a new project?');
-  assert.match(question.textContent, /This adds "My app \(as on 1 Jun\)" as a new project\. Your current "My app" is not changed\./);
+  assert.match(question.textContent, /This adds “My app \(as on 1 Jun\)” as a new project\. Your current “My app” is not changed\./);
   assert.ok(!asked.some((u) => u.endsWith('/restore')), 'nothing is sent before the answer');
   await press('Cancel');
   assert.equal(box.all().find((n) => n.attributes.role === 'dialog'), undefined);
@@ -117,7 +117,7 @@ test('daily copies card: a project that is gone today is named once, and nothing
   await press('Bring a project back');
   await press('Add as a new project');
   const question = box.all().find((n) => n.attributes.role === 'dialog')!;
-  assert.match(question.textContent, /This adds "My app \(as on 1 Jun\)" as a new project\. Nothing else is changed\./);
+  assert.match(question.textContent, /This adds “My app \(as on 1 Jun\)” as a new project\. Nothing else is changed\./);
   assert.doesNotMatch(question.textContent, /Your current/);
 });
 
@@ -129,7 +129,7 @@ test('daily copies card: after adding it, the message says so and "Open it" goes
   assert.deepEqual(asked.filter((u) => u.endsWith('/restore')), ['/api/daily-copies/kaiju-2026-06-01.db/restore']);
   const message = box.all().find((n) => n.attributes.role === 'status' && /Added/.test(n.textContent));
   assert.ok(message, box.textContent);
-  assert.match(message.textContent, /Added "My app \(as on 1 Jun\)" as a new project, with 5 records\. Safety copy kept on the server\./);
+  assert.match(message.textContent, /Added “My app \(as on 1 Jun\)” as a new project, with 5 records\. Safety copy kept on the server\./);
   await press('Open it');
   assert.match(box.textContent, /^Project page new-id$/);
 });

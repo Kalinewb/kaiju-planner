@@ -162,7 +162,7 @@ test('QA report: ticks, notes and checks added while the issue is being created 
   await view.answer();
   assertShown(view);
   assertKept(view);
-  assert.match(view.text(), /Created issue "Saves"/);
+  assert.match(view.text(), /Created issue “Saves”/);
 });
 
 test('QA report: changes still waiting to be saved when the issue is answered stay', async (t) => {

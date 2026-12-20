@@ -110,7 +110,7 @@ const RETRY = 'Check your connection and try again.';
 const GONE = 'Some of these items no longer exist. Reload the page and try again.';
 
 for (const [kind, where, failed] of [
-  ['phase', 'Roadmap', 'Could not move the phase "Two". '],
+  ['phase', 'Roadmap', 'Could not move the phase “Two”. '],
   ['page', 'Design tab', 'Could not move the page “Two”. '],
 ] as const) {
   for (const [fault, next, order] of [

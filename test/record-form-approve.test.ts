@@ -170,7 +170,7 @@ test("deleting a feature that has a task asks first; Cancel keeps it, 'Delete an
     await view.press('Delete');
     await view.press('Delete');
     const question = view.dialog();
-    assert.match(question.textContent, /Delete "Login"\?/);
+    assert.match(question.textContent, /Delete “Login”\?/);
     assert.match(question.textContent, /they stay but lose the connection/);
     assert.deepEqual(question.all().filter((n: any) => n.nodeName === 'LI').map((n: any) => n.textContent), ['Task: Draw the sign-in page']);
     assert.equal(view.named('Delete anyway', question).length, 1);
@@ -189,12 +189,12 @@ test("deleting a feature that has a task asks first; Cancel keeps it, 'Delete an
   assert.equal(task().id, before.task.id);
   assert.equal(task().data.name, 'Draw the sign-in page');
   assert.ok(!task().data.feature_id, 'the task no longer points at the feature');
-  assert.ok(view.said('status').some((m) => m.startsWith('Deleted "Login"')), view.text());
+  assert.ok(view.said('status').some((m) => m.startsWith('Deleted “Login”')), view.text());
 
   await view.press('Undo');
   // As they were: only the time of the last change may differ.
   const same = (e: Entity) => ({ ...e, updated_at: undefined });
   assert.deepEqual(same(store.get(feature.id)), same(before.feature));
   assert.deepEqual(same(task()), same(before.task));
-  assert.ok(view.said('status').some((m) => m.startsWith('Restored "Login".')), view.text());
+  assert.ok(view.said('status').some((m) => m.startsWith('Restored “Login”.')), view.text());
 });

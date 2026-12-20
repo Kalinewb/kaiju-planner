@@ -160,7 +160,7 @@ test('Delete in the Inside list asks first, and Cancel sends nothing', async (t)
   const { store, sent, draw, hinge } = await setUp(t);
   const { box } = await draw();
   const question = await ask(box, 'Hinge');
-  assert.equal(question.attributes['aria-label'], 'Delete "Hinge"?');
+  assert.equal(question.attributes['aria-label'], 'Delete “Hinge”?');
   await press(button(question, 'Cancel')!);
   assert.equal(dialog(box), undefined);
   assert.deepEqual(deletes(sent), []);

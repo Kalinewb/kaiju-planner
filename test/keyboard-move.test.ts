@@ -124,7 +124,7 @@ test('every row has a Move button, and it asks where, with the choices as plain 
   assert.deepEqual(ui.rows(), ['0:Suite', '1:Plugin', '2:Addon', '0:Tools']);
   await ui.open('Plugin');
   assert.ok(ui.dialog(), 'a question opens');
-  assert.equal(ui.dialog()!.attributes['aria-label'], 'Move "Plugin"');
+  assert.equal(ui.dialog()!.attributes['aria-label'], 'Move “Plugin”');
   assert.deepEqual(ui.choices(), ['Top level (not inside anything)', 'Suite (where it is now)', 'Tools']);
   assert.match(ui.dialog()!.textContent, /Move it inside:/);
 });
@@ -172,7 +172,7 @@ test('a move that fails says so in plain words and what to do, and leaves the co
   await ui.open('Plugin');
   await ui.choose('Tools');
   await ui.confirm();
-  assert.equal(ui.alert(), 'Could not move "Plugin". Can\'t reach your planner right now. Check your connection, then try again.');
+  assert.equal(ui.alert(), 'Could not move “Plugin”. Can\'t reach your planner right now. Check your connection, then try again.');
   assert.equal(ui.parentOf(ui.plugin.id), ui.suite.id);
   assert.deepEqual(ui.rows(), ['0:Suite', '1:Plugin', '2:Addon', '0:Tools']);
   // Trying again once the connection is back works and takes the message away.
@@ -192,7 +192,7 @@ test('a move the planner refuses shows the planner\'s own reason', async (t) => 
   // The tree changed elsewhere while the question was open: Tools now lives inside the plugin.
   ui.store.update(ui.tools.id, { data: { parent_id: ui.addon.id } });
   await ui.confirm();
-  assert.equal(ui.alert(), 'Could not move "Plugin". That would put it inside something it contains. Choose a different place.');
+  assert.equal(ui.alert(), 'Could not move “Plugin”. That would put it inside something it contains. Choose a different place.');
   assert.equal(ui.parentOf(ui.plugin.id), ui.suite.id);
 });
 

@@ -11,7 +11,7 @@ export function offerUndo(text: string, trashId: string, restored: string) {
 /** Deletes something (it goes to the trash first) and offers Undo for ten seconds. */
 export async function removeWithUndo(id: string, title: string, force = false) {
   const r = await api.remove(id, force);
-  offerUndo(`Deleted "${title || 'Untitled'}"`, r.trash_id, `Restored "${title || 'Untitled'}".`);
+  offerUndo(`Deleted “${title || 'Untitled'}”`, r.trash_id, `Restored “${title || 'Untitled'}”.`);
   return r;
 }
 
@@ -40,23 +40,23 @@ function offerStep(key: string, text: string, step: UndoStep | null) {
 export const completedQuestion = (title: string) => ({
   title: 'Mark as completed?',
   confirmLabel: 'Yes, it is completed',
-  body: `Nothing is marked completed automatically. Please confirm that "${title || 'this'}" is really finished.`,
+  body: `Nothing is marked completed automatically. Please confirm that “${title || 'this'}” is really finished.`,
 });
 
 /** Call after a status change worked. `item` is the record as it was just before. */
 export function offerStatusUndo(item: { id: string; kind: string; title: string; status: string }, to: string) {
-  offerStep(`status:${item.id}`, `"${item.title || 'Untitled'}" is now ${to}.`, statusUndo(api, item, item.status, to));
+  offerStep(`status:${item.id}`, `“${item.title || 'Untitled'}” is now ${to}.`, statusUndo(api, item, item.status, to));
 }
 
 /** Call after a component was moved inside another one ('' is the top level). */
 export function offerPlaceUndo(item: { id: string; title: string }, from: string, to: string) {
-  offerStep(`place:${item.id}`, `Moved "${item.title || 'Untitled'}".`, placeUndo(api, item, from, to));
+  offerStep(`place:${item.id}`, `Moved “${item.title || 'Untitled'}”.`, placeUndo(api, item, from, to));
 }
 
 /** Call after a phase or a feature was moved up or down. `before` and `after` are all the project's records of that kind, in order. */
 export function offerOrderUndo(project: string, kind: 'phase' | 'feature', title: string, before: string[], after: string[]) {
   const list = async () => (await api.list({ project, kind })).map((x) => x.id);
   const name = title || 'Untitled';
-  const text = kind === 'phase' ? `Moved the phase "${name}".` : `Moved “${name}”.`;
+  const text = kind === 'phase' ? `Moved the phase “${name}”.` : `Moved “${name}”.`;
   offerStep(`${kind}s:${project}`, text, orderUndo({ list, reorder: api.reorder }, title, before, after));
 }

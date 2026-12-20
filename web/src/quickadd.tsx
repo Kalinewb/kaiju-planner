@@ -120,7 +120,7 @@ export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, classNa
       const e = await createQuick(project.id, kind, title, part);
       setTitle('');
       const to = addedUrl(scope.base || `/p/${project.id}`, kind, e.id);
-      toast(`Added ${LABEL[kind].toLowerCase()} "${e.title}"`, { action: { label: 'Open', run: () => nav(to) } });
+      toast(`Added ${LABEL[kind].toLowerCase()} “${e.title}”.`, { action: { label: 'Open', run: () => nav(to) } });
     } catch (x) { failure.current = showFailure(x, latest, () => setTitle('')); } finally { setBusy(false); }
   }
   return (
@@ -183,7 +183,7 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
     dismiss(failure.current); // the message about an earlier try
     try {
       const e = await createQuick(project.id, kind, title, chosen);
-      toast(`Added ${LABEL[kind].toLowerCase()} "${e.title}"`, { action: { label: 'Open', run: () => nav(addedUrl(`/p/${project.id}`, kind, e.id)) } });
+      toast(`Added ${LABEL[kind].toLowerCase()} “${e.title}”.`, { action: { label: 'Open', run: () => nav(addedUrl(`/p/${project.id}`, kind, e.id)) } });
       setTitle(''); onClose();
     } catch (x) { failure.current = showFailure(x, latest, () => setTitle('')); } finally { sending.current = false; setBusy(false); }
   }

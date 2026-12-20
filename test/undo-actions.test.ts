@@ -72,7 +72,7 @@ test('status: Undo puts the earlier status back through the status route', async
   await step.run();
   assert.equal(store.get(task.id).status, task.status);
   assert.deepEqual(net.sent, [`POST /api/entities/${task.id}/status`]);
-  assert.equal(step.done, `"Paint the fence" is back to ${task.status}.`);
+  assert.equal(step.done, `“Paint the fence” is back to ${task.status}.`);
 });
 
 test('status: going back to Completed is confirmed by pressing Undo', async (t) => {
@@ -128,7 +128,7 @@ test('place: Undo moves a component back, and leaves one that was moved again', 
   assert.equal(store.get(lamp.id).data.parent_id, shed.id);
 
   move(yard.id);
-  await assert.rejects(placeUndo(api, lamp, shed.id, house.id)!.run(), /"Lamp" was moved again since/);
+  await assert.rejects(placeUndo(api, lamp, shed.id, house.id)!.run(), /“Lamp” was moved again since/);
   assert.equal(store.get(lamp.id).data.parent_id, yard.id);
 });
 
@@ -190,12 +190,12 @@ test('Tasks: a status change offers Undo, a second change replaces the offer, an
   const view = await show(t, p, Kanban);
   await view.change('Move Paint the fence', 'In progress');
   await view.change('Move Paint the fence', 'Testing');
-  assert.deepEqual(view.said(), ['"Paint the fence" is now Testing.']);
+  assert.deepEqual(view.said(), ['“Paint the fence” is now Testing.']);
 
   await view.press('Undo');
   assert.equal(p.store.get(task.id).status, 'In progress');
   assert.equal(props(view.labelled('Move Paint the fence')).value, 'In progress', 'the card is read again');
-  assert.deepEqual(view.said(), ['"Paint the fence" is back to In progress.']);
+  assert.deepEqual(view.said(), ['“Paint the fence” is back to In progress.']);
 });
 
 test('Tasks: a lost connection says Undo failed, and Try again finishes it', async (t) => {
@@ -232,7 +232,7 @@ test('Roadmap: moving a phase and changing its status both offer Undo', async (t
   const view = await show(t, p, Roadmap);
   await view.fire(view.buttons('Move Spring down')[0], 'onClick', {});
   assert.deepEqual(p.phases(), [summer.id, spring.id]);
-  assert.deepEqual(view.said(), ['Moved the phase "Spring".']);
+  assert.deepEqual(view.said(), ['Moved the phase “Spring”.']);
   await view.press('Undo');
   assert.deepEqual(p.phases(), [spring.id, summer.id]);
 
@@ -250,9 +250,9 @@ test('Structure: dragging a component offers Undo, which puts it back', async (t
   await view.fire(row('Lamp'), 'onDragStart', event);
   await view.fire(row('Shed'), 'onDrop', event);
   assert.equal(p.store.get(lamp.id).data.parent_id, shed.id);
-  assert.deepEqual(view.said(), ['Moved "Lamp".']);
+  assert.deepEqual(view.said(), ['Moved “Lamp”.']);
 
   await view.press('Undo');
   assert.equal(p.store.get(lamp.id).data.parent_id, '');
-  assert.deepEqual(view.said(), ['Moved "Lamp" back.']);
+  assert.deepEqual(view.said(), ['Moved “Lamp” back.']);
 });

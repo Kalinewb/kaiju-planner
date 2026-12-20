@@ -53,11 +53,11 @@ test('needs undo: network errors, server errors and refusals are reported by tit
 });
 
 test('needs undo: the message names the items and says where to put them back', () => {
-  assert.equal(undoProblem(['X'], []), 'Could not bring back "X". Check your connection, then restore it from the Trash.');
-  assert.equal(undoProblem(['X', 'Y'], []), 'Could not bring back "X" and "Y". Check your connection, then restore them from the Trash.');
+  assert.equal(undoProblem(['X'], []), 'Could not bring back “X”. Check your connection, then restore it from the Trash.');
+  assert.equal(undoProblem(['X', 'Y'], []), 'Could not bring back “X” and “Y”. Check your connection, then restore them from the Trash.');
   // A feature is only marked Rejected, so sending the person to the Trash would mislead.
-  assert.equal(undoProblem([], ['F']), 'Could not bring back "F". Check your connection, then open it in Features and change the status back from Rejected.');
-  assert.equal(undoProblem(['X', 'Y'], ['F']), 'Could not bring back "X", "Y" and "F". Check your connection, then restore "X" and "Y" from the Trash, and open "F" in Features and change the status back from Rejected.');
+  assert.equal(undoProblem([], ['F']), 'Could not bring back “F”. Check your connection, then open it in Features and change the status back from Rejected.');
+  assert.equal(undoProblem(['X', 'Y'], ['F']), 'Could not bring back “X”, “Y” and “F”. Check your connection, then restore “X” and “Y” from the Trash, and open “F” in Features and change the status back from Rejected.');
 });
 
 test('needs undo: the screen uses the helper and swallows nothing', () => {

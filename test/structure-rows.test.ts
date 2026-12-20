@@ -147,7 +147,7 @@ test('choosing Move closes the menu and asks where to move it', async (t) => {
   await act(async () => { const e = { target: move }; ui.props(ui.menu('Plugin')).onClickCapture(e); ui.props(move).onClick(e); });
   await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
   assert.equal(ui.isOpen('Plugin'), false);
-  assert.equal(ui.dialog()?.attributes['aria-label'], 'Move "Plugin"');
+  assert.equal(ui.dialog()?.attributes['aria-label'], 'Move “Plugin”');
 });
 
 test('arrow keys, Home and End move between the choices', async (t) => {

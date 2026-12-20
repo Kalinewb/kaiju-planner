@@ -171,10 +171,10 @@ test('“Track as an issue” files one issue against the Library component, and
   const ui = await open(t, [newEl('viewfinder')]);
   await ui.press('⚠ 1 not in the UI kit');
   await ui.press('Track as an issue');
-  await ui.message(`Added an issue: "${title}".`);
+  await ui.message(`Added an issue: “${title}”.`);
   await wait(60); // the screen reads the issues again
   await ui.press('Track as an issue');
-  await ui.message(`Already tracked: "${title}".`);
+  await ui.message(`Already tracked: “${title}”.`);
   assert.deepEqual((await ui.issues()).map((i) => [i.title, i.data.part_id]), [[title, ui.kit.id]]);
 });
 

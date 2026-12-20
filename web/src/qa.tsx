@@ -311,8 +311,8 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
     if (sending.has(key)) return; // a second press can arrive before the button is drawn as disabled
     setSending(key, true);
     try {
-      const e = await api.create({ kind: 'issue', project_id: project.id, data: { name: i.text.slice(0, 120), part_id: qa.data.part_id ?? '', feature_id: qa.data.feature_id ?? '', type: 'Bug', severity: 'Medium', problem: `Failed in the test checklist "${qa.title}": ${i.text}${i.note ? `\n\nNotes from the test: ${i.note}` : ''}`, found_in: `Test run ${new Date().toISOString().slice(0, 10)}` } });
-      toast(`Created issue "${e.title}"`);
+      const e = await api.create({ kind: 'issue', project_id: project.id, data: { name: i.text.slice(0, 120), part_id: qa.data.part_id ?? '', feature_id: qa.data.feature_id ?? '', type: 'Bug', severity: 'Medium', problem: `Failed in the test checklist “${qa.title}”: ${i.text}${i.note ? `\n\nNotes from the test: ${i.note}` : ''}`, found_in: `Test run ${new Date().toISOString().slice(0, 10)}` } });
+      toast(`Created issue “${e.title}”`);
       try { await markReported(qa.id, i.id); }
       catch { toast(`The issue was created, but its check in “${qa.title}” could not be marked “Issue created”. Do not report it again: open the checklist and add that note to the check yourself.`, { tone: 'bad', ms: 15000 }); }
     } catch (x) { toast(actionFailure(x, 'The issue was not created.', 'press “Report issue” again. This check and its notes are still here'), { tone: 'bad', ms: 15000 }); }
@@ -396,7 +396,7 @@ function Detail({ qa, parts, feats, typing, gone, onChanged, onCopied }: { qa: E
         <Card><h3 className="mb-2 font-semibold">Past runs</h3>
           <ul className="space-y-1 text-sm">{[...runs].reverse().slice(0, 8).map((r) => <li key={r.at} className="flex justify-between gap-2"><span>{fmtDate(r.at)}</span><span className="text-right text-muted">{runWords(r)}</span></li>)}</ul></Card>)}
 
-      {askDelete && <Confirm danger title={`Delete "${qa.title}"?`} confirmLabel="Delete" body="It moves to the trash and you can undo it." onConfirm={remove} onCancel={() => setAskDelete(false)} />}
+      {askDelete && <Confirm danger title={`Delete “${qa.title}”?`} confirmLabel="Delete" body="It moves to the trash and you can undo it." onConfirm={remove} onCancel={() => setAskDelete(false)} />}
       {askReset && <Confirm title="Save this run and reset?" confirmLabel="Save and reset" body="The result of every check goes back to Not tested. This run's totals are kept under Past runs." onConfirm={async () => { setAskReset(false); await finishRun(true); }} onCancel={() => setAskReset(false)} />}
     </div>
   );

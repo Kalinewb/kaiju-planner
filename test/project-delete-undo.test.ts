@@ -100,7 +100,7 @@ for (const typed of ['', 'Ask about the shed first.']) {
       await act(async () => { props(comment).onChange({ target: { value: typed } }); });
     }
     await press('Delete');
-    assert.match(dialog().textContent, /Delete "Garden"\?/);
+    assert.match(dialog().textContent, /Delete “Garden”\?/);
     await press('Delete', dialog());
 
     assert.equal(router.state.location.pathname, '/projects');
@@ -108,13 +108,13 @@ for (const typed of ['', 'Ask about the shed first.']) {
     assert.equal(dialog(), undefined, text());
     assert.ok(text().includes('The project list'), text());
     assert.ok(!text().includes('not here any more'), text());
-    assert.ok(text().includes('Deleted "Garden"'), text());
+    assert.ok(text().includes('Deleted “Garden”'), text());
     assert.equal(store.list({ kind: 'project' }).length, 0);
     const [trashed] = store.trash(project.id);
 
     await press('Undo');
     assert.ok(sent.includes(`POST /api/trash/${trashed.id}/restore`), sent.join('\n'));
     assert.deepEqual(store.list({ kind: 'project' }).map((p) => p.id), [project.id]);
-    assert.ok(text().includes('Restored "Garden".'), text());
+    assert.ok(text().includes('Restored “Garden”.'), text());
   });
 }

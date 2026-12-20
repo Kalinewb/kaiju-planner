@@ -125,7 +125,7 @@ test('dropping a row into its own contents says so in plain words and changes no
   await ui.start('Suite');
   await ui.dropOn('Addon');
   await ui.until('the message', () => !!ui.alert());
-  assert.match(ui.alert()!, /^Could not move "Suite"\. /);
+  assert.match(ui.alert()!, /^Could not move “Suite”\. /);
   assert.equal(ui.parentOf(ui.suite.id), '');
   assert.equal(ui.parentOf(ui.addon.id), ui.plugin.id);
   assert.deepEqual(ui.outline(), ['0:Suite', '1:Plugin', '2:Addon', '0:Tools']);

@@ -162,7 +162,7 @@ for (const how of ['offline', 'error'] as const) {
     assert.match(view.text(), /Mark as completed\?/);
     await view.press('Yes, it is completed');
     assert.ok(confirmedSent);
-    assert.deepEqual(view.alerts().map((n) => n.textContent), ['Could not mark "First version" as completed. Check your connection and try again.']);
+    assert.deepEqual(view.alerts().map((n) => n.textContent), ['Could not mark “First version” as completed. Check your connection and try again.']);
     assert.doesNotMatch(view.text(), /Mark as completed\?|SQLITE/);
     assert.notEqual(data.store.get(data.phase.id).status, 'Completed');
   });

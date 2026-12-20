@@ -227,10 +227,10 @@ test('no edit: the question before saying no says what happens to each kind of i
 });
 
 test('no edit: when Undo cannot put a turned-down edit back, the message says where its text is', () => {
-  assert.equal(undoProblem([], [], ['Dark mode']), 'Could not bring back "Dark mode". Check your connection, then open it and copy the text back from "Edits you turned down".');
-  assert.equal(undoProblem(['Pond'], [], ['Dark mode']), 'Could not bring back "Pond" and "Dark mode". Check your connection, then restore "Pond" from the Trash, and open "Dark mode" and copy the text back from "Edits you turned down".');
+  assert.equal(undoProblem([], [], ['Dark mode']), 'Could not bring back “Dark mode”. Check your connection, then open it and copy the text back from “Edits you turned down”.');
+  assert.equal(undoProblem(['Pond'], [], ['Dark mode']), 'Could not bring back “Pond” and “Dark mode”. Check your connection, then restore “Pond” from the Trash, and open “Dark mode” and copy the text back from “Edits you turned down”.');
   // Unchanged for the two kinds there were before.
-  assert.equal(undoProblem(['X'], []), 'Could not bring back "X". Check your connection, then restore it from the Trash.');
+  assert.equal(undoProblem(['X'], []), 'Could not bring back “X”. Check your connection, then restore it from the Trash.');
 });
 
 test('no edit: a turned-down edit is shown as labelled text, without empty fields', () => {
@@ -284,14 +284,14 @@ test('no edit on screen: No on an edited feature turns down the edit, and Undo p
   let now = s.store.get(s.feature.id);
   assert.equal(now.status, 'In development');
   assert.deepEqual(now.data, before.approved);
-  assert.ok(s.text().includes('Turned down the edit to "Dark mode". The approved version is back.'), s.text());
+  assert.ok(s.text().includes('Turned down the edit to “Dark mode”. The approved version is back.'), s.text());
   assert.ok(!s.text().includes('Could not reject'), s.text());
   await s.press('Undo');
   now = s.store.get(s.feature.id);
   assert.deepEqual(now.data, before.data);
   assert.equal(now.status, 'In development');
   assert.deepEqual(now.approved, before.approved);
-  assert.ok(s.text().includes('Brought back "Dark mode"'), s.text());
+  assert.ok(s.text().includes('Brought back “Dark mode”.'), s.text());
   // Waiting for approval again, as before the No.
   assert.ok(draftRows(s.store, s.project.id).some((d) => d.id === s.feature.id && d.edited));
 });
@@ -302,7 +302,7 @@ test('no edit on screen: Undo never writes over a change made after the No, and 
   s.store.update(s.part.id, { data: { description: 'Changed somewhere else.' } });
   await s.press('Undo');
   assert.equal(s.store.get(s.part.id).data.description, 'Changed somewhere else.');
-  assert.ok(s.text().includes('Could not bring back "Big shed". Check your connection, then open it and copy the text back from "Edits you turned down".'), s.text());
+  assert.ok(s.text().includes('Could not bring back “Big shed”. Check your connection, then open it and copy the text back from “Edits you turned down”.'), s.text());
   // The text is still there to copy.
   assert.equal(s.store.turnedDown(s.part.id)[0].data.description, 'Tools, bikes and the mower.');
 });

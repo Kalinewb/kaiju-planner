@@ -324,7 +324,7 @@ function NeedsList() {
     const problem = undoProblem(await runUndos(of('trashed')), await runUndos(of('rejected')), await runUndos(of('edit')));
     att.reload();
     if (problem) toast(problem, { tone: 'bad', ms: 60_000 });
-    else toast(undos.length === 1 ? `Brought back "${undos[0].title}"` : `Brought back ${undos.length} items`);
+    else toast(undos.length === 1 ? `Brought back “${undos[0].title}”.` : `Brought back ${undos.length} items`);
   }
   /**
    * `press` is 'reject' for a row's own No button; otherwise it was the button for the ticked drafts. `seen` holds the
@@ -336,7 +336,7 @@ function NeedsList() {
     if (!start(ids, press)) return;
     keep.begin(ids, press === 'reject' ? `no-${ids[0]}` : 'needs-say-no-selected', onScreen(), press === 'selected');
     setErr(''); setUnticked([]); setMsg('');
-    setProgress(items.length === 1 ? `Saying no to "${items[0].title || 'Untitled'}"…` : `Saying no to ${items.length} items…`);
+    setProgress(items.length === 1 ? `Saying no to “${items[0].title || 'Untitled'}”…` : `Saying no to ${items.length} items…`);
     if (press === 'selected') setWorking((w) => ({ ...w, reject: true }));
     const undo: NoUndo[] = []; const failed: NoFailure[] = []; const done: string[] = []; const changed: AttentionItem[] = [];
     for (const d of items) {
@@ -349,7 +349,7 @@ function NeedsList() {
     finish(ids, done); keep.end(ids, done); setProgress('');
     if (press === 'selected') setWorking((w) => ({ ...w, reject: false }));
     setPicked((s) => { const n = new Set(s); for (const d of items) n.delete(d.id); return n; }); att.reload();
-    const said = undo.length === 1 && undo[0].how === 'edit' ? `Turned down the edit to "${undo[0].title}". The approved version is back.` : saidNoMessage(undo.map((u) => u.title));
+    const said = undo.length === 1 && undo[0].how === 'edit' ? `Turned down the edit to “${undo[0].title}”. The approved version is back.` : saidNoMessage(undo.map((u) => u.title));
     if (undo.length) toast(said, { action: { label: 'Undo', run: () => undoNo(undo) } });
     const problems: string[] = [];
     if (changed.length) problems.push(`Did not say no to: ${changed.map((d) => `${d.title || 'Untitled'} (was changed somewhere else after it was shown to you. Read the newer text, then press ✕ No again)`).join('; ')}`);
@@ -360,13 +360,13 @@ function NeedsList() {
     const ids = [d.id];
     if (!start(ids, 'approve')) return;
     keep.begin(ids, `approve-${d.id}`, onScreen());
-    setErr(''); setUnticked([]); setMsg(''); setProgress(`Approving "${d.title || 'Untitled'}"…`);
+    setErr(''); setUnticked([]); setMsg(''); setProgress(`Approving “${d.title || 'Untitled'}”…`);
     let done: string[] = [];
     try {
       const r = await api.approveMany(project.id, ids, versions([d]));
       done = r.ids;
       if (r.skipped.length) { forget(ids); setErr(`Not approved: ${skippedText(r.skipped, new Map([[d.id, d.title]]))}`); }
-      else toast(`Approved "${d.title || 'Untitled'}"`);
+      else toast(`Approved “${d.title || 'Untitled'}”.`);
       att.reload();
     } catch (x) { setErr((x as Error).message); }
     finish(ids, done); keep.end(ids, done); setProgress('');

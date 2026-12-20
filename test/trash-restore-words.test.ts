@@ -97,10 +97,10 @@ test('the old restore errors are gone and the new ones say what to do', () => {
 });
 
 test('the Trash message says it worked and lists what is waiting', () => {
-  assert.equal(restoredSentence('Login'), 'Restored "Login".');
-  assert.equal(restoredSentence('', []), 'Restored "Untitled".');
+  assert.equal(restoredSentence('Login'), 'Restored “Login”.');
+  assert.equal(restoredSentence('', []), 'Restored “Untitled”.');
   assert.equal(restoredSentence('Login', ['Its relationship with the feature "Search" comes back once that is restored.']),
-    'Restored "Login". Still waiting: Its relationship with the feature "Search" comes back once that is restored. Restore that from this page too.');
+    'Restored “Login”. Still waiting: Its relationship with the feature "Search" comes back once that is restored. Restore that from this page too.');
 });
 
 test('the API answer carries the waiting list, and only when something waits', async () => {

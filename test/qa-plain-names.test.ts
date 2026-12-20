@@ -85,7 +85,7 @@ test('plain names: an issue made from a failed check says “test checklist” a
   const page = await open(t);
   await page.press('Report issue');
   const [issue] = page.store.list({ project_id: page.project.id, kind: 'issue' });
-  assert.equal(issue.data.problem, 'Failed in the test checklist "QA: Hinge": Opens');
+  assert.equal(issue.data.problem, 'Failed in the test checklist “QA: Hinge”: Opens');
   assert.match(issue.data.found_in, /^Test run \d{4}-\d{2}-\d{2}$/);
   assert.match(page.store.get(page.old.id).data.items, /Issue created/);
 });

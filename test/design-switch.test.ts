@@ -128,7 +128,7 @@ test('an element added just before switching pages is kept, and the next one is 
   await ui.addElement('Separator line');
   await ui.show('Two');           // sooner than the autosave waits
   await ui.outline(0);
-  await ui.addElement('Switch');  // must not cancel the save still due for "One"
+  await ui.addElement('Switch');  // must not cancel the save still due for “One”
   await ui.show('One');
   await ui.outline(1);
   await ui.addElement('Slider');
@@ -193,7 +193,7 @@ test('an element copied to another page is there when you switch to it, and stay
   await ui.addElement('Separator line');
   const copy = await ui.find((n) => n.attributes['aria-label'] === 'Copy to another page');
   await act(async () => { copy[Object.keys(copy).find((k) => k.startsWith('__reactProps'))!].onChange({ target: { value: two.id } }); });
-  await ui.find((n) => n.textContent === 'Copied 1 element to "Two".');
+  await ui.find((n) => n.textContent === 'Copied 1 element to “Two”.');
   await ui.show('Two');
   await ui.outline(2);
   await ui.addElement('Switch');
