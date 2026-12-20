@@ -1,6 +1,6 @@
-import { Fragment, Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, Suspense, lazy, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
-import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom';
+import { Link, NavLink, Navigate, Outlet, Route, Routes, UNSAFE_NavigationContext, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import type { Entity } from '../../shared/schema.ts';
 import { api, readAgain, setUnauthorizedHandler } from './api.ts';
 import { connection, retryWhileLost, startState } from './connection.ts';
@@ -38,6 +38,9 @@ import { lazyPage } from './lazy-page.tsx';
 import { HeldNotesBar } from './held-notes-bar.tsx';
 import { TipsLine } from './tips-line.tsx';
 import { COPIES, KEEPING, drop, stored } from './plan-keys.ts';
+import type { SharedWords } from './share-slot.ts';
+import { clearShare, readShare, shareNotKept, sharePending, watchShare } from './share-slot.ts';
+import { ideaFromShared } from '../../shared/shared-words.ts';
 
 // Pages the first screen does not need are fetched when they open (see lazy-page.tsx).
 const Projects = lazyPage(() => import('./pages-projects.tsx'), 'Projects');
@@ -196,13 +199,13 @@ export function Offline({ onRetry }: { onRetry: () => Promise<void> }) {
           <li>Check that the computer or server running your planner is on. After an update or restart, wait a minute.</li>
         </ul>
         {plans && <Suspense fallback={<p>Opening your saved plans…</p>}><SavedPlans /></Suspense>}
-        {on && <KeepIdea onKept={() => setKept(readNotes().notes)} />}
+        <KeepIdea on={on} onKept={() => setKept(readNotes().notes)} />
         <Button variant="primary" className="min-h-11 w-full" disabled={busy} onClick={retry}>{busy ? 'Trying…' : 'Try again'}</Button>
         <p role="status" className="text-sm text-muted">{failed && 'Still no connection. Check the points above, then try again.'}</p>
         {kept.length > 0 && (
           <section aria-labelledby="kept-here" className="space-y-2 border-t border-line pt-4">
             <h2 id="kept-here" className="font-semibold">Kept on this device ({kept.length})</h2>
-            <ul className="space-y-2 text-sm">{kept.map((n) => <li key={n.id} className="whitespace-pre-wrap rounded-lg bg-sunken px-3 py-2 [overflow-wrap:anywhere]">{n.text}</li>)}</ul>
+            <ul className="space-y-2 text-sm">{kept.map((n) => <li key={n.id} className="whitespace-pre-wrap rounded-lg bg-sunken px-3 py-2 [overflow-wrap:anywhere]">{n.text}{n.details && <p className="mt-1 text-muted">{n.details}</p>}</li>)}</ul>
           </section>
         )}
       </div>
@@ -210,21 +213,53 @@ export function Offline({ onRetry }: { onRetry: () => Promise<void> }) {
   );
 }
 
-/** The Offline screen's box: an idea written here stays on this device until it is added to a project. */
-function KeepIdea({ onKept }: { onKept: () => void }) {
-  const [text, setText] = useState(''); const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+/** True when the address says words were shared to Kaiju (picked up, or on their way). Never true while drawing on a server. */
+const sharedAddress = () => {
+  if (typeof window === 'undefined') return false;
+  try { return ['share', 'share-kept'].includes(new URLSearchParams(window.location?.search ?? '').get('from') ?? ''); } catch { return false; }
+};
+const noWatch = () => () => {};
+/** One string that changes whenever the shared words, or waiting for them, do. */
+const shareStamp = () => JSON.stringify([sharePending(), readShare(), shareNotKept()]);
+const noShare = () => 'null';
+const NOT_ON_DEVICE = 'This device could not store these words. They are only on this screen until you press Keep, so copy them before you leave.';
+
+/**
+ * The Offline screen's box: an idea written here stays on this device until it is added to a project.
+ * Words shared from another app fill it, with their details under it, also when "Write ideas without a connection" is off.
+ */
+function KeepIdea({ on, onKept }: { on: boolean; onKept: () => void }) {
+  // The router has to be told when the address changes, or it keeps showing the old one. Outside a router there is none.
+  const navigator = useContext(UNSAFE_NavigationContext)?.navigator;
+  const [fromShare] = useState(sharedAddress);
+  const stamp = useSyncExternalStore(fromShare ? watchShare : noWatch, fromShare ? shareStamp : noShare, noShare);
+  const [pending, words, notKept] = (JSON.parse(stamp) ?? [false, null, false]) as [boolean, SharedWords | null, boolean];
+  const made = useMemo(() => ideaFromShared(words ?? {}), [words?.at, words?.title, words?.text, words?.url]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = words?.at ?? 0;
+  // What was typed over the shared words, remembered with the words it was typed over.
+  const [typed, setTyped] = useState<{ for: number; name?: string; details?: string } | null>(null);
+  const mine = typed?.for === key ? typed : null;
+  const text = mine?.name ?? made.name; const details = mine?.details ?? made.details;
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const edit = (change: { name?: string; details?: string }) => { setTyped({ for: key, name: text, details, ...change }); setSaid(null); };
   const keep = () => {
-    const r = addNote({ text, kind: 'feature' });
+    const r = addNote({ text, kind: 'feature', ...(details ? { details } : {}) });
     if (!r.ok) { setSaid({ ok: false, text: r.message }); return; }
-    setText(''); setSaid({ ok: true, text: "Kept. Add it when you're connected again." }); onKept();
+    // The words are a note now: the slot is emptied and the address stops saying something was shared.
+    setTyped(null); setSaid({ ok: true, text: "Kept. Add it when you're connected again." });
+    if (words) { clearShare(); if (navigator) navigator.replace('/idea'); else try { history.replaceState(history.state, '', '/idea'); } catch { /* the address stays as it is */ } }
+    onKept();
   };
+  if (!on && !words && !said) return null;
   return (
     <form className="space-y-2 border-t border-line pt-4" aria-labelledby="write-idea" onSubmit={(e) => { e.preventDefault(); keep(); }}>
-      <h2 id="write-idea" className="font-semibold">Write down an idea</h2>
-      <input aria-label="Your idea" aria-describedby="keep-note" value={text} onChange={(e) => { setText(e.target.value); setSaid(null); }} />
+      <h2 id="write-idea" className="font-semibold">{words ? 'Keep what you shared' : 'Write down an idea'}</h2>
+      <input aria-label="Your idea" aria-describedby="keep-note" value={text} onChange={(e) => edit({ name: e.target.value })} />
+      {made.details && <textarea aria-label="Details" className="min-h-24 w-full [overflow-wrap:anywhere]" value={details} onChange={(e) => edit({ details: e.target.value })} />}
       <Button className="min-h-11 w-full">Keep on this device</Button>
       <p id="keep-note" className="text-sm text-muted">It stays on this phone or computer until you add it to a project. Nothing is sent until then. Anyone using this device can see it.</p>
-      <p role="status" className={cx('text-sm', said && !said.ok ? 'text-bad' : 'text-muted')}>{said?.text}</p>
+      {words && notKept && <p className="text-sm text-bad">{NOT_ON_DEVICE}</p>}
+      <p role="status" className={cx('text-sm', said && !said.ok ? 'text-bad' : 'text-muted')}>{said?.text ?? (pending && !words ? 'Picking up what you shared…' : '')}</p>
     </form>
   );
 }

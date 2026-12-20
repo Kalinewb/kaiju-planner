@@ -145,6 +145,7 @@ function Panel({ notes, choices, removed, failed, said, sending, allBusy, onChoo
           return (
             <li key={note.id} className="space-y-2 rounded-lg border border-line p-3">
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{note.text}</p>
+              {note.details && <p className="whitespace-pre-wrap text-sm text-muted [overflow-wrap:anywhere]">{note.details}</p>}
               <p className="text-xs text-muted">Written {fmtDate(note.at)}</p>
               <KindPicker kinds={KINDS} value={kind} onChange={(k) => onChoose(note.id, { kind: k })} fill />
               <label className="block text-sm text-muted">Project
