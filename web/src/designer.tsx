@@ -472,7 +472,8 @@ export function DesignPage() {
 
   const saved = page ? pageSaves.state(page.id) : 'idle';
   const q = query.trim().toLowerCase();
-  const matches = ELEMENTS.filter((d) => !q || `${d.label} ${d.kit ?? ''} ${d.group} ${d.type}`.toLowerCase().includes(q));
+  // Search only what the list shows (the name and the heading it sits under) and the plain type word, never a code name.
+  const matches = ELEMENTS.filter((d) => !q || `${d.label} ${d.group === 'Not in the kit yet' ? 'More elements' : d.group} ${d.type}`.toLowerCase().includes(q));
   const groups = ['Layout', 'Controls', 'Feedback', 'Not in the kit yet'].map((g) => ({ g, items: matches.filter((e) => e.group === g) })).filter((x) => x.items.length);
   const nameOf = (e: El) => e.props.label || e.props.title || e.props.text || ELEMENT_BY_TYPE[e.type].label;
 
@@ -571,8 +572,8 @@ export function DesignPage() {
               <input autoFocus aria-label="Search elements" placeholder="Search elements (selector, slider, card…)" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && matches[0]) addEl(matches[0].type); }} />
               <div className="mt-2 max-h-72 overflow-y-auto" role="listbox" aria-label="Elements">
                 {groups.map(({ g, items }) => (
-                  <div key={g} className="mb-2"><div className={cx('px-1 text-xs font-semibold', g === 'Not in the kit yet' ? 'text-warn' : 'text-muted')}>{g}</div>
-                    {items.map((d) => <button key={d.type} role="option" aria-selected="false" onClick={() => addEl(d.type)} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sunken pointer-coarse:min-h-11 pointer-coarse:min-w-11"><span>{d.label}</span><span className={cx('text-xs', d.kit ? 'text-muted' : 'text-warn')}>{d.kit ?? 'not in kit'}</span></button>)}
+                  <div key={g} className="mb-2"><div className={cx('px-1 text-xs font-semibold', 'text-muted')}>{g === 'Not in the kit yet' ? 'More elements' : g}</div>
+                    {items.map((d) => <button key={d.type} role="option" aria-selected="false" onClick={() => addEl(d.type)} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sunken pointer-coarse:min-h-11 pointer-coarse:min-w-11"><span>{d.label}</span></button>)}
                   </div>))}
                 {groups.length === 0 && <p className="p-2 text-sm text-muted">Nothing matches.</p>}
               </div>
