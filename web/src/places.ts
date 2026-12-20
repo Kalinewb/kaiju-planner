@@ -32,7 +32,7 @@ export const PLACE_LINKS: Record<PlaceId, PlaceLink[]> = {
   issues: [],
   project: [
     link('definition', 'Edit what the project is'),
-    link('structure', 'Its parts, as a tree'),
+    link('structure', 'Its components, as a tree'),
     link('decisions', 'What was decided, and why'),
     link('docs', 'Notes and guides'),
     link('looks', 'Pictures of how it looks'),

@@ -6,7 +6,7 @@ import { StructureCards } from './pages-projects.tsx';
 import { MoreLinks } from './place-links.tsx';
 import { PLACE_LINKS } from './places.ts';
 
-/** What the project is, its parts, and one list of everything else in it. */
+/** What the project is, its components, and one list of everything else in it. */
 export function ProjectPage() {
   const { project, expState } = useProject();
   const parts = useAsync(() => api.list({ project: project.id, kind: 'part' }), [project.id]);
@@ -16,7 +16,7 @@ export function ProjectPage() {
   const about = project.data.vision || project.data.description;
   return (
     <>
-      <PageHeader title="Project" help="What it is, its parts, and everything else in this project." />
+      <PageHeader title="Project" help="What it is, its components, and everything else in this project." />
       <Card className="mb-4">
         <h2 className="mb-1 font-semibold">What it is</h2>
         {about
@@ -24,7 +24,7 @@ export function ProjectPage() {
           : <p className="text-muted">No description yet. <Link className="tap-link text-accent" to={`/p/${project.id}/definition`}>Add one in Project definition</Link></p>}
       </Card>
       {typeof expState === 'object' && expState.print_plan && <LinkButton className="mb-4 min-h-11" to={`/p/${project.id}/plan`}>Print or save as PDF</LinkButton>}
-      <StructureCards pid={project.id} parts={parts.data} feats={feats.data} tasks={tasks.data} title="Its parts" emptyText="No parts yet. Open Structure to add the first one." />
+      <StructureCards pid={project.id} parts={parts.data} feats={feats.data} tasks={tasks.data} title="Its components" emptyText="No components yet. Open Structure to add the first one." />
       <h2 className="mb-1 mt-6 font-semibold">More in this project</h2>
       <MoreLinks pid={project.id} links={PLACE_LINKS.project} />
     </>

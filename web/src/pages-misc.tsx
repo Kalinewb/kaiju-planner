@@ -241,7 +241,7 @@ function AiSettings() {
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Claude planning assistant (optional)</h2>
       <p className="mb-3 text-sm text-muted">The planner works fully without it. When on, Claude asks questions and makes <strong>suggestions</strong>. It cannot approve, complete, or change anything. You decide what to keep.</p>
       <div className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
-        <strong>What leaves your server:</strong> the messages you write to the assistant plus a summary of the current project (definition, parts, feature names and descriptions) go to Anthropic to get an answer.
+        <strong>What leaves your server:</strong> the messages you write to the assistant plus a summary of the current project (definition, components, feature names and descriptions) go to Anthropic to get an answer.
         <strong> The key:</strong> it is stored in this app's database file on your server and never shown in the browser again. Anyone who can read the database or a backup of it could read it, so use a key with a spending limit and delete it here if you stop using the assistant.
       </div>
       {!a && <LoadState error={st.error === null ? null : `Could not load the assistant settings. ${st.error} Check your connection, then press Try again.`} onRetry={st.reload} />}

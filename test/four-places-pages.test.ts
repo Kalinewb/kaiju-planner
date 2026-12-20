@@ -213,7 +213,7 @@ test('Project page: What it is, Its parts and More in this project, with the sam
     const part = store.create({ kind: 'part', project_id: pid, data: { name: 'Front gate', type: 'Module' } });
     store.create({ kind: 'part', project_id: pid, data: { name: 'Hinge', parent_id: part.id } });
   });
-  assert.deepEqual(p.heads(), ['What it is', 'Its parts', 'More in this project']);
+  assert.deepEqual(p.heads(), ['What it is', 'Its components', 'More in this project']);
   assert.match(p.text(), /A garden planner\s*for everyone/);
   assert.ok(p.links().some((l) => l.text === 'Open full structure' && l.href === p.at('structure')));
   assert.ok(p.text().includes('Front gate'));
@@ -224,8 +224,8 @@ test('Project page: What it is, Its parts and More in this project, with the sam
 
 test('Project page: a project with no parts says so, and one with no description points to Project definition', async (t) => {
   const p = await drawPage(t, 'project', createElement(ProjectPage), noop);
-  assert.ok(p.heads().includes('Its parts'));
-  assert.match(p.text(), /No parts yet\./);
+  assert.ok(p.heads().includes('Its components'));
+  assert.match(p.text(), /No components yet\./);
   assert.ok(!p.text().includes('Open full structure'));
 });
 
