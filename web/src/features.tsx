@@ -54,10 +54,10 @@ export function FeaturesPage() {
         <Link className="tap-link text-sm text-accent underline" to={`${scope.base}/features/new`}>Describe it step by step</Link>
       </div>
       {waiting > 0 && <IdeaCopy />}
-      <div className="mb-4 flex flex-wrap gap-2">
-        <input aria-label="Search features" placeholder="Search…" className="max-w-56" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select aria-label="Filter by status" className="max-w-48" value={st} onChange={(e) => setSt(e.target.value)}><option value="">All statuses</option>{FEATURE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
-        {!scope.nodeId && <select aria-label="Filter by component" className="max-w-48" value={part} onChange={(e) => setPart(e.target.value)}><option value="">All components</option>{parts.data.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select>}
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+        <input aria-label="Search features" placeholder="Search…" className="w-full sm:min-w-0 sm:flex-1" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select aria-label="Filter by status" className="w-full sm:min-w-0 sm:flex-1" value={st} onChange={(e) => setSt(e.target.value)}><option value="">All statuses</option>{FEATURE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
+        {!scope.nodeId && <select aria-label="Filter by component" className="w-full sm:min-w-0 sm:flex-1" value={part} onChange={(e) => setPart(e.target.value)}><option value="">All components</option>{parts.data.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select>}
       </div>
       {items.length === 0 ? <Empty>{feats.data.length ? 'No features match.' : 'No features yet. Type your first idea above and press + Add idea. You can add more detail later.'}</Empty> : (
         <div className="overflow-hidden rounded-xl border border-line bg-panel">
