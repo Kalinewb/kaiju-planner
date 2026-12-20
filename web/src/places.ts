@@ -27,7 +27,7 @@ export const PLACE_LINKS: Record<PlaceId, PlaceLink[]> = {
     link('roadmap', 'What is planned, in order'),
     link('tasks', 'The work, as a board'),
     link('team', 'What the AI team is doing', 'team_page'),
-    link('dashboard', 'The page you had before'),
+    link('dashboard', 'Totals, work in progress, milestones and recent activity'),
   ],
   issues: [],
   project: [

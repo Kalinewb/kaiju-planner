@@ -84,7 +84,7 @@ function GroupSection({ pid, group, parts, openIssues, ordered, ideas }: { pid: 
   const heading = <>{ordered ? 'Next, in the order to build them' : group.title} <span className="font-normal text-muted">({group.rows.length})</span></>;
   return group.folded
     ? <details className="mb-4"><summary className="min-h-11 cursor-pointer py-2.5 font-semibold"><h2 className="inline">{heading}</h2></summary><div className="mt-1">{body}</div></details>
-    : <section className="mb-4"><h2 className="mb-1 flex min-h-11 items-center font-semibold">{heading}</h2>{body}</section>;
+    : <section className="mb-4"><h2 className="mb-1 flex min-h-11 items-center gap-x-1 font-semibold">{heading}</h2>{body}</section>;
 }
 
 /** The records in the order of `ids`; one that is not in `ids` keeps to the end. */
