@@ -45,6 +45,8 @@ function Said({ text, className }: { text: string; className?: string }) {
 }
 
 export const OPTION_BUTTON = 'min-h-11 w-full sm:w-auto';
+/** The two ways out of the answer buttons ("write your answer", "open the full question") look pressable: a border and the link colour. */
+const LINK_LOOK = 'text-accent';
 
 const QuickAsks = lazyPage(() => import('./quick-asks.tsx'), 'QuickAsks', null);
 
@@ -103,7 +105,7 @@ export function QuestionCard({ card, pid, busy = false, showOpenLink, onAnswer =
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {suggested && <Button variant="primary" className={OPTION_BUTTON} disabled={waiting} onClick={() => pick(suggested)}>Agree</Button>}
           {others.map((o) => <Button key={o} className={cx(OPTION_BUTTON, 'text-left [overflow-wrap:anywhere]', entry.type === 'answered' && o === entry.chosen && 'border-accent')} disabled={waiting} onClick={() => pick(o)}>{o}</Button>)}
-          {!box && <Button variant="ghost" className={OPTION_BUTTON} disabled={waiting} onClick={() => setWriting(true)}>Or write your answer…</Button>}
+          {!box && <Button className={cx(OPTION_BUTTON, LINK_LOOK)} disabled={waiting} onClick={() => setWriting(true)}>{entry.options.length ? 'Or write your answer…' : 'Write your answer…'}</Button>}
         </div>)}
       {choosing && box && (
         <div className="mt-3">
@@ -117,7 +119,7 @@ export function QuestionCard({ card, pid, busy = false, showOpenLink, onAnswer =
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {entry.type === 'answered' && entry.latest && !changing && <Button className="min-h-11" disabled={waiting} onClick={() => setChanging(true)}>Change my answer</Button>}
         {answered && changing && <Button variant="ghost" className="min-h-11" onClick={() => { setChanging(false); setWriting(false); setText(''); }}>Keep my answer</Button>}
-        {showOpenLink && <LinkButton variant="ghost" className="min-h-11" to={openUrl({ id: entry.decision_id, kind: 'decision', project_id: pid, data: {} })}>Open the full question</LinkButton>}
+        {showOpenLink && <LinkButton className={cx('min-h-11', LINK_LOOK)} to={openUrl({ id: entry.decision_id, kind: 'decision', project_id: pid, data: {} })}>Open the full question</LinkButton>}
       </div>
       {!answered && <div className="mt-1"><When at={entry.at} /></div>}
       {/* An extra: if its code cannot be fetched, show nothing rather than the crash screen. */}
