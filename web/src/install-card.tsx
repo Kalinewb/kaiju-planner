@@ -89,7 +89,7 @@ export function InstallHelp({ step, secure, onInstall, phone }: { step: InstallS
     <Card className="lg:col-span-2"><h2 className="mb-1 font-semibold">Install as an app</h2>
       <p className="mb-3 text-sm text-muted">Put Kaiju on your device with its own icon.</p>
       <div className="space-y-2 text-sm">
-        {button && <Button variant="primary" className="min-h-11" disabled={step === 'asking'} onClick={onInstall}>Install</Button>}
+        {button && <Button variant="primary" className="min-h-11 pointer-fine:min-h-0 w-fit self-start" disabled={step === 'asking'} onClick={onInstall}>Install</Button>}
         <p role="status" className={step === 'failed' ? 'text-bad' : undefined}>{RESULT[step]}</p>
         <p><strong>iPhone or iPad:</strong> Tap Share, then Add to Home Screen.</p>
         {!secure && <p className="rounded-lg bg-warn-soft px-3 py-2 text-warn">Installing needs an https address, so open your planner at its https address if it has one (an iPhone or iPad can add this page to the Home Screen without it).</p>}
