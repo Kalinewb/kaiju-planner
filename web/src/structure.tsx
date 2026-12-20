@@ -107,7 +107,7 @@ function RowMenu({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, onMove, base, dnd }: { n: TreeNode; stats: ReturnType<typeof nodeStats>; drafts: number; toggle: () => void; collapsed: boolean; onAdd: () => void; onEdit: () => void; onMove: () => void; base: string; dnd: { start: (id: string) => void; drop: (id: string) => void; end: () => void } }) {
+export function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, onMove, base, dnd }: { n: TreeNode; stats: ReturnType<typeof nodeStats>; drafts: number; toggle: () => void; collapsed: boolean; onAdd: () => void; onEdit: () => void; onMove: () => void; base: string; dnd: { start: (id: string) => void; drop: (id: string) => void; end: () => void } }) {
   const p = n.part;
   const [over, setOver] = useState(false);
   const age = checkedAge(p.data.facts_verified_on);
@@ -116,24 +116,27 @@ function Row({ n, stats, drafts, toggle, collapsed, onAdd, onEdit, onMove, base,
       draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', p.id); dnd.start(p.id); }} onDragEnd={dnd.end}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); dnd.drop(p.id); }}>
       <button className={cx('h-6 w-6 shrink-0 rounded text-muted hover:bg-sunken pointer-coarse:min-w-11', !n.children.length && 'invisible')} onClick={toggle} aria-label={collapsed ? `Expand ${p.title}` : `Collapse ${p.title}`} aria-expanded={!collapsed}>{collapsed ? '▸' : '▾'}</button>
-      {/* The words beside the name say the status, so the dot is not read out as well. */}
-      <span aria-hidden="true" className="flex"><Dot status={p.status} /></span>
-      <TypeBadge type={p.data.type} />
-      {/* One very long word wraps inside the row: a flex item is as wide as its longest word unless it may shrink. */}
-      <Link to={`${base}/n/${p.id}`} className="tap-link min-w-0 break-words font-medium hover:text-accent">{p.title || 'Untitled'}</Link>
-      <StatusBadge status={p.status} />
-      {p.data.version && <span className="rounded bg-sunken px-1.5 py-0.5 text-xs text-muted">v{p.data.version.replace(/^v/i, '')}</span>}
-      {p.data.install_state && p.data.install_state !== 'Not set' && <span className="text-xs text-muted">{p.data.install_state}</span>}
-      {(p.data.version || p.data.install_state) && age.stale && <span className="min-w-0 text-xs text-warn">{age.label}: version and install info may be out of date</span>}
-      {drafts > 0 && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs text-warn" title="Features not approved yet">{drafts} draft{drafts === 1 ? '' : 's'}</span>}
-      <span className="text-xs text-muted">{stats.features} feature{stats.features === 1 ? '' : 's'} · {stats.tasksOpen} open task{stats.tasksOpen === 1 ? '' : 's'}</span>
-      <div className="ml-auto flex items-center gap-2">
-        <div className="hidden w-24 sm:block"><FeatureBar stats={stats} /></div>
-        <RowMenu name={p.title || 'Untitled'}>
-          <Button variant="ghost" onClick={onAdd} aria-label={`Add something inside ${p.title}`}>+ Inside</Button>
-          <Button variant="ghost" onClick={onEdit} aria-label={`Edit ${p.title}`}>Edit</Button>
-          <Button variant="ghost" onClick={onMove} aria-label={`Move ${p.title}`}>Move</Button>
-        </RowMenu>
+      {/* Everything after the fold arrow sits in one block, so a line that wraps starts under the dot, where the name starts, and not under the arrow. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        {/* The words beside the name say the status, so the dot is not read out as well. */}
+        <span aria-hidden="true" className="flex"><Dot status={p.status} /></span>
+        <TypeBadge type={p.data.type} />
+        {/* One very long word wraps inside the row: a flex item is as wide as its longest word unless it may shrink. */}
+        <Link to={`${base}/n/${p.id}`} className="tap-link min-w-0 break-words font-medium hover:text-accent">{p.title || 'Untitled'}</Link>
+        <StatusBadge status={p.status} />
+        {p.data.version && <span className="rounded bg-sunken px-1.5 py-0.5 text-xs text-muted">v{p.data.version.replace(/^v/i, '')}</span>}
+        {p.data.install_state && p.data.install_state !== 'Not set' && <span className="text-xs text-muted">{p.data.install_state}</span>}
+        {(p.data.version || p.data.install_state) && age.stale && <span className="min-w-0 text-xs text-warn">{age.label}: version and install info may be out of date</span>}
+        {drafts > 0 && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs text-warn" title="Features not approved yet">{drafts} draft{drafts === 1 ? '' : 's'}</span>}
+        <span className="text-xs text-muted">{stats.features} feature{stats.features === 1 ? '' : 's'} · {stats.tasksOpen} open task{stats.tasksOpen === 1 ? '' : 's'}</span>
+        <div className="ml-auto flex items-center gap-2">
+          <div className="hidden w-24 sm:block"><FeatureBar stats={stats} /></div>
+          <RowMenu name={p.title || 'Untitled'}>
+            <Button variant="ghost" onClick={onAdd} aria-label={`Add something inside ${p.title}`}>+ Inside</Button>
+            <Button variant="ghost" onClick={onEdit} aria-label={`Edit ${p.title}`}>Edit</Button>
+            <Button variant="ghost" onClick={onMove} aria-label={`Move ${p.title}`}>Move</Button>
+          </RowMenu>
+        </div>
       </div>
     </div>
   );
