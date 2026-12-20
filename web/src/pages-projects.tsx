@@ -6,6 +6,7 @@ import type { Entity } from '../../shared/schema.ts';
 import { api } from './api.ts';
 import type { AttentionItem, Summary } from './api.ts';
 import { Button, Card, Empty, FeatureBar, LinkButton, LoadState, PageHeader, cx, fmtDate, fmtDay, useAsync, useOnce, useUnsaved } from './ui.tsx';
+import { newProjectQuestion } from './unsaved.ts';
 import { EntityEditor } from './EntityEditor.tsx';
 import { useProject } from './App.tsx';
 import { StatusControl } from './status.tsx';
@@ -113,10 +114,10 @@ export function NewProject() {
   const [data, setData] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
   const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
-  const form = useUnsaved(Object.values(data).some((v) => v.trim()));
   const [busy, once] = useOnce();
   const s = STEPS[step];
   const last = step === STEPS.length - 1;
+  const form = useUnsaved(Object.values(data).some((v) => v.trim()), undefined, undefined, newProjectQuestion(step, last, !!data.name?.trim()));
   const field = (k: string) => KINDS.project.fields.find((f) => f.key === k)!;
   const finish = () => once(async () => {
     setErr('');

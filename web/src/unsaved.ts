@@ -5,8 +5,9 @@ import { holdBack } from './layers.ts';
 /** A side panel, as the forms inside it know it. */
 export interface Panel { close: () => void }
 /** One form on screen. `panel` is the side panel it sits in, or null on a page. `discard` empties a form that stays on screen after a move.
- *  `words` replaces the usual question, for a form whose loss is not just typed text (a command shown only once). */
-export interface Form { panel: Panel | null; dirty: boolean; discard?: () => void; words?: Words }
+ *  `words` replaces the usual question, for a form whose loss is not just typed text (a command shown only once).
+ *  `question` replaces it too, for a form that does hold typed text but whose buttons are not the usual ones. */
+export interface Form { panel: Panel | null; dirty: boolean; discard?: () => void; words?: Words; question?: Words }
 
 export type Leaving =
   | { by: 'closing a panel'; panel: Panel }
@@ -34,9 +35,10 @@ function lost(forms: Iterable<Form>, leaving: Leaving): Form[] {
 
 /** The question for what would be lost: a form's own words if it has them, saying so when other typed text goes too. */
 function wordsFor(gone: Form[]): Words {
-  const own = gone.find((f) => f.words)?.words;
+  const say = (f: Form) => f.words ?? f.question;
+  const own = gone.map(say).find(Boolean);
   if (!own) return QUESTION;
-  return gone.every((f) => f.words === own) ? own : { ...own, body: `${own.body} Anything else you typed and have not saved is lost too.` };
+  return gone.every((f) => say(f) === own) ? own : { ...own, body: `${own.body} Anything else you typed and have not saved is lost too.` };
 }
 
 type Values = Record<string, string | undefined>;
@@ -94,6 +96,15 @@ export function commentQuestion(action: 'save' | 'approve'): Words {
     stay: 'Keep editing',
     leave: `Discard comment and ${action}`,
   };
+}
+
+/** New project has its own buttons: it names the one shown on the current question, and has no comments. */
+export function newProjectQuestion(step: number, last: boolean, hasName: boolean): Words {
+  const press = !hasName ? (step === 0 ? 'give the project a name, then press “Next”' : 'press “Back” to the first question and give the project a name')
+    : last ? 'press “Finish and review”'
+      : step === 0 ? 'press “Next”, then press “Save and finish later” on the next question'
+        : 'press “Save and finish later”';
+  return { ...QUESTION, body: `What you typed has not been saved. To keep it, choose “Keep editing”, then ${press}.` };
 }
 
 export interface Question { words: Words; leave: () => void; stay: () => void }

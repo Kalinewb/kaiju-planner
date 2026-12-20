@@ -303,6 +303,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
   - **Changing the status** inside an edit panel saves the new status at once. The panel stays open, and anything you typed (also a comment) stays there, not saved yet, until you press *Save* or *Add comment*.
   - *Discard changes* goes on without them and empties those forms. So when you move to another component, its *Quick add*, new checklist or task box starts empty and adds to the component you are on.
   - **Closing or reloading the browser tab** brings up the browser's own warning (iPhones and iPads do not show one).
+  - **On *New project*,** the question names a button that is on the screen: *Save and finish later* on the middle questions, *Next* on the first one (then *Save and finish later* on the next), and *Finish and review* on the last. It does not mention comments there.
   - **A comment typed but not added:** if you press *Save* or *Approve*, Kaiju asks first. Choose *Keep editing*, press *Add comment*, then save or approve.
   - **What it covers:** the add and edit forms for records and their comments, the guided *New project* and *New feature* questions, *Quick add*, new task boxes, a brief you edited, a picture's details, the Planning Assistant's message, and a new QA checklist or check you are typing (switching to another checklist asks too).
   - **If the record was changed somewhere else** (for example by Claude Code), an open record form keeps what you typed when Kaiju reads the record again.

@@ -305,10 +305,10 @@ const PanelContext = createContext<Panel | null>(null);
  * A form says here whether it holds unsaved changes, so that closing or leaving it asks first (unsaved.ts).
  * Set `dirty` on the returned form to false when its content is saved or deleted, before moving on.
  */
-export function useUnsaved(dirty: boolean, discard?: () => void, words?: Words): Form {
+export function useUnsaved(dirty: boolean, discard?: () => void, words?: Words, question?: Words): Form {
   const panel = useContext(PanelContext);
   const [form] = useState<Form>(() => ({ panel, dirty: false }));
-  useLayoutEffect(() => { form.dirty = dirty; form.discard = discard; form.words = words; });
+  useLayoutEffect(() => { form.dirty = dirty; form.discard = discard; form.words = words; form.question = question; });
   useLayoutEffect(() => unsaved.add(form), [form]);
   return form;
 }
