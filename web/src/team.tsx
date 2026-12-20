@@ -13,7 +13,7 @@ import { dailyCards } from '../../shared/dailySpend.ts';
 import { liveCards } from '../../shared/teamActivity.ts';
 import type { LiveCard, TeamActivity } from '../../shared/teamActivity.ts';
 import { api, ApiError, req } from './api.ts';
-import { Button, Empty, LoadState, PageHeader, cx, fmtDate } from './ui.tsx';
+import { Button, Empty, LoadState, PageHeader, TurnedOff, cx, fmtDate } from './ui.tsx';
 import { useProject } from './App.tsx';
 
 export type TeamView = { state: 'report'; received_at: string; report: TeamReport } | { state: 'off' } | { state: 'nothing_yet' };
@@ -406,12 +406,7 @@ export function TeamReportView({ received_at, report, now, usage, activity, acti
 }
 
 export function TeamOff() {
-  return (
-    <Empty>
-      <p>The AI team page is turned off. You can turn it on in Settings, under Experimental.</p>
-      <Link to="/settings" className="mt-2 inline-flex min-h-11 items-center text-accent underline">Open Settings</Link>
-    </Empty>
-  );
+  return <TurnedOff what="The AI team page is turned off." then="You can turn it on in Settings, under Experimental." />;
 }
 
 export function TeamNothingYet() {

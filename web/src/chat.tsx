@@ -8,7 +8,7 @@ import type { ChatEntry, ChatPageData, Receipt } from './api.ts';
 import { QuestionCard as AnswerCard } from './question-card.tsx';
 import type { AnswerFn, Question } from './question-card.tsx';
 import { aboveBar, toast } from './toast.tsx';
-import { Button, Card, LinkButton, LoadState, PageHeader, cx, fmtDate, useUnsaved } from './ui.tsx';
+import { Button, Card, LinkButton, LoadState, PageHeader, TurnedOff, cx, fmtDate, useUnsaved } from './ui.tsx';
 import { useProject } from './App.tsx';
 import { MoreLinks, useAttention } from './place-links.tsx';
 import { PLACE_LINKS, needsRow } from './places.ts';
@@ -139,13 +139,7 @@ export function Bubble({ entry, receipts = false }: { entry: Extract<ChatEntry, 
 
 /** What the page says while Chat is off. */
 export function ChatOff() {
-  return (
-    <Card>
-      <p className="font-medium">Chat is turned off.</p>
-      <p className="mt-1 text-muted">Turn it on in Settings, under Experimental. Then your AI team’s questions show up here, ready to answer with one tap.</p>
-      <LinkButton variant="primary" className="mt-3 min-h-11" to="/settings">Open Settings</LinkButton>
-    </Card>
-  );
+  return <TurnedOff what="Chat is turned off." then="Turn it on in Settings, under Experimental. Then your AI team’s questions show up here, ready to answer with one tap." />;
 }
 
 /**

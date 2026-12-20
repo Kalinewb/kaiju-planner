@@ -66,6 +66,17 @@ export function Card({ children, className }: { children: ReactNode; className?:
   return <div className={cx('rounded-xl border border-line bg-panel p-4', className)}>{children}</div>;
 }
 
+/** What an experimental page shows while it is switched off: what is off, where to turn it on, and a button to get there. */
+export function TurnedOff({ what, then }: { what: string; then: string }) {
+  return (
+    <Card>
+      <p className="font-medium">{what}</p>
+      <p className="mt-1 text-muted">{then}</p>
+      <LinkButton variant="primary" className="mt-3 min-h-11" to="/settings">Open Settings</LinkButton>
+    </Card>
+  );
+}
+
 /** What went wrong. It scrolls into sight, because the button that failed can be far down the page on a phone. */
 export function PageError({ text, className }: { text: string; className: string }) {
   const box = useRef<HTMLDivElement>(null);
