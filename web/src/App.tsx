@@ -275,14 +275,26 @@ const quickAdd = () => window.dispatchEvent(new Event('kaiju-quick-add'));
 
 const linkCls = ({ isActive }: { isActive: boolean }) => cx('block rounded-lg px-3 py-1.5 text-sm', isActive ? 'bg-accent-soft font-medium text-accent' : 'text-fg hover:bg-sunken');
 
-function Shell() {
+/**
+ * Whether the page asks for a project the planner says is not there. Typed text stays on screen even if the project
+ * was deleted somewhere else (DeletedElsewhere), so that case is not "gone". A failed read that is not a 404, such as
+ * the planner being out of reach, is never "gone".
+ */
+function projectGone(errorStatus: number | undefined, project: Entity | undefined, pid: string | undefined): boolean {
+  return errorStatus === 404 && !(project?.id === pid && unsaved.mustAsk({ by: 'leaving the app' }));
+}
+
+export function Shell() {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
   // A new page always starts at the top, not where the last page was scrolled to.
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
   const { pid, nid, fid } = routeParts(loc.pathname);
-  const project = useAsync(() => (pid ? api.get(pid) : Promise.resolve(null)), [pid]);
+  const read = useAsync(() => (pid ? api.get(pid) : Promise.resolve(null)), [pid]);
+  // On "This project is not here any more" nothing of the project shows: not its name, and no Quick add, which has nowhere to add to.
+  const gone = !!pid && projectGone(read.errorStatus, read.data?.entity, pid);
+  const project = gone ? { ...read, data: null } : read;
   const attn = useAsync(() => (pid ? api.attention(pid) : Promise.resolve(null)), [pid, loc.pathname]);
   const experimental = useAsync(() => api.experimental(), [pid, loc.pathname]);
   const expState: ExpState = experimental.data ?? (experimental.error ? 'failed' : 'loading');
@@ -348,7 +360,7 @@ function Shell() {
         <div className="mb-4 flex items-center gap-2 px-1"><Logo /><span className="font-semibold">Kaiju Planner</span>
           <Button ref={closeButton} variant="ghost" className="ml-auto h-11 w-11 md:hidden" onClick={closeMenu} aria-label="Close menu"><span aria-hidden>✕</span></Button>
         </div>
-        {pid && <Button variant="primary" className="mb-3 min-h-11 shrink-0 sm:hidden" onClick={() => { closeMenu(); quickAdd(); }} aria-label="Quick add an idea, issue or task">＋ Quick add</Button>}
+        {pid && !gone && <Button variant="primary" className="mb-3 min-h-11 shrink-0 sm:hidden" onClick={() => { closeMenu(); quickAdd(); }} aria-label="Quick add an idea, issue or task">＋ Quick add</Button>}
         <nav className="space-y-0.5" aria-label="Main">
           <NavLink to="/" end className={linkCls}>Overview</NavLink>
           {/* One project list (Settings → Experimental) keeps the projects on the Overview only. */}
@@ -405,8 +417,10 @@ function Shell() {
           {pid
             ? <Link to={`/p/${pid}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold md:hidden"><span className="truncate" title={title}>{title}</span></Link>
             : <span className="min-w-0 flex-1 truncate font-semibold md:hidden" title={title}>{title}</span>}
-          {pid && <Button variant="primary" className="h-11 w-11 shrink-0 sm:hidden" onClick={quickAdd} aria-label="Quick add an idea, issue or task"><span aria-hidden>＋</span></Button>}
-          {pid && <Button variant="primary" className="max-sm:hidden" onClick={quickAdd} aria-label="Quick add an idea, issue or task">＋ Quick add</Button>}
+          {!gone && <>
+            {pid && <Button variant="primary" className="h-11 w-11 shrink-0 sm:hidden" onClick={quickAdd} aria-label="Quick add an idea, issue or task"><span aria-hidden>＋</span></Button>}
+            {pid && <Button variant="primary" className="max-sm:hidden" onClick={quickAdd} aria-label="Quick add an idea, issue or task">＋ Quick add</Button>}
+          </>}
           <Button variant="ghost" className="shrink-0 max-sm:h-11 max-sm:w-11" onClick={() => setSearchOpen(true)} aria-label="Search everything">
             <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
             <span className="max-sm:hidden">Search</span>
@@ -466,7 +480,7 @@ export function ProjectGate() {
   const ctx = useOutletContext<Omit<ProjectCtx, 'project'> & { project?: Entity }>();
   const deleted = ctx.errorStatus === 404;
   // Typed text stays on screen even if the project was deleted somewhere else.
-  if (deleted && !(ctx.project?.id === pid && unsaved.mustAsk({ by: 'leaving the app' }))) return (
+  if (projectGone(ctx.errorStatus, ctx.project, pid)) return (
     <LoadState error="This project is not here any more. It may be in the Trash.">
       <div className="mt-2 flex flex-wrap gap-x-5">
         {projectsRoute(ctx.expState) === 'overview'
