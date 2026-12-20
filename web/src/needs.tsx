@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { KINDS } from '../../shared/schema.ts';
 import { descendantIds, pathTo } from '../../shared/tree.ts';
-import { DRAFTS_PER_PAGE, allPicked, detailValue, editUndo, featureUndo, hiddenWarning, noFailedMessage, pageGroup, runUndos, saidNoMessage, sayNoWords, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
+import { DRAFTS_PER_PAGE, allPicked, detailValue, editUndo, featureUndo, hiddenWarning, noFailedMessage, pageGroup, rowPlace, runUndos, saidNoMessage, sayNoWords, selection, toggleShown, undoProblem } from '../../shared/needsPage.ts';
 import { ApiError, BAD_ANSWER, api, newerRecord, readAgain } from './api.ts';
 import type { AttentionItem } from './api.ts';
 import type { NoFailure, Undo } from '../../shared/needsPage.ts';
@@ -202,6 +202,8 @@ function NeedsList() {
   // Only a list that arrived without an error can say that a component is gone.
   const partsLoaded = !!parts.data && !parts.error;
   const where = (id: string) => (id ? pathTo(P, id).map((x) => x.title).join(' › ') : '');
+  // Where a draft is: a component is named by the one it is inside, never by itself.
+  const placeOf = (d: AttentionItem) => rowPlace(P, d);
   const inComp = useMemo(() => (compFilter ? new Set([compFilter, ...descendantIds(P, compFilter)]) : null), [compFilter, P]);
   const drafts = (att.data?.drafts ?? []).filter((d) => (!kindFilter || d.kind === kindFilter) && (!inComp || inComp.has(d.part_id)) && (!q || d.title.toLowerCase().includes(q.toLowerCase())));
   const groups = KIND_ORDER.map((k) => { const items = drafts.filter((d) => d.kind === k); return { kind: k, items, ...pageGroup(items, limits[k]) }; }).filter((g) => g.items.length);
@@ -435,7 +437,7 @@ function NeedsList() {
                     {/* On a phone the name takes the whole row beside the tick box (44px on touch), so the badge and buttons wrap below it. */}
                     <button className="min-w-[calc(100%-max(2.75rem,44px))] flex-1 break-words text-left sm:min-w-0" onClick={() => expand(d.id)} aria-expanded={open.has(d.id)}>
                       <span className="font-medium">{d.title || 'Untitled'}</span>
-                      <span className="block text-xs text-muted sm:ml-2 sm:inline">{where(d.part_id) || ''}{where(d.part_id) ? ' · ' : ''}{d.why}</span>
+                      <span className="block text-xs text-muted sm:ml-2 sm:inline">{placeOf(d) || ''}{placeOf(d) ? ' · ' : ''}{d.why}</span>
                     </button>
                     <StatusBadge status={d.status} />
                     <div className="flex items-center gap-2 pointer-coarse:gap-3">

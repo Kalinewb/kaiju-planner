@@ -1,11 +1,23 @@
 // Which draft rows "Needs you" shows, and what is selected. One rule matters most: ticking a whole group
 // never selects a row you cannot see, and anything selected that is out of sight is counted and said.
 import { KINDS } from './schema.ts';
+import { pathTo } from './tree.ts';
+import type { Entity } from './schema.ts';
 
 /** Rows a draft group shows at first, and how many each "Show more" adds. */
 export const DRAFTS_PER_PAGE = 10;
 
 type Row = { id: string };
+
+/**
+ * Where a row on Needs you is, as the names of its components joined with " › ". The planner gives a component
+ * its own id as `part_id`, so a component is placed by the one it is inside: nothing for a top-level one, never its
+ * own name. Every other kind of row is placed by its own `part_id`.
+ */
+export function rowPlace(parts: Entity[], row: { id: string; kind: string; part_id: string }): string {
+  if (row.kind === 'part') return pathTo(parts, row.id).slice(0, -1).map((x) => x.title).join(' › ');
+  return row.part_id ? pathTo(parts, row.part_id).map((x) => x.title).join(' › ') : '';
+}
 
 export function pageGroup<T extends Row>(items: T[], limit = DRAFTS_PER_PAGE): { shown: T[]; hidden: number } {
   const shown = items.slice(0, limit);
