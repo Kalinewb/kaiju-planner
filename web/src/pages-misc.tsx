@@ -132,6 +132,8 @@ export function HistoryPage() {
 }
 
 /** Asked before a command that was not marked as saved would be lost. */
+// The planner keeps at most this many characters of a token's name (`server/auth.ts`); the box stops there and says so.
+const TOKEN_NAME_MAX = 60;
 const COMMAND_QUESTION = {
   title: 'Have you saved the command?',
   body: 'The Claude Code command for your new token cannot be shown again. To keep it, choose “Keep the command”, copy it and paste it somewhere safe, then press “I have saved it”.',
@@ -167,7 +169,7 @@ function TokenSettings() {
   async function create() {
     if (creating.current) return;
     creating.current = true; setSending(true); setErr('');
-    try { const r = await api.createToken(name, scope); setFresh({ ...r, name: name.trim().slice(0, 60) }); setUnderstood(false); setTyped(null); if (strong) setScope('drafts'); t.reload(); }
+    try { const r = await api.createToken(name, scope); setFresh({ ...r, name: name.trim().slice(0, TOKEN_NAME_MAX) }); setUnderstood(false); setTyped(null); if (strong) setScope('drafts'); t.reload(); }
     catch (x) { setErr(`Could not create the token, so nothing was made. ${reason(x) && `${reason(x)} `}Press “Create token” to try again. If it keeps failing, check that this computer can reach your planner, then reload this page.`); }
     finally { creating.current = false; setSending(false); }
   }
@@ -185,7 +187,9 @@ function TokenSettings() {
       <p id="token-where" className="mb-3 text-sm text-muted">Easiest on the computer that has Claude Code: open your planner there and create the token.</p>
       <form className="mb-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); unsaved.leave({ by: 'replacing a form', form: unsavedCommand }, create); }}>
         <label htmlFor="token-name" className="w-full font-medium">Token name</label>
-        <input id="token-name" aria-label="Token name" className="w-full" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Laptop" />
+        <input id="token-name" aria-label="Token name" aria-describedby="token-name-limit" maxLength={TOKEN_NAME_MAX} className="w-full" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Laptop" />
+        {/* Always on the page, so a screen reader announces the words when they appear; hidden while empty. */}
+        <p id="token-name-limit" role="status" className="w-full text-sm text-muted empty:hidden">{name.length >= TOKEN_NAME_MAX ? `Names can be up to ${TOKEN_NAME_MAX} characters.` : ''}</p>
         <select aria-label="What this token may do" className="w-full" value={scope} onChange={(e) => { setScope(e.target.value); setUnderstood(false); }}>
           {TOKEN_LEVELS.filter((l) => !ADVANCED_SCOPES.includes(l.scope)).map((l) => <option key={l.scope} value={l.scope}>{l.label}</option>)}
           <optgroup label="Advanced (rarely needed)">
