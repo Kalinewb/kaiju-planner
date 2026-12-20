@@ -1,6 +1,6 @@
 // "Let assistants correct their own comments" (experimental, off by default): an access token may correct a comment
 // it wrote itself, never the owner's, another token's or one from before comments kept their token. The earlier text
-// stays in the Change History and the app marks the comment as edited.
+// stays in the Change history and the app marks the comment as edited.
 import { until as showsUp } from './settle.ts';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
@@ -139,7 +139,7 @@ test('a drafts token cannot correct a comment, even with the setting on', async 
 });
 
 for (const scope of ['manager', 'admin', 'full']) {
-  test(`a ${scope} token corrects its own comment; the earlier text stays in the Change History`, async () => {
+  test(`a ${scope} token corrects its own comment; the earlier text stays in the Change history`, async () => {
     const s = setup(); const { pid, part } = project(s);
     await s.turnOn();
     const tok = s.mkToken(scope, 'Laptop');
@@ -362,7 +362,7 @@ registerHooks({
 test('Settings: the switch says in plain words what it does, and is a 44 px tall row', async () => {
   const { CommentEditSwitch } = await import('../web/src/pages-misc.tsx' as string);
   const html = renderToStaticMarkup(createElement(CommentEditSwitch, { on: false, busy: false, onChange: () => {} }));
-  assert.match(html, /<strong>Let assistants correct their own comments\.<\/strong> Claude Code can fix a comment it wrote itself\. The comment shows “edited”, and the earlier text stays in the Change History\. Your comments are never changed\./);
+  assert.match(html, /<strong>Let assistants correct their own comments\.<\/strong> Claude Code can fix a comment it wrote itself\. The comment shows “edited”, and the earlier text stays in the Change history\. Your comments are never changed\./);
   assert.match(html, /role="switch"/);
   assert.match(html, /class="flex min-h-11 /);
   assert.doesNotMatch(html, /checked=""/);
@@ -394,7 +394,7 @@ test('Comments: a corrected comment shows "edited"; the others do not', async (t
   assert.doesNotMatch(first.textContent, /edited/);
   assert.match(second.textContent, /· edited/);
   const mark = second.all().find((n: any) => n.nodeName === 'SPAN' && n.textContent === '· edited');
-  assert.match(mark.attributes.title, /^Corrected .+\. The earlier text is in the Change History\.$/);
+  assert.match(mark.attributes.title, /^Corrected .+\. The earlier text is in the Change history\.$/);
 });
 
 // ---------- Chat shows the same comments, so it shows the correction too ----------
@@ -443,5 +443,5 @@ test('Chat: a corrected message shows "edited" with its date and where the earli
   const plain = renderToStaticMarkup(createElement(Bubble, { entry: base }));
   assert.doesNotMatch(plain, /edited/);
   const edited = renderToStaticMarkup(createElement(Bubble, { entry: { ...base, edited_at: '2026-01-02T01:00:00.000Z' } }));
-  assert.match(edited, /<span class="text-xs text-muted"> · edited [^<]+\. The earlier text is in the Change History\.<\/span>/);
+  assert.match(edited, /<span class="text-xs text-muted"> · edited [^<]+\. The earlier text is in the Change history\.<\/span>/);
 });

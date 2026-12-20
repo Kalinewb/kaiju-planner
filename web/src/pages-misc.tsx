@@ -559,7 +559,7 @@ export function CommentEditSwitch({ on, busy, onChange }: { on: boolean; busy: b
     <>
       <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
         <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
-        <span><strong>Let assistants correct their own comments.</strong> Claude Code can fix a comment it wrote itself. The comment shows “edited”, and the earlier text stays in the Change History. Your comments are never changed.</span>
+        <span><strong>Let assistants correct their own comments.</strong> Claude Code can fix a comment it wrote itself. The comment shows “edited”, and the earlier text stays in the Change history. Your comments are never changed.</span>
       </label>
       <SwitchMessage id="comment_edit" />
     </>
