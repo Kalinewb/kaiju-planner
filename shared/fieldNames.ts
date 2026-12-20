@@ -39,9 +39,14 @@ function closestField(fields: Field[], titleField: string, name: string): string
   const near = fields.map((f) => ({ key: f.key, n: slips(want, plain(f.key)) })).filter((c) => c.n <= allowed).sort((a, b) => a.n - b.n)[0];
   if (near) return near.key;
   // Cut short or made longer: "expected" for expected_result, "feature" for feature_id.
-  return fields.map((f) => ({ key: f.key, k: plain(f.key) }))
+  const cut = fields.map((f) => ({ key: f.key, k: plain(f.key) }))
     .filter(({ k }) => Math.min(k.length, want.length) >= 4 && (k.startsWith(want) || want.startsWith(k)))
     .sort((a, b) => Math.abs(a.k.length - want.length) - Math.abs(b.k.length - want.length))[0]?.key;
+  if (cut) return cut;
+  // Only the last word of a longer name: "result" for expected_result. When two fields end the same way, no guess.
+  if (want.length < 4) return undefined;
+  const ending = fields.filter((f) => f.key.includes('_') && plain(f.key.split('_').pop() ?? '') === want);
+  return ending.length === 1 ? ending[0].key : undefined;
 }
 
 /** The names in "data" that this kind of record has no field for, in the order they were sent. */

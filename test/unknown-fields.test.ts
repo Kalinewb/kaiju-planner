@@ -135,3 +135,14 @@ test('every real field name of every kind counts as known, and data that is not 
   for (const def of Object.values(KINDS)) assert.deepEqual(ignoredFields(def.kind, Object.fromEntries(def.fields.map((f) => [f.key, 'x']))), [], def.kind);
   for (const data of [undefined, null, 'name', ['name'], 7]) assert.deepEqual(ignoredFields('feature', data), []);
 });
+
+test('the last word of a field: result means expected_result on a feature, and nothing is guessed when two fields end the same way', () => {
+  assert.deepEqual(ignoredFields('feature', { result: 'x' }), [{ field: 'result', did_you_mean: 'expected_result' }]);
+  assert.deepEqual(ignoredFields('feature', { Result: 'x' }), [{ field: 'Result', did_you_mean: 'expected_result' }]);
+  // "notes" ends both docs_notes and technical_notes; "change" ends must_not_change and may_change.
+  for (const sent of ['notes', 'change']) assert.deepEqual(ignoredFields('feature', { [sent]: 'x' }), [{ field: sent }], sent);
+  // Below 4 letters nothing new is guessed ("id" ends several fields), and a closer match still wins.
+  assert.deepEqual(ignoredFields('feature', { id: 'x' }), [{ field: 'id' }]);
+  assert.deepEqual(ignoredFields('feature', { expected: 'x' }), [{ field: 'expected', did_you_mean: 'expected_result' }]);
+  assert.deepEqual(ignoredFields('task', { phase: 'x' }), [{ field: 'phase', did_you_mean: 'phase_id' }]);
+});
