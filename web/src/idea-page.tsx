@@ -133,8 +133,11 @@ export function IdeaPage() {
     );
   }
 
-  const everything = details || name;
+  // What Copy copies: both boxes as they are now. Untouched, that is everything shared, since the details begin with the name.
+  const everything = !details.trim() ? name : details.trimStart().startsWith(name.trim()) ? details : `${name}\n\n${details}`;
   const noProjects = !!projects && projects.length === 0;
+  /** The words could be lost on leaving (not kept on this device), or the note promises a copy (switch off): Copy is offered. */
+  const offerCopy = !!words && (notKept || off);
   return (
     <>
       <PageHeader title="New idea" />
@@ -185,6 +188,7 @@ export function IdeaPage() {
               )}
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="primary" className="min-h-11" disabled={busy || !projects || !name.trim()}>{busy ? 'Saving…' : 'Save idea'}</Button>
+                {offerCopy && <CopyButton load={() => everything} className="min-h-11">Copy</CopyButton>}
                 <Button type="button" className="min-h-11" disabled={busy} onClick={discard}>Discard</Button>
               </div>
             </>

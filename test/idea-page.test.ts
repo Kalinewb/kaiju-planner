@@ -73,10 +73,12 @@ interface Options {
   on?: boolean; projects?: string[]; address?: string; loggedIn?: boolean; before?: (ids: string[]) => void;
   /** Holds back the answer about the switches until `release()` is called. */
   holdSwitches?: boolean;
+  /** The switches cannot be read: the planner answers with an error. */
+  failSwitches?: boolean;
 }
 
 /** The app over a real planner, at `address`. Device storage is not emptied: a test that wants it empty calls reset(). */
-async function open(t: TestContext, { on = true, projects = ['Garden'], address = '/idea?from=share-kept', loggedIn = true, before, holdSwitches = false }: Options = {}) {
+async function open(t: TestContext, { on = true, projects = ['Garden'], address = '/idea?from=share-kept', loggedIn = true, before, holdSwitches = false, failSwitches = false }: Options = {}) {
   const store = new Store(openDb(':memory:'));
   const auth = new Auth(store.db); auth.setPassword(PASSWORD);
   const app = createApp({ store, auth, trustProxy: true, limiter: new LoginLimiter() });
@@ -94,6 +96,7 @@ async function open(t: TestContext, { on = true, projects = ['Garden'], address 
     if (state.down && init.method === 'POST' && url.includes('/api/entities')) throw new TypeError('fetch failed');
     if (state.refuse && init.method === 'POST' && url.includes('/api/entities')) return new Response(JSON.stringify({ error: 'The name is too long.' }), { status: 400 });
     if (holdSwitches && url.includes('/api/experimental')) await held;
+    if (failSwitches && url.includes('/api/experimental')) return new Response(JSON.stringify({ error: 'Something went wrong.' }), { status: 500 });
     const r = await app.request(url, { ...init, headers: { ...(init.headers as Record<string, string>), ...from, ...(cookie ? { cookie } : {}) } });
     if (url.includes('/api/auth/login') && r.headers.get('set-cookie')) cookie = r.headers.get('set-cookie')!.split(';')[0];
     return r;
@@ -522,4 +525,124 @@ test('New idea: the page is loaded on demand, so its words are not in the entry 
     const others = (await import('node:fs')).readdirSync(join(out, 'assets')).filter((f) => f.endsWith('.js') && `assets/${f}` !== entry);
     assert.ok(others.some((f) => readFileSync(join(out, 'assets', f), 'utf8').includes(MARKER)), 'the New idea page is in no script at all');
   } finally { rmSync(out, { recursive: true, force: true }); }
+});
+
+/** Catches what a Copy button puts on the clipboard. */
+function clipboard(t: TestContext) {
+  const copied: string[] = [];
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => { copied.push(text); } }, configurable: true });
+  t.after(() => { delete (navigator as { clipboard?: unknown }).clipboard; });
+  return copied;
+}
+
+/** A Copy button sits beside Save idea and Discard, and copies every shared word. */
+async function copiesEverything(s: Awaited<ReturnType<typeof open>>, copied: string[]) {
+  const copy = s.button('Copy');
+  assert.ok(copy, `a Copy button next to the sentence: ${s.box.textContent}`);
+  const row = copy.parentNode as FakeNode;
+  assert.ok(row.all().some((n) => n.nodeName === 'BUTTON' && n.textContent === 'Save idea'), 'Copy is in the normal form, beside Save idea');
+  assert.ok(row.all().some((n) => n.nodeName === 'BUTTON' && n.textContent === 'Discard'), 'and beside Discard');
+  assert.match(copy.attributes.class ?? '', /min-h-11/, 'a touch target of 44 px');
+  await s.click(copy);
+  await s.until(() => copied.length === 1, 'the copy');
+  assert.equal(copied[0], RACK_DETAILS, 'everything shared, word for word');
+}
+
+test('New idea: words this device could not keep get a Copy button in the normal form, with one project or several', async (t) => {
+  for (const projects of [['Garden'], ['Garden', 'Harbour']]) {
+    reset();
+    Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null, setItem() { throw new Error('full'); }, removeItem() {} }, configurable: true });
+    t.after(() => { Object.defineProperty(globalThis, 'localStorage', { value: area(stored), configurable: true }); });
+    const copied = clipboard(t);
+    assert.equal(await pickUp({ worker: answerer({ type: 'share', ...rack }).worker, replace: () => {} }), 'unkept');
+    const s = await open(t, { projects, before: (ids) => rememberProject(ids[0]) });
+    await loaded(s);
+    await s.until(() => s.button('Save idea'), 'the normal form');
+    assert.match(s.box.textContent, /They are only on this screen, so copy them before you leave\./);
+    await copiesEverything(s, copied);
+    assert.equal(s.ideas().length, 0, 'copying saves nothing');
+    Object.defineProperty(globalThis, 'localStorage', { value: area(stored), configurable: true });
+  }
+});
+
+test('New idea: with the switch off, shared words get a Copy button that copies them all', async (t) => {
+  reset(); share();
+  const copied = clipboard(t);
+  const s = await open(t, { on: false });
+  await loaded(s);
+  await s.until(() => s.box.textContent.includes('You can still save, copy or discard these words.'), 'the note');
+  await s.until(() => s.button('Save idea'), 'the normal form');
+  await copiesEverything(s, copied);
+  assert.ok(readShare(), 'copying leaves the words on this device');
+});
+
+test('New idea: Copy copies a typed name too, when the details do not start with it', async (t) => {
+  reset(); share();
+  const copied = clipboard(t);
+  const s = await open(t, { on: false });
+  await loaded(s);
+  await s.type(s.name()!, 'Wall rack');
+  await s.click(s.button('Copy')!);
+  await s.until(() => copied.length === 1, 'the copy');
+  assert.equal(copied[0], `Wall rack\n\n${RACK_DETAILS}`);
+});
+
+test('New idea: with no project, Copy copies every shared word, and Discard clears them', async (t) => {
+  reset(); share();
+  const copied = clipboard(t);
+  const s = await open(t, { projects: [] });
+  await loaded(s);
+  await s.until(() => s.box.textContent.includes('no projects yet'), 'the no projects note');
+  await s.click(s.button('Copy')!);
+  await s.until(() => copied.length === 1, 'the copy');
+  assert.equal(copied[0], RACK_DETAILS);
+  assert.ok(readShare(), 'the slot stays after copying');
+  await s.click(s.button('Discard')!);
+  assert.equal(stored.has(SLOT), false);
+  assert.match(s.box.textContent, /Discarded\. Nothing was saved\./);
+});
+
+test('New idea: when the switches cannot be read, the page works from the words on this device', async (t) => {
+  reset(); share();
+  const s = await open(t, { failSwitches: true });
+  await loaded(s);
+  assert.equal(props(s.name()!).value, 'Spice rack');
+  assert.equal(props(s.details()!).value, RACK_DETAILS);
+  assert.ok(!s.box.textContent.includes(NOT_FOUND));
+  await s.submit();
+  await s.until(() => s.ideas().length === 1);
+  assert.equal(s.ideas()[0].data.description, RACK_DETAILS);
+  assert.equal(stored.has(SLOT), false);
+});
+
+test('New idea: Change picks another project, which is remembered and saved to', async (t) => {
+  reset(); share();
+  const s = await open(t, { projects: ['Garden', 'Harbour'], before: (ids) => rememberProject(ids[1]) });
+  await loaded(s);
+  await s.until(() => s.box.textContent.includes('It goes to Harbour.'), 'the chosen project');
+  await s.click(s.button('Change')!);
+  const select = s.find('SELECT');
+  assert.ok(select, 'a list of projects');
+  await act(async () => props(select).onChange({ target: { value: s.made[0].id } }));
+  assert.match(s.box.textContent, /It goes to Garden\./);
+  assert.equal(lastProject(), s.made[0].id);
+  await s.submit();
+  await s.until(() => s.ideas().length === 1);
+  assert.equal(s.ideas()[0].project_id, s.made[0].id);
+});
+
+test('New idea: a lost share offers an empty page to write in with the switch on, and not with it off', async (t) => {
+  reset();
+  const on = await open(t, { address: '/idea?from=share-lost' });
+  await on.until(() => on.box.textContent.includes(LOST_SHARE), 'the sentence');
+  const write = on.button('Write an idea here');
+  assert.ok(write, 'a way on');
+  assert.equal(props(write).to ?? write.attributes.href, '/idea');
+  await on.click(write);
+  await on.until(() => on.form(), 'the empty page');
+  assert.equal(on.at(), '/idea');
+  assert.equal(props(on.name()!).value, '');
+  const off = await open(t, { on: false, address: '/idea?from=share-lost' });
+  await off.until(() => off.box.textContent.includes(LOST_SHARE), 'the sentence');
+  assert.equal(off.button('Write an idea here'), undefined, 'the switch is off, so no empty page to write in');
 });
