@@ -28,9 +28,9 @@ export async function createQuick(projectId: string, kind: QuickKind, title: str
   return api.create({ kind, project_id: projectId, data: { name, part_id: partId } });
 }
 
-/** Where "Open" on the "Added …" message goes: the new idea or issue itself, or the Tasks page. */
+/** Where "Open" on the "Added …" message goes: the new idea, issue or task itself (a task opens on the Tasks page). */
 const addedUrl = (base: string, kind: QuickKind, id: string) =>
-  kind === 'feature' ? `${base}/features/${id}` : kind === 'issue' ? `${base}/issues?issue=${id}` : `${base}/tasks`;
+  kind === 'feature' ? `${base}/features/${id}` : kind === 'issue' ? `${base}/issues?issue=${id}` : `${base}/tasks?item=${id}`;
 
 /**
  * The choice of what to add, as a radio group: one Tab stop (on the chosen one), then the arrow keys, Home and End move it.

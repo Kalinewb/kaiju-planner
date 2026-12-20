@@ -143,7 +143,7 @@ test('quick add: ideas and tasks lead where they did', async (t) => {
         const v = await open(t, screen, progress);
         await v.add(kind, 'Bench');
         await v.pressOpen();
-        assert.equal(v.places.at(-1), kind === 'Idea' ? `${v.base}/features/${v.idOf('feature', 'Bench')}` : `${v.base}/tasks`);
+        assert.equal(v.places.at(-1), kind === 'Idea' ? `${v.base}/features/${v.idOf('feature', 'Bench')}` : `${v.base}/tasks?item=${v.idOf('task', 'Bench')}`);
       });
     }
   }
