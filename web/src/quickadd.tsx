@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { pathTo } from '../../shared/tree.ts';
+import { DETAILS_FIELD } from '../../shared/shared-words.ts';
 import { api } from './api.ts';
 import { Button, cx, segmentClass, LoadState, useAsync, useLayer, useTabInside, useUnsaved } from './ui.tsx';
 import { holdFocus } from './panel.ts';
@@ -22,10 +23,14 @@ const LABEL: Record<QuickKind, string> = { feature: 'Idea', issue: 'Issue', task
 const HINT: Record<QuickKind, string> = { feature: 'Something it could do…', issue: 'What is wrong…', task: 'A piece of work to do…' };
 const IDEA_NOTE = 'Your idea is saved as a new feature, so it is not counted as an open issue.';
 
-export async function createQuick(projectId: string, kind: QuickKind, title: string, partId: string) {
+export { DETAILS_FIELD };
+
+/** `details`: more words that belong with the name, kept word for word in the record's description (an issue's problem). */
+export async function createQuick(projectId: string, kind: QuickKind, title: string, partId: string, details?: string) {
   const name = title.trim();
-  if (kind === 'issue') return api.create({ kind, project_id: projectId, data: { name, part_id: partId, type: 'Bug', severity: 'Not set' } });
-  return api.create({ kind, project_id: projectId, data: { name, part_id: partId } });
+  const more: Record<string, string> = details?.trim() ? { [DETAILS_FIELD[kind]]: details } : {};
+  if (kind === 'issue') return api.create({ kind, project_id: projectId, data: { name, part_id: partId, type: 'Bug', severity: 'Not set', ...more } });
+  return api.create({ kind, project_id: projectId, data: { name, part_id: partId, ...more } });
 }
 
 /** Where "Open" on the "Added …" message goes: the new idea, issue or task itself (a task opens on the Tasks page). */

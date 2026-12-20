@@ -175,3 +175,37 @@ test('held notes: the device copy of the setting follows what the planner said, 
   assert.equal(s.map.size, 0);
   assert.doesNotThrow(() => { syncDeviceSwitch(true, fake(['set'])); syncDeviceSwitch(false, fake(['remove'])); syncDeviceSwitch(true); });
 });
+
+test('held notes: details are kept with the note, word for word', () => {
+  const s = fake();
+  const r = addNote({ text: 'Spice rack', details: 'Spice rack\n\n  Worth a look\n\nhttps://example.com/rack', kind: 'feature' }, s, now);
+  assert.ok(r.ok);
+  assert.equal(readNotes(s).notes[0].details, 'Spice rack\n\n  Worth a look\n\nhttps://example.com/rack');
+});
+
+test('held notes: a note kept by an older version, with no details, still loads', () => {
+  const s = fake();
+  s.map.set(KEY, JSON.stringify([{ id: 'old', text: 'Old idea', kind: 'feature', at: '2026-12-01T08:00:00.000Z' }]));
+  assert.deepEqual(readNotes(s).notes.map((n) => [n.text, n.details]), [['Old idea', undefined]]);
+});
+
+test('held notes: details that are not text drop the note, as any other broken field does', () => {
+  const s = fake();
+  s.map.set(KEY, JSON.stringify([{ id: 'x', text: 'Bad', kind: 'feature', at: '2026-12-01T08:00:00.000Z', details: 5 }]));
+  assert.deepEqual(readNotes(s).notes, []);
+});
+
+test('held notes: the name and the details count together toward 2000 characters', () => {
+  const s = fake();
+  assert.ok(addNote({ text: 'a'.repeat(1000), details: 'b'.repeat(1000), kind: 'feature' }, s, now).ok, '2000 in all is allowed');
+  const over = addNote({ text: 'a'.repeat(1000), details: 'b'.repeat(1001), kind: 'feature' }, s, now);
+  assert.deepEqual(over, { ok: false, message: 'This is too long to keep here (more than 2,000 characters). Shorten it, or copy it somewhere else.' });
+  assert.equal(readNotes(s).notes.length, 1, 'nothing was kept for the long one');
+});
+
+test('held notes: details of only spaces or line breaks are not kept', () => {
+  const s = fake();
+  const r = addNote({ text: 'Spice rack', details: ' \n\n ', kind: 'feature' }, s, now);
+  assert.ok(r.ok);
+  assert.equal('details' in readNotes(s).notes[0], false);
+});

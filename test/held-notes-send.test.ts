@@ -268,3 +268,59 @@ test('settings: the switch says what it does, is finger-sized and is on the page
   assert.match(html, /Write ideas without a connection\..*install it as an app from an https address\./);
   assert.match(readFileSync(new URL(miscFile, import.meta.url), 'utf8'), /<OfflineNotesSwitch on=\{st\.data\.offline_notes\}/);
 });
+
+// Details: a note that has them is not removed until the planner's record has them too.
+const withDetails = () => note({ details: 'Spice rack\n\nhttps://example.com/rack' });
+const FIELD = { feature: 'description', task: 'description', issue: 'problem' } as const;
+
+for (const kind of ['feature', 'task', 'issue'] as const) {
+  test(`send: the details of ${kind === 'feature' ? 'an idea' : `a${kind === 'issue' ? 'n' : ''} ${kind}`} go to ${FIELD[kind]}, and are checked before the device copy is removed`, async () => {
+    const s = stub();
+    s.deps.create = async (...a) => { s.calls.push(['create', ...a]); return { data: { name: a[2], [FIELD[kind]]: a[4] } }; };
+    assert.deepEqual(await sendNote(withDetails(), 'p1', kind, s.deps), { ok: true, message: 'Added to Garden.' });
+    assert.deepEqual(s.calls, [['markTried', 'n1'], ['create', 'p1', kind, ' Rain sensor ', '', 'Spice rack\n\nhttps://example.com/rack'], ['remove', 'n1']]);
+  });
+}
+
+for (const [what, saved] of [['nothing', undefined], ['a record without the field', { data: { name: 'Rain sensor' } }], ['a different text', { data: { description: 'Other' } }]] as const) {
+  test(`send: a create that gives back ${what} keeps the note, and says the details did not arrive`, async () => {
+    const s = stub();
+    s.deps.create = async (...a) => { s.calls.push(['create', ...a]); return saved; };
+    assert.deepEqual(await sendNote(withDetails(), 'p1', 'feature', s.deps), { ok: false, message: 'Not added fully: the details did not reach your planner. It is still kept on this device.' });
+    assert.equal(s.did('remove').length, 0);
+  });
+}
+
+test('send: a note with no details is created with four arguments and removed even when create gives nothing back', async () => {
+  const s = stub();
+  assert.equal((await sendNote(note(), 'p1', 'feature', s.deps)).ok, true);
+  assert.equal(s.did('create')[0].length, 5, "'create' and its four arguments");
+  assert.equal(s.did('remove').length, 1);
+});
+
+test('send: a try whose record lost the details does not let the next press remove the note', async () => {
+  // First press: the planner saves the name but drops the details.
+  const s = stub();
+  s.deps.create = async (...a) => { s.calls.push(['create', ...a]); return { data: { name: a[2] } }; };
+  const first = await sendNote(withDetails(), 'p1', 'feature', s.deps);
+  assert.equal(first.ok, false);
+  // Second press: the record from the first try is there, without the details.
+  const again = stub({ records: [{ ...record(HOUR_AGO()), data: { name: 'Rain sensor' } } as ReturnType<typeof record>] });
+  const r = await sendNote({ ...withDetails(), tried: HOUR_AGO() }, 'p1', 'feature', again.deps);
+  assert.deepEqual(r, { ok: false, message: 'Already in Garden, but the details did not reach your planner. They are still kept on this device.' });
+  assert.equal(again.did('remove').length, 0, 'the only copy of the details stays');
+  assert.equal(again.did('create').length, 0, 'not added twice');
+});
+
+test('send: a try whose record has the details is already added, and the note goes', async () => {
+  const s = stub({ records: [{ ...record(HOUR_AGO()), data: { name: 'Rain sensor', description: 'Spice rack\n\nhttps://example.com/rack' } } as ReturnType<typeof record>] });
+  assert.deepEqual(await sendNote({ ...withDetails(), tried: HOUR_AGO() }, 'p1', 'feature', s.deps), { ok: true, message: 'Already in Garden, so it was not added twice.' });
+  assert.equal(s.did('remove').length, 1);
+});
+
+test('send: details of only spaces or line breaks are no details, so nothing is said to be missing', async () => {
+  const s = stub();
+  assert.deepEqual(await sendNote(note({ details: '\n  \n' }), 'p1', 'feature', s.deps), { ok: true, message: 'Added to Garden.' });
+  assert.deepEqual(s.did('create'), [['create', 'p1', 'feature', ' Rain sensor ', '']]);
+  assert.equal(s.did('remove').length, 1);
+});

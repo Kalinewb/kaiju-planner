@@ -1,11 +1,14 @@
 // Ideas written while the planner could not be reached, kept on this device until the person adds them.
 // Pure: storage and clock can be passed in. A call that fails says so and changes nothing.
 import type { QuickKind } from './quickadd.tsx';
+import { DETAILS_FIELD } from '../../shared/shared-words.ts';
 import { clearShare } from './share-slot.ts';
 
 export interface HeldNote {
   id: string; text: string; kind: QuickKind;
   project_id?: string; project_title?: string; part_id?: string; part_title?: string;
+  /** More words that belong with the name (from something shared from another app), kept word for word. Older notes have none. */
+  details?: string;
   /** When it was written, and when adding it was last tried (ISO dates). */
   at: string; tried?: string;
 }
@@ -16,13 +19,14 @@ type Clock = () => number;
 const NOTES = 'kaiju-held-notes';
 const REMOVED = 'kaiju-held-notes-removed';
 const SWITCH = 'kaiju-offline-notes-on';
+/** The most the name and the details may be together. */
 const MAX_TEXT = 2000;
 const MAX_NOTES = 50;
 /** A planner's clock and this device's clock may differ by this much. */
 const CLOCK_SLACK = 10 * 60_000;
 
 const KINDS: readonly string[] = ['feature', 'issue', 'task'] satisfies QuickKind[];
-const OPTIONAL = ['project_id', 'project_title', 'part_id', 'part_title', 'tried'] as const;
+const OPTIONAL = ['project_id', 'project_title', 'part_id', 'part_title', 'details', 'tried'] as const;
 
 const UNREADABLE = 'Notes kept on this device could not be read. Copy your words somewhere else.';
 const BLOCKED = 'This device could not keep it. Copy your words somewhere else.';
@@ -85,11 +89,13 @@ let counter = 0;
 /** Keeps the text exactly as typed. A refusal carries the words to show. */
 export function addNote(input: NewNote, storage?: NoteStorage, now: Clock = Date.now): { ok: true; note: HeldNote } | { ok: false; message: string } {
   if (!input.text.trim()) return { ok: false, message: 'There is nothing to keep: the box is empty.' };
-  if (input.text.length > MAX_TEXT) return { ok: false, message: 'This is too long to keep here (more than 2,000 characters). Shorten it, or copy it somewhere else.' };
+  if (input.text.length + (input.details?.length ?? 0) > MAX_TEXT) return { ok: false, message: 'This is too long to keep here (more than 2,000 characters). Shorten it, or copy it somewhere else.' };
   const time = now();
   // No crypto.randomUUID: it is missing on plain http.
   const id = `${time.toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  const note: HeldNote = { ...input, id, at: new Date(time).toISOString() };
+  // Details of only spaces or line breaks are no details: kept, they would make a later send look as if it had lost them.
+  const { details, ...rest } = input;
+  const note: HeldNote = { ...rest, ...(details?.trim() ? { details } : {}), id, at: new Date(time).toISOString() };
   let refusal = '';
   const kept = update(storage, (notes) => {
     if (notes.length < MAX_NOTES) return { notes: [...notes, note], result: note };
@@ -172,9 +178,14 @@ export function clearForgotten(session?: Pick<Storage, 'removeItem'>): void {
  * before this try; a note never tried is never taken for one already there.
  */
 export function alreadyAdded(note: Pick<HeldNote, 'kind' | 'text'>, prevTried: string | undefined, records: readonly { kind: string; title: string; created_at: string }[]): boolean {
-  if (!prevTried) return false;
+  return addedBefore(note, prevTried, records).length > 0;
+}
+
+/** The records an earlier try may have added: same kind and name, made since that try (with the clocks' slack). */
+function addedBefore<R extends { kind: string; title: string; created_at: string }>(note: Pick<HeldNote, 'kind' | 'text'>, prevTried: string | undefined, records: readonly R[]): R[] {
+  if (!prevTried) return [];
   const since = Date.parse(prevTried) - CLOCK_SLACK;
-  return records.some((r) => r.kind === note.kind && r.title.trim() === note.text.trim() && Date.parse(r.created_at) >= since);
+  return records.filter((r) => r.kind === note.kind && r.title.trim() === note.text.trim() && Date.parse(r.created_at) >= since);
 }
 
 /** Whether "Write ideas without a connection" was on when this device last asked the planner. */
@@ -201,19 +212,37 @@ export interface SendDeps {
   /** The chosen project's name, for the message. */
   projectTitle: string;
   markTried(id: string): unknown;
-  list(projectId: string, kind: string): Promise<readonly { id: string; kind: string; title: string; created_at: string }[]>;
-  create(projectId: string, kind: QuickKind, title: string, partId: string): Promise<unknown>;
+  /** `data` is read only for a note with details, to see whether an earlier try's record holds them. */
+  list(projectId: string, kind: string): Promise<readonly { id: string; kind: string; title: string; created_at: string; data?: Record<string, unknown> }[]>;
+  /** `details` is passed only when the note has some. It gives back the record that was saved, when it can. */
+  create(projectId: string, kind: QuickKind, title: string, partId: string, details?: string): Promise<unknown>;
   remove(id: string): { ok: boolean };
 }
 /** `message` is shown as it is. With `ok` false, the note is still kept. */
 export interface Sent { ok: boolean; message: string }
 
+/** Whether a saved record holds the details in the field its kind keeps them in. */
+function hasDetails(saved: unknown, kind: QuickKind, details: string): boolean {
+  const data = (saved as { data?: Record<string, unknown> } | null | undefined)?.data;
+  const field = data?.[DETAILS_FIELD[kind]];
+  return typeof field === 'string' && field.includes(details.trim());
+}
+
 /** Adds one note to a project. It leaves the device only once the planner has it. */
 export async function sendNote(note: HeldNote, projectId: string, kind: QuickKind, deps: SendDeps): Promise<Sent> {
   const prev = note.tried;
+  // Details of only spaces or line breaks are no details (createQuick leaves them out too).
+  const details = note.details?.trim() ? note.details : '';
   const done = (message: string): Sent => ({ ok: true, message: deps.remove(note.id).ok ? message : `${message} This device could not remove its copy, so press Remove on it.` });
   try {
-    if (prev && alreadyAdded({ kind, text: note.text }, prev, await deps.list(projectId, kind))) return done(`Already in ${deps.projectTitle}, so it was not added twice.`);
+    if (prev) {
+      const earlier = addedBefore({ kind, text: note.text }, prev, await deps.list(projectId, kind));
+      if (earlier.length) {
+        // An earlier try that saved the name but not the details must not let this one remove the only copy of them.
+        if (details && !earlier.some((r) => hasDetails(r, kind, details))) return { ok: false, message: `Already in ${deps.projectTitle}, but the details did not reach your planner. They are still kept on this device.` };
+        return done(`Already in ${deps.projectTitle}, so it was not added twice.`);
+      }
+    }
     let partId = ''; let aside = '';
     if (note.part_id) {
       if (projectId !== note.project_id) aside = ' The component it was for is not in this project, so it was added to the whole project.';
@@ -223,7 +252,11 @@ export async function sendNote(note: HeldNote, projectId: string, kind: QuickKin
     // Marked only now, with nothing left to do but send: a check that fails must not move the time of the last try,
     // or the next check would miss what an earlier try added.
     deps.markTried(note.id);
-    await deps.create(projectId, kind, note.text, partId);
+    if (details) {
+      // The note leaves this device only when the planner has the details too: a planner that drops them must not cost the words.
+      const saved = await deps.create(projectId, kind, note.text, partId, details);
+      if (!hasDetails(saved, kind, details)) return { ok: false, message: 'Not added fully: the details did not reach your planner. It is still kept on this device.' };
+    } else await deps.create(projectId, kind, note.text, partId);
     return done(`Added to ${deps.projectTitle}.${aside}`);
   } catch (e) {
     return { ok: false, message: `Not added. ${(e as Error).message} It is still kept on this device.` };

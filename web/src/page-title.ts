@@ -8,7 +8,7 @@ export const OFFLINE_TITLE = tabTitle("Can't reach your planner");
 export const CRASH_TITLE = tabTitle('This page stopped working');
 
 /** Pages outside a project, by address. */
-const APP_PAGES: Record<string, string> = { '': 'Overview', projects: 'My projects', 'projects/new': 'New project', settings: 'Settings', trash: 'Trash' };
+const APP_PAGES: Record<string, string> = { '': 'Overview', projects: 'My projects', 'projects/new': 'New project', idea: 'New idea', settings: 'Settings', trash: 'Trash' };
 
 /** Pages of a project or of one component, by the part of the address after it. '' is a project's first page. */
 const PAGES: Record<string, string> = {

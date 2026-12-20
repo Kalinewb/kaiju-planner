@@ -42,6 +42,7 @@ import { COPIES, KEEPING, drop, stored } from './plan-keys.ts';
 // Pages the first screen does not need are fetched when they open (see lazy-page.tsx).
 const Projects = lazyPage(() => import('./pages-projects.tsx'), 'Projects');
 const NewProject = lazyPage(() => import('./pages-projects.tsx'), 'NewProject');
+const IdeaPage = lazyPage(() => import('./idea-page.tsx'), 'IdeaPage');
 const ProjectDashboard = lazyPage(() => import('./pages-projects.tsx'), 'ProjectDashboard');
 const Definition = lazyPage(() => import('./pages-projects.tsx'), 'Definition');
 const ProjectPage = lazyPage(() => import('./project-page.tsx'), 'ProjectPage');
@@ -544,6 +545,7 @@ export function App() {
           <Route index element={<Overview />} />
           <Route path="projects" element={<ProjectsPage />} />
           <Route path="projects/new" element={<NewProject />} />
+          <Route element={<IdeaPage />} path="idea" />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="trash" element={<TrashPage />} />
           <Route path="p/:pid" element={<ProjectGate />}>
