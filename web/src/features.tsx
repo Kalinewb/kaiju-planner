@@ -10,7 +10,7 @@ import type { Item, Span } from './brief-page.ts';
 import { briefState, briefSummary, openSavedBrief } from './saved-brief.ts';
 import type { ShownBrief } from './saved-brief.ts';
 import { Button, Card, Confirm, DeletedElsewhere, Empty, PageHeader, StatusBadge, fmtDate, useAsync, useOnce, useUnsaved, cx, LinkButton, LoadState } from './ui.tsx';
-import { hasChanges, rebase, unsaved } from './unsaved.ts';
+import { addBoxQuestion, hasChanges, rebase, unsaved } from './unsaved.ts';
 import { offerStatusUndo } from './undo.ts';
 import { buildNumbers } from './places.ts';
 import { EntityEditor } from './EntityEditor.tsx';
@@ -205,7 +205,7 @@ export function FeatureDetail() {
   const [adding, addOnce] = useOnce();
   const [taskErr, setTaskErr] = useState('');
   const e = f.data?.entity;
-  useUnsaved(!!newTask.trim());
+  useUnsaved(!!newTask.trim(), undefined, undefined, addBoxQuestion('Add'));
   useEffect(() => { setNewTask(''); setTaskErr(''); }, [fid]); // a task name typed for one feature does not follow to the next
   useEffect(() => setHistoryOpen(false), [fid]);
   useFocusFlagged(editingFirst && !!e);

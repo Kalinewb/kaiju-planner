@@ -6,6 +6,7 @@ import { DETAILS_FIELD } from '../../shared/shared-words.ts';
 import { api } from './api.ts';
 import { Button, cx, segmentClass, LoadState, useAsync, useLayer, useTabInside, useUnsaved } from './ui.tsx';
 import { holdFocus } from './panel.ts';
+import { addBoxQuestion } from './unsaved.ts';
 import { isOnTop } from './layers.ts';
 import { dismiss, toast } from './toast.tsx';
 import { useProject } from './App.tsx';
@@ -109,7 +110,7 @@ export function QuickAdd({ kinds = ['feature', 'issue', 'task'], partId, classNa
   const [kind, setKind] = useState<QuickKind>(kinds[0]);
   const [title, setTitle] = useState(''); const [busy, setBusy] = useState(false);
   const paste = usePasting();
-  useUnsaved(!!title.trim() || paste.open);
+  useUnsaved(!!title.trim() || paste.open, undefined, undefined, addBoxQuestion(`Add ${LABEL[kind].toLowerCase()}`));
   const part = partId ?? scope.nodeId ?? '';
   const note = useId();
   const latest = useRef<Latest>(null!);
@@ -170,7 +171,7 @@ export function QuickAddDialog({ open, onClose }: { open: boolean; onClose: () =
   useEffect(() => (open ? holdFocus<HTMLElement>({ contains: () => false, focus: () => field.current?.focus() }, from.current) : undefined), [open]);
   // Closing the dialog keeps the title for next time; choosing "Discard changes" when a page is left empties and closes it.
   const paste = usePasting();
-  useUnsaved(open && (!!title.trim() || paste.open), () => { setTitle(''); paste.close(); onClose(); });
+  useUnsaved(open && (!!title.trim() || paste.open), () => { setTitle(''); paste.close(); onClose(); }, undefined, addBoxQuestion(`Add ${LABEL[kind].toLowerCase()}`));
   const P = parts.data ?? [];
   const options = P.map((p) => ({ id: p.id, label: pathTo(P, p.id).map((x) => x.title).join(' › ') })).sort((a, b) => a.label.localeCompare(b.label));
   const unlisted = !parts.data;

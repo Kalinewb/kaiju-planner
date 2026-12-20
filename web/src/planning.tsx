@@ -4,6 +4,7 @@ import { TASK_STATUSES } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
 import { api, ApiError } from './api.ts';
 import { Button, Card, Drawer, Empty, Explain, LoadState, PageError, PageHeader, FeatureBar, StatusBadge, cx, useAsync, useUnsaved, useNewest, wasDeleted, DeletedElsewhere, withHint } from './ui.tsx';
+import { addBoxQuestion } from './unsaved.ts';
 import { EntityEditor } from './EntityEditor.tsx';
 import { StatusControl } from './status.tsx';
 import type { StatusPicker } from './status.tsx';
@@ -118,7 +119,7 @@ export function Roadmap() {
   useLinkedItem(phases.data, edit, setEdit, phases.reload);
   const edited = useNewest(edit && edit !== 'new' ? edit : undefined, phases.data);
   const [newTask, setNewTask] = useState<Record<string, string>>({});
-  useUnsaved(Object.values(newTask).some((v) => v.trim()));
+  useUnsaved(Object.values(newTask).some((v) => v.trim()), undefined, undefined, addBoxQuestion('Add'));
   const [err, setErr] = useState('');
   const reload = () => { phases.reload(); links.reload(); };
   // Keyed by the control: 'task:<phase>' and 'feature:<phase>' add to a phase, 'link:<id>' is a feature's row, 'status:<phase>' and 'order' move phases on.

@@ -107,6 +107,11 @@ export function newProjectQuestion(step: number, last: boolean, hasName: boolean
   return { ...QUESTION, body: `What you typed has not been saved. To keep it, choose “Keep editing”, then ${press}.` };
 }
 
+/** A form with typed text and one button that adds it (Quick add, the task boxes): the question names that button, and has no comments. */
+export function addBoxQuestion(button: string): Words {
+  return { ...QUESTION, body: `What you typed has not been saved. To keep it, choose “Keep editing”, then press “${button}”.` };
+}
+
 export interface Question { words: Words; leave: () => void; stay: () => void }
 
 export function createUnsaved() {
