@@ -67,7 +67,9 @@ export function ReadView({ entity, openIssues, onChanged, compare = false, parts
         </div>
         {(!entity.approved || unapproved) && <Button variant="primary" disabled={busy} onClick={() => setAsk(entity.updated_at)}>{entity.approved ? 'Approve these changes' : 'Approve'}</Button>}
       </div>
-      {!entity.approved && <p className="mt-3 text-sm text-warn">Not approved yet. Press Approve when the text below is right.</p>}
+      {!entity.approved && <p className="mt-3 text-sm text-warn">{view.sections.length
+        ? 'Not approved yet. Press Approve when the text below is right.'
+        : 'Not approved yet. Nothing is written yet. Press Edit to write it.'}</p>}
       {entity.approved && unapproved && <p className="mt-3 text-sm text-warn">You have changes that are not approved yet. The approved version ({fmtDate(entity.approved_at)}) stays until you approve these edits.</p>}
       {compare && entity.approved && unapproved && <ChangesToggle entity={entity} describe={describeFrom(parts ?? [], !!parts)}>Show what changed</ChangesToggle>}
       {err && <div role="alert" className="mt-3 break-words text-bad">{err}</div>}
