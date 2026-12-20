@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
-import { QA_LABEL, QA_STATES, newItem, parseItems, parseRuns, tally, runWords, checksFromDesign, splitLongCheck, removeCheck, restoreCheck } from '../../shared/qa.ts';
+import { QA_LABEL, QA_STATES, newItem, parseItems, parseRuns, tally, runWords, listWords, checksFromDesign, splitLongCheck, removeCheck, restoreCheck } from '../../shared/qa.ts';
 import type { QaItem, QaRun, QaState, RemovedCheck } from '../../shared/qa.ts';
 import { lines } from '../../shared/schema.ts';
 import type { Entity } from '../../shared/schema.ts';
@@ -460,12 +460,12 @@ export function QaPage() {
         // The new checklist form keeps this one place, also when a first checklist appears: moving it would empty it.
         <div className={cx('grid gap-4', shown.length > 0 && 'lg:grid-cols-[260px_minmax(0,1fr)]')}>
           {shown.length > 0 && <ul className="space-y-2">
-            {shown.map((q) => { const t = tally(safeItems(q.data.items)); const comp = P.find((p) => p.id === q.data.part_id)?.title; return (
+            {shown.map((q) => { const t = tally(safeItems(q.data.items)); const words = listWords(t); const comp = P.find((p) => p.id === q.data.part_id)?.title; return (
               <li key={q.id}><button onClick={() => { if (q.id !== current?.id || creating) swap(() => { setSel(q.id); setCreating(false); }); }} className={cx('w-full rounded-xl border p-3 text-left', q.id === current?.id && !creating ? 'border-accent bg-accent-soft' : 'border-line bg-panel hover:border-accent')}>
                 <div className="font-medium">{q.title || 'Untitled'}</div><div className="text-xs text-muted">{comp ?? NO_COMPONENT}</div>
                 {left.includes(q) && <div className="text-xs text-bad">Deleted somewhere else, not saved</div>}
-                <div className="mt-2"><Progress value={t.total ? Math.round(((t.pass + t.fail + t.skip) / t.total) * 100) : 0} /></div>
-                <div className="mt-1 text-xs text-muted"><span className="text-ok">✓ {t.pass}</span> · <span className="text-bad">✕ {t.fail}</span> · ○ {t.todo}</div>
+                <div className="mt-2"><Progress value={t.total ? Math.round(((t.pass + t.fail + t.skip) / t.total) * 100) : 0} label={words} /></div>
+                <div className="mt-1 text-xs text-muted">{words}</div>
               </button></li>); })}
           </ul>}
           <div>{creating ? newChecklist : current ? <Detail key={current.id} qa={current} parts={P} feats={F} typing={typing} gone={goneNow} onChanged={() => all.reload()} onCopied={(id) => { setSel(id); all.reload(); }} /> : null}</div>

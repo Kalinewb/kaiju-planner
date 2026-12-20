@@ -41,6 +41,19 @@ export function runWords(r: { pass: number; fail: number; skip: number; total: n
   parts.push(`of ${r.total} ${r.total === 1 ? 'check' : 'checks'}`);
   return parts.join(', ');
 }
+/** Words for an empty checklist in the list. Not "No checks yet": the open checklist's own empty line already says that. */
+export const NO_CHECKS_WORDS = 'No checks added yet';
+/**
+ * One checklist's results in plain words, for the checklist list, such as "2 passed, 1 failed, 1 skipped, 3 not tested, of 7 checks".
+ * Parts that are 0 are left out; every check is counted once, so the numbers add up to the total.
+ */
+export function listWords(t: { pass: number; fail: number; skip: number; total: number }): string {
+  if (!t.total) return NO_CHECKS_WORDS;
+  const todo = Math.max(0, t.total - t.pass - t.fail - t.skip); // a check with any other result is not tested yet
+  const parts = ([[t.pass, 'passed'], [t.fail, 'failed'], [t.skip, 'skipped'], [todo, 'not tested']] as const).filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`);
+  parts.push(`of ${t.total} ${t.total === 1 ? 'check' : 'checks'}`);
+  return parts.join(', ');
+}
 export const tally = (items: QaItem[]) => ({
   pass: items.filter((i) => i.state === 'pass').length, fail: items.filter((i) => i.state === 'fail').length,
   skip: items.filter((i) => i.state === 'skip').length, todo: items.filter((i) => i.state === 'todo').length, total: items.length,

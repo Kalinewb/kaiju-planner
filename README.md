@@ -200,6 +200,7 @@ Deleting a project also keeps its **Planning Assistant** chat: restore the proje
   - **Start one** from acceptance criteria, a design page or issues that need a retest. If you leave the name empty, it is called *Test checklist*, followed by the feature or component if you chose one.
   - **Long checks** are shown in full: the text runs onto more lines, and the result buttons move below it when there is not room beside it. Click or tap the text to change it. To add checks, type in the box at the bottom and press **Enter**, or paste several lines at once.
   - **Keyboard:** press **Tab** to reach a check’s result, then use the arrow keys. **→** or **↓** picks the next one, **←** or **↑** the one before, going round from the last to the first. The new result saves like a click.
+  - **The list of checklists:** each checklist says its results in words, such as “2 passed, 1 failed, 1 skipped, 3 not tested, of 7 checks”, or “No checks added yet”. Its progress bar says the same to a screen reader.
   - **Run history:** each past run reads in words, such as “3 passed, 1 failed, 2 skipped, of 6 checks”.
   - **Report a failure:** press *Report issue*. The button reads *Creating issue…* while it works. You can keep testing; *Issue created* is then added to that check’s note.
   - **Very long lines become several checks:** when a starting point has a line over 500 characters (a long acceptance paragraph, say), it is split at spaces into several checks, with every word kept. A check you type yourself must still fit in 500 characters.
