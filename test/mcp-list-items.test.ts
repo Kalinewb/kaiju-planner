@@ -68,7 +68,7 @@ test('MCP list items: the tool is listed with its arguments, and every earlier t
   assert.equal(new Set(names).size, names.length, 'no name twice');
   const tool = tools.find((x: any) => x.name === 'kaiju_list_items');
   assert.deepEqual(tool.inputSchema.required, ['project_id']);
-  assert.deepEqual(Object.keys(tool.inputSchema.properties), ['project_id', 'kind', 'status']);
+  assert.deepEqual(Object.keys(tool.inputSchema.properties), ['project_id', 'kind', 'status', 'feature_id', 'unfinished']);
   assert.deepEqual(tool.inputSchema.properties.kind.enum, ['feature', 'task', 'phase', 'part', 'decision']);
   assert.match(tool.description, /parent_kind/);
   assert.match(tool.description, /kind "part"/);
@@ -116,6 +116,54 @@ test('MCP list items: filtered by kind, by status, and by both', async (t) => {
   const badStatus = await tool('kaiju_list_items', { project_id: p.pid, kind: 'task', status: 'Finished' });
   assert.ok(badStatus.err);
   assert.match(badStatus.text, /^No task can have the status "Finished"\. Use one of: .*Completed/);
+});
+
+test('MCP list items: tasks of one feature', async (t) => {
+  const { store, tokens, connect } = await planner(t);
+  const p = fill(store);
+  const { list, tool } = connect(tokens.create('loop', 'drafts').token);
+  const second = store.create({ kind: 'task', project_id: p.pid, data: { name: 'Rank results', feature_id: p.feature } }).id;
+  const rows = await list({ project_id: p.pid, feature_id: p.feature });
+  assert.deepEqual(rows.map((r) => r.id).sort(), [p.task, second].sort());
+  for (const r of rows) assert.deepEqual([r.kind, r.parent, r.parent_kind], ['task', p.feature, 'feature']);
+  assert.deepEqual(await list({ project_id: p.pid, feature_id: p.feature, kind: 'task' }), rows, 'kind "task" says the same thing');
+  assert.deepEqual(await list({ project_id: p.pid, feature_id: p.loose }), [], 'a feature without tasks gives an empty list');
+  assert.deepEqual(await list({ project_id: p.pid, feature_id: '' }), await list({ project_id: p.pid }), 'an empty feature_id is no filter');
+  store.db.prepare('UPDATE entities SET status=? WHERE id=?').run('Completed', second);
+  assert.deepEqual((await list({ project_id: p.pid, feature_id: p.feature, status: 'Completed' })).map((r) => r.id), [second], 'it combines with status');
+
+  for (const kind of ['feature', 'phase', 'part', 'decision']) {
+    const bad = await tool('kaiju_list_items', { project_id: p.pid, feature_id: p.feature, kind });
+    assert.deepEqual(bad, { err: true, text: `"feature_id" lists the tasks of one feature, so it cannot be used with kind "${kind}". Leave "kind" out or use "task".` });
+  }
+  const unknown = await tool('kaiju_list_items', { project_id: p.pid, feature_id: 'no-such-feature' });
+  assert.deepEqual(unknown, { err: true, text: 'There is no feature with the id "no-such-feature" in this project. Use the id of a feature from kaiju_list_items with kind "feature".' });
+  const notFeature = await tool('kaiju_list_items', { project_id: p.pid, feature_id: p.task });
+  assert.ok(notFeature.err, 'a task id is not a feature id');
+});
+
+test('MCP list items: only unfinished items', async (t) => {
+  const { store, tokens, connect } = await planner(t);
+  const p = fill(store);
+  const { list, tool } = connect(tokens.create('loop', 'drafts').token);
+  const ids = async (args: object) => (await list({ project_id: p.pid, ...args })).map((r) => r.id).sort();
+  const sorted = (...x: string[]) => x.sort();
+  const set = (status: string, ...id: string[]) => { for (const i of id) store.db.prepare('UPDATE entities SET status=? WHERE id=?').run(status, i); };
+  set('Completed', p.task, p.loose);
+  set('Rejected', p.looseTask);
+  assert.equal((await ids({})).length, 6, 'without it the list is as before');
+  assert.equal((await ids({ unfinished: false })).length, 6, 'false is no filter');
+  assert.deepEqual(await ids({ unfinished: true }), sorted(p.feature, p.partTask, p.phase));
+  assert.deepEqual(await ids({ unfinished: true, kind: 'task' }), [p.partTask]);
+  assert.deepEqual(await ids({ unfinished: true, status: 'Completed' }), [], 'finished and unfinished together give nothing');
+  assert.deepEqual(await ids({ unfinished: true, feature_id: p.feature }), [], 'it combines with feature_id');
+  set('In development', p.task);
+  assert.deepEqual(await ids({ unfinished: true, feature_id: p.feature }), [p.task]);
+
+  const part = (await list({ project_id: p.pid, kind: 'part', unfinished: true })).map((r) => r.id);
+  assert.deepEqual(part, [p.part], 'it works with components too');
+  const bad = await tool('kaiju_list_items', { project_id: p.pid, unfinished: true, status: 'Finished' });
+  assert.match(bad.text, /^No feature, task or phase can have the status "Finished"/);
 });
 
 test('MCP list items: the reply for a large project stays short', async (t) => {

@@ -14,7 +14,7 @@ import { mcpClient } from './mcp-client.ts';
 const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 const EARLIER_TOOLS: Record<string, string[]> = {
-  kaiju_get_schema: [], kaiju_list_projects: [], kaiju_get_project: ['project_id'], kaiju_list_items: ['project_id', 'kind', 'status'], kaiju_get_item: ['id'],
+  kaiju_get_schema: [], kaiju_list_projects: [], kaiju_get_project: ['project_id'], kaiju_list_items: ['project_id', 'kind', 'status', 'feature_id', 'unfinished'], kaiju_get_item: ['id'],
   kaiju_bulk_import: ['dry_run', 'project_id', 'project', 'parts', 'features', 'tasks', 'phases', 'decisions', 'docs', 'debt', 'issues', 'pages', 'qa', 'links'],
   kaiju_add_item: ['project_id', 'kind', 'data'], kaiju_update_item: ['id', 'data'], kaiju_suggest_link: ['project_id', 'from_id', 'to_id', 'type', 'reason'],
   kaiju_set_status: ['id', 'status', 'note'], kaiju_add_comment: ['id', 'body'], kaiju_get_comments: ['id'], kaiju_delete_item: ['id', 'reason'],

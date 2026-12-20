@@ -69,7 +69,7 @@ test('MCP list decisions: listed only when asked for, and the tool says so', asy
   assert.deepEqual((await c.list({ project_id: p.pid })).map((r) => r.kind), ['feature', 'task']);
   const tool = (await c.rpc('tools/list', {})).result.tools.find((x: any) => x.name === 'kaiju_list_items');
   assert.ok(tool.inputSchema.properties.kind.enum.includes('decision'));
-  assert.deepEqual(Object.keys(tool.inputSchema.properties), ['project_id', 'kind', 'status']);
+  assert.deepEqual(Object.keys(tool.inputSchema.properties), ['project_id', 'kind', 'status', 'feature_id', 'unfinished']);
   assert.match(tool.description, /kind "decision"/);
 });
 

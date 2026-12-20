@@ -128,6 +128,8 @@ test('build order: kaiju_list_items says to follow the order, and takes the same
       project_id: { type: 'string' },
       kind: { type: 'string', enum: ['feature', 'task', 'phase', 'part', 'decision'] },
       status: { type: 'string', description: 'A status as the planner writes it, for example "Completed" (capitals do not matter).' },
+      feature_id: { type: 'string', description: 'The id of a feature: list only the tasks of that feature.' },
+      unfinished: { type: 'boolean', description: 'true leaves out Completed and Rejected items.' },
     },
     required: ['project_id'],
   });
