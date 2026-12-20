@@ -131,13 +131,13 @@ function actionFailure(x: unknown, what: string, again: string): string {
   return `${what}${said ? ` ${said}` : ''} Wait a moment, then ${again}.`;
 }
 
-function Summary({ items }: { items: QaItem[] }) {
+export function Summary({ items }: { items: QaItem[] }) {
   const t = tally(items);
   const done = t.pass + t.fail + t.skip;
   return (
     <div>
       <Progress value={t.total ? Math.round((done / t.total) * 100) : 0} />
-      <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted"><span className="text-ok">✓ {t.pass} passed</span><span className="text-bad">✕ {t.fail} failed</span><span>– {t.skip} skipped</span><span>○ {t.todo} not tested</span><span>{t.total} checks</span></div>
+      <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted"><span className="text-ok">✓ {t.pass} passed</span><span className="text-bad">✕ {t.fail} failed</span><span>– {t.skip} skipped</span><span>○ {t.todo} not tested</span><span>{t.total} {t.total === 1 ? 'check' : 'checks'}</span></div>
     </div>
   );
 }
