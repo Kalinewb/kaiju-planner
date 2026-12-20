@@ -99,7 +99,7 @@ export function buildBrief(inp: BriefInput): { markdown: string; complete: boole
   out.push(`# Implementation brief: ${target.title || 'Untitled'}\n`);
   out.push(complete
     ? '> Status: no open questions were found in the approved planning information.\n'
-    : `> **Status: NOT COMPLETE.** There are ${questions.length} open question(s) in "Questions Before Implementation". Do not guess the answers. Ask the product owner.\n`);
+    : `> **Status: NOT COMPLETE.** ${questions.length === 1 ? 'There is 1 open question' : `There are ${questions.length} open questions`} in "Questions Before Implementation". Do not guess the answers. Ask the product owner.\n`);
   out.push('> How to read this: everything under "Instructions" was approved in the planner. Anything labelled **Suggestion** or **Not approved** is only context and must not be treated as a requirement. If something is missing, ask. Do not invent it.\n');
 
   out.push(section(1, 'Project context', pa
