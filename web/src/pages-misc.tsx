@@ -214,7 +214,8 @@ function TokenSettings() {
       {fresh && <ConnectClaude key={fresh.id} tokenId={fresh.id} token={fresh.token} name={fresh.name} scope={fresh.scope} onConnected={spent} onRevoked={spent} onSaved={saved} onDone={() => setFresh(null)} />}
       {t.data && t.data.length > 0 && (
         <ul className="divide-y divide-line text-sm">{t.data.map((x) => (
-          <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><strong>{x.name}</strong> <span className={x.scope === 'admin' || x.scope === 'full' ? 'rounded bg-bad-soft px-1.5 text-xs text-bad' : x.scope === 'manager' ? 'rounded bg-warn-soft px-1.5 text-xs text-warn' : 'rounded bg-sunken px-1.5 text-xs text-muted'}>{TOKEN_LEVELS.find((l) => l.scope === x.scope)?.label}</span> <span className="text-muted">created {fmtDate(x.created_at)} · {x.last_used ? `last used ${fmtDate(x.last_used)}` : 'never used'}</span></span>
+          <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><div><strong>{x.name}</strong> <span className={x.scope === 'admin' || x.scope === 'full' ? 'inline-block rounded bg-bad-soft px-1.5 text-xs text-bad' : x.scope === 'manager' ? 'inline-block rounded bg-warn-soft px-1.5 text-xs text-warn' : 'inline-block rounded bg-sunken px-1.5 text-xs text-muted'}>{TOKEN_LEVELS.find((l) => l.scope === x.scope)?.label}</span>
+            <div className="text-muted">created {fmtDate(x.created_at)} · {x.last_used ? `last used ${fmtDate(x.last_used)}` : 'never used'}</div></div>
             <Button variant="danger" onClick={() => setRevoking(x)}>Revoke</Button></li>))}</ul>)}
       {t.data?.length === 0 && !fresh && <p className="text-sm text-muted">No tokens yet.</p>}
       {!t.data && <LoadState error={t.error === null ? null : `Could not load your access tokens. ${t.error} Check your connection, then press Try again.`} onRetry={t.reload} />}
