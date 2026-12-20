@@ -28,6 +28,7 @@ import { lazyPage } from './lazy-page.tsx';
 
 /** Loaded apart from Settings and the first screen, because the Overview loads the same file; both fetch it only while the switch is on. */
 const RoomCard = lazyPage(() => import('./room-card.tsx'), 'RoomCard', null);
+import { useInRouterContext, useLocation } from 'react-router-dom';
 import { IMPORT_MAX_MB } from '../../shared/importLimit.ts';
 import { matchesSearch } from '../../shared/search.ts';
 import { applyChoice, subscribeTheme, themeChoice } from './theme.ts';
@@ -675,7 +676,19 @@ export function ThemeChoiceCard({ settings }: { settings: { data: Experimental |
   return !settings.error && settings.data?.theme_choice === true ? <ThemeChoices /> : null;
 }
 
+/** An address ending in #experimental scrolls to the Experimental heading and puts the keyboard on it. */
+function FocusExperimental({ heading }: { heading: { current: HTMLElement | null } }) {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash !== '#experimental' || !heading.current) return;
+    heading.current.scrollIntoView({ block: 'start' });
+    heading.current.focus();
+  }, [hash, heading]);
+  return null;
+}
+
 export function ExperimentalSettings() {
+  const heading = useRef<HTMLHeadingElement>(null); const routed = useInRouterContext(); // the address is read only where there is one
   const st = useAsync(() => api.experimental(), []);
   const [busy, setBusy] = useState(false); const [note, setNote] = useState<SwitchNote>(null);
   async function save(change: { team_page: boolean } | { chat: boolean } | { read_first: boolean } | { four_places: boolean } | { chat_receipts: boolean } | { team_live: boolean } | { team_spend: boolean } | { theme_choice: boolean } | { brief_page: boolean } | { next_step: boolean } | { away_summary: boolean }, name: string) {
@@ -687,7 +700,7 @@ export function ExperimentalSettings() {
   }
   const saveSwitch = save as (change: Partial<Experimental>, name: string) => Promise<void>; // the same save, for any one switch
   return (
-    <SwitchNoteOf.Provider value={{ note }}><Card className="lg:col-span-2"><h2 id="experimental" className="mb-1 font-semibold">Experimental</h2>
+    <SwitchNoteOf.Provider value={{ note }}><Card className="lg:col-span-2">{routed && <FocusExperimental heading={heading} />}<h2 id="experimental" ref={heading} tabIndex={-1} className="mb-1 font-semibold">Experimental</h2>
       <p className="mb-3 text-sm text-muted">Features that are still being tried out. They are off until you switch them on.</p>
       {st.data && !st.error ? <div className="space-y-2"><TeamPageSwitch on={st.data.team_page} busy={busy} onChange={(team_page) => save({ team_page }, 'AI team page')} /><TeamLiveSwitch on={st.data.team_live} teamPage={st.data.team_page} busy={busy} onChange={(team_live) => save({ team_live }, 'AI team right now')} /><ChatSwitch on={st.data.chat} busy={busy} onChange={(chat) => save({ chat }, 'Chat')} /><ChatReceiptsSwitch on={st.data.chat_receipts} busy={busy} onChange={(chat_receipts) => save({ chat_receipts }, 'Read and done marks')} /><ReadFirstSwitch on={st.data.read_first} busy={busy} onChange={(read_first) => save({ read_first }, 'Read first')} /><FourPlacesSwitch on={st.data.four_places} busy={busy} onChange={(four_places) => save({ four_places }, 'Four places')} /><TeamSpendSwitch on={st.data.team_spend} teamPage={st.data.team_page} busy={busy} onChange={(team_spend) => save({ team_spend }, 'AI team spend by day')} /></div> : <LoadState error={st.error} onRetry={st.reload} />}
       {st.data && !st.error && <div className="mt-2"><KeepMineSwitch on={st.data.keep_mine} busy={busy} onChange={(keep_mine) => saveSwitch({ keep_mine }, 'Keep as mine')} /></div>}
