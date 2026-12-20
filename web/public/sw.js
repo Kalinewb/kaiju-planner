@@ -29,8 +29,71 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// "Send to Kaiju from other apps": a phone's Share button posts the shared words to /idea. The worker answers at once
+// with a redirect, so the words are never in an address. It keeps them in memory only, for the page to ask for once;
+// nothing is written to a cache or to storage. A newer share replaces an older one that nobody has picked up.
+const SHARE_PATH = '/idea';
+const SHARE_MAX = 20000; // characters, title, link and text together
+const SHARE_WAIT = 60000; // how long the worker stays alive for the hand-over, in milliseconds
+let pending = null;
+let waiting = []; // the stay-alive promises still open; each is a function that settles it
+
+const settleAll = () => { const open = waiting; waiting = []; open.forEach((settle) => settle()); };
+
+/** Only the three strings, 20,000 characters together at most. */
+function shareWords(form) {
+  let room = SHARE_MAX;
+  const words = {};
+  for (const key of ['title', 'url', 'text']) {
+    const value = form.get(key);
+    const kept = typeof value === 'string' ? value.slice(0, room) : '';
+    room -= kept.length;
+    words[key] = kept;
+  }
+  return words;
+}
+
+let reading = null; // the share being read right now, so a page that asks early waits for it
+
+async function keepShare(req) {
+  const mine = (reading = req.formData().then(shareWords).catch(() => null)); // nothing readable: the page will say so
+  const words = await mine;
+  if (reading !== mine) return; // a newer share took over
+  reading = null;
+  if (!words || !(words.title || words.text || words.url)) return;
+  settleAll(); // an older share nobody picked up is replaced
+  pending = words;
+  await new Promise((resolve) => {
+    const timer = setTimeout(() => { if (pending === words) pending = null; settle(); }, SHARE_WAIT);
+    const settle = () => { clearTimeout(timer); resolve(); };
+    waiting.push(settle);
+  });
+}
+
+self.addEventListener('message', (event) => { event.waitUntil?.(answerShareReady(event)); });
+
+async function answerShareReady(event) {
+  const data = event.data;
+  if (!data || data.type !== 'share-ready' || !event.source) return;
+  try { if (new URL(event.source.url).origin !== self.location.origin) return; } catch (err) { return; }
+  if (event.origin && event.origin !== self.location.origin) return;
+  if (reading) await reading;
+  const words = pending;
+  pending = null;
+  event.source.postMessage(words ? { type: 'share', title: words.title, text: words.text, url: words.url } : { type: 'share', none: true });
+  settleAll();
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
+  if (req.method === 'POST' && req.mode === 'navigate') {
+    const to = new URL(req.url);
+    if (to.origin === self.location.origin && to.pathname === SHARE_PATH) {
+      event.respondWith(Response.redirect(SHARE_PATH + '?from=share', 303));
+      event.waitUntil(keepShare(req));
+      return;
+    }
+  }
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || isApi(url.pathname)) return; // the network answers, untouched

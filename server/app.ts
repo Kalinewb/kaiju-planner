@@ -908,6 +908,28 @@ export function createApp(o: AppOptions) {
       // The page names those files, so the browser must ask for it again to see a new deploy.
       else if (c.res.headers.get('content-type')?.startsWith('text/html')) c.header('Cache-Control', 'no-cache');
     });
+    // "Send to Kaiju from other apps": the installed app's file, read once at start-up. With the switch off it is sent
+    // exactly as built; with it on, Share and the icon's "New idea" shortcut are added. The headers come from the
+    // middleware above, so the policy is the one every other page gets. A missing file falls through to the static handler.
+    const manifestPath = join(o.webDir, 'manifest.webmanifest');
+    let manifestFile: Buffer | null = null;
+    try { manifestFile = readFileSync(manifestPath); } catch { /* missing or unreadable: the route steps aside */ }
+    let manifestParsed: Record<string, unknown> | null = null;
+    try { const m = manifestFile ? JSON.parse(manifestFile.toString('utf8')) : null; if (m && typeof m === 'object' && !Array.isArray(m)) manifestParsed = m; } catch { /* sent as built */ }
+    app.get('/manifest.webmanifest', (c, next) => {
+      if (!manifestFile) return next();
+      const type = 'application/manifest+json';
+      if (!manifestParsed || !experimentalSettings(store.db).share_to) return c.body(new Uint8Array(manifestFile), 200, { 'Content-Type': type });
+      const withShare = {
+        ...manifestParsed,
+        share_target: { action: '/idea', method: 'POST', enctype: 'application/x-www-form-urlencoded', params: { title: 'title', text: 'text', url: 'url' } },
+        shortcuts: [{ name: 'New idea', url: '/idea', icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }] }],
+      };
+      return c.body(JSON.stringify(withShare, null, 2), 200, { 'Content-Type': type });
+    });
+    // A phone's Share button posts here only when no worker took the request (for example after site data was cleared).
+    // The shared words are never read, stored or logged: the person is sent to the page, which says what to do.
+    app.post('/idea', (c) => c.redirect('/idea?from=share-lost', 303));
     app.use('/*', serveStatic({ root: rel }));
     // A built file that is gone (an old page after an update) must not be answered with the app's page.
     app.get('/assets/*', (c) => c.text('This file is no longer on your planner. Reload the page to get the newest version.', 404));

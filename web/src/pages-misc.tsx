@@ -621,6 +621,18 @@ export function PlannerRoomSwitch({ on, busy, onChange }: { on: boolean; busy: b
   );
 }
 
+export function ShareToSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5">
+        <input type="checkbox" role="switch" className="mt-0.5 !h-5 !w-5 shrink-0 cursor-pointer" checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+        <span><strong>Send to Kaiju from other apps.</strong> Share text or a link from another app and save it as an idea. Works on Android phones, and on some computers, with Kaiju installed from an https address. iPhones and iPads do not allow it. If Kaiju is already installed, it can take a while to appear; installing it again is quicker.</span>
+      </label>
+      <SwitchMessage id="share_to" />
+    </>
+  );
+}
+
 export function PrintPlanSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   return (
     <>
@@ -695,6 +707,7 @@ export function ExperimentalSettings() {
       {st.data && !st.error && <IssuePicturesSwitch on={st.data.issue_pictures} busy={busy} onChange={(issue_pictures) => saveSwitch({ issue_pictures }, 'Pictures on issues')} />}
       {st.data && !st.error && <TryItSwitch on={st.data.try_it} busy={busy} onChange={(try_it) => saveSwitch({ try_it }, 'Try it')} />}
       {st.data && !st.error && <PlannerRoomSwitch on={st.data.planner_room} busy={busy} onChange={(planner_room) => saveSwitch({ planner_room }, 'Room on your planner')} />}
+      {st.data && !st.error && <ShareToSwitch on={st.data.share_to} busy={busy} onChange={(share_to) => saveSwitch({ share_to }, 'Send to Kaiju from other apps')} />}
     </Card></SwitchNoteOf.Provider>
   );
 }

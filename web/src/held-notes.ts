@@ -1,6 +1,7 @@
 // Ideas written while the planner could not be reached, kept on this device until the person adds them.
 // Pure: storage and clock can be passed in. A call that fails says so and changes nothing.
 import type { QuickKind } from './quickadd.tsx';
+import { clearShare } from './share-slot.ts';
 
 export interface HeldNote {
   id: string; text: string; kind: QuickKind;
@@ -124,6 +125,7 @@ const joined = (first: HeldNote[], then: HeldNote[]) => [...first, ...then.filte
 export function forgetNotes(storage?: NoteStorage, session?: NoteStorage): { ok: boolean; count: number } {
   try {
     const s = storage ?? localStorage; const t = session ?? sessionStorage;
+    clearShare(s); // words shared from another app are on this device too: the next person must not read them
     const kept = load(s, NOTES);
     if (kept.damaged) return { ok: false, count: 0 };
     if (!kept.notes.length) return { ok: true, count: 0 };

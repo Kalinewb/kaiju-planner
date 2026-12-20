@@ -554,6 +554,16 @@ Switch on **Pictures on issues** in **Settings → Experimental**. **Report an i
 
 It is off until you switch it on, and nothing about it shows while it is off. Switching it off deletes nothing: pictures already added stay on the **Screenshots** page as ordinary screenshots, and they are back on their issues when you switch it on again.
 
+### Send to Kaiju from other apps
+
+Share text or a link from another app and save it as an idea. It works on Android phones, and on some computers, with Kaiju installed from an https address. iPhones and iPads do not allow it. It is off until you switch it on, and nothing changes while it is off.
+
+1. Open **Settings → Experimental** and switch on **Send to Kaiju from other apps**. If Kaiju is already installed, the phone can take a while to notice; installing Kaiju again is quicker.
+2. In any app, press **Share** and choose **Kaiju**. Or press and hold the Kaiju icon (on a computer, right-click it) and choose **New idea**.
+3. Kaiju opens with your words filled in. Nothing is sent to your planner until you press a button.
+
+The shared words never go into an address, the browser history or the planner's log. Until you save or discard them they stay on this phone or computer for at most 24 hours, and anyone using it can see them; logging out removes them. If Kaiju says it could not pick up what you shared, open Kaiju once while you are connected, then share again. This first step puts the Share choice, the setting and the safe hand-over in place; the **New idea** page that shows your words arrives in the next step, so leave the switch off until then.
+
 ### Try it
 
 Switch on **Try it** in **Settings → Experimental**. It is off until you switch it on, and nothing is stored for it: it uses the same status changes, comments and issues as the rest of the app.

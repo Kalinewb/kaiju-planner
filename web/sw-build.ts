@@ -7,11 +7,11 @@ import { join, relative, sep } from 'node:path';
 const BUILD_LINE = "const BUILD = 'dev';";
 const ASSETS_LINE = 'const BUILD_ASSETS = [];';
 
-/** Files the shell needs offline: every built file except the worker itself, source maps and licence texts. Never /api/. */
+/** Files the shell needs offline: every built file except the worker itself, the manifest (the planner adds to it per switch), source maps and licence texts. Never /api/. */
 export function shellFiles(files: string[]): string[] {
   return files
     .map((f) => '/' + f.split(sep).join('/').replace(/^\/+/, ''))
-    .filter((p) => p !== '/sw.js' && p !== '/index.html' && !p.endsWith('.map') && !p.endsWith('.txt') && !p.startsWith('/api/'))
+    .filter((p) => p !== '/sw.js' && p !== '/index.html' && p !== '/manifest.webmanifest' && !p.endsWith('.map') && !p.endsWith('.txt') && !p.startsWith('/api/'))
     .sort();
 }
 

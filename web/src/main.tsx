@@ -15,9 +15,13 @@ forgetWhenLeft(window); // Back must never show a page from before a log out
 paintBar(document, document.documentElement.dataset.theme); // the saved choice, applied by theme.js
 followDeviceBar(document, matchMedia('(prefers-color-scheme: dark)'));
 
-createRoot(document.getElementById('root')!).render(
+const root = createRoot(document.getElementById('root')!);
+const draw = () => root.render(
   <StrictMode><BrowserRouter><ErrorBoundary><App /></ErrorBoundary></BrowserRouter></StrictMode>,
 );
+// Words shared from another app (web/public/sw.js) are picked up before anything is drawn, so every screen can read them.
+if (new URLSearchParams(location.search).get('from') === 'share') import('./share-slot.ts').then((m) => { void m.pickUp(); }).catch(() => {}).finally(draw);
+else draw();
 
 // Lets the installed app open without a connection (web/public/sw.js). Only in real builds: during
 // development it would keep old files around. Browsers allow it only over HTTPS or on localhost.

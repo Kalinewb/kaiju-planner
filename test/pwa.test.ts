@@ -227,3 +227,9 @@ test('pwa: the planner serves the manifest and the worker, the worker with no-ca
     assert.equal((await get('/api/health')).headers.get('cache-control'), 'no-store');
   } finally { rmSync(webDir, { recursive: true, force: true }); }
 });
+
+test('pwa: the saved shell leaves out the manifest, so an installed app never reads an old copy', () => {
+  assert.deepEqual(shellFiles(['assets/a.js', 'manifest.webmanifest', 'icons/icon-192.png']), ['/assets/a.js', '/icons/icon-192.png']);
+  const out = stampServiceWorker(swSource, [{ path: 'manifest.webmanifest', bytes: new TextEncoder().encode('{}') }, { path: 'theme.js', bytes: new TextEncoder().encode('t') }]);
+  assert.match(out, /const BUILD_ASSETS = \["\/theme\.js"\];/);
+});
